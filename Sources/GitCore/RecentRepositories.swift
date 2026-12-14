@@ -3,6 +3,8 @@ import Foundation
 public struct RepositoryEntry: Identifiable, Hashable, Codable, Sendable {
     public let path: String
     public var name: String
+    /// Welcome-page group path like `Work/Clients`; nil is the top level. Optional so older files still decode.
+    public var group: String?
 
     public var id: String { path }
     public var url: URL { URL(fileURLWithPath: path) }
@@ -65,11 +67,28 @@ public struct RecentRepositoryStore: Sendable {
     @discardableResult
     public func recordOpen(_ url: URL) throws -> [RepositoryEntry] {
         var entries = load()
-        let entry = RepositoryEntry(path: url.standardizedFileURL.path)
-        entries.removeAll { $0.path == entry.path }
+        let path = RepositoryEntry(path: url.standardizedFileURL.path).path
+        // Keep the user's name and group when a known repository is reopened.
+        let entry = entries.first { $0.path == path } ?? RepositoryEntry(path: path)
+        entries.removeAll { $0.path == path }
         entries.insert(entry, at: 0)
         try save(entries)
         return entries
+    }
+
+    private var groupsFileURL: URL {
+        fileURL.deletingPathExtension().appendingPathExtension("groups.json")
+    }
+
+    /// Group paths, including empty groups that no entry references yet.
+    public func loadGroups() -> [String] {
+        guard let data = try? Data(contentsOf: groupsFileURL) else { return [] }
+        return (try? JSONDecoder().decode([String].self, from: data)) ?? []
+    }
+
+    public func saveGroups(_ groups: [String]) throws {
+        try FileManager.default.createDirectory(at: groupsFileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(groups.sorted()).write(to: groupsFileURL, options: .atomic)
     }
 
     @discardableResult

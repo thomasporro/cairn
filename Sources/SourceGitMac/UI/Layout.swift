@@ -75,6 +75,7 @@ enum Layout {
     static let diffLineNumberPadding: CGFloat = 8
     static let statusBadgeSize: CGFloat = 16
     static let welcomeIconWidth: CGFloat = 20
+    static let namePromptWidth: CGFloat = 320
 
     // Askpass modal input
     static let askpassFieldWidth: CGFloat = 300

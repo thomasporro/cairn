@@ -17,11 +17,12 @@ struct SelectedChangeTarget: Equatable {
 
 @MainActor @Observable
 final class RepoModel {
-    private let recentStore: RecentRepositoryStore
+    let recentStore: RecentRepositoryStore
     private let uiStateStore: RepoUIStateStore
     private var watcher: RepoWatcher?
 
     var recentRepositories: [RepositoryEntry] = []
+    var recentGroups: [String] = []
     var url: URL?
     var sidebarSelection: SidebarSelection? = .allBranches
 
@@ -100,6 +101,7 @@ final class RepoModel {
             self.uiStateStore = uiStateStore ?? RepoUIStateStore()
         }
         self.recentRepositories = self.recentStore.load()
+        self.recentGroups = self.recentStore.loadGroups()
     }
 
     var selectedBranchRef: String? {

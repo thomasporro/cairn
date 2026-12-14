@@ -185,6 +185,23 @@ enum Snapshot {
         probe.close(at: 0)
     }
 
+    /// Groups on the welcome page; self-checks that dropping a repo on a group moves it there.
+    private static func prepareWelcomeGroups(model: RepoModel, seedRepoURL: URL?) async {
+        for group in model.recentGroups { model.deleteGroup(group) }
+        model.createGroup(named: "Clients", in: "Work")
+        model.createGroup(named: "Archive", in: nil)
+        guard let seedRepoURL else { return }
+        model.openRepository(SeedData.conflictRepoURL)
+        model.openRepository(seedRepoURL)
+        model.closeRepository()
+        // Same call the group row's drop handler makes.
+        model.moveRecentRepository(path: seedRepoURL.standardizedFileURL.path, toGroup: "Work")
+        let work = model.welcomeTree.first { $0.id == "group:Work" }
+        let ok = work?.children?.contains { $0.id == seedRepoURL.standardizedFileURL.path } == true
+            && model.recentStore.load().first { $0.path == seedRepoURL.standardizedFileURL.path }?.group == "Work"
+        print("SELF drag repo into group: \(ok ? "PASS" : "FAIL")")
+    }
+
     /// "tabs": the seed repo, the conflict repo, and a New Tab (welcome page).
     private static func prepareTabs(launcher: LauncherModel, seedRepoURL: URL?) async {
         guard let seedRepoURL else { return }
@@ -230,6 +247,7 @@ enum Snapshot {
         switch page {
         case "welcome":
             model.closeRepository()
+            await prepareWelcomeGroups(model: model, seedRepoURL: seedRepoURL)
 
         case "image-diff", "image-diff-swipe", "image-diff-blend":
             let mode: ImageDiffMode = page.hasSuffix("swipe") ? .swipe : page.hasSuffix("blend") ? .blend : .sideBySide

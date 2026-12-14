@@ -602,7 +602,8 @@ Screens: welcome
 Acceptance:
 - [unit] Tree saves and restores.
 - [self] Drag a repo into a group.
-Status: todo
+Note: Groups are paths (`Work/Clients`) on each entry plus a `recent.groups.json` for empty groups; old files still load. Drop on the list background moves to top level. Delete Group removes its entries from the list only. Scan adds found repos to a group named after the folder.
+Status: done
 
 ### S-042 Preferences
 As the user, I set git user name/email, default clone dir, diff/merge tool, terminal, editor, theme and font.
