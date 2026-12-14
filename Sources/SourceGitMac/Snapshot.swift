@@ -22,6 +22,7 @@ enum Snapshot {
         "blame-sheet",
         "file-history-sheet",
         "compare-sheet",
+        "repo-settings-sheet",
         "revision-files",
         "image-diff",
         "image-diff-swipe",
@@ -286,6 +287,10 @@ enum Snapshot {
             await model.loadFiles()
             model.commitDetailTab = .files
             model.selectedRevisionFile = "Sources/AppConfig.swift"
+
+        case "repo-settings-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.activeSheet = .repositorySettings
 
         case "compare-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

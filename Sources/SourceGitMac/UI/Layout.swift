@@ -76,6 +76,8 @@ enum Layout {
     static let statusBadgeSize: CGFloat = 16
     static let welcomeIconWidth: CGFloat = 20
     static let namePromptWidth: CGFloat = 320
+    static let repoSettingsWidth: CGFloat = 560
+    static let repoSettingsHeight: CGFloat = 520
 
     // Askpass modal input
     static let askpassFieldWidth: CGFloat = 300
