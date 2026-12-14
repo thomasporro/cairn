@@ -1,0 +1,179 @@
+import GitCore
+import SwiftUI
+
+struct SidebarView: View {
+    @Bindable var model: RepoModel
+
+    var body: some View {
+        List(selection: $model.sidebarSelection) {
+            Section("Workspace") {
+                HStack(spacing: Space.sm) {
+                    Label("Local Changes", systemImage: "square.and.pencil")
+                    Spacer()
+                    if !model.localChanges.isEmpty {
+                        Text("\(model.localChanges.count)")
+                            .font(.caption.monospacedDigit())
+                            .padding(.horizontal, Space.sm)
+                            .padding(.vertical, 1)
+                            .background(Surface.countFill, in: Capsule())
+                    }
+                }
+                .tag(SidebarSelection.localChanges as SidebarSelection?)
+
+                Label("History", systemImage: "square.stack.3d.up")
+                    .tag(SidebarSelection.allBranches as SidebarSelection?)
+            }
+
+            Section("Local") {
+                ForEach(model.localBranchTree) { node in
+                    BranchTreeNodeRow(node: node, model: model)
+                }
+            }
+
+            Section("Remote") {
+                ForEach(model.remoteBranchTree) { node in
+                    BranchTreeNodeRow(node: node, model: model)
+                }
+            }
+        }
+        .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal)
+    }
+}
+
+private struct BranchTreeNodeRow: View {
+    let node: BranchTreeNode
+    @Bindable var model: RepoModel
+
+    var body: some View {
+        switch node.kind {
+        case .folder(let count):
+            DisclosureGroup(isExpanded: model.expandedBinding(for: node.path)) {
+                ForEach(node.children) { child in
+                    BranchTreeNodeRow(node: child, model: model)
+                }
+            } label: {
+                HStack(spacing: Space.xs) {
+                    Label(node.name, systemImage: "folder")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Text("\(count)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+        case .remote(let remote, let count):
+            DisclosureGroup(isExpanded: model.expandedBinding(for: node.path)) {
+                ForEach(node.children) { child in
+                    BranchTreeNodeRow(node: child, model: model)
+                }
+            } label: {
+                HStack(spacing: Space.xs) {
+                    Label(remote.name, systemImage: "network")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(remote.url)
+                    Spacer()
+                    if count > 0 {
+                        Text("\(count)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+        case .branch(let branch):
+            branchRow(branch)
+        }
+    }
+
+    private func branchRow(_ b: Branch) -> some View {
+        HStack(spacing: Space.xs) {
+            Label(
+                node.name,
+                systemImage: b.isRemote ? "arrow.triangle.branch" : (b.isCurrent ? "checkmark.circle.fill" : "arrow.triangle.branch")
+            )
+            .fontWeight(b.isCurrent ? .semibold : .regular)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(b.name)
+
+            Spacer()
+
+            if b.isUpstreamGone {
+                Text("Gone")
+                    .font(.caption2)
+                    .foregroundStyle(SemanticColor.warning)
+                    .help("Upstream branch no longer exists on remote")
+            } else if b.ahead > 0 || b.behind > 0 {
+                HStack(spacing: Space.xs) {
+                    if b.ahead > 0 {
+                        Text("↑\(b.ahead)")
+                    }
+                    if b.behind > 0 {
+                        Text("↓\(b.behind)")
+                    }
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .help(trackTooltip(ahead: b.ahead, behind: b.behind))
+                .accessibilityLabel(trackTooltip(ahead: b.ahead, behind: b.behind))
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) {
+            model.requestCheckout(b)
+        }
+        .contextMenu {
+            if b.isLocal {
+                if !b.isCurrent {
+                    Button(model.localChanges.isEmpty ? "Checkout" : "Checkout…") {
+                        model.requestCheckout(b)
+                    }
+                }
+                Button("New Branch…") {
+                    model.pendingCreateBranchBase = .branch(b)
+                }
+                Button("Rename…") {
+                    model.pendingRenameBranch = b
+                }
+                Divider()
+                if !b.isCurrent {
+                    Button("Delete…", role: .destructive) {
+                        model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: false)
+                    }
+                }
+                if model.branches.filter({ !$0.isCurrent }).count > 1 {
+                    Button("Delete Multiple Branches…", role: .destructive) {
+                        model.pendingDeleteBranches = DeleteBranchesRequest(branches: b.isCurrent ? [] : [b], allowMultiSelect: true)
+                    }
+                }
+            } else {
+                Button("Checkout…") {
+                    model.requestCheckout(b)
+                }
+                Button("New Branch…") {
+                    model.pendingCreateBranchBase = .branch(b)
+                }
+                Divider()
+                Button("Delete…", role: .destructive) {
+                    model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: false)
+                }
+                if model.branches.filter({ !$0.isCurrent }).count > 1 {
+                    Button("Delete Multiple Branches…", role: .destructive) {
+                        model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: true)
+                    }
+                }
+            }
+        }
+        .tag(SidebarSelection.branch(b.id) as SidebarSelection?)
+    }
+
+    private func trackTooltip(ahead: Int, behind: Int) -> String {
+        var parts: [String] = []
+        if ahead > 0 { parts.append("\(ahead) ahead") }
+        if behind > 0 { parts.append("\(behind) behind") }
+        return parts.joined(separator: ", ") + " of upstream"
+    }
+}
