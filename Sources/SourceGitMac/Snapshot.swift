@@ -28,6 +28,7 @@ enum Snapshot {
         "merge-sheet",
         "add-remote-sheet",
         "set-upstream-sheet",
+        "stash-sheet",
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
@@ -262,6 +263,12 @@ enum Snapshot {
             if let branch = model.branches.first(where: { $0.isLocal && !$0.isCurrent }) ?? model.currentBranch {
                 model.activeSheet = .setUpstream(branch)
             }
+
+        case "stash-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            await model.loadLocalChanges()
+            model.activeSheet = .stash(nil)
 
         case "fetch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

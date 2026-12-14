@@ -77,6 +77,11 @@ struct ContentView: View {
                 model.activeSheet = .addRemote
             }
         }
+        .focusedSceneValue(\.stashAction) {
+            if model.url != nil, !model.localChanges.isEmpty {
+                model.activeSheet = .stash(nil)
+            }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 model.openRepository(url)
@@ -139,6 +144,11 @@ struct ContentView: View {
                 }
                 .disabled(model.url == nil || model.remotes.isEmpty || model.branches.filter({ !$0.isRemote }).isEmpty)
                 .help("Push commits to remote (⌘⇧P)")
+                Button("Stash", systemImage: "tray.and.arrow.down") {
+                    model.activeSheet = .stash(nil)
+                }
+                .disabled(model.url == nil || model.localChanges.isEmpty)
+                .help("Stash local changes (⌘⇧S)")
             }
             ToolbarSpacer(.fixed)
             ToolbarItemGroup {

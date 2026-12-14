@@ -377,7 +377,13 @@ Depends: S-002
 Screens: stash-sheet
 Acceptance:
 - [unit] Options include untracked and "only staged", same args as C#.
-Status: todo
+UX:
+- Flow: click Stash in toolbar, choose Repository > Stash Changes… (⌘⇧S), or right-click unstaged files > Stash Selected… -> pick after-stashing mode, optional message, and untracked/only-staged toggles -> click Stash -> working copy updates and reloads
+- Surface: sheet (StashSheet) routed through RepoSheet.stash([LocalChange]?)
+- States: toolbar/menu Stash disabled when no local changes exist; "Only staged" disabled or warns when no staged changes exist; "Include untracked" hidden when "Only staged" or specific files are selected; inline error on git failure
+- Words: "Stash Changes", "After Stashing" ("Discard changes", "Keep staged", "Keep all"), "Message", "Only staged changes", "Include untracked files", "Stash", "Cancel"
+- Access: labeled form controls, ⌘⇧S shortcut, Return stashes, Escape cancels
+Status: done
 
 ### S-024 Browse, apply and drop stashes
 As the user, I open the Stashes page, view a stash's changes, then apply, pop or drop it.

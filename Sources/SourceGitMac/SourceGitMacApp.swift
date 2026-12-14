@@ -43,6 +43,10 @@ struct AddRemoteActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
 
+struct StashActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 extension FocusedValues {
     var openRepositoryAction: (() -> Void)? {
         get { self[OpenRepositoryActionKey.self] }
@@ -93,6 +97,11 @@ extension FocusedValues {
         get { self[AddRemoteActionKey.self] }
         set { self[AddRemoteActionKey.self] = newValue }
     }
+
+    var stashAction: (() -> Void)? {
+        get { self[StashActionKey.self] }
+        set { self[StashActionKey.self] = newValue }
+    }
 }
 
 @main
@@ -131,6 +140,7 @@ struct SourceGitMacApp: App {
     @FocusedValue(\.newBranchAction) private var newBranchAction
     @FocusedValue(\.searchCommitsAction) private var searchCommitsAction
     @FocusedValue(\.addRemoteAction) private var addRemoteAction
+    @FocusedValue(\.stashAction) private var stashAction
 
     var body: some Scene {
         Window("SourceGit", id: "main") {
@@ -202,6 +212,13 @@ struct SourceGitMacApp: App {
                 Button("Add Remote…") {
                     addRemoteAction?()
                 }
+
+                Divider()
+
+                Button("Stash Changes…") {
+                    stashAction?()
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
             }
         }
 

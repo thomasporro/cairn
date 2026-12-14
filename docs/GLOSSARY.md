@@ -28,3 +28,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Checkout | Switch HEAD to a local Branch, or create a local tracking Branch from a remote Branch | switch to, activate, open branch |
 | Tag | A named pointer to a Commit, either lightweight or annotated with a message | label, release, version |
 | Merge | Combine another Branch into the current Branch | join, combine, integrate |
+| Stash | A saved snapshot of local changes stored off the branch so you can restore it later | shelf, shelve, savepoint |
