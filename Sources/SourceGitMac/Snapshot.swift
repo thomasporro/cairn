@@ -15,6 +15,7 @@ enum Snapshot {
     private static let allPages: [String] = [
         "welcome",
         "history",
+        "history-filtered",
         "history-search",
         "commit-detail",
         "working-copy",
@@ -115,6 +116,7 @@ enum Snapshot {
         model.pendingPushTag = nil
         model.pendingDeleteTag = nil
         model.pendingMergeBranch = nil
+        model.clearHistoryFilters()
         model.closeCommitSearch()
         model.showFetchSheet = false
         model.showPullSheet = false
@@ -141,6 +143,24 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             model.commitDetailTab = .changes
             model.diffSideBySide = false
+            await model.reload()
+            if let firstCommit = model.commits.first {
+                model.selectedCommit = firstCommit.id
+                await model.loadFiles()
+            }
+
+        case "history-filtered":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
+            model.diffSideBySide = false
+            await model.reload()
+            if let feature = model.branches.first(where: { $0.name == "feature/design-tokens" }) {
+                model.setHistoryFilter(pattern: feature.ref, type: .localBranch, mode: .included)
+            }
+            if let tag = model.tags.first {
+                model.setHistoryFilter(pattern: tag.name, type: .tag, mode: .included)
+            }
             await model.reload()
             if let firstCommit = model.commits.first {
                 model.selectedCommit = firstCommit.id

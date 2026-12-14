@@ -328,7 +328,13 @@ Screens: history
 Acceptance:
 - [unit] Filters map to the same `log` ref arguments as C#.
 - [unit] Filters survive a restart per repo.
-Status: todo
+UX:
+- Flow: right-click a Branch, folder, or Tag in sidebar -> "Include in History" or "Exclude from History" -> active filter strip appears above History and graph reloads -> click a chip's remove button or "Clear All" to reset -> filters persist per Repository across restarts
+- Surface: inline status icon on sidebar rows plus compact filter strip above History (changes filter state on screen)
+- States: no active filters hides the filter strip; included refs show eye icon; excluded refs show eye-slash icon; persisted per Repository in RepoUIStateStore
+- Words: "Include in History", "Exclude from History", "Clear Filter", "Clear All", tooltips "Included in History", "Excluded from History"
+- Access: distinct icons (eye / eye-slash) never color-only; VoiceOver labels describe ref name and filter mode
+Status: done
 
 ### S-021 Manage remotes
 As the user, I add, edit, prune and delete remotes.

@@ -112,10 +112,21 @@ public struct FileChange: Identifiable, Hashable, Sendable {
 public enum Log {
     static let format = "%H%x00%P%x00%D%x00%aN%x00%aE%x00%at%x00%s"
 
-    /// `ref` nil means every local branch, remote branch and tag.
-    public static func args(ref: String?, limit: Int = 2000) -> [String] {
-        ["log", "--no-show-signature", "--decorate=full", "--date-order", "-n", "\(limit)", "--format=\(format)"]
-            + (ref.map { [$0] } ?? ["--branches", "--remotes", "--tags", "HEAD"]) + ["--"]
+    /// `ref` nil means every local branch, remote branch and tag (or active `filters`).
+    public static func args(
+        ref: String?,
+        filters: [HistoryFilter] = [],
+        isInProgress: Bool = false,
+        limit: Int = 2000
+    ) -> [String] {
+        let refArgs: [String]
+        if let ref {
+            refArgs = [ref]
+        } else {
+            refArgs = HistoryFilter.buildLogRefArgs(filters: filters, isInProgress: isInProgress)
+        }
+        return ["log", "--no-show-signature", "--decorate=full", "--date-order", "-n", "\(limit)", "--format=\(format)"]
+            + refArgs + ["--"]
     }
 
     public static func parse(_ output: String) -> [Commit] {
