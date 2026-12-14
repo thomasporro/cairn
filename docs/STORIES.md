@@ -343,7 +343,13 @@ Screens: add-remote-sheet
 Acceptance:
 - [unit] URL validation accepts https, ssh and scp-style URLs.
 - [self] Adding a remote fetches it when asked.
-Status: todo
+UX:
+- Flow: click "+" next to Remote in sidebar or Repository > Add Remote… -> fill Name, URL, and optional Fetch toggle -> click Add Remote -> remote added (and fetched if checked) and sidebar reloads; right-click any Remote for Fetch, Prune, Edit…, or Delete…
+- Surface: sheets for Add Remote, Edit Remote, and Delete Remote (multi-field or destructive); immediate action for Fetch and Prune from context menu
+- States: live validation for remote name format/duplicates and remote URL format/duplicates; primary button disabled while invalid or running; inline error on git failure
+- Words: "Add Remote", "Edit Remote", "Delete Remote", "Prune", "Fetch immediately", "Without tags", "Remote URL"
+- Access: labeled fields, Return submits, Escape cancels, VoiceOver label on sidebar "+" button
+Status: done
 
 ### S-022 Set upstream
 As the user, I set or unset the tracking branch of a local branch.

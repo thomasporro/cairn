@@ -1,0 +1,109 @@
+import Foundation
+
+/// Remote URL validation and git remote commands, mirrors src/Models/Remote.cs and src/Commands/Remote.cs.
+public enum RemoteCommand {
+    private static let namePattern = #"^[A-Za-z0-9_\-\.]+$"#
+    private static let httpsPattern = #"^https?://[^/]+/.+[^/\.]$"#
+    private static let gitPattern = #"^git://[^/]+/.+[^/\.]$"#
+    private static let sshScpPattern = #"^[\w\-]+@[\w\.\-]+(\:[0-9]+)?:([a-zA-Z0-9~%][\w\-\./~%]*)?[a-zA-Z0-9](\.git)?$"#
+    private static let sshURLPattern = #"^ssh://([\w\-]+@)?[\w\.\-]+(\:[0-9]+)?/([a-zA-Z0-9~%][\w\-\./~%]*)?[a-zA-Z0-9](\.git)?$"#
+
+    private static func matches(_ value: String, pattern: String) -> Bool {
+        value.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    public static func isValidName(_ name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed == name else { return false }
+        return matches(trimmed, pattern: namePattern)
+    }
+
+    public static func isSSH(_ url: String) -> Bool {
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return matches(trimmed, pattern: sshScpPattern) || matches(trimmed, pattern: sshURLPattern)
+    }
+
+    public static func isValidURL(_ url: String) -> Bool {
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if matches(trimmed, pattern: httpsPattern)
+            || matches(trimmed, pattern: gitPattern)
+            || matches(trimmed, pattern: sshScpPattern)
+            || matches(trimmed, pattern: sshURLPattern)
+        {
+            return true
+        }
+        if trimmed.hasPrefix("file://") || trimmed.hasPrefix("./") || trimmed.hasPrefix("../") {
+            return true
+        }
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: trimmed, isDirectory: &isDir) && isDir.boolValue
+    }
+
+    public static func addArgs(name: String, url: String) -> [String] {
+        ["remote", "add", name, url]
+    }
+
+    public static func deleteArgs(name: String) -> [String] {
+        ["remote", "remove", name]
+    }
+
+    public static func renameArgs(from: String, to: String) -> [String] {
+        ["remote", "rename", from, to]
+    }
+
+    public static func pruneArgs(name: String) -> [String] {
+        ["remote", "prune", name]
+    }
+
+    public static func setURLArgs(name: String, url: String, isDelete: Bool = false, isPush: Bool = false) -> [String] {
+        var args = ["remote", "set-url"]
+        if isDelete { args.append("--delete") }
+        if isPush { args.append("--push") }
+        args.append(name)
+        args.append(url)
+        return args
+    }
+
+    public static func add(
+        name: String,
+        url: String,
+        fetch: Bool = true,
+        noTags: Bool = false,
+        in repo: URL
+    ) async throws {
+        _ = try await Git.run(addArgs(name: name, url: url), in: repo)
+        if fetch {
+            try await FetchCommand.fetch(remote: name, noTags: noTags, in: repo)
+        }
+    }
+
+    public static func edit(
+        original: Remote,
+        newName: String,
+        newURL: String,
+        resetPushURL: Bool = true,
+        in repo: URL
+    ) async throws {
+        var activeName = original.name
+        if newName != original.name {
+            _ = try await Git.run(renameArgs(from: original.name, to: newName), in: repo)
+            activeName = newName
+        }
+        if newURL != original.url {
+            _ = try await Git.run(setURLArgs(name: activeName, url: newURL), in: repo)
+        }
+        if resetPushURL, let pushURL = original.pushURL, !pushURL.isEmpty {
+            _ = try await Git.run(setURLArgs(name: activeName, url: pushURL, isDelete: true, isPush: true), in: repo)
+        }
+    }
+
+    public static func delete(name: String, in repo: URL) async throws {
+        _ = try await Git.run(deleteArgs(name: name), in: repo)
+    }
+
+    public static func prune(name: String, in repo: URL) async throws {
+        _ = try await Git.run(pruneArgs(name: name), in: repo)
+    }
+}
