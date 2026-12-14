@@ -1,0 +1,102 @@
+import GitCore
+import SwiftUI
+
+/// Changes between two revisions, or a revision and the working tree (C# `Views/RevisionCompare.axaml`).
+/// An empty revision stands for the working tree.
+struct CompareSheet: View {
+    @Bindable var model: RepoModel
+    @State var start: String
+    @State var end: String
+    let onDismiss: () -> Void
+
+    @State private var files: [FileChange]?
+    @State private var selectedFile: FileChange.ID?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Space.sm) {
+                revisionLabel(start)
+                Button("Swap", systemImage: "arrow.left.arrow.right") { swap(&start, &end) }
+                    .labelStyle(.iconOnly)
+                    .help("Swap the compare direction")
+                revisionLabel(end)
+                Spacer()
+                if let files {
+                    Text("\(files.count) \(files.count == 1 ? "file" : "files")").foregroundStyle(.secondary)
+                }
+                Button("Done", action: onDismiss).keyboardShortcut(.cancelAction)
+            }
+            .padding(Space.margin)
+            .gridProbe("compareHeader", area: "compareSheet")
+            Divider()
+            HSplitView {
+                fileList
+                    .frame(minWidth: Layout.fileHistoryListMin, idealWidth: Layout.fileHistoryListIdeal, maxWidth: Layout.fileHistoryListMax)
+                DiffView(target: files?.first { $0.id == selectedFile }.map { .revisions(base: start, target: end, file: $0) },
+                         repoURL: model.url, sideBySide: $model.diffSideBySide)
+                    .frame(minWidth: Layout.detailMin, maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(width: Layout.blameSheetWidth, height: Layout.blameSheetHeight)
+        .gridArea("compareSheet", inset: 0)
+        .task(id: "\(start)…\(end)") { await load() }
+    }
+
+    private func revisionLabel(_ revision: String) -> some View {
+        let commit = model.commits.first { $0.id == revision }
+        return HStack(spacing: Space.xs) {
+            Image(systemName: revision.isEmpty ? "pencil.and.list.clipboard" : "smallcircle.filled.circle")
+                .foregroundStyle(.secondary)
+            if revision.isEmpty {
+                Text("Working Tree").font(.headline)
+            } else {
+                Text(String(revision.prefix(10))).font(.headline.monospaced())
+                if let commit {
+                    Text(commit.subject).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                }
+            }
+        }
+        .frame(maxWidth: Layout.compareRevisionMaxWidth, alignment: .leading)
+        .help(commit?.subject ?? (revision.isEmpty ? "Working Tree" : revision))
+    }
+
+    @ViewBuilder
+    private var fileList: some View {
+        if let errorMessage {
+            ContentUnavailableView("Compare Failed", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+        } else if let files {
+            List(files, selection: $selectedFile) { f in
+                HStack(spacing: Space.sm) {
+                    Text(f.status)
+                        .font(.caption.monospaced().bold())
+                        .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
+                        .background(SemanticColor.badgeFill(for: SemanticColor.forStatus(f.status)),
+                                    in: RoundedRectangle(cornerRadius: Radius.badge))
+                        .foregroundStyle(SemanticColor.forStatus(f.status))
+                    Text(f.path).lineLimit(1).truncationMode(.middle).help(f.path)
+                }
+                .tag(f.id)
+            }
+            .listStyle(.inset)
+            .overlay {
+                if files.isEmpty { ContentUnavailableView("No Changes", systemImage: "equal") }
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func load() async {
+        guard let url = model.url else { return }
+        do {
+            let loaded = try await CompareRevisions.load(start: start, end: end, in: url)
+            files = loaded
+            if selectedFile == nil || !loaded.contains(where: { $0.id == selectedFile }) {
+                selectedFile = loaded.first?.id
+            }
+        } catch {
+            errorMessage = "\(error)"
+        }
+    }
+}
