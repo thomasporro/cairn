@@ -1,11 +1,19 @@
+import AppKit
+import GitCore
 import SwiftUI
 
-/// Settings > Appearance: the accent color. Light and dark mode follow the Mac.
+/// Settings > Appearance: light/dark, accent color, and the code font.
 struct AppearanceSettings: View {
     @Bindable private var store = ThemeStore.shared
+    @Bindable private var settings = AppSettings.shared
 
     var body: some View {
         Section {
+            Picker("Theme", selection: $settings.value.theme) {
+                Text("Match System").tag(AppPreferences.Theme.system)
+                Text("Light").tag(AppPreferences.Theme.light)
+                Text("Dark").tag(AppPreferences.Theme.dark)
+            }
             AccentPreview()
                 .padding(.vertical, Space.xs)
             LabeledContent("Accent color") {
@@ -23,6 +31,26 @@ struct AppearanceSettings: View {
                 }
             }
         }
+        Section("Editor Font") {
+            Picker("Font", selection: $settings.value.monospaceFontFamily) {
+                Text("System Monospaced").tag("")
+                Divider()
+                ForEach(Self.monospacedFamilies, id: \.self) { Text($0).tag($0) }
+            }
+            Stepper(value: $settings.value.editorFontSize, in: 9...24, step: 1) {
+                LabeledContent("Size", value: "\(Int(settings.value.editorFontSize)) pt")
+            }
+            Text("let greeting = \"Hello, SourceGit\"")
+                .font(settings.codeFont)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension AppearanceSettings {
+    /// Installed fixed-pitch font families, read once.
+    static let monospacedFamilies: [String] = NSFontManager.shared.availableFontFamilies.filter { family in
+        NSFont(name: family, size: 13).map { $0.isFixedPitch || $0.fontDescriptor.symbolicTraits.contains(.monoSpace) } ?? false
     }
 }
 

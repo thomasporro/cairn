@@ -124,9 +124,3 @@ final class LauncherModel {
         try? sessionStore.save(TabSession(paths: pages.map { $0.url?.path }, activeIndex: activeIndex))
     }
 }
-
-/// UserDefaults keys shared by more than one view.
-enum AppDefaults {
-    static let defaultCloneDirKey = "defaultCloneDir"
-    static var defaultCloneDir: String { FileManager.default.homeDirectoryForCurrentUser.path }
-}

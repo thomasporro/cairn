@@ -122,6 +122,7 @@ enum Snapshot {
             }
 
             if only == nil || only?.contains("settings") == true {
+                await checkGitIdentity()
                 let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
                 openSettings()
                 try? await Task.sleep(for: .seconds(0.9))
@@ -170,6 +171,20 @@ enum Snapshot {
         walk(NSApp.mainMenu)
         let missing = expected.filter { key, mods in !found.contains { $0.0 == key && $0.1 == mods } }
         print("SELF C# hotkeys in menus: \(missing.isEmpty ? "PASS" : "FAIL missing \(missing.map { "\($0.1.rawValue)+\($0.0.unicodeScalars.map { String($0.value, radix: 16) })" })")")
+    }
+
+    /// Settings > Git writes `git config --global`, here redirected to a /tmp file by APP_STORE.
+    private static func checkGitIdentity() async {
+        guard let file = AppSettings.shared.globalGitConfig, file.path.hasPrefix("/tmp") || file.path.hasPrefix("/private") else {
+            print("SELF git identity writes global config: FAIL (no /tmp GIT_CONFIG_GLOBAL)")
+            return
+        }
+        try? FileManager.default.removeItem(at: file)
+        try? await GitConfig.set("user.name", "Snapshot User", globalFile: file)
+        try? await GitConfig.set("user.email", "snapshot@example.com", globalFile: file)
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let ok = text.contains("name = Snapshot User") && text.contains("email = snapshot@example.com")
+        print("SELF git identity writes global config: \(ok ? "PASS" : "FAIL")")
     }
 
     /// After init, the folder opens as a repository with an empty history.
@@ -251,7 +266,7 @@ enum Snapshot {
 
         case "image-diff", "image-diff-swipe", "image-diff-blend":
             let mode: ImageDiffMode = page.hasSuffix("swipe") ? .swipe : page.hasSuffix("blend") ? .blend : .sideBySide
-            UserDefaults.standard.set(mode.rawValue, forKey: "imageDiffMode")
+            AppSettings.shared.value.imageDiffMode = mode.rawValue
             if model.url != SeedData.imageRepoURL {
                 await SeedData.prepareImageRepo()
                 model.openRepository(SeedData.imageRepoURL)
@@ -296,7 +311,7 @@ enum Snapshot {
 
         case "clone-sheet":
             // Real clone so the sheet shows live git output.
-            UserDefaults.standard.set(NSTemporaryDirectory(), forKey: AppDefaults.defaultCloneDirKey)
+            AppSettings.shared.value.defaultCloneDir = NSTemporaryDirectory()
             try? FileManager.default.removeItem(atPath: NSTemporaryDirectory() + "t3code")
             launcherForSnapshot?.sheet = .clone(url: "https://github.com/pingdotgg/t3code", start: true)
             try? await Task.sleep(for: .seconds(2))

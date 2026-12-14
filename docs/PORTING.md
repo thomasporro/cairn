@@ -46,5 +46,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-039: Clone sheet with live git output (`GitCore/CloneCommand.swift`, `CloneSheet.swift`).
 - S-040: Init a repository when opening a plain folder (`GitCore/InitCommand.swift`, `InitSheet.swift`).
 - S-041: Welcome page groups, drag into group, rename, scan folder (`GitCore/RepositoryGroups.swift`, `RepoModel+Groups.swift`, `WelcomeView.swift`).
+- S-042: Preferences: theme, editor font, git identity, clone folder, merge tool, terminal, editor (`GitCore/Preferences.swift`, `AppSettings.swift`, `SettingsView.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.

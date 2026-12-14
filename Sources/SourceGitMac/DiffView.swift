@@ -429,7 +429,7 @@ private struct UnifiedDiffLineRow: View {
                 .padding(.trailing, Space.sm)
             }
         }
-        .font(.system(.body, design: .monospaced))
+        .font(AppSettings.shared.codeFont)
         .padding(.vertical, 1)
         .background(backgroundColor)
         .contentShape(Rectangle())
@@ -480,7 +480,7 @@ private struct SideBySideDiffBody: View {
                     if row.old?.type == .indicator {
                         HStack {
                             Text(row.old?.content ?? "")
-                                .font(.system(.body, design: .monospaced))
+                                .font(AppSettings.shared.codeFont)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, Space.sm)
                                 .padding(.vertical, 2)
@@ -529,7 +529,7 @@ private struct SideBySideDiffBody: View {
 
             Spacer(minLength: Space.xs)
         }
-        .font(.system(.body, design: .monospaced))
+        .font(AppSettings.shared.codeFont)
         .padding(.vertical, 1)
         .background(cellBackground(for: line?.type))
     }
