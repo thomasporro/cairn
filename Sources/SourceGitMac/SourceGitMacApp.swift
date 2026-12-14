@@ -15,6 +15,10 @@ struct ShowHistoryActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
 
+struct ShowStashesActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 struct FocusCommitMessageActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
@@ -61,6 +65,11 @@ extension FocusedValues {
     var showHistoryAction: (() -> Void)? {
         get { self[ShowHistoryActionKey.self] }
         set { self[ShowHistoryActionKey.self] = newValue }
+    }
+
+    var showStashesAction: (() -> Void)? {
+        get { self[ShowStashesActionKey.self] }
+        set { self[ShowStashesActionKey.self] = newValue }
     }
 
     var focusCommitMessageAction: (() -> Void)? {
@@ -133,6 +142,7 @@ struct SourceGitMacApp: App {
     @FocusedValue(\.openRepositoryAction) private var openRepositoryAction
     @FocusedValue(\.showLocalChangesAction) private var showLocalChangesAction
     @FocusedValue(\.showHistoryAction) private var showHistoryAction
+    @FocusedValue(\.showStashesAction) private var showStashesAction
     @FocusedValue(\.focusCommitMessageAction) private var focusCommitMessageAction
     @FocusedValue(\.fetchAction) private var fetchAction
     @FocusedValue(\.pullAction) private var pullAction
@@ -173,6 +183,11 @@ struct SourceGitMacApp: App {
                     showHistoryAction?()
                 }
                 .keyboardShortcut("2", modifiers: [.command])
+
+                Button("Stashes") {
+                    showStashesAction?()
+                }
+                .keyboardShortcut("3", modifiers: [.command])
 
                 Divider()
 

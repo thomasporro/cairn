@@ -19,6 +19,7 @@ enum Snapshot {
         "history-search",
         "commit-detail",
         "working-copy",
+        "stashes",
         "diff-side-by-side",
         "discard-sheet",
         "checkout-sheet",
@@ -193,6 +194,15 @@ enum Snapshot {
                 model.selectUnstaged([modified.id])
             }
             model.commitMessage = "Add design tokens for M1 views"
+
+        case "stashes":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .stashes
+            model.diffSideBySide = false
+            await model.reload()
+            model.selectedStash = model.stashes.first?.id
+            await model.loadStashChanges()
+            model.selectedStashChange = model.stashChanges.first?.id
 
         case "diff-side-by-side":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

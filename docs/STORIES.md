@@ -394,7 +394,13 @@ Acceptance:
 - [unit] Stash list parser reads name, message, date and parents.
 - [snap] Stash list + changed files + diff.
 - [self] "Clear all" asks for confirmation.
-Status: todo
+UX:
+- Flow: click Stashes in sidebar (or ⌘3) -> browse/filter stashes on top, inspect changed files below, view diff on the right -> Apply… (sheet with Restore index / Drop after apply), Pop, Drop… (confirmation), or Clear All… (confirmation)
+- Surface: Stashes workspace view in middle column + DiffView in detail column; sheets for Apply Stash, Drop Stash, and Clear All Stashes via RepoSheet
+- States: empty state when no stashes exist; search filter narrows visible stashes; selecting a stash loads tracked + untracked files and auto-selects the first file
+- Words: "Stashes", "Changed Files", "Filter stashes", "Clear All", "Apply…", "Pop", "Drop…", "Restore index", "Drop after applying"
+- Access: ⌘3 navigates to Stashes, keyboard list navigation, accessible labels on action buttons
+Status: done
 
 ### S-025 Cherry-pick and revert
 As the user, I cherry-pick or revert a commit from its context menu.

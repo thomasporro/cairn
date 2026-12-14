@@ -8,89 +8,44 @@ struct ContentView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Group {
-            if model.url == nil {
-                WelcomeView(
-                    entries: model.recentRepositories,
-                    onOpenRepository: { entry in
-                        model.openRepository(entry.url)
-                    },
-                    onPickRepository: {
-                        importing = true
-                    },
-                    onRemove: { entry in
-                        model.removeRecentRepository(entry)
-                    }
-                )
-            } else {
-                repositoryView
+        rootContent
+            .frame(
+                minWidth: Layout.windowMinWidth,
+                idealWidth: Layout.windowDefaultWidth,
+                minHeight: Layout.windowMinHeight,
+                idealHeight: Layout.windowDefaultHeight
+            )
+            .modifier(ViewCommandsBridge(model: model, importing: $importing))
+            .modifier(RepoCommandsBridge(model: model))
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result {
+                    model.openRepository(url)
+                }
             }
-        }
-        .frame(
-            minWidth: Layout.windowMinWidth,
-            idealWidth: Layout.windowDefaultWidth,
-            minHeight: Layout.windowMinHeight,
-            idealHeight: Layout.windowDefaultHeight
-        )
-        .focusedSceneValue(\.openRepositoryAction) {
-            importing = true
-        }
-        .focusedSceneValue(\.showLocalChangesAction) {
-            if model.url != nil { model.sidebarSelection = .localChanges }
-        }
-        .focusedSceneValue(\.showHistoryAction) {
-            if model.url != nil { model.sidebarSelection = .allBranches }
-        }
-        .focusedSceneValue(\.focusCommitMessageAction) {
-            if model.url != nil {
-                model.sidebarSelection = .localChanges
-                model.focusCommitMessageToken += 1
+            .task(id: model.historyKey) { await model.reload() }
+            .task(id: model.selectedCommit) { await model.loadFiles() }
+            .onAppear {
+                Snapshot.runIfRequested(model: model, openSettings: openSettings)
             }
-        }
-        .focusedSceneValue(\.fetchAction) {
-            if model.url != nil, !model.remotes.isEmpty {
-                model.activeSheet = .fetch
-            }
-        }
-        .focusedSceneValue(\.pullAction) {
-            if model.url != nil, !model.remotes.isEmpty, model.currentBranch != nil {
-                model.activeSheet = .pull
-            }
-        }
-        .focusedSceneValue(\.pushAction) {
-            if model.url != nil, !model.remotes.isEmpty, !model.branches.filter({ !$0.isRemote }).isEmpty {
-                model.activeSheet = .push
-            }
-        }
-        .focusedSceneValue(\.newBranchAction) {
-            if model.url != nil {
-                model.requestCreateBranchFromHead()
-            }
-        }
-        .focusedSceneValue(\.searchCommitsAction) {
-            if model.url != nil {
-                model.openCommitSearch()
-            }
-        }
-        .focusedSceneValue(\.addRemoteAction) {
-            if model.url != nil {
-                model.activeSheet = .addRemote
-            }
-        }
-        .focusedSceneValue(\.stashAction) {
-            if model.url != nil, !model.localChanges.isEmpty {
-                model.activeSheet = .stash(nil)
-            }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result {
-                model.openRepository(url)
-            }
-        }
-        .task(id: model.historyKey) { await model.reload() }
-        .task(id: model.selectedCommit) { await model.loadFiles() }
-        .onAppear {
-            Snapshot.runIfRequested(model: model, openSettings: openSettings)
+    }
+
+    @ViewBuilder
+    private var rootContent: some View {
+        if model.url == nil {
+            WelcomeView(
+                entries: model.recentRepositories,
+                onOpenRepository: { entry in
+                    model.openRepository(entry.url)
+                },
+                onPickRepository: {
+                    importing = true
+                },
+                onRemove: { entry in
+                    model.removeRecentRepository(entry)
+                }
+            )
+        } else {
+            repositoryView
         }
     }
 
@@ -101,6 +56,9 @@ struct ContentView: View {
             if model.sidebarSelection == .localChanges {
                 LocalChangesView(model: model)
                     .navigationSplitViewColumnWidth(min: Layout.localChangesMin, ideal: Layout.localChangesIdeal)
+            } else if model.sidebarSelection == .stashes {
+                StashesView(model: model)
+                    .navigationSplitViewColumnWidth(min: Layout.localChangesMin, ideal: Layout.localChangesIdeal)
             } else {
                 HistoryView(model: model)
                     .navigationSplitViewColumnWidth(min: Layout.historyMin, ideal: Layout.historyIdeal)
@@ -108,6 +66,9 @@ struct ContentView: View {
         } detail: {
             if model.sidebarSelection == .localChanges {
                 DiffView(target: model.activeLocalDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
+                    .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
+            } else if model.sidebarSelection == .stashes {
+                DiffView(target: model.activeStashDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
                     .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
             } else {
                 CommitDetailView(model: model)
@@ -160,5 +121,75 @@ struct ContentView: View {
         .sheet(item: $model.activeSheet) { sheet in
             RepoSheetContent(sheet: sheet, model: model)
         }
+    }
+}
+
+private struct ViewCommandsBridge: ViewModifier {
+    var model: RepoModel
+    @Binding var importing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusedSceneValue(\.openRepositoryAction) {
+                importing = true
+            }
+            .focusedSceneValue(\.showLocalChangesAction) {
+                if model.url != nil { model.sidebarSelection = .localChanges }
+            }
+            .focusedSceneValue(\.showHistoryAction) {
+                if model.url != nil { model.sidebarSelection = .allBranches }
+            }
+            .focusedSceneValue(\.showStashesAction) {
+                if model.url != nil { model.sidebarSelection = .stashes }
+            }
+            .focusedSceneValue(\.focusCommitMessageAction) {
+                if model.url != nil {
+                    model.sidebarSelection = .localChanges
+                    model.focusCommitMessageToken += 1
+                }
+            }
+            .focusedSceneValue(\.searchCommitsAction) {
+                if model.url != nil {
+                    model.openCommitSearch()
+                }
+            }
+    }
+}
+
+private struct RepoCommandsBridge: ViewModifier {
+    var model: RepoModel
+
+    func body(content: Content) -> some View {
+        content
+            .focusedSceneValue(\.fetchAction) {
+                if model.url != nil, !model.remotes.isEmpty {
+                    model.activeSheet = .fetch
+                }
+            }
+            .focusedSceneValue(\.pullAction) {
+                if model.url != nil, !model.remotes.isEmpty, model.currentBranch != nil {
+                    model.activeSheet = .pull
+                }
+            }
+            .focusedSceneValue(\.pushAction) {
+                if model.url != nil, !model.remotes.isEmpty, !model.branches.filter({ !$0.isRemote }).isEmpty {
+                    model.activeSheet = .push
+                }
+            }
+            .focusedSceneValue(\.newBranchAction) {
+                if model.url != nil {
+                    model.requestCreateBranchFromHead()
+                }
+            }
+            .focusedSceneValue(\.addRemoteAction) {
+                if model.url != nil {
+                    model.activeSheet = .addRemote
+                }
+            }
+            .focusedSceneValue(\.stashAction) {
+                if model.url != nil, !model.localChanges.isEmpty {
+                    model.activeSheet = .stash(nil)
+                }
+            }
     }
 }

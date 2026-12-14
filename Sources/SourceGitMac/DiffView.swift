@@ -18,6 +18,8 @@ struct DiffView: View {
             targetKey = "local|\(isStaged)|\(change.path)|\(change.index.rawValue)|\(change.workTree.rawValue)"
         case .commit(let commit, let file):
             targetKey = "commit|\(commit.sha)|\(file.path)"
+        case .revisions(let base, let target, let file):
+            targetKey = "revisions|\(base)|\(target)|\(file.path)"
         case nil:
             targetKey = "none"
         }

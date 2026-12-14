@@ -148,11 +148,13 @@ public struct DiffResult: Hashable, Sendable {
 public enum DiffTarget: Hashable, Sendable {
     case local(LocalChange, isStaged: Bool)
     case commit(Commit, FileChange)
+    case revisions(base: String, target: String, file: FileChange)
 
     public var path: String {
         switch self {
         case .local(let change, _): change.path
         case .commit(_, let file): file.path
+        case .revisions(_, _, let file): file.path
         }
     }
 
@@ -160,6 +162,7 @@ public enum DiffTarget: Hashable, Sendable {
         switch self {
         case .local(let change, _): change.originalPath
         case .commit(_, let file): file.originalPath
+        case .revisions(_, _, let file): file.originalPath
         }
     }
 
@@ -215,6 +218,13 @@ public enum TextDiffCommand {
         case .commit(let commit, let file):
             let base = commit.parents.first ?? (commit.sha.count == 40 ? emptyTreeSHA1 : emptyTreeSHA256)
             result += [base, commit.sha, "--"]
+            if !file.originalPath.isEmpty {
+                result.append(file.originalPath)
+            }
+            result.append(file.path)
+
+        case .revisions(let base, let target, let file):
+            result += [base, target, "--"]
             if !file.originalPath.isEmpty {
                 result.append(file.originalPath)
             }
@@ -458,6 +468,12 @@ public enum TextDiffCommand {
                 oldSize = 0
             }
             let newSize = await objectSize(spec: "\(commit.sha):\(file.path)", in: repo)
+            return BinaryDiffInfo(oldSize: oldSize, newSize: newSize)
+
+        case .revisions(let base, let target, let file):
+            let oldPath = file.originalPath.isEmpty ? file.path : file.originalPath
+            let oldSize = await objectSize(spec: "\(base):\(oldPath)", in: repo)
+            let newSize = await objectSize(spec: "\(target):\(file.path)", in: repo)
             return BinaryDiffInfo(oldSize: oldSize, newSize: newSize)
         }
     }
