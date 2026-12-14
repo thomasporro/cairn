@@ -7,6 +7,7 @@ enum SeedData {
     static let rootRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-repo")
     static let remoteURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-remote.git")
     static let secondRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-docs")
+    static let conflictRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-conflict")
     static let missingRepoPath = "/tmp/SourceGit-archived-project"
 
     static func prepareIfRequested() async -> URL? {
@@ -16,7 +17,7 @@ enum SeedData {
         }
 
         let fm = FileManager.default
-        for url in [rootRepoURL, remoteURL, secondRepoURL] {
+        for url in [rootRepoURL, remoteURL, secondRepoURL, conflictRepoURL] {
             try? fm.removeItem(at: url)
         }
 
@@ -183,6 +184,24 @@ enum SeedData {
             // Second valid repo for Welcome list
             try fm.createDirectory(at: secondRepoURL, withIntermediateDirectories: true)
             _ = try await Git.run(["init", "--initial-branch=main"], in: secondRepoURL)
+
+            // Disposable repo paused mid-merge with an unresolved conflict for `working-copy-conflict` snapshot
+            try fm.createDirectory(at: conflictRepoURL, withIntermediateDirectories: true)
+            _ = try await Git.run(["init", "--initial-branch=main"], in: conflictRepoURL)
+            _ = try await Git.run(["config", "user.name", "Alex Rivera"], in: conflictRepoURL)
+            _ = try await Git.run(["config", "user.email", "alex@sourcegit.dev"], in: conflictRepoURL)
+            try "let theme = \"default\"\n".write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["add", "-A"], in: conflictRepoURL)
+            _ = try await Git.run(["commit", "-m", "Initial theme"], in: conflictRepoURL)
+            _ = try await Git.run(["checkout", "-b", "feature/accent-picker"], in: conflictRepoURL)
+            try "let theme = \"graphite\"\n".write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["add", "-A"], in: conflictRepoURL)
+            _ = try await Git.run(["commit", "-m", "Switch default accent to graphite"], in: conflictRepoURL)
+            _ = try await Git.run(["checkout", "main"], in: conflictRepoURL)
+            try "let theme = \"ocean\"\n".write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["add", "-A"], in: conflictRepoURL)
+            _ = try await Git.run(["commit", "-m", "Switch default accent to ocean"], in: conflictRepoURL)
+            _ = try? await Git.run(["merge", "feature/accent-picker"], in: conflictRepoURL)
 
             // Populate test recent store with 2 valid repos + 1 missing repo
             let store = RecentRepositoryStore(fileURL: URL(fileURLWithPath: storePath))

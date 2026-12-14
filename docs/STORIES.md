@@ -425,7 +425,13 @@ Acceptance:
 - [snap] Banner names the operation with Continue and Abort buttons.
 - [self] "Use mine" / "Use theirs" resolves a file and stages it.
 - [manual] External merge tool from settings opens on the file.
-Status: todo
+UX:
+- Flow: during merge/rebase/cherry-pick/revert, Local Changes shows an operation banner (Continue, Skip when applicable, Abort); selecting a conflicted file shows ConflictDetailView with marker/reason, Mine/Theirs info, "Use Mine", "Use Theirs", and "Open Merge Tool" (configured in Settings > Tools)
+- Surface: inline operation banner in Local Changes + inline ConflictDetailView in detail column + Tools tab in Settings
+- States: Continue disabled while unresolved conflicts remain; Use Mine / Use Theirs resolves and stages immediately; error banner if merge tool is unconfigured or fails
+- Words: "<Operation> in progress", "Continue", "Skip", "Abort", "Use Mine", "Use Theirs", "Open Merge Tool", "External Merge Tool"
+- Access: conflict badge + marker + description (never color alone); VoiceOver labels on banner and resolution buttons
+Status: done
 
 ### S-027 Reset current branch
 As the user, I reset the current branch to a commit (soft, mixed, hard).

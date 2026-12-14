@@ -31,3 +31,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Stash | A saved snapshot of local changes stored off the branch so you can restore it later | shelf, shelve, savepoint |
 | Cherry-Pick | Apply the changes from one or more existing Commits onto the current Branch | copy commit, transplant |
 | Revert | Create a new Commit that undoes the changes of an earlier Commit | undo, rollback, discard |
+| Conflict | A file whose changes from two commits overlap and must be resolved before continuing | clash, collision |
