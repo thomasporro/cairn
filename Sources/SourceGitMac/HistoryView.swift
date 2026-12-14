@@ -62,6 +62,12 @@ struct HistoryView: View {
                                         Button("Revert…") {
                                             model.activeSheet = .revert(commit)
                                         }
+                                        if let current = model.currentBranch {
+                                            Divider()
+                                            Button("Reset \(current.name) to Here…") {
+                                                model.activeSheet = .reset(commit)
+                                            }
+                                        }
                                     }
                                 }
                             }
