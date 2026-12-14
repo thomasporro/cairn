@@ -235,7 +235,13 @@ Screens: create-branch-sheet
 Acceptance:
 - [unit] Name validation rejects invalid ref names (same regex as C#).
 - [snap] Sheet shows the base (branch, commit or tag).
-Status: todo
+UX:
+- Flow: Repository > New Branch… (⌘⇧N), sidebar branch context menu "New Branch…", or commit context menu "Create Branch…" -> sheet shows Based On and Name -> Return creates (and optionally checks out) Branch -> sidebar and History reload
+- Surface: sheet (short task that must finish or cancel)
+- States: invalid or duplicate branch name shows inline hint and disables Create unless Overwrite is enabled; Local Changes radio appears when Checkout is on and working copy is dirty
+- Words: title "Create Branch", "Based On", "Name", "Checkout after creating", "Overwrite existing branch", buttons "Create" and "Cancel"
+- Access: Return confirms, Escape cancels; menu bar shortcut ⌘⇧N; validation error announced inline
+Status: done
 
 ### S-015 Rename and delete branches
 As the user, I rename or delete a branch from its context menu.
