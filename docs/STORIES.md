@@ -439,7 +439,13 @@ Ref: Commands/Reset.cs, ViewModels/Reset.cs, Views/Reset.axaml
 Screens: reset-sheet
 Acceptance:
 - [snap] Hard mode shows a data-loss warning.
-Status: todo
+UX:
+- Flow: right-click a Commit in History -> "Reset <branch> to Here…" -> pick Soft, Mixed (default), or Hard -> review mode description (and data-loss warning for Hard) -> click Reset -> reloads History and Local Changes
+- Surface: sheet (ResetSheet) routed through RepoSheet.reset(Commit, ResetMode)
+- States: Soft keeps staged and working files; Mixed unstages but keeps working files; Hard shows prominent warning banner and destructive primary button; inline error on failure
+- Words: "Reset Current Branch", "Branch", "Move To", "Mode" ("Soft", "Mixed", "Hard"), "Hard reset permanently discards all uncommitted changes and cannot be undone.", "Reset", "Cancel"
+- Access: labeled controls, warning icon paired with text, Return resets, Escape cancels
+Status: done
 
 ### S-028 Rebase
 As the user, I rebase the current branch onto another branch or commit.

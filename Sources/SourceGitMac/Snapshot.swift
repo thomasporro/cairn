@@ -32,6 +32,7 @@ enum Snapshot {
         "set-upstream-sheet",
         "stash-sheet",
         "cherry-pick-sheet",
+        "reset-sheet",
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
@@ -296,6 +297,14 @@ enum Snapshot {
             await model.reload()
             if let mergeCommit = model.commits.first(where: { $0.parents.count > 1 }) ?? model.commits.first {
                 model.activeSheet = .cherryPick([mergeCommit])
+            }
+
+        case "reset-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            if let commit = model.commits.dropFirst().first ?? model.commits.first {
+                model.activeSheet = .reset(commit, initialMode: .hard)
             }
 
         case "fetch-sheet":
