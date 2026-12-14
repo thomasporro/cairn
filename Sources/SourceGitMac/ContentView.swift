@@ -179,6 +179,7 @@ struct ContentView: View {
                 Button("Open Repository…", systemImage: "folder") { importing = true }
                     .help("Open Repository… (⌘⇧O)")
             }
+            ToolbarSpacer(.fixed)
             ToolbarItemGroup {
                 Button("Fetch", systemImage: "arrow.down.circle") {
                     if NSEvent.modifierFlags.contains(.option) {
@@ -200,6 +201,7 @@ struct ContentView: View {
                 .disabled(model.url == nil || model.remotes.isEmpty || model.branches.filter({ !$0.isRemote }).isEmpty)
                 .help("Push commits to remote (⌘⇧P)")
             }
+            ToolbarSpacer(.fixed)
             ToolbarItemGroup {
                 Button("Reload", systemImage: "arrow.clockwise") { Task { await model.reload() } }
                     .disabled(model.url == nil)

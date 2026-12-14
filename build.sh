@@ -52,7 +52,7 @@ codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing si
 echo "installed $app (signed: ${identity})"
 
 if [[ " $* " == *" --open "* ]]; then
-  osascript -e "quit app \"$name\"" 2>/dev/null || true
+  pkill -f "^$app/Contents/MacOS/$name" 2>/dev/null || true
   sleep 0.5
   open "$app"
 fi

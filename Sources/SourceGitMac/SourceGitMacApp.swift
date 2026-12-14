@@ -81,7 +81,17 @@ enum SourceGitLauncher {
     }
 }
 
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
 struct SourceGitMacApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = RepoModel()
 
     @FocusedValue(\.openRepositoryAction) private var openRepositoryAction
@@ -92,13 +102,8 @@ struct SourceGitMacApp: App {
     @FocusedValue(\.pullAction) private var pullAction
     @FocusedValue(\.pushAction) private var pushAction
 
-    init() {
-        // Needed when launched via `swift run` (no app bundle), otherwise no Dock icon or focus.
-        NSApplication.shared.setActivationPolicy(.regular)
-    }
-
     var body: some Scene {
-        WindowGroup("SourceGit") {
+        Window("SourceGit", id: "main") {
             ContentView(model: model)
                 .themed()
                 .overlay {
@@ -106,9 +111,9 @@ struct SourceGitMacApp: App {
                         GridOverlay()
                     }
                 }
-                .onAppear { NSApplication.shared.activate() }
         }
         .defaultSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight)
+        .windowToolbarStyle(.unified)
         .commands {
             SidebarCommands()
             ToolbarCommands()
@@ -158,5 +163,6 @@ struct SourceGitMacApp: App {
             SettingsView(model: model)
                 .themed()
         }
+        .windowResizability(.contentSize)
     }
 }

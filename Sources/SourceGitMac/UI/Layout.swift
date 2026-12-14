@@ -42,7 +42,7 @@ enum Layout {
     static let authorColumnIdeal: CGFloat = 100
     static let dateColumnMin: CGFloat = 96
     static let dateColumnIdeal: CGFloat = 116
-    static let shaColumnWidth: CGFloat = 76
+    static let shaColumnWidth: CGFloat = 84
 
     // Diff & list metrics
     static let diffMinWidth: CGFloat = 480
