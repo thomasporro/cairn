@@ -19,6 +19,11 @@ struct HistoryView: View {
                         .gridProbe("commitSearch", area: "history")
                 }
 
+                if model.sidebarSelection == .allBranches && !model.uiState.historyFilters.isEmpty {
+                    activeFiltersBar
+                        .gridProbe("historyFilters", area: "history")
+                }
+
                 columnHeader
                     .gridProbe("historyHeader", area: "history")
 
@@ -103,6 +108,58 @@ struct HistoryView: View {
         .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
         .gridProbe("localChangesBar", area: "history")
+    }
+
+    private var activeFiltersBar: some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Space.xs) {
+                    ForEach(model.uiState.historyFilters) { filter in
+                        HStack(spacing: Space.xs) {
+                            Image(systemName: filter.mode == .included ? "eye.fill" : "eye.slash")
+                                .font(.caption2)
+                            Text(filter.displayName)
+                                .font(.caption)
+                                .lineLimit(1)
+                            Button {
+                                model.removeHistoryFilter(filter)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.caption2)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Remove filter")
+                            .accessibilityLabel("Remove \(filter.displayName) filter")
+                        }
+                        .padding(.horizontal, Space.sm)
+                        .padding(.vertical, Space.xs)
+                        .foregroundStyle(filter.mode == .included ? Palette.accentText : SemanticColor.warning)
+                        .background(
+                            filter.mode == .included ? Surface.refFill : Surface.warningFill,
+                            in: Capsule()
+                        )
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: Space.xs)
+
+            Button("Clear All") {
+                model.clearHistoryFilters()
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, Space.xs)
+        .frame(height: 32)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var columnHeader: some View {

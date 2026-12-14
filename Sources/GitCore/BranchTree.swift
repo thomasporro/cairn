@@ -174,17 +174,14 @@ public enum BranchTree {
 /// Persisted per-repository sidebar expand states and history filter preferences.
 public struct RepoUIState: Codable, Equatable, Sendable {
     public var expandedNodes: Set<String>
-    public var includedRefs: Set<String>
-    public var excludedRefs: Set<String>
+    public var historyFilters: [HistoryFilter]
 
     public init(
         expandedNodes: Set<String> = [],
-        includedRefs: Set<String> = [],
-        excludedRefs: Set<String> = []
+        historyFilters: [HistoryFilter] = []
     ) {
         self.expandedNodes = expandedNodes
-        self.includedRefs = includedRefs
-        self.excludedRefs = excludedRefs
+        self.historyFilters = historyFilters
     }
 }
 

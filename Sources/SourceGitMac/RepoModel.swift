@@ -118,7 +118,8 @@ final class RepoModel {
         case .branch(let ref): branchPart = ref
         default: branchPart = "*"
         }
-        return "\(url?.path ?? "")|\(branchPart)"
+        let filterPart = uiState.historyFilters.map { "\($0.id)=\($0.mode.rawValue)" }.joined(separator: ",")
+        return "\(url?.path ?? "")|\(branchPart)|\(filterPart)"
     }
 
     var currentBranch: Branch? {
@@ -236,7 +237,8 @@ final class RepoModel {
             async let branchesOut = Git.run(Branches.args, in: url)
             async let remotesOut = Git.run(Remotes.args, in: url)
             async let tagsOut = TagCommand.list(in: url)
-            async let logOut = Git.run(Log.args(ref: ref), in: url)
+            let mergeInProgress = MergeCommand.isMergeInProgress(in: url)
+            async let logOut = Git.run(Log.args(ref: ref, filters: uiState.historyFilters, isInProgress: mergeInProgress), in: url)
             async let statusOut = Git.run(LocalChanges.args(), in: url)
             async let rulesOut = IssueTracker.loadRules(in: url)
             let (branchText, remoteText, loadedTags, log, status, rules) = try await (branchesOut, remotesOut, tagsOut, logOut, statusOut, rulesOut)
@@ -301,6 +303,35 @@ final class RepoModel {
                 self.persistUIState()
             }
         )
+    }
+
+    func filterMode(for pattern: String, type: HistoryFilterType) -> HistoryFilterMode {
+        uiState.historyFilters.first(where: { $0.pattern == pattern && $0.type == type })?.mode ?? .none
+    }
+
+    func setHistoryFilter(pattern: String, type: HistoryFilterType, mode: HistoryFilterMode) {
+        uiState.historyFilters.removeAll { $0.pattern == pattern && $0.type == type }
+        if mode != .none {
+            // Mirror C# Repository.cs: mixing include and exclude clears opposite mode
+            if mode == .included {
+                uiState.historyFilters.removeAll { $0.mode == .excluded }
+            } else {
+                uiState.historyFilters.removeAll { $0.mode == .included }
+            }
+            uiState.historyFilters.append(HistoryFilter(pattern: pattern, type: type, mode: mode))
+            sidebarSelection = .allBranches
+        }
+        persistUIState()
+    }
+
+    func removeHistoryFilter(_ filter: HistoryFilter) {
+        uiState.historyFilters.removeAll { $0.id == filter.id }
+        persistUIState()
+    }
+
+    func clearHistoryFilters() {
+        uiState.historyFilters.removeAll()
+        persistUIState()
     }
 
     func persistUIState() {

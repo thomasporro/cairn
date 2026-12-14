@@ -39,34 +39,78 @@ struct SidebarView: View {
             if !model.tags.isEmpty {
                 Section("Tags (\(model.tags.count))") {
                     ForEach(model.tags) { tag in
-                        Label(tag.name, systemImage: "tag")
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .help(tag.message ?? tag.sha)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                model.sidebarSelection = .allBranches
-                                model.selectCommit(sha: tag.sha)
+                        HStack(spacing: Space.xs) {
+                            Label(tag.name, systemImage: "tag")
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(tag.message ?? tag.sha)
+                            Spacer()
+                            filterBadge(for: tag.name, type: .tag)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            model.sidebarSelection = .allBranches
+                            model.selectCommit(sha: tag.sha)
+                        }
+                        .contextMenu {
+                            Button("New Branch…") {
+                                model.pendingCreateBranchBase = .tag(name: tag.name, sha: tag.sha)
                             }
-                            .contextMenu {
-                                Button("New Branch…") {
-                                    model.pendingCreateBranchBase = .tag(name: tag.name, sha: tag.sha)
-                                }
-                                if !model.remotes.isEmpty {
-                                    Button("Push…") {
-                                        model.pendingPushTag = tag
-                                    }
-                                }
-                                Divider()
-                                Button("Delete…", role: .destructive) {
-                                    model.pendingDeleteTag = tag
+                            if !model.remotes.isEmpty {
+                                Button("Push…") {
+                                    model.pendingPushTag = tag
                                 }
                             }
+                            Divider()
+                            filterMenuItems(pattern: tag.name, type: .tag)
+                            Divider()
+                            Button("Delete…", role: .destructive) {
+                                model.pendingDeleteTag = tag
+                            }
+                        }
                     }
                 }
             }
         }
         .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal)
+    }
+
+    @ViewBuilder
+    private func filterBadge(for pattern: String, type: HistoryFilterType) -> some View {
+        let mode = model.filterMode(for: pattern, type: type)
+        if mode == .included {
+            Image(systemName: "eye.fill")
+                .font(.caption2)
+                .foregroundStyle(Palette.accentText)
+                .help("Included in History")
+                .accessibilityLabel("Included in History")
+        } else if mode == .excluded {
+            Image(systemName: "eye.slash")
+                .font(.caption2)
+                .foregroundStyle(SemanticColor.warning)
+                .help("Excluded from History")
+                .accessibilityLabel("Excluded from History")
+        }
+    }
+
+    @ViewBuilder
+    private func filterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
+        let current = model.filterMode(for: pattern, type: type)
+        if current != .included {
+            Button("Include in History") {
+                model.setHistoryFilter(pattern: pattern, type: type, mode: .included)
+            }
+        }
+        if current != .excluded {
+            Button("Exclude from History") {
+                model.setHistoryFilter(pattern: pattern, type: type, mode: .excluded)
+            }
+        }
+        if current != .none {
+            Button("Clear Filter") {
+                model.setHistoryFilter(pattern: pattern, type: type, mode: .none)
+            }
+        }
     }
 }
 
@@ -87,9 +131,15 @@ private struct BranchTreeNodeRow: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
+                    let folderType: HistoryFilterType = node.path.hasPrefix("refs/remotes/") ? .remoteBranchFolder : .localBranchFolder
+                    folderFilterBadge(for: node.path, type: folderType)
                     Text("\(count)")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
+                }
+                .contextMenu {
+                    let folderType: HistoryFilterType = node.path.hasPrefix("refs/remotes/") ? .remoteBranchFolder : .localBranchFolder
+                    branchFilterMenuItems(pattern: node.path, type: folderType)
                 }
             }
 
@@ -130,6 +180,8 @@ private struct BranchTreeNodeRow: View {
             .help(b.name)
 
             Spacer()
+
+            folderFilterBadge(for: b.ref, type: b.isLocal ? .localBranch : .remoteBranch)
 
             if b.isUpstreamGone {
                 Text("Gone")
@@ -174,6 +226,8 @@ private struct BranchTreeNodeRow: View {
                     model.pendingRenameBranch = b
                 }
                 Divider()
+                branchFilterMenuItems(pattern: b.ref, type: .localBranch)
+                Divider()
                 if !b.isCurrent {
                     Button("Delete…", role: .destructive) {
                         model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: false)
@@ -197,6 +251,8 @@ private struct BranchTreeNodeRow: View {
                     model.pendingCreateBranchBase = .branch(b)
                 }
                 Divider()
+                branchFilterMenuItems(pattern: b.ref, type: .remoteBranch)
+                Divider()
                 Button("Delete…", role: .destructive) {
                     model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: false)
                 }
@@ -215,5 +271,43 @@ private struct BranchTreeNodeRow: View {
         if ahead > 0 { parts.append("\(ahead) ahead") }
         if behind > 0 { parts.append("\(behind) behind") }
         return parts.joined(separator: ", ") + " of upstream"
+    }
+
+    @ViewBuilder
+    private func folderFilterBadge(for pattern: String, type: HistoryFilterType) -> some View {
+        let mode = model.filterMode(for: pattern, type: type)
+        if mode == .included {
+            Image(systemName: "eye.fill")
+                .font(.caption2)
+                .foregroundStyle(Palette.accentText)
+                .help("Included in History")
+                .accessibilityLabel("Included in History")
+        } else if mode == .excluded {
+            Image(systemName: "eye.slash")
+                .font(.caption2)
+                .foregroundStyle(SemanticColor.warning)
+                .help("Excluded from History")
+                .accessibilityLabel("Excluded from History")
+        }
+    }
+
+    @ViewBuilder
+    private func branchFilterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
+        let current = model.filterMode(for: pattern, type: type)
+        if current != .included {
+            Button("Include in History") {
+                model.setHistoryFilter(pattern: pattern, type: type, mode: .included)
+            }
+        }
+        if current != .excluded {
+            Button("Exclude from History") {
+                model.setHistoryFilter(pattern: pattern, type: type, mode: .excluded)
+            }
+        }
+        if current != .none {
+            Button("Clear Filter") {
+                model.setHistoryFilter(pattern: pattern, type: type, mode: .none)
+            }
+        }
     }
 }
