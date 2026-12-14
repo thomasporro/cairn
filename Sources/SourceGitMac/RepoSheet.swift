@@ -1,0 +1,100 @@
+import GitCore
+import SwiftUI
+
+/// Single mutually-exclusive sheet router for repository actions.
+enum RepoSheet: Identifiable {
+    case fetch
+    case pull
+    case push
+    case addRemote
+    case editRemote(Remote)
+    case deleteRemote(Remote)
+    case checkout(Branch)
+    case createBranch(BranchBase)
+    case renameBranch(Branch)
+    case setUpstream(Branch)
+    case deleteBranches(DeleteBranchesRequest)
+    case createTag(Commit)
+    case pushTag(Tag)
+    case deleteTag(Tag)
+    case merge(Branch)
+    case discard([LocalChange])
+
+    var id: String {
+        switch self {
+        case .fetch: "fetch"
+        case .pull: "pull"
+        case .push: "push"
+        case .addRemote: "addRemote"
+        case .editRemote(let r): "editRemote:\(r.id)"
+        case .deleteRemote(let r): "deleteRemote:\(r.id)"
+        case .checkout(let b): "checkout:\(b.id)"
+        case .createBranch(let base): "createBranch:\(base.id)"
+        case .renameBranch(let b): "renameBranch:\(b.id)"
+        case .setUpstream(let b): "setUpstream:\(b.id)"
+        case .deleteBranches(let req): "deleteBranches:\(req.id)"
+        case .createTag(let c): "createTag:\(c.id)"
+        case .pushTag(let t): "pushTag:\(t.id)"
+        case .deleteTag(let t): "deleteTag:\(t.id)"
+        case .merge(let b): "merge:\(b.id)"
+        case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
+        }
+    }
+}
+
+struct RepoSheetContent: View {
+    let sheet: RepoSheet
+    @Bindable var model: RepoModel
+
+    private func dismiss() {
+        model.activeSheet = nil
+    }
+
+    var body: some View {
+        switch sheet {
+        case .fetch:
+            FetchSheet(model: model, onDismiss: dismiss)
+        case .pull:
+            PullSheet(model: model, onDismiss: dismiss)
+        case .push:
+            PushSheet(
+                model: model,
+                onDismiss: dismiss,
+                onSwitchToPull: { model.activeSheet = .pull }
+            )
+        case .addRemote:
+            AddRemoteSheet(model: model, onDismiss: dismiss)
+        case .editRemote(let remote):
+            EditRemoteSheet(model: model, remote: remote, onDismiss: dismiss)
+        case .deleteRemote(let remote):
+            DeleteRemoteSheet(model: model, remote: remote, onDismiss: dismiss)
+        case .checkout(let branch):
+            CheckoutSheet(model: model, branch: branch, onDismiss: dismiss)
+        case .createBranch(let base):
+            CreateBranchSheet(model: model, base: base, onDismiss: dismiss)
+        case .renameBranch(let branch):
+            RenameBranchSheet(model: model, branch: branch, onDismiss: dismiss)
+        case .setUpstream(let branch):
+            SetUpstreamSheet(model: model, localBranch: branch, onDismiss: dismiss)
+        case .deleteBranches(let request):
+            DeleteBranchesSheet(model: model, request: request, onDismiss: dismiss)
+        case .createTag(let commit):
+            CreateTagSheet(model: model, commit: commit, onDismiss: dismiss)
+        case .pushTag(let tag):
+            PushTagSheet(model: model, tag: tag, onDismiss: dismiss)
+        case .deleteTag(let tag):
+            DeleteTagSheet(model: model, tag: tag, onDismiss: dismiss)
+        case .merge(let branch):
+            MergeSheet(model: model, sourceBranch: branch, onDismiss: dismiss)
+        case .discard(let changes):
+            DiscardSheet(
+                changes: changes,
+                onDiscard: {
+                    model.activeSheet = nil
+                    Task { await model.discard(changes) }
+                },
+                onCancel: dismiss
+            )
+        }
+    }
+}

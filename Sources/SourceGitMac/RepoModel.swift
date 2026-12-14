@@ -39,21 +39,7 @@ final class RepoModel {
     var files: [FileChange] = []
     var selectedCommitFile: FileChange.ID?
 
-    var showFetchSheet = false
-    var showPullSheet = false
-    var showPushSheet = false
-    var showAddRemoteSheet = false
-    var pendingEditRemote: Remote?
-    var pendingDeleteRemote: Remote?
-    var pendingCheckoutBranch: Branch?
-    var pendingCreateBranchBase: BranchBase?
-    var pendingRenameBranch: Branch?
-    var pendingSetUpstreamBranch: Branch?
-    var pendingDeleteBranches: DeleteBranchesRequest?
-    var pendingCreateTagCommit: Commit?
-    var pendingPushTag: Tag?
-    var pendingDeleteTag: Tag?
-    var pendingMergeBranch: Branch?
+    var activeSheet: RepoSheet?
     var isMergeInProgress = false
     var isSearchingCommits = false
     var searchMode: CommitSearchMode = .message
@@ -79,7 +65,6 @@ final class RepoModel {
     var useAmend = false
     var commitValidationError: String?
     var showConfirmEmptyCommit = false
-    var pendingDiscardChanges: [LocalChange]?
     var focusCommitMessageToken = 0
     var localChangesError: String?
 
@@ -209,15 +194,7 @@ final class RepoModel {
         useAmend = false
         commitValidationError = nil
         showConfirmEmptyCommit = false
-        pendingDiscardChanges = nil
-        pendingCheckoutBranch = nil
-        pendingCreateBranchBase = nil
-        pendingRenameBranch = nil
-        pendingDeleteBranches = nil
-        pendingCreateTagCommit = nil
-        pendingPushTag = nil
-        pendingDeleteTag = nil
-        pendingMergeBranch = nil
+        activeSheet = nil
         isMergeInProgress = false
         isSearchingCommits = false
         searchQuery = ""
@@ -440,16 +417,16 @@ final class RepoModel {
 
     func requestCreateBranchFromHead() {
         if let current = currentBranch {
-            pendingCreateBranchBase = .branch(current)
+            activeSheet = .createBranch(.branch(current))
         } else if let headCommit = commits.first {
-            pendingCreateBranchBase = .commit(headCommit)
+            activeSheet = .createBranch(.commit(headCommit))
         }
     }
 
     func requestCheckout(_ branch: Branch) {
         guard !branch.isCurrent else { return }
         if branch.isRemote || !localChanges.isEmpty {
-            pendingCheckoutBranch = branch
+            activeSheet = .checkout(branch)
             return
         }
         guard let url else { return }

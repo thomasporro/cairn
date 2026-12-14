@@ -50,10 +50,10 @@ struct HistoryView: View {
                                     }
                                     .contextMenu {
                                         Button("Create Branch…") {
-                                            model.pendingCreateBranchBase = .commit(commit)
+                                            model.activeSheet = .createBranch(.commit(commit))
                                         }
                                         Button("Create Tag…") {
-                                            model.pendingCreateTagCommit = commit
+                                            model.activeSheet = .createTag(commit)
                                         }
                                     }
                                 }

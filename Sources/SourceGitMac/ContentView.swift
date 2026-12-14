@@ -49,17 +49,17 @@ struct ContentView: View {
         }
         .focusedSceneValue(\.fetchAction) {
             if model.url != nil, !model.remotes.isEmpty {
-                model.showFetchSheet = true
+                model.activeSheet = .fetch
             }
         }
         .focusedSceneValue(\.pullAction) {
             if model.url != nil, !model.remotes.isEmpty, model.currentBranch != nil {
-                model.showPullSheet = true
+                model.activeSheet = .pull
             }
         }
         .focusedSceneValue(\.pushAction) {
             if model.url != nil, !model.remotes.isEmpty, !model.branches.filter({ !$0.isRemote }).isEmpty {
-                model.showPushSheet = true
+                model.activeSheet = .push
             }
         }
         .focusedSceneValue(\.newBranchAction) {
@@ -74,7 +74,7 @@ struct ContentView: View {
         }
         .focusedSceneValue(\.addRemoteAction) {
             if model.url != nil {
-                model.showAddRemoteSheet = true
+                model.activeSheet = .addRemote
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
@@ -124,18 +124,18 @@ struct ContentView: View {
                     if NSEvent.modifierFlags.contains(.option) {
                         Task { await model.quickFetch() }
                     } else {
-                        model.showFetchSheet = true
+                        model.activeSheet = .fetch
                     }
                 }
                 .disabled(model.url == nil || model.remotes.isEmpty || model.isQuickFetching)
                 .help("Fetch changes from remotes (⌘⇧F)")
                 Button("Pull", systemImage: "arrow.down.to.line") {
-                    model.showPullSheet = true
+                    model.activeSheet = .pull
                 }
                 .disabled(model.url == nil || model.remotes.isEmpty || model.currentBranch == nil)
                 .help("Pull changes from upstream (⌘⇧L)")
                 Button("Push", systemImage: "arrow.up.to.line") {
-                    model.showPushSheet = true
+                    model.activeSheet = .push
                 }
                 .disabled(model.url == nil || model.remotes.isEmpty || model.branches.filter({ !$0.isRemote }).isEmpty)
                 .help("Push commits to remote (⌘⇧P)")
@@ -147,85 +147,8 @@ struct ContentView: View {
                     .help("Reload repository")
             }
         }
-        .sheet(item: $model.pendingCheckoutBranch) { branch in
-            CheckoutSheet(model: model, branch: branch) {
-                model.pendingCheckoutBranch = nil
-            }
-        }
-        .sheet(item: $model.pendingCreateBranchBase) { base in
-            CreateBranchSheet(model: model, base: base) {
-                model.pendingCreateBranchBase = nil
-            }
-        }
-        .sheet(item: $model.pendingRenameBranch) { branch in
-            RenameBranchSheet(model: model, branch: branch) {
-                model.pendingRenameBranch = nil
-            }
-        }
-        .sheet(item: $model.pendingSetUpstreamBranch) { branch in
-            SetUpstreamSheet(model: model, localBranch: branch) {
-                model.pendingSetUpstreamBranch = nil
-            }
-        }
-        .sheet(item: $model.pendingDeleteBranches) { request in
-            DeleteBranchesSheet(model: model, request: request) {
-                model.pendingDeleteBranches = nil
-            }
-        }
-        .sheet(item: $model.pendingCreateTagCommit) { commit in
-            CreateTagSheet(model: model, commit: commit) {
-                model.pendingCreateTagCommit = nil
-            }
-        }
-        .sheet(item: $model.pendingPushTag) { tag in
-            PushTagSheet(model: model, tag: tag) {
-                model.pendingPushTag = nil
-            }
-        }
-        .sheet(item: $model.pendingDeleteTag) { tag in
-            DeleteTagSheet(model: model, tag: tag) {
-                model.pendingDeleteTag = nil
-            }
-        }
-        .sheet(item: $model.pendingMergeBranch) { branch in
-            MergeSheet(model: model, sourceBranch: branch) {
-                model.pendingMergeBranch = nil
-            }
-        }
-        .sheet(isPresented: $model.showAddRemoteSheet) {
-            AddRemoteSheet(model: model) {
-                model.showAddRemoteSheet = false
-            }
-        }
-        .sheet(item: $model.pendingEditRemote) { remote in
-            EditRemoteSheet(model: model, remote: remote) {
-                model.pendingEditRemote = nil
-            }
-        }
-        .sheet(item: $model.pendingDeleteRemote) { remote in
-            DeleteRemoteSheet(model: model, remote: remote) {
-                model.pendingDeleteRemote = nil
-            }
-        }
-        .sheet(isPresented: $model.showFetchSheet) {
-            FetchSheet(model: model) {
-                model.showFetchSheet = false
-            }
-        }
-        .sheet(isPresented: $model.showPullSheet) {
-            PullSheet(model: model) {
-                model.showPullSheet = false
-            }
-        }
-        .sheet(isPresented: $model.showPushSheet) {
-            PushSheet(
-                model: model,
-                onDismiss: { model.showPushSheet = false },
-                onSwitchToPull: {
-                    model.showPushSheet = false
-                    model.showPullSheet = true
-                }
-            )
+        .sheet(item: $model.activeSheet) { sheet in
+            RepoSheetContent(sheet: sheet, model: model)
         }
     }
 }

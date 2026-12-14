@@ -104,23 +104,6 @@ struct LocalChangesView: View {
         } message: {
             Text("There are no staged changes to commit.")
         }
-        .sheet(isPresented: Binding(
-            get: { model.pendingDiscardChanges != nil },
-            set: { if !$0 { model.pendingDiscardChanges = nil } }
-        )) {
-            if let changes = model.pendingDiscardChanges {
-                DiscardSheet(
-                    changes: changes,
-                    onDiscard: {
-                        model.pendingDiscardChanges = nil
-                        Task { await model.discard(changes) }
-                    },
-                    onCancel: {
-                        model.pendingDiscardChanges = nil
-                    }
-                )
-            }
-        }
     }
 
     private var commitBox: some View {
@@ -327,7 +310,7 @@ struct LocalChangesView: View {
                                 let targets = model.selectedUnstaged.contains(change.id)
                                     ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
                                     : [change]
-                                model.pendingDiscardChanges = targets
+                                model.activeSheet = .discard(targets)
                             }
                         }
                     }
@@ -354,7 +337,7 @@ struct LocalChangesView: View {
                 }
                 let targets = model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
                 if !targets.isEmpty {
-                    model.pendingDiscardChanges = targets
+                    model.activeSheet = .discard(targets)
                     return .handled
                 }
                 return .ignored
