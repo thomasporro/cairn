@@ -29,6 +29,7 @@ enum RepoSheet: Identifiable {
     case interactiveRebase(Commit)
     case discard([LocalChange])
     case blame(path: String, revision: String)
+    case fileHistory(path: String, isDirectory: Bool)
 
     var id: String {
         switch self {
@@ -58,6 +59,7 @@ enum RepoSheet: Identifiable {
         case .interactiveRebase(let commit): "interactiveRebase:\(commit.id)"
         case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
         case .blame(let path, let revision): "blame:\(revision):\(path)"
+        case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
 }
@@ -124,6 +126,8 @@ struct RepoSheetContent: View {
             RebaseSheet(model: model, target: target, onDismiss: dismiss)
         case .interactiveRebase(let commit):
             InteractiveRebaseSheet(model: model, baseCommit: commit, onDismiss: dismiss)
+        case .fileHistory(let path, let isDirectory):
+            FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .blame(let path, let revision):
             BlameSheet(model: model, path: path, revision: revision, onDismiss: dismiss)
         case .discard(let changes):

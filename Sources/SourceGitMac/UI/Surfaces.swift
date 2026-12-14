@@ -104,6 +104,16 @@ enum SemanticColor {
     static func badgeFill(for color: Color) -> Color {
         color.opacity(0.16)
     }
+
+    /// Color for a one-letter `git diff --name-status` code.
+    static func forStatus(_ status: String) -> Color {
+        switch status {
+        case "A": added
+        case "D": deleted
+        case "R", "C": renamed
+        default: modified
+        }
+    }
 }
 
 /// Ten adaptive lane colors for the commit graph (ported from C# CommitGraph default pens),

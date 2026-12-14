@@ -320,6 +320,7 @@ struct LocalChangesView: View {
                     .contextMenu {
                         if change.index != .added && change.workTree != .untracked && change.workTree != .added {
                             Button("Blame") { model.activeSheet = .blame(path: change.path, revision: "HEAD") }
+                            Button("File History") { model.activeSheet = .fileHistory(path: change.path, isDirectory: false) }
                             Divider()
                         }
                         if isStaged {

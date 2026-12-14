@@ -18,6 +18,7 @@ enum Snapshot {
         "tabs",
         "command-palette-sheet",
         "blame-sheet",
+        "file-history-sheet",
         "history",
         "history-filtered",
         "history-search",
@@ -178,6 +179,10 @@ enum Snapshot {
         switch page {
         case "welcome":
             model.closeRepository()
+
+        case "file-history-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.activeSheet = .fileHistory(path: "Sources/AppConfig.swift", isDirectory: false)
 
         case "blame-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
