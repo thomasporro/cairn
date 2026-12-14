@@ -8,9 +8,31 @@ public struct Commit: Identifiable, Hashable, Sendable {
     public let email: String
     public let date: Date
     public let subject: String
+    public let isCurrentHead: Bool
 
     public var id: String { sha }
     public var shortSHA: String { String(sha.prefix(10)) }
+    public var isMerge: Bool { parents.count > 1 }
+
+    public init(
+        sha: String,
+        parents: [String],
+        refs: [String],
+        author: String,
+        email: String,
+        date: Date,
+        subject: String,
+        isCurrentHead: Bool = false
+    ) {
+        self.sha = sha
+        self.parents = parents
+        self.refs = refs
+        self.author = author
+        self.email = email
+        self.date = date
+        self.subject = subject
+        self.isCurrentHead = isCurrentHead
+    }
 }
 
 public struct Branch: Identifiable, Hashable, Sendable {
@@ -99,14 +121,23 @@ public enum Log {
         output.split(separator: "\n").compactMap { line in
             let p = line.split(separator: "\0", omittingEmptySubsequences: false)
             guard p.count == 7, let time = TimeInterval(p[5]) else { return nil }
+            let decorations = String(p[2])
             return Commit(
                 sha: String(p[0]),
                 parents: p[1].split(separator: " ").map(String.init),
-                refs: parseRefs(String(p[2])),
+                refs: parseRefs(decorations),
                 author: String(p[3]),
                 email: String(p[4]),
                 date: Date(timeIntervalSince1970: time),
-                subject: String(p[6]))
+                subject: String(p[6]),
+                isCurrentHead: hasHeadDecoration(decorations))
+        }
+    }
+
+    static func hasHeadDecoration(_ decorations: String) -> Bool {
+        decorations.split(separator: ",").contains { raw in
+            let trimmed = raw.trimmingCharacters(in: .whitespaces)
+            return trimmed == "HEAD" || trimmed.hasPrefix("HEAD -> ")
         }
     }
 
