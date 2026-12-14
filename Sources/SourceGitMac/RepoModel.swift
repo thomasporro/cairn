@@ -27,6 +27,9 @@ final class RepoModel {
     var commits: [Commit] = []
     var commitGraph: CommitGraph = .empty
     var selectedCommit: Commit.ID?
+    var selectedCommitDetails: CommitDetails?
+    var commitDetailTab: CommitDetailTab = .info
+    var issueTrackerRules: [IssueTrackerRule] = []
     var files: [FileChange] = []
     var selectedCommitFile: FileChange.ID?
 
@@ -156,6 +159,8 @@ final class RepoModel {
         commits = []
         commitGraph = .empty
         selectedCommit = nil
+        selectedCommitDetails = nil
+        issueTrackerRules = []
         files = []
         localChanges = []
         unstaged = []
@@ -186,15 +191,18 @@ final class RepoModel {
             async let remotesOut = Git.run(Remotes.args, in: url)
             async let logOut = Git.run(Log.args(ref: ref), in: url)
             async let statusOut = Git.run(LocalChanges.args(), in: url)
-            let (branchText, remoteText, log, status) = try await (branchesOut, remotesOut, logOut, statusOut)
+            async let rulesOut = IssueTracker.loadRules(in: url)
+            let (branchText, remoteText, log, status, rules) = try await (branchesOut, remotesOut, logOut, statusOut, rulesOut)
             guard !Task.isCancelled else { return }
             branches = Branches.parse(branchText)
             remotes = Remotes.parse(remoteText)
             commits = Log.parse(log)
             commitGraph = CommitGraph.generate(commits: commits)
+            issueTrackerRules = rules
             applyLocalChanges(LocalChanges.parse(status))
             if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
                 self.selectedCommit = nil
+                self.selectedCommitDetails = nil
             }
             error = nil
         } catch {
@@ -231,16 +239,26 @@ final class RepoModel {
         }
     }
 
+    func selectCommit(sha: String) {
+        if commits.contains(where: { $0.id == sha }) {
+            selectedCommit = sha
+        }
+    }
+
     func loadFiles() async {
         guard let url, let commit = commits.first(where: { $0.id == selectedCommit }) else {
             files = []
             selectedCommitFile = nil
+            selectedCommitDetails = nil
             return
         }
         do {
-            let out = try await Git.run(Diff.args(for: commit), in: url)
+            async let diffOut = Git.run(Diff.args(for: commit), in: url)
+            async let detailOut = CommitDetailCommand.load(sha: commit.sha, in: url)
+            let (out, details) = try await (diffOut, detailOut)
             guard !Task.isCancelled else { return }
             files = Diff.parse(out)
+            selectedCommitDetails = details
             if let current = selectedCommitFile, !files.contains(where: { $0.id == current }) {
                 selectedCommitFile = files.first?.id
             } else if selectedCommitFile == nil {
