@@ -1,0 +1,410 @@
+import GitCore
+import SwiftUI
+
+struct LocalChangesView: View {
+    @Bindable var model: RepoModel
+
+    private enum FocusList {
+        case unstaged
+        case staged
+        case commitMessage
+    }
+
+    @FocusState private var focusedList: FocusList?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.hasConflicts {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text("Conflicts detected. Resolve conflicted files before continuing.")
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                }
+                .padding(8)
+                .background(.orange.opacity(0.14))
+                Divider()
+            }
+
+            if let error = model.localChangesError {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                    Text(error)
+                        .font(.caption)
+                        .lineLimit(3)
+                    Spacer()
+                    Button("Dismiss") { model.localChangesError = nil }
+                        .buttonStyle(.borderless)
+                        .controlSize(.small)
+                }
+                .padding(8)
+                .background(.red.opacity(0.1))
+                Divider()
+            }
+
+            if model.unstaged.isEmpty && model.staged.isEmpty {
+                VStack {
+                    Text("No Local Changes")
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VSplitView {
+                    sectionList(
+                        title: "Unstaged (\(model.unstaged.count))",
+                        changes: model.unstaged,
+                        isStaged: false,
+                        selection: Binding(
+                            get: { model.selectedUnstaged },
+                            set: { model.selectUnstaged($0) }
+                        ),
+                        focusTarget: .unstaged,
+                        otherFocusTarget: .staged
+                    )
+                    .frame(minHeight: 100)
+
+                    sectionList(
+                        title: "Staged (\(model.staged.count))",
+                        changes: model.staged,
+                        isStaged: true,
+                        selection: Binding(
+                            get: { model.selectedStaged },
+                            set: { model.selectStaged($0) }
+                        ),
+                        focusTarget: .staged,
+                        otherFocusTarget: .unstaged
+                    )
+                    .frame(minHeight: 100)
+                }
+            }
+
+            Divider()
+            commitBox
+        }
+        .onChange(of: model.focusCommitMessageToken) { _, _ in
+            focusedList = .commitMessage
+        }
+        .confirmationDialog("No Staged Changes", isPresented: $model.showConfirmEmptyCommit) {
+            Button("Stage All and Commit") {
+                Task { await model.performCommit(stageAllFirst: true) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("There are no staged changes to commit.")
+        }
+        .sheet(isPresented: Binding(
+            get: { model.pendingDiscardChanges != nil },
+            set: { if !$0 { model.pendingDiscardChanges = nil } }
+        )) {
+            if let changes = model.pendingDiscardChanges {
+                DiscardSheet(
+                    changes: changes,
+                    onDiscard: {
+                        model.pendingDiscardChanges = nil
+                        Task { await model.discard(changes) }
+                    },
+                    onCancel: {
+                        model.pendingDiscardChanges = nil
+                    }
+                )
+            }
+        }
+    }
+
+    private var commitBox: some View {
+        let subjectLen = CommitCommand.subjectLength(of: model.commitMessage)
+        let overGuide = subjectLen > CommitCommand.subjectGuideLength
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Commit message")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(subjectLen)/\(CommitCommand.subjectGuideLength)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(overGuide ? .orange : .secondary)
+                    .help("Recommended subject line length is \(CommitCommand.subjectGuideLength) characters")
+            }
+
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $model.commitMessage)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(minHeight: 72, maxHeight: 120)
+                    .scrollContentBackground(.hidden)
+                    .padding(4)
+                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(overGuide ? Color.orange.opacity(0.7) : Color.secondary.opacity(0.3), lineWidth: 1)
+                    )
+                    .focused($focusedList, equals: .commitMessage)
+                    .accessibilityLabel("Commit message")
+                    .onChange(of: model.commitMessage) { _, newValue in
+                        if !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            model.commitValidationError = nil
+                        }
+                    }
+                    .onKeyPress(keys: [.return]) { press in
+                        if press.modifiers.contains(.command) {
+                            Task { await model.requestCommit() }
+                            return .handled
+                        }
+                        return .ignored
+                    }
+
+                if model.commitMessage.isEmpty {
+                    Text("Commit message")
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .allowsHitTesting(false)
+                }
+            }
+
+            if let validationError = model.commitValidationError {
+                Text(validationError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            HStack {
+                Toggle("Amend", isOn: Binding(
+                    get: { model.useAmend },
+                    set: { enabled in Task { await model.setAmend(enabled) } }
+                ))
+                .toggleStyle(.checkbox)
+
+                Spacer()
+
+                if model.isCommitting {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+
+                Button("Commit") {
+                    Task { await model.requestCommit() }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.isCommitting)
+                .keyboardShortcut(.return, modifiers: .command)
+                .help("Commit staged changes (⌘↩)")
+            }
+        }
+        .padding(10)
+        .background(.bar)
+    }
+
+    @ViewBuilder
+    private func sectionList(
+        title: String,
+        changes: [LocalChange],
+        isStaged: Bool,
+        selection: Binding<Set<String>>,
+        focusTarget: FocusList,
+        otherFocusTarget: FocusList
+    ) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+
+                if (isStaged && model.isUnstaging) || (!isStaged && model.isStaging) {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+
+                Spacer()
+
+                if isStaged {
+                    Button {
+                        Task { await model.unstageSelected() }
+                    } label: {
+                        Image(systemName: "arrow.up")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(model.selectedStaged.isEmpty || model.isUnstaging)
+                    .help("Unstage selected files (Space)")
+                    .accessibilityLabel("Unstage")
+
+                    Button {
+                        Task { await model.unstageAll() }
+                    } label: {
+                        Image(systemName: "arrow.up.to.line")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(model.staged.isEmpty || model.isUnstaging)
+                    .keyboardShortcut("u", modifiers: [.command, .shift])
+                    .help("Unstage all changes (⌘⇧U)")
+                    .accessibilityLabel("Unstage All")
+                } else {
+                    Button {
+                        Task { await model.stageSelected() }
+                    } label: {
+                        Image(systemName: "arrow.down")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(model.selectedUnstaged.isEmpty || model.isStaging)
+                    .help("Stage selected files (Space)")
+                    .accessibilityLabel("Stage")
+
+                    Button {
+                        Task { await model.stageAll() }
+                    } label: {
+                        Image(systemName: "arrow.down.to.line")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(model.unstaged.isEmpty || model.isStaging)
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .help("Stage all changes (⌘⇧S)")
+                    .accessibilityLabel("Stage All")
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.bar)
+
+            Divider()
+
+            List(changes, selection: selection) { change in
+                ChangeRowView(change: change, isStaged: isStaged)
+                    .tag(change.id)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        Task {
+                            if isStaged {
+                                await model.unstage([change])
+                            } else {
+                                await model.stage([change])
+                            }
+                        }
+                    }
+                    .accessibilityAction(named: isStaged ? "Unstage" : "Stage") {
+                        Task {
+                            if isStaged {
+                                await model.unstage([change])
+                            } else {
+                                await model.stage([change])
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        if isStaged {
+                            Button("Unstage") {
+                                let targets = model.selectedStaged.contains(change.id)
+                                    ? model.staged.filter { model.selectedStaged.contains($0.id) }
+                                    : [change]
+                                Task { await model.unstage(targets) }
+                            }
+                        } else {
+                            Button("Stage") {
+                                let targets = model.selectedUnstaged.contains(change.id)
+                                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                                    : [change]
+                                Task { await model.stage(targets) }
+                            }
+                            Divider()
+                            Button("Discard Changes…", role: .destructive) {
+                                let targets = model.selectedUnstaged.contains(change.id)
+                                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                                    : [change]
+                                model.pendingDiscardChanges = targets
+                            }
+                        }
+                    }
+            }
+            .listStyle(.inset)
+            .focused($focusedList, equals: focusTarget)
+            .onKeyPress(.tab) {
+                focusedList = otherFocusTarget
+                return .handled
+            }
+            .onKeyPress(.space) {
+                Task {
+                    if isStaged {
+                        await model.unstageSelected()
+                    } else {
+                        await model.stageSelected()
+                    }
+                }
+                return .handled
+            }
+            .onKeyPress(keys: [.delete]) { press in
+                guard !isStaged, press.modifiers.contains(.command), !model.selectedUnstaged.isEmpty else {
+                    return .ignored
+                }
+                let targets = model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                if !targets.isEmpty {
+                    model.pendingDiscardChanges = targets
+                    return .handled
+                }
+                return .ignored
+            }
+        }
+    }
+}
+
+struct ChangeRowView: View {
+    let change: LocalChange
+    let isStaged: Bool
+
+    private var state: ChangeState {
+        isStaged ? change.index : change.workTree
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if !isStaged && change.isConflicted {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .help("Conflict")
+                Text(state.badge)
+                    .font(.caption.monospaced().bold())
+                    .frame(width: 16, height: 16)
+                    .background(badgeColor.opacity(0.2), in: RoundedRectangle(cornerRadius: 3))
+                    .foregroundStyle(badgeColor)
+                    .help(state.label)
+                Text("Conflict")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+            } else {
+                Text(state.badge)
+                    .font(.caption.monospaced().bold())
+                    .frame(width: 16, height: 16)
+                    .background(badgeColor.opacity(0.2), in: RoundedRectangle(cornerRadius: 3))
+                    .foregroundStyle(badgeColor)
+                    .help(state.label)
+            }
+
+            if !change.originalPath.isEmpty {
+                Text("\(change.originalPath) → \(change.path)")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help("\(change.originalPath) → \(change.path)")
+            } else {
+                Text(change.path)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(change.path)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(state.label), \(change.path)")
+    }
+
+    private var badgeColor: Color {
+        switch state {
+        case .added: .green
+        case .deleted: .red
+        case .renamed, .copied: .purple
+        case .untracked: .blue
+        case .conflicted: .orange
+        case .modified, .typeChanged: .orange
+        case .none: .secondary
+        }
+    }
+}

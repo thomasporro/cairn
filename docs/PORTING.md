@@ -1,0 +1,38 @@
+# Porting SourceGit to SwiftUI
+
+This project is a native macOS rewrite of SourceGit (C#/Avalonia) in Swift/SwiftUI. It is a full rewrite: no C# code is linked or called.
+
+## Reference implementation
+
+The original C# app lives at `../sourcegit` (https://github.com/sourcegit-org/sourcegit, ported from `master` @ 197646fd, release v2026.25).
+Read it before porting a feature; keep the same git CLI arguments and output formats.
+
+| C# (../sourcegit) | Swift (here) |
+|---|---|
+| `src/Commands/*.cs` (git invocations + parsing) | `Sources/GitCore/` |
+| `src/Models/*.cs` | `Sources/GitCore/Models.swift` |
+| `src/ViewModels/*.cs` | `Sources/SourceGitMac/` (`@Observable` models) |
+| `src/Views/*.axaml(.cs)` | `Sources/SourceGitMac/` (SwiftUI views) |
+| `src/Native/MacOS.cs` | macOS-only bits |
+| `src/Resources/Locales/` | not ported yet |
+
+## Build & test
+
+- `swift build`, `swift test` (swift-testing)
+- `./bundle.sh` builds `build/SourceGit.app` (ad-hoc signed)
+
+## Ported so far
+
+- Open repo, branch sidebar, commit history (`QueryCommits.cs`), changed files of a commit.
+- S-001: Welcome page & recent repositories persisted under Application Support (`RecentRepositories.swift`, `WelcomeView.swift`).
+- S-002: Local Changes page (Unstaged/Staged lists), `git status --porcelain` parser, FSEvents watcher (`LocalChanges.swift`, `RepoWatcher.swift`, `LocalChangesView.swift`).
+- S-003: Text diff parser & viewer (Unified & Side-by-Side, whitespace toggle, binary & too-large placeholders) (`TextDiff.swift`, `DiffView.swift`).
+- S-004: Stage/Unstage selected & all files via `--pathspec-from-file`, keyboard/double-click/VoiceOver actions (`Staging.swift`, `LocalChangesView.swift`).
+- S-005: Commit staged changes via `commit --file`, Amend, ConfirmEmptyCommit dialog, subject length guide (`CommitCommand.swift`, `LocalChangesView.swift`).
+- S-006: Discard changes confirmation sheet and `restore`/`clean` commands (`DiscardCommand.swift`, `DiscardSheet.swift`).
+- S-007: Fetch sheet with progress/cancellation, quick-fetch (Option-click), remote list and ahead/behind badges (`FetchCommand.swift`, `FetchSheet.swift`).
+- S-008: Pull sheet with merge/rebase, stash-and-reapply/discard local changes, and conflict handling (`PullCommand.swift`, `PullSheet.swift`).
+- S-009: Push sheet with upstream pre-fill, tags, force-with-lease, and non-fast-forward pull prompt (`PushCommand.swift`, `PushSheet.swift`).
+- S-010: `GIT_ASKPASS` / `SSH_ASKPASS` modal credential helper and `GIT_TERMINAL_PROMPT=0` (`Askpass.swift`, `AskpassRunner.swift`).
+
+Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.

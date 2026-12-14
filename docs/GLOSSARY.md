@@ -1,0 +1,25 @@
+# Glossary
+
+One name per idea. Use these words in buttons, menus, titles, tooltips and errors. Wording follows the C# app's `en_US.axaml` unless macOS has its own word.
+
+| Term | Means | Not |
+| --- | --- | --- |
+| Repository | A git working folder opened in the app | repo (in UI text), project, folder |
+| Local Changes | The page with unstaged and staged files | working copy, status, workspace |
+| Unstaged | Changes not yet in the index | modified, pending |
+| Staged | Changes in the index, ready to commit | added, indexed |
+| Stage / Unstage | Move a file into / out of Staged | add, remove, track |
+| Commit (verb) | Record staged changes with a message | save, check in |
+| Commit (noun) | One entry in history | revision (except in "Compare Revisions"), changeset |
+| Amend | Replace the last commit with the staged changes and new message | edit commit, rewrite |
+| Discard | Throw away local changes to files; cannot be undone | revert, reset, restore |
+| Diff | The line-by-line changes of one file | patch, delta |
+| History | The commit list with graph | log, timeline |
+| Branch | A local or remote branch | ref |
+| Remote | A named remote repository, e.g. origin | server, upstream |
+| Upstream | The remote branch a local branch tracks | tracking branch (in UI text) |
+| Fetch | Download remote changes without touching local branches | sync, refresh |
+| Pull | Fetch, then merge or rebase into the current branch | update, sync |
+| Push | Upload local commits to a remote branch | publish, upload |
+| Ahead / Behind | Commits the branch has that its upstream lacks / lacks that upstream has | outgoing, incoming |
+| Credentials | Password, token or SSH passphrase git asks for | login, auth |

@@ -1,0 +1,247 @@
+import Foundation
+
+public struct GitError: Error, CustomStringConvertible {
+    public let message: String
+    public var description: String { message }
+}
+
+private final class DataBox: @unchecked Sendable { var data = Data() }
+
+private final class ProcessBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var proc: Process?
+    private var cancelled = false
+
+    func set(_ p: Process) {
+        lock.lock()
+        proc = p
+        let shouldTerminate = cancelled
+        lock.unlock()
+        if shouldTerminate && p.isRunning {
+            p.terminate()
+        }
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let p = proc
+        lock.unlock()
+        if let p, p.isRunning {
+            p.terminate()
+        }
+    }
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+}
+
+private final class LineCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var errorLines: [String] = []
+
+    func record(_ line: String) {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if trimmed.hasPrefix("remote: Enumerating objects:") ||
+            trimmed.hasPrefix("remote: Counting objects:") ||
+            trimmed.hasPrefix("remote: Compressing objects:") ||
+            trimmed.hasPrefix("Filtering content:") ||
+            trimmed.hasPrefix("hint:") ||
+            trimmed.range(of: #"\d+%"#, options: .regularExpression) != nil {
+            return
+        }
+        lock.lock()
+        errorLines.append(trimmed)
+        lock.unlock()
+    }
+
+    var message: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return errorLines.joined(separator: "\n")
+    }
+}
+
+public struct GitOutput: Sendable {
+    public let stdout: String
+    public let stderr: String
+    public let exitCode: Int32
+}
+
+private final class AskpassPathBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var path: String?
+
+    func get() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return path
+    }
+
+    func set(_ newValue: String?) {
+        lock.lock()
+        path = newValue
+        lock.unlock()
+    }
+}
+
+public enum Git {
+    private static let askpassBox = AskpassPathBox()
+
+    /// Path to the app binary used as `GIT_ASKPASS` / `SSH_ASKPASS` helper.
+    public static var askpassExecutablePath: String? {
+        get { askpassBox.get() }
+        set { askpassBox.set(newValue) }
+    }
+
+    /// Builds standard environment variables for git invocations.
+    public static func environment(
+        base: [String: String] = ProcessInfo.processInfo.environment,
+        askpassPath: String? = Git.askpassExecutablePath
+    ) -> [String: String] {
+        var env = base
+        env["LANG"] = "C"
+        env["LC_ALL"] = "C"
+        env["GIT_TERMINAL_PROMPT"] = "0"
+
+        if let askpassPath, !askpassPath.isEmpty {
+            env["GIT_ASKPASS"] = askpassPath
+            env["SSH_ASKPASS"] = askpassPath
+            env["SSH_ASKPASS_REQUIRE"] = "prefer"
+            env[Askpass.envFlagKey] = Askpass.envFlagValue
+            env["DISPLAY"] = "required"
+        }
+
+        return env
+    }
+
+    /// Runs `git <args>` in `repo` and returns stdout; throws with stderr on non-zero exit.
+    public static func run(_ args: [String], in repo: URL) async throws -> String {
+        let output = try await runCapture(args, in: repo)
+        if output.exitCode == 0 {
+            return output.stdout
+        }
+        let msg = output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        throw GitError(message: msg.isEmpty ? "git exited with \(output.exitCode)" : msg)
+    }
+
+    /// Runs `git <args>` in `repo` and returns stdout, stderr and exit code without throwing on non-zero exit.
+    public static func runCapture(_ args: [String], in repo: URL) async throws -> GitOutput {
+        try await withCheckedThrowingContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
+                proc.currentDirectoryURL = repo
+                proc.environment = environment()
+                let out = Pipe(), err = Pipe()
+                proc.standardOutput = out
+                proc.standardError = err
+                do { try proc.run() } catch { cont.resume(throwing: error); return }
+
+                // Drain stderr on another thread so neither pipe can fill up and block git.
+                let errBox = DataBox()
+                let group = DispatchGroup()
+                group.enter()
+                DispatchQueue.global().async {
+                    errBox.data = err.fileHandleForReading.readDataToEndOfFile()
+                    group.leave()
+                }
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                group.wait()
+                proc.waitUntilExit()
+
+                cont.resume(returning: GitOutput(
+                    stdout: String(decoding: data, as: UTF8.self),
+                    stderr: String(decoding: errBox.data, as: UTF8.self),
+                    exitCode: proc.terminationStatus
+                ))
+            }
+        }
+    }
+
+    /// Runs `git <args>` streaming stdout & stderr progress lines and supporting Task cancellation.
+    public static func runStreaming(
+        _ args: [String],
+        in repo: URL,
+        onOutput: @escaping @Sendable (String) -> Void
+    ) async throws {
+        let procBox = ProcessBox()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let proc = Process()
+                    proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                    proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
+                    proc.currentDirectoryURL = repo
+                    proc.environment = environment()
+                    let out = Pipe(), err = Pipe()
+                    proc.standardOutput = out
+                    proc.standardError = err
+
+                    procBox.set(proc)
+                    if procBox.isCancelled {
+                        cont.resume(throwing: CancellationError())
+                        return
+                    }
+
+                    do { try proc.run() } catch { cont.resume(throwing: error); return }
+
+                    let collector = LineCollector()
+                    let group = DispatchGroup()
+
+                    func streamHandle(_ handle: FileHandle, isError: Bool) {
+                        group.enter()
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            var buffer = Data()
+                            while true {
+                                let chunk = handle.availableData
+                                if chunk.isEmpty { break }
+                                buffer.append(chunk)
+                                while let idx = buffer.firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
+                                    let lineData = buffer[..<idx]
+                                    buffer.removeSubrange(...idx)
+                                    let line = String(decoding: lineData, as: UTF8.self)
+                                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                                    if !line.isEmpty {
+                                        onOutput(line)
+                                        if isError { collector.record(line) }
+                                    }
+                                }
+                            }
+                            if !buffer.isEmpty {
+                                let line = String(decoding: buffer, as: UTF8.self)
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !line.isEmpty {
+                                    onOutput(line)
+                                    if isError { collector.record(line) }
+                                }
+                            }
+                            group.leave()
+                        }
+                    }
+
+                    streamHandle(out.fileHandleForReading, isError: false)
+                    streamHandle(err.fileHandleForReading, isError: true)
+                    group.wait()
+                    proc.waitUntilExit()
+
+                    if procBox.isCancelled {
+                        cont.resume(throwing: CancellationError())
+                    } else if proc.terminationStatus == 0 {
+                        cont.resume(returning: ())
+                    } else {
+                        let msg = collector.message
+                        cont.resume(throwing: GitError(message: msg.isEmpty ? "git exited with \(proc.terminationStatus)" : msg))
+                    }
+                }
+            }
+        } onCancel: {
+            procBox.cancel()
+        }
+    }
+}

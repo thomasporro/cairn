@@ -1,0 +1,261 @@
+import Foundation
+
+public struct Commit: Identifiable, Hashable, Sendable {
+    public let sha: String
+    public let parents: [String]
+    public let refs: [String]
+    public let author: String
+    public let email: String
+    public let date: Date
+    public let subject: String
+
+    public var id: String { sha }
+    public var shortSHA: String { String(sha.prefix(10)) }
+}
+
+public struct Branch: Identifiable, Hashable, Sendable {
+    public let ref: String
+    public let name: String
+    public let isRemote: Bool
+    public let isCurrent: Bool
+    public let upstream: String
+    public let ahead: Int
+    public let behind: Int
+    public let isUpstreamGone: Bool
+    public var id: String { ref }
+
+    /// For remote branches like `origin/main`, returns `("origin", "main")`.
+    public var remoteAndBranch: (remote: String, branch: String)? {
+        guard isRemote, let slash = name.firstIndex(of: "/") else { return nil }
+        return (String(name[..<slash]), String(name[name.index(after: slash)...]))
+    }
+
+    /// Upstream remote and branch name if `upstream` is `refs/remotes/<remote>/<branch>`.
+    public var upstreamRemoteAndBranch: (remote: String, branch: String)? {
+        guard upstream.hasPrefix("refs/remotes/") else { return nil }
+        let rest = String(upstream.dropFirst(13))
+        guard let slash = rest.firstIndex(of: "/") else { return nil }
+        return (String(rest[..<slash]), String(rest[rest.index(after: slash)...]))
+    }
+
+    public init(
+        ref: String,
+        name: String,
+        isRemote: Bool,
+        isCurrent: Bool = false,
+        upstream: String = "",
+        ahead: Int = 0,
+        behind: Int = 0,
+        isUpstreamGone: Bool = false
+    ) {
+        self.ref = ref
+        self.name = name
+        self.isRemote = isRemote
+        self.isCurrent = isCurrent
+        self.upstream = upstream
+        self.ahead = ahead
+        self.behind = behind
+        self.isUpstreamGone = isUpstreamGone
+    }
+}
+
+public struct Remote: Identifiable, Hashable, Sendable {
+    public let name: String
+    public let url: String
+    public let pushURL: String?
+    public var id: String { name }
+
+    public init(name: String, url: String, pushURL: String? = nil) {
+        self.name = name
+        self.url = url
+        self.pushURL = pushURL
+    }
+}
+
+public struct FileChange: Identifiable, Hashable, Sendable {
+    public let status: String
+    public let path: String
+    public let originalPath: String
+    public var id: String { path }
+
+    public init(status: String, path: String, originalPath: String = "") {
+        self.status = status
+        self.path = path
+        self.originalPath = originalPath
+    }
+}
+
+/// `git log`, mirrors src/Commands/QueryCommits.cs.
+public enum Log {
+    static let format = "%H%x00%P%x00%D%x00%aN%x00%aE%x00%at%x00%s"
+
+    /// `ref` nil means every local branch, remote branch and tag.
+    public static func args(ref: String?, limit: Int = 2000) -> [String] {
+        ["log", "--no-show-signature", "--decorate=full", "--date-order", "-n", "\(limit)", "--format=\(format)"]
+            + (ref.map { [$0] } ?? ["--branches", "--remotes", "--tags", "HEAD"]) + ["--"]
+    }
+
+    public static func parse(_ output: String) -> [Commit] {
+        output.split(separator: "\n").compactMap { line in
+            let p = line.split(separator: "\0", omittingEmptySubsequences: false)
+            guard p.count == 7, let time = TimeInterval(p[5]) else { return nil }
+            return Commit(
+                sha: String(p[0]),
+                parents: p[1].split(separator: " ").map(String.init),
+                refs: parseRefs(String(p[2])),
+                author: String(p[3]),
+                email: String(p[4]),
+                date: Date(timeIntervalSince1970: time),
+                subject: String(p[6]))
+        }
+    }
+
+    static func parseRefs(_ decorations: String) -> [String] {
+        decorations.split(separator: ", ").compactMap { raw in
+            var ref = String(raw)
+            if ref.hasPrefix("HEAD -> ") { ref.removeFirst(8) }
+            if ref == "HEAD" || ref.hasSuffix("/HEAD") { return nil }
+            for prefix in ["tag: refs/tags/", "refs/heads/", "refs/remotes/"] where ref.hasPrefix(prefix) {
+                return String(ref.dropFirst(prefix.count))
+            }
+            return ref
+        }
+    }
+}
+
+public enum Refs {
+    public static let args = ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"]
+
+    public static func parse(_ output: String) -> [Branch] {
+        output.split(separator: "\n").compactMap { line in
+            let ref = String(line)
+            if ref.hasPrefix("refs/heads/") {
+                return Branch(ref: ref, name: String(ref.dropFirst(11)), isRemote: false)
+            }
+            if ref.hasPrefix("refs/remotes/"), !ref.hasSuffix("/HEAD") {
+                return Branch(ref: ref, name: String(ref.dropFirst(13)), isRemote: true)
+            }
+            return nil
+        }
+    }
+}
+
+/// Branch query with current marker, upstream, and ahead/behind counts.
+public enum Branches {
+    public static let args = [
+        "for-each-ref",
+        "--format=%(refname)%00%(HEAD)%00%(upstream)%00%(upstream:track)",
+        "refs/heads",
+        "refs/remotes",
+    ]
+
+    public static func parse(_ output: String) -> [Branch] {
+        output.split(whereSeparator: \.isNewline).compactMap { rawLine in
+            let parts = rawLine.split(separator: "\0", omittingEmptySubsequences: false)
+            guard parts.count >= 4 else { return nil }
+            let ref = String(parts[0])
+            let isCurrent = parts[1] == "*"
+            let upstream = String(parts[2])
+            let track = String(parts[3])
+            let (ahead, behind, gone) = parseTrack(track)
+
+            if ref.hasPrefix("refs/heads/") {
+                return Branch(
+                    ref: ref,
+                    name: String(ref.dropFirst(11)),
+                    isRemote: false,
+                    isCurrent: isCurrent,
+                    upstream: upstream,
+                    ahead: ahead,
+                    behind: behind,
+                    isUpstreamGone: gone
+                )
+            }
+            if ref.hasPrefix("refs/remotes/"), !ref.hasSuffix("/HEAD") {
+                return Branch(
+                    ref: ref,
+                    name: String(ref.dropFirst(13)),
+                    isRemote: true
+                )
+            }
+            return nil
+        }
+    }
+
+    /// Parses git `%(upstream:track)` such as `[ahead 2]`, `[behind 1]`, `[ahead 2, behind 3]`, `[gone]`.
+    public static func parseTrack(_ track: String) -> (ahead: Int, behind: Int, gone: Bool) {
+        let trimmed = track.trimmingCharacters(in: CharacterSet(charactersIn: "[] \t"))
+        guard !trimmed.isEmpty else { return (0, 0, false) }
+        var ahead = 0
+        var behind = 0
+        var gone = false
+        for part in trimmed.split(separator: ",") {
+            let token = part.trimmingCharacters(in: .whitespaces)
+            if token == "gone" {
+                gone = true
+            } else if token.hasPrefix("ahead "), let n = Int(token.dropFirst(6)) {
+                ahead = n
+            } else if token.hasPrefix("behind "), let n = Int(token.dropFirst(7)) {
+                behind = n
+            }
+        }
+        return (ahead, behind, gone)
+    }
+}
+
+/// Remote list query (`git remote -v`).
+public enum Remotes {
+    public static let args = ["remote", "-v"]
+
+    public static func parse(_ output: String) -> [Remote] {
+        var fetchURLs: [String: String] = [:]
+        var pushURLs: [String: String] = [:]
+        var names = Set<String>()
+
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let line = String(rawLine)
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            let name = String(parts[0])
+            let rest = String(parts[1])
+            if rest.hasSuffix(" (fetch)") {
+                names.insert(name)
+                fetchURLs[name] = String(rest.dropLast(8))
+            } else if rest.hasSuffix(" (push)") {
+                names.insert(name)
+                pushURLs[name] = String(rest.dropLast(7))
+            }
+        }
+
+        return names.sorted().compactMap { name in
+            guard let url = fetchURLs[name] ?? pushURLs[name] else { return nil }
+            let push = pushURLs[name] == url ? nil : pushURLs[name]
+            return Remote(name: name, url: url, pushURL: push)
+        }
+    }
+}
+
+/// Files changed by a commit, against its first parent.
+public enum Diff {
+    public static func args(for commit: Commit) -> [String] {
+        if let parent = commit.parents.first {
+            return ["diff", "--name-status", "-M", "-z", parent, commit.sha, "--"]
+        }
+        return ["diff-tree", "-r", "--root", "--no-commit-id", "--name-status", "-M", "-z", commit.sha]
+    }
+
+    /// Parses `--name-status -z`: status, then one path (two for renames/copies).
+    public static func parse(_ output: String) -> [FileChange] {
+        var tokens = output.split(separator: "\0").makeIterator()
+        var result: [FileChange] = []
+        while let status = tokens.next(), var path = tokens.next() {
+            var originalPath = ""
+            if status.first == "R" || status.first == "C" {
+                originalPath = String(path)
+                path = tokens.next() ?? path
+            }
+            result.append(FileChange(status: String(status.prefix(1)), path: String(path), originalPath: originalPath))
+        }
+        return result
+    }
+}

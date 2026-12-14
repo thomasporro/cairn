@@ -1,0 +1,146 @@
+import AppKit
+import Foundation
+import GitCore
+import SwiftUI
+
+struct OpenRepositoryActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+struct ShowLocalChangesActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+struct ShowHistoryActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+struct FocusCommitMessageActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+struct FetchActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+struct PullActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+struct PushActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+extension FocusedValues {
+    var openRepositoryAction: (() -> Void)? {
+        get { self[OpenRepositoryActionKey.self] }
+        set { self[OpenRepositoryActionKey.self] = newValue }
+    }
+
+    var showLocalChangesAction: (() -> Void)? {
+        get { self[ShowLocalChangesActionKey.self] }
+        set { self[ShowLocalChangesActionKey.self] = newValue }
+    }
+
+    var showHistoryAction: (() -> Void)? {
+        get { self[ShowHistoryActionKey.self] }
+        set { self[ShowHistoryActionKey.self] = newValue }
+    }
+
+    var focusCommitMessageAction: (() -> Void)? {
+        get { self[FocusCommitMessageActionKey.self] }
+        set { self[FocusCommitMessageActionKey.self] = newValue }
+    }
+
+    var fetchAction: (() -> Void)? {
+        get { self[FetchActionKey.self] }
+        set { self[FetchActionKey.self] = newValue }
+    }
+
+    var pullAction: (() -> Void)? {
+        get { self[PullActionKey.self] }
+        set { self[PullActionKey.self] = newValue }
+    }
+
+    var pushAction: (() -> Void)? {
+        get { self[PushActionKey.self] }
+        set { self[PushActionKey.self] = newValue }
+    }
+}
+
+@main
+enum SourceGitLauncher {
+    @MainActor
+    static func main() {
+        if Askpass.isAskpassInvocation() {
+            let code = AskpassRunner.run(arguments: CommandLine.arguments)
+            exit(code)
+        }
+        Git.askpassExecutablePath = Bundle.main.executablePath ?? CommandLine.arguments.first
+        SourceGitMacApp.main()
+    }
+}
+
+struct SourceGitMacApp: App {
+    @FocusedValue(\.openRepositoryAction) private var openRepositoryAction
+    @FocusedValue(\.showLocalChangesAction) private var showLocalChangesAction
+    @FocusedValue(\.showHistoryAction) private var showHistoryAction
+    @FocusedValue(\.focusCommitMessageAction) private var focusCommitMessageAction
+    @FocusedValue(\.fetchAction) private var fetchAction
+    @FocusedValue(\.pullAction) private var pullAction
+    @FocusedValue(\.pushAction) private var pushAction
+
+    init() {
+        // Needed when launched via `swift run` (no app bundle), otherwise no Dock icon or focus.
+        NSApplication.shared.setActivationPolicy(.regular)
+    }
+
+    var body: some Scene {
+        WindowGroup("SourceGit") {
+            ContentView()
+                .onAppear { NSApplication.shared.activate() }
+        }
+        .commands {
+            CommandGroup(after: .newItem) {
+                Button("Open Repository…") {
+                    openRepositoryAction?()
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+            }
+            CommandMenu("View") {
+                Button("Local Changes") {
+                    showLocalChangesAction?()
+                }
+                .keyboardShortcut("1", modifiers: [.command])
+
+                Button("History") {
+                    showHistoryAction?()
+                }
+                .keyboardShortcut("2", modifiers: [.command])
+
+                Divider()
+
+                Button("Focus Commit Message") {
+                    focusCommitMessageAction?()
+                }
+                .keyboardShortcut("l", modifiers: [.command])
+            }
+            CommandMenu("Repository") {
+                Button("Fetch…") {
+                    fetchAction?()
+                }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+
+                Button("Pull…") {
+                    pullAction?()
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+
+                Button("Push…") {
+                    pushAction?()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+            }
+        }
+    }
+}
