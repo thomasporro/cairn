@@ -10,7 +10,11 @@ struct CloneSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     /// Parent folder, remembered between clones (Preferences "Default Clone Dir").
-    @AppStorage(AppDefaults.defaultCloneDirKey) private var parentFolder = AppDefaults.defaultCloneDir
+    @Bindable private var settings = AppSettings.shared
+    private var parentFolder: String {
+        get { settings.value.defaultCloneDir }
+        nonmutating set { settings.value.defaultCloneDir = newValue }
+    }
     @State private var localName = ""
     @State private var extraArgs = ""
     @State private var output: [String] = []

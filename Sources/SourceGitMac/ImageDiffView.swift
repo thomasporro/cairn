@@ -19,7 +19,11 @@ struct ImageDiffView: View {
     let target: DiffTarget
     let repoURL: URL
 
-    @AppStorage("imageDiffMode") private var mode: ImageDiffMode = .sideBySide
+    @Bindable private var settings = AppSettings.shared
+    private var mode: ImageDiffMode {
+        get { ImageDiffMode(rawValue: settings.value.imageDiffMode) ?? .sideBySide }
+        nonmutating set { settings.value.imageDiffMode = newValue.rawValue }
+    }
     @State private var old: LoadedImage?
     @State private var new: LoadedImage?
     @State private var loaded = false
@@ -35,7 +39,7 @@ struct ImageDiffView: View {
 
     var body: some View {
         VStack(spacing: Space.md) {
-            Picker("Mode", selection: $mode) {
+            Picker("Mode", selection: Binding(get: { mode }, set: { mode = $0 })) {
                 ForEach(ImageDiffMode.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)

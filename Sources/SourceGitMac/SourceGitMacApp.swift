@@ -158,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Repositories open as in-window tabs (LauncherModel), not native window tabs.
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.setActivationPolicy(.regular)
+        AppSettings.shared.applyTheme()
         NSApp.activate()
     }
 

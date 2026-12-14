@@ -495,7 +495,7 @@ final class RepoModel {
 
     func openExternalMergeTool(for change: LocalChange) async throws {
         guard let url else { return }
-        let customCmd = UserDefaults.standard.string(forKey: "externalMergeToolCommand")
+        let customCmd = AppSettings.shared.value.mergeToolCommand
         try await withWatcherSuspended {
             try await ConflictCommand.openExternalMergeTool(path: change.path, customCommand: customCmd, in: url)
         }

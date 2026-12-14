@@ -1,0 +1,99 @@
+import Foundation
+
+/// App-wide settings saved as JSON (C# `ViewModels/Preferences.cs`, `preference.json`).
+/// Every field has a default and decodes leniently so adding a setting never drops the file.
+public struct AppPreferences: Codable, Equatable, Sendable {
+    public enum Theme: String, Codable, CaseIterable, Sendable { case system, light, dark }
+
+    public var theme: Theme = .system
+    /// Empty means the system monospaced font.
+    public var monospaceFontFamily = ""
+    public var editorFontSize: Double = 13
+    public var defaultCloneDir = FileManager.default.homeDirectoryForCurrentUser.path
+    /// Empty means git's own `merge.guitool`.
+    public var mergeToolCommand = ""
+    /// App names passed to `open -a` (C# `Models/ShellOrTerminal.cs`, `ExternalTool.cs`).
+    public var terminal = "Terminal"
+    public var editor = ""
+    public var imageDiffMode = ""
+
+    public static let terminals = ["Terminal", "iTerm", "Warp", "Ghostty", "kitty", "Alacritty", "WezTerm"]
+    public static let editors = ["Visual Studio Code", "Cursor", "Zed", "Sublime Text", "Nova", "BBEdit", "Xcode"]
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppPreferences()
+        func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        theme = v(.theme, d.theme)
+        monospaceFontFamily = v(.monospaceFontFamily, d.monospaceFontFamily)
+        editorFontSize = v(.editorFontSize, d.editorFontSize)
+        defaultCloneDir = v(.defaultCloneDir, d.defaultCloneDir)
+        mergeToolCommand = v(.mergeToolCommand, d.mergeToolCommand)
+        terminal = v(.terminal, d.terminal)
+        editor = v(.editor, d.editor)
+        imageDiffMode = v(.imageDiffMode, d.imageDiffMode)
+    }
+}
+
+public struct PreferencesStore: Sendable {
+    public let fileURL: URL
+
+    public static var defaultFileURL: URL {
+        RecentRepositoryStore.defaultFileURL.deletingLastPathComponent().appendingPathComponent("preferences.json")
+    }
+
+    public init(fileURL: URL = PreferencesStore.defaultFileURL) {
+        self.fileURL = fileURL
+    }
+
+    public var exists: Bool { FileManager.default.fileExists(atPath: fileURL.path) }
+
+    public func load() -> AppPreferences {
+        guard let data = try? Data(contentsOf: fileURL) else { return AppPreferences() }
+        return (try? JSONDecoder().decode(AppPreferences.self, from: data)) ?? AppPreferences()
+    }
+
+    public func save(_ preferences: AppPreferences) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(preferences).write(to: fileURL, options: .atomic)
+    }
+}
+
+/// `git config` reads and writes. `globalFile` sets `GIT_CONFIG_GLOBAL`, so tests and snapshot
+/// mode never touch the user's real `~/.gitconfig`.
+public enum GitConfig {
+    public enum Scope: String, Sendable { case global, local }
+
+    public static func getArgs(_ key: String, scope: Scope) -> [String] { ["config", "--\(scope.rawValue)", "--get", key] }
+
+    /// Empty `value` unsets the key, like the C# Preferences page.
+    public static func setArgs(_ key: String, _ value: String, scope: Scope) -> [String] {
+        value.isEmpty ? ["config", "--\(scope.rawValue)", "--unset", key] : ["config", "--\(scope.rawValue)", key, value]
+    }
+
+    /// Returns "" when the key is unset.
+    public static func get(_ key: String, scope: Scope = .global, in dir: URL = FileManager.default.homeDirectoryForCurrentUser,
+                           globalFile: URL? = nil) async -> String {
+        let out = try? await Git.runCapture(getArgs(key, scope: scope), in: dir, extraEnv: env(globalFile))
+        guard let out, out.exitCode == 0 else { return "" }
+        return out.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public static func set(_ key: String, _ value: String, scope: Scope = .global, in dir: URL = FileManager.default.homeDirectoryForCurrentUser,
+                           globalFile: URL? = nil) async throws {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let out = try await Git.runCapture(setArgs(key, value, scope: scope), in: dir, extraEnv: env(globalFile))
+        // Exit 5 = unsetting a key that is not set.
+        guard out.exitCode == 0 || (value.isEmpty && out.exitCode == 5) else {
+            throw GitError(message: out.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+
+    private static func env(_ globalFile: URL?) -> [String: String] {
+        globalFile.map { ["GIT_CONFIG_GLOBAL": $0.path] } ?? [:]
+    }
+}

@@ -612,7 +612,8 @@ Screens: settings
 Acceptance:
 - [unit] Settings persist across restarts.
 - [self] Git identity writes `git config --global`.
-Status: todo
+Note: Settings live in `preferences.json` (`GitCore/Preferences.swift`), migrated once from the old UserDefaults keys. Snapshot mode keeps them and `GIT_CONFIG_GLOBAL` in /tmp. One merge-tool command, as in C#; a separate diff tool waits for an "open in diff tool" action.
+Status: done
 
 ### S-043 Open in Finder, terminal and editor
 As the user, I open the repo in Finder, my terminal, or my editor from the toolbar.
