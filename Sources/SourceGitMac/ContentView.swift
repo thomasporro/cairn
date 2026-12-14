@@ -119,7 +119,7 @@ struct ContentView: View {
                 Button("Repositories", systemImage: "house") { launcher.showWelcome() }
                     .help("Show Welcome Page")
                 Button("Open Repository…", systemImage: "folder") { importing = true }
-                    .help("Open Repository… (⌘⇧O)")
+                    .help("Open Repository… (⌘L)")
             }
             ToolbarSpacer(.fixed)
             ToolbarItemGroup {
@@ -131,17 +131,17 @@ struct ContentView: View {
                     }
                 }
                 .disabled(model.url == nil || model.remotes.isEmpty || model.isQuickFetching)
-                .help("Fetch changes from remotes (⌘⇧F)")
+                .help("Fetch changes from remotes (⌘↓)")
                 Button("Pull", systemImage: "arrow.down.to.line") {
                     model.activeSheet = .pull
                 }
                 .disabled(model.url == nil || model.remotes.isEmpty || model.currentBranch == nil)
-                .help("Pull changes from upstream (⌘⇧L)")
+                .help("Pull changes from upstream (⌘⇧↓)")
                 Button("Push", systemImage: "arrow.up.to.line") {
                     model.activeSheet = .push
                 }
                 .disabled(model.url == nil || model.remotes.isEmpty || model.branches.filter({ !$0.isRemote }).isEmpty)
-                .help("Push commits to remote (⌘⇧P)")
+                .help("Push commits to remote (⌘⇧↑)")
                 Button("Stash", systemImage: "tray.and.arrow.down") {
                     model.activeSheet = .stash(nil)
                 }

@@ -90,6 +90,8 @@ enum Snapshot {
                 main.center()
             }
 
+            checkHotkeys()
+
             for mode in ["light", "dark"] {
                 NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
 
@@ -137,6 +139,34 @@ enum Snapshot {
             }
             NSApp.terminate(nil)
         }
+    }
+
+    /// Every hotkey on the C# Hotkeys page (macOS column) must be a main-menu key equivalent.
+    /// Not yet ported: ⌘R Clone (S-039), ⌘⌥P workspaces, ⌘-/= zoom, ⌃` terminal (S-043), ⌘J detail panel.
+    private static func checkHotkeys() {
+        let f5 = String(UnicodeScalar(NSF5FunctionKey)!)
+        let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!), right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        let expected: [(String, NSEvent.ModifierFlags)] = [
+            (",", .command), ("t", .command), ("w", .command), (left, [.command, .option]), (right, [.command, .option]),
+            ("l", .command), ("p", .command), ("q", .command),
+            ("1", .command), ("2", .command), ("3", .command), ("f", [.command, .shift]),
+            ("\r", [.command, .shift]), ("\r", [.command, .option]), ("b", .command),
+            (down, .command), (down, [.command, .shift]), (up, [.command, .shift]), ("p", [.command, .shift]),
+            ("e", .command), (down, .option), (up, .option), (f5, []),
+        ]
+        var found: [(String, NSEvent.ModifierFlags)] = []
+        func walk(_ menu: NSMenu?) {
+            for item in menu?.items ?? [] {
+                if !item.keyEquivalent.isEmpty {
+                    found.append((item.keyEquivalent.lowercased(), item.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control])))
+                }
+                walk(item.submenu)
+            }
+        }
+        walk(NSApp.mainMenu)
+        let missing = expected.filter { key, mods in !found.contains { $0.0 == key && $0.1 == mods } }
+        print("SELF C# hotkeys in menus: \(missing.isEmpty ? "PASS" : "FAIL missing \(missing.map { "\($0.1.rawValue)+\($0.0.unicodeScalars.map { String($0.value, radix: 16) })" })")")
     }
 
     /// "tabs": the seed repo, the conflict repo, and a New Tab (welcome page).
