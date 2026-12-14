@@ -36,6 +36,7 @@ final class RepoModel {
     var showFetchSheet = false
     var showPullSheet = false
     var showPushSheet = false
+    var pendingCheckoutBranch: Branch?
     var isQuickFetching = false
     var diffSideBySide = false
     var settingsTab: SettingsTab = .appearance
@@ -172,6 +173,7 @@ final class RepoModel {
         commitValidationError = nil
         showConfirmEmptyCommit = false
         pendingDiscardChanges = nil
+        pendingCheckoutBranch = nil
         localChangesError = nil
         error = nil
         recentRepositories = recentStore.load()
@@ -236,6 +238,25 @@ final class RepoModel {
             localChangesError = nil
         } catch {
             localChangesError = "\(error)"
+        }
+    }
+
+    func requestCheckout(_ branch: Branch) {
+        guard !branch.isCurrent else { return }
+        if branch.isRemote || !localChanges.isEmpty {
+            pendingCheckoutBranch = branch
+            return
+        }
+        guard let url else { return }
+        Task {
+            do {
+                try await withWatcherSuspended {
+                    try await CheckoutCommand.checkoutBranch(branch.name, in: url)
+                }
+                await reload()
+            } catch {
+                self.error = "\(error)"
+            }
         }
     }
 

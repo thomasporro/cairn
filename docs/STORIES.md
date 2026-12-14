@@ -220,7 +220,13 @@ Acceptance:
 - [self] Current branch marker moves; history reloads.
 - [self] Local changes prompt stash / discard / cancel, like S-008.
 - [self] Checking out a remote branch offers to create a tracking local branch.
-Status: todo
+UX:
+- Flow: double-click a Branch in the sidebar or choose Context Menu > Checkout -> clean local branch checks out immediately; local changes or remote branch opens Checkout sheet -> Return checks out -> current branch marker moves and History reloads
+- Surface: inline action for clean local branch; sheet when Local Changes exist or checking out a remote Branch (short task that must finish or cancel)
+- States: local changes offer radio choices "Leave Changes", "Stash and Reapply", "Discard"; remote branch pre-fills local tracking branch name; git error stays inline in sheet
+- Words: title "Checkout Branch", "Local Branch", "Tracking", "Local Changes", buttons "Checkout" and "Cancel"
+- Access: Return confirms, Escape cancels; context menu "Checkout" / "Checkout…" works keyboard-only; current branch shown with checkmark icon and bold label
+Status: done
 
 ### S-014 Create a branch
 As the user, I create a branch from HEAD or a selected commit and optionally check it out.
