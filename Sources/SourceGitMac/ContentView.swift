@@ -162,6 +162,11 @@ struct ContentView: View {
                 model.pendingRenameBranch = nil
             }
         }
+        .sheet(item: $model.pendingSetUpstreamBranch) { branch in
+            SetUpstreamSheet(model: model, localBranch: branch) {
+                model.pendingSetUpstreamBranch = nil
+            }
+        }
         .sheet(item: $model.pendingDeleteBranches) { request in
             DeleteBranchesSheet(model: model, request: request) {
                 model.pendingDeleteBranches = nil

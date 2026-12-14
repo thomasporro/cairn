@@ -358,7 +358,13 @@ Depends: S-016
 Screens: set-upstream-sheet
 Acceptance:
 - [self] Badge in sidebar updates after the change.
-Status: todo
+UX:
+- Flow: right-click a local Branch in sidebar -> "Set Upstream…" -> pick a remote branch or toggle "Unset upstream" -> click Save -> runs `git branch <name> -u <remote/branch>` or `--unset-upstream` and reloads sidebar ahead/behind badges
+- Surface: sheet (SetUpstreamSheet) — dedicated form picking tracking branch with unset toggle
+- States: pre-selects current upstream or matching remote branch name; disables remote branch picker when "Unset upstream" is on; shows empty note if no remote branches exist; Save disabled when no change or running
+- Words: "Set Upstream", "Local Branch", "Upstream", "Unset upstream", "Save", "Cancel"
+- Access: labeled controls, Return saves, Escape cancels
+Status: done
 
 ## M3 Stash and rewriting history
 

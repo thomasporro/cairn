@@ -138,3 +138,48 @@ import Testing
     let finalBranches = Branches.parse(try await Git.run(Branches.args, in: repo))
     #expect(!finalBranches.contains(where: { $0.name == "temp-a" || $0.name == "temp-b" }))
 }
+
+@Test func setAndUnsetUpstreamUpdatesBranchTrackBadge() async throws {
+    let base = FileManager.default.temporaryDirectory
+        .appendingPathComponent("sourcegit-upstream-\(UUID().uuidString)")
+    let bare = base.appendingPathComponent("origin.git")
+    let repo = base.appendingPathComponent("repo")
+    try FileManager.default.createDirectory(at: bare, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: base) }
+
+    _ = try await Git.run(["init", "--bare", "-b", "main"], in: bare)
+    _ = try await Git.run(["init", "-b", "main"], in: repo)
+    _ = try await Git.run(["config", "user.name", "Test User"], in: repo)
+    _ = try await Git.run(["config", "user.email", "test@example.com"], in: repo)
+    try "v1\n".write(to: repo.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "-A"], in: repo)
+    _ = try await Git.run(["commit", "-m", "initial"], in: repo)
+    _ = try await Git.run(["remote", "add", "origin", bare.path], in: repo)
+    _ = try await Git.run(["push", "-u", "origin", "main"], in: repo)
+
+    // Create a local branch with 1 commit ahead of origin/main and no upstream
+    _ = try await Git.run(["checkout", "-b", "topic"], in: repo)
+    try "v2\n".write(to: repo.appendingPathComponent("b.txt"), atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "-A"], in: repo)
+    _ = try await Git.run(["commit", "-m", "topic work"], in: repo)
+
+    let before = Branches.parse(try await Git.run(Branches.args, in: repo))
+    let topicBefore = try #require(before.first(where: { $0.isLocal && $0.name == "topic" }))
+    #expect(topicBefore.upstream.isEmpty)
+    #expect(topicBefore.ahead == 0)
+
+    // Set upstream to origin/main -> ahead badge becomes 1
+    try await BranchCommand.setUpstream(branch: "topic", tracking: "origin/main", in: repo)
+    let afterSet = Branches.parse(try await Git.run(Branches.args, in: repo))
+    let topicAfterSet = try #require(afterSet.first(where: { $0.isLocal && $0.name == "topic" }))
+    #expect(topicAfterSet.upstream == "refs/remotes/origin/main")
+    #expect(topicAfterSet.ahead == 1)
+
+    // Unset upstream -> upstream and ahead badge clear
+    try await BranchCommand.setUpstream(branch: "topic", tracking: nil, in: repo)
+    let afterUnset = Branches.parse(try await Git.run(Branches.args, in: repo))
+    let topicAfterUnset = try #require(afterUnset.first(where: { $0.isLocal && $0.name == "topic" }))
+    #expect(topicAfterUnset.upstream.isEmpty)
+    #expect(topicAfterUnset.ahead == 0)
+}

@@ -258,6 +258,11 @@ private struct BranchTreeNodeRow: View {
                 Button("Rename…") {
                     model.pendingRenameBranch = b
                 }
+                if !model.remotes.isEmpty || !b.upstream.isEmpty {
+                    Button("Set Upstream…") {
+                        model.pendingSetUpstreamBranch = b
+                    }
+                }
                 Divider()
                 branchFilterMenuItems(pattern: b.ref, type: .localBranch)
                 Divider()
