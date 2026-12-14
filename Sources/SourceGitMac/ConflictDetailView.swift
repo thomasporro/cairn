@@ -98,6 +98,8 @@ struct ConflictDetailView: View {
                     .frame(maxWidth: Layout.sheetWidth)
                 }
             }
+            // Full width: a centered fixed-size card lands on odd points when the column width isn't a multiple of 8.
+            .frame(maxWidth: .infinity)
             .gridProbe("conflictCard", area: "conflictDetail", edge: "center")
 
             Spacer()
