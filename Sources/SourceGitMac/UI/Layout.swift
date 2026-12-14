@@ -78,6 +78,12 @@ enum Layout {
     static let namePromptWidth: CGFloat = 320
     static let repoSettingsWidth: CGFloat = 560
     static let repoSettingsHeight: CGFloat = 520
+    static let commandLogWidth: CGFloat = 760
+    static let commandLogHeight: CGFloat = 560
+    static let commandLogOutputHeight: CGFloat = 120
+    static let commandLogTimeWidth: CGFloat = 72
+    static let commandLogNumberWidth: CGFloat = 72
+    static let commandLogExitWidth: CGFloat = 40
 
     // Askpass modal input
     static let askpassFieldWidth: CGFloat = 300

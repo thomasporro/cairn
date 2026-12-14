@@ -273,7 +273,8 @@ final class RepoModel {
             commitGraph = CommitGraph.generate(commits: commits)
             issueTrackerRules = rules
             submodules = loadedSubmodules
-            worktrees = loadedWorktrees.filter { !$0.isBare && URL(fileURLWithPath: $0.path).standardizedFileURL.resolvingSymlinksInPath() != url.resolvingSymlinksInPath() }
+            let here = (url.path as NSString).resolvingSymlinksInPath
+            worktrees = loadedWorktrees.filter { !$0.isBare && ($0.path as NSString).resolvingSymlinksInPath != here }
             inProgressState = InProgressCommand.detect(in: url)
             applyLocalChanges(LocalChanges.parse(status))
             if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
