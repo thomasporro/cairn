@@ -21,6 +21,9 @@ enum Snapshot {
         "file-history-sheet",
         "compare-sheet",
         "revision-files",
+        "image-diff",
+        "image-diff-swipe",
+        "image-diff-blend",
         "history",
         "history-filtered",
         "history-search",
@@ -181,6 +184,20 @@ enum Snapshot {
         switch page {
         case "welcome":
             model.closeRepository()
+
+        case "image-diff", "image-diff-swipe", "image-diff-blend":
+            let mode: ImageDiffMode = page.hasSuffix("swipe") ? .swipe : page.hasSuffix("blend") ? .blend : .sideBySide
+            UserDefaults.standard.set(mode.rawValue, forKey: "imageDiffMode")
+            if model.url != SeedData.imageRepoURL {
+                await SeedData.prepareImageRepo()
+                model.openRepository(SeedData.imageRepoURL)
+            }
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            model.selectedCommit = model.commits.first?.id
+            model.commitDetailTab = .changes
+            await model.loadFiles()
+            model.selectedCommitFile = "logo.png"
 
         case "revision-files":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

@@ -560,7 +560,8 @@ Depends: S-003
 Screens: image-diff
 Acceptance:
 - [snap] Three modes with size and dimensions shown.
-Status: todo
+Note: snapshots `image-diff`, `image-diff-swipe`, `image-diff-blend` use a generated `/tmp/SourceGit-seed-images` repo.
+Status: done
 
 ### S-038 Menu commands and shortcuts
 As the user, every frequent action has a menu item and shortcut matching the C# hotkey list.

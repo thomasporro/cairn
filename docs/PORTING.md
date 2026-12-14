@@ -41,5 +41,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-034: File and folder history (`GitCore/FileHistory.swift`, `FileHistorySheet.swift`).
 - S-035: Compare two revisions or a revision and the working tree (`GitCore/CompareRevisions.swift`, `CompareSheet.swift`).
 - S-036: Browse files at a revision (`GitCore/RevisionFiles.swift`, `RevisionFilesView.swift`, `SyntaxHighlighter.swift`).
+- S-037: Image diff, side by side / swipe / blend (`GitCore/ImageDiff.swift`, `ImageDiffView.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.

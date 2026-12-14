@@ -162,7 +162,9 @@ struct DiffView: View {
             ProgressView("Loading Diff…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let result {
-            if result.isBinary {
+            if result.isBinary, ImageDiff.isImage(target.path), let repoURL {
+                ImageDiffView(target: target, repoURL: repoURL)
+            } else if result.isBinary {
                 let desc = binaryDescription(result.binaryInfo)
                 ContentUnavailableView(desc, systemImage: "doc.zipper")
             } else if result.isTooLarge {

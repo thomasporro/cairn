@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import GitCore
 
@@ -8,6 +9,39 @@ enum SeedData {
     static let remoteURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-remote.git")
     static let secondRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-docs")
     static let conflictRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-conflict")
+    static let imageRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-images")
+
+    /// A repo whose last commit changes `logo.png` (square → wider circle), for the image-diff snapshots.
+    static func prepareImageRepo() async {
+        let fm = FileManager.default
+        try? fm.removeItem(at: imageRepoURL)
+        try? fm.createDirectory(at: imageRepoURL, withIntermediateDirectories: true)
+        let repo = imageRepoURL
+        func png(width: CGFloat, height: CGFloat, color: NSColor, circle: Bool) -> Data {
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(height),
+                                       bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                       colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            color.setFill()
+            let rect = NSRect(x: 0, y: 0, width: width, height: height)
+            (circle ? NSBezierPath(ovalIn: rect.insetBy(dx: 8, dy: 8)) : NSBezierPath(rect: rect)).fill()
+            NSGraphicsContext.restoreGraphicsState()
+            return rep.representation(using: .png, properties: [:]) ?? Data()
+        }
+        do {
+            _ = try await Git.run(["init", "-b", "main"], in: repo)
+            _ = try await Git.run(["config", "user.name", "Alex Rivera"], in: repo)
+            _ = try await Git.run(["config", "user.email", "alex@example.com"], in: repo)
+            try png(width: 160, height: 160, color: .systemOrange, circle: false).write(to: repo.appendingPathComponent("logo.png"))
+            _ = try await Git.run(["add", "-A"], in: repo)
+            _ = try await Git.run(["commit", "-m", "Add logo"], in: repo)
+            try png(width: 240, height: 160, color: .systemTeal, circle: true).write(to: repo.appendingPathComponent("logo.png"))
+            _ = try await Git.run(["commit", "-am", "Redraw logo"], in: repo)
+        } catch {
+            print("SEED image repo failed: \(error)")
+        }
+    }
     static let missingRepoPath = "/tmp/SourceGit-archived-project"
 
     static func prepareIfRequested() async -> URL? {
