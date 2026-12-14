@@ -130,7 +130,7 @@ struct ContentView: View {
                 LocalChangesView(model: model)
                     .navigationSplitViewColumnWidth(min: Layout.localChangesMin, ideal: Layout.localChangesIdeal)
             } else {
-                history
+                HistoryView(model: model)
                     .navigationSplitViewColumnWidth(min: Layout.historyMin, ideal: Layout.historyIdeal)
             }
         } detail: {
@@ -227,76 +227,6 @@ struct ContentView: View {
                     model.showPullSheet = true
                 }
             )
-        }
-    }
-
-    @ViewBuilder private var history: some View {
-        if let error = model.error {
-            ContentUnavailableView("Git Error", systemImage: "exclamationmark.triangle", description: Text(error))
-        } else {
-            VStack(spacing: 0) {
-                if !model.localChanges.isEmpty {
-                    Button {
-                        model.sidebarSelection = .localChanges
-                    } label: {
-                        HStack(spacing: Space.sm) {
-                            Image(systemName: "square.and.pencil")
-                                .foregroundStyle(Palette.accent)
-                            Text("Local Changes")
-                                .fontWeight(.medium)
-                            Text("(\(model.localChanges.count))")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            if model.hasConflicts {
-                                Label("Conflict", systemImage: "exclamationmark.triangle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(SemanticColor.warning)
-                            }
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, Space.md)
-                        .padding(.vertical, Space.sm)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .background(.bar)
-                    .overlay(alignment: .bottom) { Divider() }
-                    .gridProbe("localChangesBar", area: "history")
-                }
-
-                Table(model.commits, selection: $model.selectedCommit) {
-                    TableColumn("Subject") { c in
-                        HStack(spacing: Space.xs) {
-                            ForEach(c.refs, id: \.self) { ref in
-                                Text(ref)
-                                    .font(.caption)
-                                    .foregroundStyle(Palette.accentText)
-                                    .padding(.horizontal, Space.sm)
-                                    .padding(.vertical, 1)
-                                    .background(Surface.refFill, in: Capsule())
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                            Text(c.subject)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .help(c.subject)
-                        }
-                    }
-                    .width(min: Layout.subjectColumnMin, ideal: Layout.subjectColumnIdeal)
-                    TableColumn("Author", value: \.author)
-                        .width(min: Layout.authorColumnMin, ideal: Layout.authorColumnIdeal)
-                    TableColumn("Date") { c in
-                        Text(c.date, format: .dateTime.year().month().day().hour().minute())
-                    }
-                    .width(min: Layout.dateColumnMin, ideal: Layout.dateColumnIdeal)
-                    TableColumn("SHA") { c in Text(c.shortSHA).monospaced() }
-                        .width(Layout.shaColumnWidth)
-                }
-                .gridProbe("commitTable", area: "history")
-            }
-            .gridArea("history", inset: 0)
         }
     }
 

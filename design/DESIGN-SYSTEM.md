@@ -19,6 +19,7 @@ SourceGit keeps macOS's native look (`NavigationSplitView`, system toolbars, gro
 - `Surface.warningFill` and `Surface.errorFill` for inline banners (conflicts, git errors, push rejections).
 - `Surface.diffAddedFill`, `Surface.diffDeletedFill`, `Surface.diffIndicatorFill`, `Surface.diffEmptyFill` for diff rows.
 - `SemanticColor` (`added`, `deleted`, `modified`, `renamed`, `untracked`, `warning`, `error`) for git status badges, diff gutters, and alerts. Always pair color with a letter badge, icon, or word — never color alone.
+- `GraphPalette` provides 10 four-mode lane colors for the commit graph.
 
 ## Radius (`UI/Radius.swift`)
 - `Radius.badge` (`4`) for compact 16×16 status badges.

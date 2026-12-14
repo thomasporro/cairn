@@ -105,3 +105,26 @@ enum SemanticColor {
         color.opacity(0.16)
     }
 }
+
+/// Ten adaptive lane colors for the commit graph (ported from C# CommitGraph default pens),
+/// with light, dark, and high-contrast variants.
+enum GraphPalette {
+    static let lanes: [Color] = [
+        Color(light: 0xD97706, dark: 0xFB923C, highContrastLight: 0xB45309, highContrastDark: 0xFDBA74), // Orange
+        Color(light: 0x16A34A, dark: 0x4ADE80, highContrastLight: 0x15803D, highContrastDark: 0x86EFAC), // Green
+        Color(light: 0x0891B2, dark: 0x22D3EE, highContrastLight: 0x0E7490, highContrastDark: 0x67E8F9), // Turquoise
+        Color(light: 0x65A30D, dark: 0xA3E635, highContrastLight: 0x4D7C0F, highContrastDark: 0xBEF264), // Olive
+        Color(light: 0xC026D3, dark: 0xE879F9, highContrastLight: 0xA21CAF, highContrastDark: 0xF0ABFC), // Magenta
+        Color(light: 0xDC2626, dark: 0xF87171, highContrastLight: 0xB91C1C, highContrastDark: 0xFCA5A5), // Red
+        Color(light: 0xCA8A04, dark: 0xFACC15, highContrastLight: 0xA16207, highContrastDark: 0xFDE047), // Gold
+        Color(light: 0x059669, dark: 0x34D399, highContrastLight: 0x047857, highContrastDark: 0x6EE7B7), // Emerald
+        Color(light: 0x2563EB, dark: 0x60A5FA, highContrastLight: 0x1D4ED8, highContrastDark: 0x93C5FD), // RoyalBlue
+        Color(light: 0x0D9488, dark: 0x2DD4BF, highContrastLight: 0x0F766E, highContrastDark: 0x5EEAD4), // Teal
+    ]
+
+    static func color(at index: Int) -> Color {
+        guard !lanes.isEmpty else { return .secondary }
+        let safe = ((index % lanes.count) + lanes.count) % lanes.count
+        return lanes[safe]
+    }
+}

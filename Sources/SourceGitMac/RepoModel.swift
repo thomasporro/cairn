@@ -25,6 +25,7 @@ final class RepoModel {
     var branches: [Branch] = []
     var remotes: [Remote] = []
     var commits: [Commit] = []
+    var commitGraph: CommitGraph = .empty
     var selectedCommit: Commit.ID?
     var files: [FileChange] = []
     var selectedCommitFile: FileChange.ID?
@@ -153,6 +154,7 @@ final class RepoModel {
         branches = []
         remotes = []
         commits = []
+        commitGraph = .empty
         selectedCommit = nil
         files = []
         localChanges = []
@@ -189,6 +191,7 @@ final class RepoModel {
             branches = Branches.parse(branchText)
             remotes = Remotes.parse(remoteText)
             commits = Log.parse(log)
+            commitGraph = CommitGraph.generate(commits: commits)
             applyLocalChanges(LocalChanges.parse(status))
             if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
                 self.selectedCommit = nil

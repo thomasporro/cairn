@@ -1,0 +1,330 @@
+import GitCore
+import SwiftUI
+
+struct HistoryView: View {
+    @Bindable var model: RepoModel
+    @FocusState private var listFocused: Bool
+
+    var body: some View {
+        if let error = model.error {
+            ContentUnavailableView("Git Error", systemImage: "exclamationmark.triangle", description: Text(error))
+        } else {
+            VStack(spacing: 0) {
+                if !model.localChanges.isEmpty {
+                    localChangesBar
+                }
+
+                columnHeader
+                    .gridProbe("historyHeader", area: "history")
+
+                if model.commits.isEmpty {
+                    ContentUnavailableView("No Commits", systemImage: "clock")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .gridProbe("historyList", area: "history")
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical) {
+                            LazyVStack(spacing: 0) {
+                                ForEach(Array(model.commits.enumerated()), id: \.element.id) { index, commit in
+                                    CommitHistoryRow(
+                                        commit: commit,
+                                        index: index,
+                                        graph: model.commitGraph,
+                                        isSelected: model.selectedCommit == commit.id
+                                    )
+                                    .id(commit.id)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        model.selectedCommit = commit.id
+                                        listFocused = true
+                                    }
+                                }
+                            }
+                        }
+                        .background(Surface.editor)
+                        .focusable()
+                        .focusEffectDisabled()
+                        .focused($listFocused)
+                        .onKeyPress(.downArrow) {
+                            moveSelection(by: 1, proxy: proxy)
+                            return .handled
+                        }
+                        .onKeyPress(.upArrow) {
+                            moveSelection(by: -1, proxy: proxy)
+                            return .handled
+                        }
+                        .gridProbe("historyList", area: "history")
+                    }
+                }
+            }
+            .gridArea("history", inset: 0)
+        }
+    }
+
+    private var localChangesBar: some View {
+        Button {
+            model.sidebarSelection = .localChanges
+        } label: {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "square.and.pencil")
+                    .foregroundStyle(Palette.accent)
+                Text("Local Changes")
+                    .fontWeight(.medium)
+                Text("(\(model.localChanges.count))")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if model.hasConflicts {
+                    Label("Conflict", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(SemanticColor.warning)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, Space.md)
+            .padding(.vertical, Space.sm)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+        .gridProbe("localChangesBar", area: "history")
+    }
+
+    private var columnHeader: some View {
+        HStack(spacing: Space.sm) {
+            Text("Subject")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("Author")
+                .frame(width: Layout.authorColumnIdeal, alignment: .leading)
+            Text("Date")
+                .frame(width: Layout.dateColumnIdeal, alignment: .leading)
+            Text("SHA")
+                .frame(width: Layout.shaColumnWidth, alignment: .leading)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, Space.sm)
+        .frame(height: Layout.historyHeaderHeight)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func moveSelection(by delta: Int, proxy: ScrollViewProxy) {
+        guard !model.commits.isEmpty else { return }
+        let currentIndex = model.commits.firstIndex(where: { $0.id == model.selectedCommit }) ?? -1
+        let nextIndex = min(max(currentIndex + delta, 0), model.commits.count - 1)
+        let nextID = model.commits[nextIndex].id
+        model.selectedCommit = nextID
+        proxy.scrollTo(nextID)
+    }
+}
+
+private struct CommitHistoryRow: View {
+    let commit: Commit
+    let index: Int
+    let graph: CommitGraph
+    let isSelected: Bool
+
+    private var rowLayout: CommitGraphRowLayout? {
+        index < graph.rowLayouts.count ? graph.rowLayouts[index] : nil
+    }
+
+    private var graphSlotWidth: CGFloat {
+        let margin = rowLayout?.leftMargin ?? Double(Layout.graphMinWidth)
+        return min(max(CGFloat(margin), Layout.graphMinWidth), Layout.graphMaxWidth)
+    }
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            HStack(spacing: Space.xs) {
+                CommitGraphRowCanvas(
+                    graph: graph,
+                    rowIndex: index,
+                    rowHeight: Layout.historyRowHeight,
+                    clipWidth: graphSlotWidth,
+                    isSelected: isSelected
+                )
+                .frame(width: graphSlotWidth, height: Layout.historyRowHeight)
+
+                ForEach(commit.refs, id: \.self) { ref in
+                    Text(ref)
+                        .font(.caption.weight(commit.isCurrentHead ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? Palette.onAccent : Palette.accentText)
+                        .padding(.horizontal, Space.sm)
+                        .padding(.vertical, 1)
+                        .background(isSelected ? Palette.onAccent.opacity(0.2) : Surface.refFill, in: Capsule())
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+
+                Text(commit.subject)
+                    .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                    .foregroundStyle(isSelected ? Palette.onAccent : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(commit.subject)
+
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(commit.author)
+                .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(width: Layout.authorColumnIdeal, alignment: .leading)
+
+            Text(commit.date, format: .dateTime.year().month().day().hour().minute())
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
+                .lineLimit(1)
+                .frame(width: Layout.dateColumnIdeal, alignment: .leading)
+
+            Text(commit.shortSHA)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
+                .lineLimit(1)
+                .frame(width: Layout.shaColumnWidth, alignment: .leading)
+        }
+        .font(.callout)
+        .padding(.horizontal, Space.sm)
+        .frame(height: Layout.historyRowHeight)
+        .background(rowBackground)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityDescription)
+    }
+
+    private var rowBackground: Color {
+        if isSelected {
+            return Palette.accent
+        }
+        return index.isMultiple(of: 2) ? .clear : Surface.diffEmptyFill
+    }
+
+    private var accessibilityDescription: String {
+        var parts: [String] = []
+        if commit.isCurrentHead { parts.append("HEAD") }
+        if commit.isMerge { parts.append("Merge commit") }
+        if !commit.refs.isEmpty { parts.append(commit.refs.joined(separator: ", ")) }
+        parts.append(commit.subject)
+        parts.append(commit.author)
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// Draws only the graph segments, merge links, and commit dot intersecting `rowIndex`.
+private struct CommitGraphRowCanvas: View {
+    let graph: CommitGraph
+    let rowIndex: Int
+    let rowHeight: CGFloat
+    let clipWidth: CGFloat
+    let isSelected: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            let top = CGFloat(rowIndex) * rowHeight
+            let bottom = top + rowHeight
+            let stroke = StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+
+            context.clip(to: Path(CGRect(origin: .zero, size: size)))
+            context.translateBy(x: 0, y: -top)
+
+            // 1. Merge links touching this row
+            for idx in graph.linkIndices(forRow: rowIndex) {
+                let link = graph.links[idx]
+                let start = CGPoint(x: link.start.x, y: link.start.y * rowHeight)
+                let control = CGPoint(x: link.control.x, y: link.control.y * rowHeight)
+                let end = CGPoint(x: link.end.x, y: link.end.y * rowHeight)
+
+                var path = Path()
+                path.move(to: start)
+                path.addQuadCurve(to: end, control: control)
+                context.stroke(path, with: .color(laneColor(link.color, highlighted: link.isHighlighted)), style: stroke)
+            }
+
+            // 2. Lane paths touching this row (exact curve geometry from C# Views/CommitGraph.cs)
+            for idx in graph.pathIndices(forRow: rowIndex) {
+                let line = graph.paths[idx]
+                guard line.points.count >= 2 else { continue }
+                var path = Path()
+                var last = CGPoint(x: line.points[0].x, y: line.points[0].y * rowHeight)
+                var started = false
+
+                for i in 1..<line.points.count {
+                    let cur = CGPoint(x: line.points[i].x, y: line.points[i].y * rowHeight)
+                    if cur.y < top - rowHeight {
+                        last = cur
+                        continue
+                    }
+                    if last.y > bottom + rowHeight {
+                        break
+                    }
+                    if !started {
+                        path.move(to: last)
+                        started = true
+                    }
+
+                    if cur.x > last.x {
+                        path.addQuadCurve(to: cur, control: CGPoint(x: cur.x, y: last.y))
+                    } else if cur.x < last.x {
+                        if i < line.points.count - 1 {
+                            let midY = (last.y + cur.y) / 2
+                            path.addCurve(
+                                to: cur,
+                                control1: CGPoint(x: last.x, y: midY + 4),
+                                control2: CGPoint(x: cur.x, y: midY - 4)
+                            )
+                        } else {
+                            path.addQuadCurve(to: cur, control: CGPoint(x: last.x, y: cur.y))
+                        }
+                    } else {
+                        path.addLine(to: cur)
+                    }
+                    last = cur
+                }
+
+                if started {
+                    context.stroke(path, with: .color(laneColor(line.color, highlighted: line.isHighlighted)), style: stroke)
+                }
+            }
+
+            // 3. Commit dot for this row
+            if rowIndex < graph.dots.count {
+                let dot = graph.dots[rowIndex]
+                let center = CGPoint(x: dot.center.x, y: dot.center.y * rowHeight)
+                let color = laneColor(dot.color, highlighted: dot.isHighlighted)
+                let dotFill: Color = isSelected ? Palette.accent : Surface.editor
+
+                switch dot.type {
+                case .head:
+                    let outer = Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12))
+                    let inner = Path(ellipseIn: CGRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6)) // grid: ok graph dot
+                    context.fill(outer, with: .color(dotFill))
+                    context.stroke(outer, with: .color(color), lineWidth: 2)
+                    context.fill(inner, with: .color(color))
+                case .merge:
+                    let outer = Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12))
+                    context.fill(outer, with: .color(color))
+                    var plus = Path()
+                    plus.move(to: CGPoint(x: center.x, y: center.y - 3))
+                    plus.addLine(to: CGPoint(x: center.x, y: center.y + 3))
+                    plus.move(to: CGPoint(x: center.x - 3, y: center.y))
+                    plus.addLine(to: CGPoint(x: center.x + 3, y: center.y))
+                    context.stroke(plus, with: .color(dotFill), lineWidth: 2)
+                case .default:
+                    let circle = Path(ellipseIn: CGRect(x: center.x - 3.5, y: center.y - 3.5, width: 7, height: 7)) // grid: ok graph dot
+                    context.fill(circle, with: .color(dotFill))
+                    context.stroke(circle, with: .color(color), lineWidth: 2)
+                }
+            }
+        }
+    }
+
+    private func laneColor(_ index: Int, highlighted: Bool) -> Color {
+        if isSelected {
+            return Palette.onAccent
+        }
+        return highlighted ? GraphPalette.color(at: index) : .secondary.opacity(0.4)
+    }
+}

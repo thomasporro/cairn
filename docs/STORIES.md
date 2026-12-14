@@ -187,7 +187,13 @@ Acceptance:
 - [unit] Lane layout for merges and branch-outs matches C# output on a fixture repo.
 - [snap] Lanes draw in light and dark; HEAD commit highlighted.
 - [self] Scrolling 2000 commits stays smooth (draw only visible rows).
-Status: todo
+UX:
+- Flow: open History (⌘2) or pick a Branch in sidebar -> colored Graph lanes draw beside each Commit row and scroll smoothly with the list -> click or use arrow keys to select a Commit
+- Surface: inline column inside the History list (shows structure beside the selection)
+- States: empty "No Commits"; linear history shows one lane; merge commits show a filled dot with a `+` mark; HEAD commit shows a double-ring dot and bold subject; 2,000 commits render only visible rows
+- Words: column headers "Subject", "Author", "Date", "SHA"
+- Access: HEAD (double-ring) and Merge (`+`) use distinct shapes, never color alone; arrow keys move selection; VoiceOver reads HEAD/merge state with subject and refs
+Status: done
 
 ### S-012 Commit details
 As the user, I select a commit and see author, committer, dates, parents, refs and full message.

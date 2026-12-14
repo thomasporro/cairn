@@ -84,10 +84,14 @@ enum SeedData {
             _ = try await Git.run(["commit", "-m", "Add repository watcher and increase commit limit"], in: rootRepoURL)
             _ = try await Git.run(["push", "-u", "origin", "main"], in: rootRepoURL)
 
-            // Feature branch off origin/main
-            _ = try await Git.run(["branch", "feature/design-tokens"], in: rootRepoURL)
+            // Feature branch with a commit merged back into main so History shows colored graph lanes + merge dot
+            _ = try await Git.run(["checkout", "-b", "feature/design-tokens"], in: rootRepoURL)
+            let tokensV1 = "enum Space { static let sm = 8 }\n"
+            try tokensV1.write(to: rootRepoURL.appendingPathComponent("Sources/Tokens.swift"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["add", "-A"], in: rootRepoURL)
+            _ = try await Git.run(["commit", "-m", "Add spacing scale tokens"], in: rootRepoURL)
 
-            // One unpushed commit on main so sidebar shows ↑1
+            _ = try await Git.run(["checkout", "main"], in: rootRepoURL)
             let helperV1 = """
             import Foundation
 
@@ -100,6 +104,13 @@ enum SeedData {
             try helperV1.write(to: rootRepoURL.appendingPathComponent("Sources/DiffFormatting.swift"), atomically: true, encoding: .utf8)
             _ = try await Git.run(["add", "-A"], in: rootRepoURL)
             _ = try await Git.run(["commit", "-m", "Extract diff line formatting helper"], in: rootRepoURL)
+            _ = try await Git.run(["merge", "--no-ff", "feature/design-tokens", "-m", "Merge branch 'feature/design-tokens'"], in: rootRepoURL)
+
+            // One extra commit on main so HEAD is distinct from the merge commit (shows both HEAD ring and Merge + dot!)
+            let changelog = "# Changelog\n\n- Added design tokens and commit graph\n"
+            try changelog.write(to: rootRepoURL.appendingPathComponent("CHANGELOG.md"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["add", "-A"], in: rootRepoURL)
+            _ = try await Git.run(["commit", "-m", "Document M1 design tokens in changelog"], in: rootRepoURL)
 
             // Staged change
             let readmeV2 = """
