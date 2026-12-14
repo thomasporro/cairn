@@ -55,6 +55,13 @@ struct HistoryView: View {
                                         Button("Create Tag…") {
                                             model.activeSheet = .createTag(commit)
                                         }
+                                        Divider()
+                                        Button("Cherry-Pick…") {
+                                            model.activeSheet = .cherryPick([commit])
+                                        }
+                                        Button("Revert…") {
+                                            model.activeSheet = .revert(commit)
+                                        }
                                     }
                                 }
                             }

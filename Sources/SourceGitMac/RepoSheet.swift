@@ -22,6 +22,8 @@ enum RepoSheet: Identifiable {
     case applyStash(Stash)
     case dropStash(Stash)
     case clearStashes
+    case cherryPick([Commit])
+    case revert(Commit)
     case discard([LocalChange])
 
     var id: String {
@@ -45,6 +47,8 @@ enum RepoSheet: Identifiable {
         case .applyStash(let s): "applyStash:\(s.id)"
         case .dropStash(let s): "dropStash:\(s.id)"
         case .clearStashes: "clearStashes"
+        case .cherryPick(let cs): "cherryPick:\(cs.map(\.id).joined(separator: ","))"
+        case .revert(let c): "revert:\(c.id)"
         case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
         }
     }
@@ -102,6 +106,10 @@ struct RepoSheetContent: View {
             DropStashSheet(model: model, stash: stash, onDismiss: dismiss)
         case .clearStashes:
             ClearStashesSheet(model: model, onDismiss: dismiss)
+        case .cherryPick(let commits):
+            CherryPickSheet(model: model, commits: commits, onDismiss: dismiss)
+        case .revert(let commit):
+            RevertSheet(model: model, commit: commit, onDismiss: dismiss)
         case .discard(let changes):
             DiscardSheet(
                 changes: changes,

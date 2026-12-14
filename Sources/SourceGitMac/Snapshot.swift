@@ -30,6 +30,7 @@ enum Snapshot {
         "add-remote-sheet",
         "set-upstream-sheet",
         "stash-sheet",
+        "cherry-pick-sheet",
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
@@ -279,6 +280,14 @@ enum Snapshot {
             model.sidebarSelection = .localChanges
             await model.loadLocalChanges()
             model.activeSheet = .stash(nil)
+
+        case "cherry-pick-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            if let mergeCommit = model.commits.first(where: { $0.parents.count > 1 }) ?? model.commits.first {
+                model.activeSheet = .cherryPick([mergeCommit])
+            }
 
         case "fetch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
