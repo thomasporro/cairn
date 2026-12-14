@@ -550,7 +550,8 @@ Screens: revision-files
 Acceptance:
 - [snap] Text with syntax highlighting; images shown; binary shows size.
 - [self] "Save As…" writes the file (Commands/SaveRevisionFile.cs).
-Status: todo
+Note: "Files" tab in commit details. Save As byte-exactness checked in `RevisionFilesTests`; highlighter is a small regex one (keywords, strings, comments, numbers).
+Status: done
 
 ### S-037 Image diff
 As the user, I compare old and new versions of an image side by side, by swipe, or by blend.

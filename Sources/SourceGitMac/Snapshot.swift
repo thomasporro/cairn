@@ -20,6 +20,7 @@ enum Snapshot {
         "blame-sheet",
         "file-history-sheet",
         "compare-sheet",
+        "revision-files",
         "history",
         "history-filtered",
         "history-search",
@@ -180,6 +181,15 @@ enum Snapshot {
         switch page {
         case "welcome":
             model.closeRepository()
+
+        case "revision-files":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            model.selectedCommit = model.commits.first?.id
+            await model.loadFiles()
+            model.commitDetailTab = .files
+            model.selectedRevisionFile = "Sources/AppConfig.swift"
 
         case "compare-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
