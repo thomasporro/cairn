@@ -38,5 +38,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-031: Repository tabs in one window, restored on restart (`LauncherModel.swift`, `RepoTabBar.swift`, `TabSession.swift`).
 - S-032: ⌘K command palette (`CommandPaletteView.swift`, `GitCore/CommandPalette.swift`).
 - S-033: Blame sheet (`GitCore/Blame.swift`, `BlameSheet.swift`).
+- S-034: File and folder history (`GitCore/FileHistory.swift`, `FileHistorySheet.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.

@@ -241,9 +241,9 @@ struct CommitDetailView: View {
                     Text(f.status)
                         .font(.caption.monospaced().bold())
                         .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
-                        .background(SemanticColor.badgeFill(for: color(for: f.status)),
+                        .background(SemanticColor.badgeFill(for: SemanticColor.forStatus(f.status)),
                                     in: RoundedRectangle(cornerRadius: Radius.badge))
-                        .foregroundStyle(color(for: f.status))
+                        .foregroundStyle(SemanticColor.forStatus(f.status))
                     Text(f.path).lineLimit(1).truncationMode(.middle)
                         .help(f.path)
                 }
@@ -251,6 +251,11 @@ struct CommitDetailView: View {
                 .contextMenu {
                     if f.status != "D", let sha = model.selectedCommit {
                         Button("Blame") { model.activeSheet = .blame(path: f.path, revision: sha) }
+                    }
+                    Button("File History") { model.activeSheet = .fileHistory(path: f.path, isDirectory: false) }
+                    let folder = (f.path as NSString).deletingLastPathComponent
+                    if !folder.isEmpty {
+                        Button("Folder History") { model.activeSheet = .fileHistory(path: folder, isDirectory: true) }
                     }
                 }
             }
@@ -284,12 +289,4 @@ struct CommitDetailView: View {
         return chars.isEmpty ? "?" : String(chars).uppercased()
     }
 
-    private func color(for status: String) -> Color {
-        switch status {
-        case "A": SemanticColor.added
-        case "D": SemanticColor.deleted
-        case "R", "C": SemanticColor.renamed
-        default: SemanticColor.modified
-        }
-    }
 }

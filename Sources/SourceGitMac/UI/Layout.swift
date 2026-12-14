@@ -19,6 +19,11 @@ enum Layout {
     static let blameLineNumberWidth: CGFloat = 48
     static let blameRowHeight: CGFloat = 20
 
+    // File history sheet (S-034)
+    static let fileHistoryListMin: CGFloat = 260
+    static let fileHistoryListIdeal: CGFloat = 320
+    static let fileHistoryListMax: CGFloat = 440
+
     // Split view columns
     static let sidebarMin: CGFloat = 180
     static let sidebarIdeal: CGFloat = 208

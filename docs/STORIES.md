@@ -530,7 +530,8 @@ Ref: Commands/QueryFileHistory.cs, ViewModels/FileHistories.cs, ViewModels/DirHi
 Screens: file-history
 Acceptance:
 - [unit] Follows renames (`--follow`) like C#.
-Status: todo
+Note: sheet from the file context menu (commit Changes: File / Folder History; Local Changes: File History).
+Status: done
 
 ### S-035 Compare two revisions
 As the user, I select two commits (or a commit and the working tree) and see the changes between them.
