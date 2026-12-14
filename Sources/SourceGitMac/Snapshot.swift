@@ -146,7 +146,7 @@ enum Snapshot {
     }
 
     /// Every hotkey on the C# Hotkeys page (macOS column) must be a main-menu key equivalent.
-    /// Not yet ported: ⌘⌥P workspaces, ⌘-/= zoom, ⌃` terminal (S-043), ⌘J detail panel.
+    /// Not yet ported: ⌘⌥P workspaces, ⌘-/= zoom, ⌘J detail panel.
     private static func checkHotkeys() {
         let f5 = String(UnicodeScalar(NSF5FunctionKey)!)
         let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
@@ -157,7 +157,7 @@ enum Snapshot {
             ("1", .command), ("2", .command), ("3", .command), ("f", [.command, .shift]),
             ("\r", [.command, .shift]), ("\r", [.command, .option]), ("b", .command),
             (down, .command), (down, [.command, .shift]), (up, [.command, .shift]), ("p", [.command, .shift]),
-            ("e", .command), (down, .option), (up, .option), (f5, []),
+            ("e", .command), (down, .option), (up, .option), (f5, []), ("`", .control),
         ]
         var found: [(String, NSEvent.ModifierFlags)] = []
         func walk(_ menu: NSMenu?) {

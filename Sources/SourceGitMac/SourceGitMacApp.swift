@@ -286,6 +286,15 @@ struct SourceGitMacApp: App {
                     if let url = launcher.active.url { NSWorkspace.shared.open(url) }
                 }
                 .keyboardShortcut("e", modifiers: [.command])
+                Button("Open in Terminal") {
+                    if let url = launcher.active.url { AppSettings.shared.openInTerminal(url) }
+                }
+                .keyboardShortcut("`", modifiers: [.control])
+                .disabled(launcher.active.url == nil)
+                Button(AppSettings.shared.value.editor.isEmpty ? "Open in Editor" : "Open in \(AppSettings.shared.value.editor)") {
+                    if let url = launcher.active.url { AppSettings.shared.openInEditor(url) }
+                }
+                .disabled(launcher.active.url == nil || AppSettings.shared.value.editor.isEmpty)
                 Button("Reload") {
                     Task { await launcher.active.reload() }
                 }

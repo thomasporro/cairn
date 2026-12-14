@@ -62,3 +62,25 @@ final class AppSettings {
             : .custom(value.monospaceFontFamily, size: size)
     }
 }
+
+/// Open a repository in other apps (C# `Native/MacOS.cs`: `open -a <app> <path>`).
+extension AppSettings {
+    func openInTerminal(_ folder: URL) { Self.open(folder, app: value.terminal.isEmpty ? "Terminal" : value.terminal) }
+
+    /// Returns false when no editor is set in Settings > Tools.
+    @discardableResult
+    func openInEditor(_ folder: URL) -> Bool {
+        guard !value.editor.isEmpty else { return false }
+        Self.open(folder, app: value.editor)
+        return true
+    }
+
+    static func openArgs(_ folder: URL, app: String) -> [String] { ["-a", app, folder.path] }
+
+    private static func open(_ folder: URL, app: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        process.arguments = openArgs(folder, app: app)
+        try? process.run()
+    }
+}
