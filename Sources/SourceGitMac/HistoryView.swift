@@ -70,6 +70,9 @@ struct HistoryView: View {
                                             Button("Rebase \(current.name) onto Here…") {
                                                 model.activeSheet = .rebase(.commit(commit))
                                             }
+                                            Button("Interactive Rebase from Here…") {
+                                                model.activeSheet = .interactiveRebase(commit)
+                                            }
                                         }
                                     }
                                 }

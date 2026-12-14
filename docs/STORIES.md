@@ -470,7 +470,13 @@ Screens: interactive-rebase
 Acceptance:
 - [unit] Generated todo file matches C# output for each action.
 - [self] Drag reorders rows; keyboard shortcuts set the action.
-Status: todo
+UX:
+- Flow: right-click a Commit in History -> "Interactive Rebase from Here…" -> drag rows (or use Up/Down buttons) to reorder, choose Pick/Reword/Edit/Squash/Fixup/Drop via row menu or keys P/R/E/S/F/D, edit reword message inline -> click Start Rebase -> reloads History or switches to Local Changes on Edit/conflict
+- Surface: wide sheet (InteractiveRebaseSheet, 640 pt) routed through RepoSheet.interactiveRebase(Commit)
+- States: oldest non-dropped commit cannot squash/fixup (auto-normalized to Pick); dropped rows dimmed with strikethrough; reword message editor shown for selected reword/edit row; empty state when no commits sit above base
+- Words: "Interactive Rebase", "Pick", "Reword", "Edit", "Squash", "Fixup", "Drop", "Start Rebase", "Cancel"
+- Access: drag reorder plus Move Up/Down buttons, keyboard shortcuts (P/R/E/S/F/D) with visible legend, action badges with label + color
+Status: done
 
 ### S-030 Stage individual hunks and lines
 As the user, I stage, unstage or discard a selected hunk or lines from the diff.
