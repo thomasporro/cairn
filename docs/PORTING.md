@@ -45,5 +45,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-038: Menu commands and shortcuts matching the C# hotkey list (`SourceGitMacApp.swift`).
 - S-039: Clone sheet with live git output (`GitCore/CloneCommand.swift`, `CloneSheet.swift`).
 - S-040: Init a repository when opening a plain folder (`GitCore/InitCommand.swift`, `InitSheet.swift`).
+- S-041: Welcome page groups, drag into group, rename, scan folder (`GitCore/RepositoryGroups.swift`, `RepoModel+Groups.swift`, `WelcomeView.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.

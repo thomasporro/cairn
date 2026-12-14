@@ -65,7 +65,7 @@ struct ContentView: View {
     private var rootContent: some View {
         if model.url == nil {
             WelcomeView(
-                entries: model.recentRepositories,
+                model: model,
                 onOpenRepository: { entry in
                     launcher.open(entry.url)
                 },
@@ -74,9 +74,6 @@ struct ContentView: View {
                 },
                 onClone: {
                     launcher.sheet = .clone()
-                },
-                onRemove: { entry in
-                    model.removeRecentRepository(entry)
                 }
             )
         } else {
