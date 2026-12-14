@@ -138,36 +138,8 @@ struct ContentView: View {
                 DiffView(target: model.activeLocalDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
                     .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
             } else {
-                Group {
-                    if model.selectedCommit == nil {
-                        ContentUnavailableView("No Commit Selected", systemImage: "doc.text")
-                    } else {
-                        VSplitView {
-                            List(model.files, selection: $model.selectedCommitFile) { f in
-                                HStack(spacing: Space.sm) {
-                                    Text(f.status)
-                                        .font(.caption.monospaced().bold())
-                                        .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
-                                        .background(SemanticColor.badgeFill(for: color(for: f.status)),
-                                                    in: RoundedRectangle(cornerRadius: Radius.badge))
-                                        .foregroundStyle(color(for: f.status))
-                                    Text(f.path).lineLimit(1).truncationMode(.middle)
-                                        .help(f.path)
-                                }
-                                .tag(f.id)
-                            }
-                            .frame(
-                                minHeight: Layout.commitFilesMinHeight,
-                                idealHeight: Layout.commitFilesIdealHeight,
-                                maxHeight: Layout.commitFilesMaxHeight
-                            )
-
-                            DiffView(target: model.activeCommitDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
-                                .frame(minHeight: Layout.commitDiffMinHeight, maxHeight: .infinity)
-                        }
-                    }
-                }
-                .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
+                CommitDetailView(model: model)
+                    .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
             }
         }
         .navigationTitle(model.url?.lastPathComponent ?? "SourceGit")
@@ -227,15 +199,6 @@ struct ContentView: View {
                     model.showPullSheet = true
                 }
             )
-        }
-    }
-
-    private func color(for status: String) -> Color {
-        switch status {
-        case "A": SemanticColor.added
-        case "D": SemanticColor.deleted
-        case "R", "C": SemanticColor.renamed
-        default: SemanticColor.modified
         }
     }
 }

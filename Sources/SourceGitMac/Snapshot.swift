@@ -15,6 +15,7 @@ enum Snapshot {
     private static let allPages: [String] = [
         "welcome",
         "history",
+        "commit-detail",
         "working-copy",
         "diff-side-by-side",
         "discard-sheet",
@@ -123,6 +124,18 @@ enum Snapshot {
         case "history":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
+            model.commitDetailTab = .changes
+            model.diffSideBySide = false
+            await model.reload()
+            if let firstCommit = model.commits.first {
+                model.selectedCommit = firstCommit.id
+                await model.loadFiles()
+            }
+
+        case "commit-detail":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
             model.diffSideBySide = false
             await model.reload()
             if let firstCommit = model.commits.first {

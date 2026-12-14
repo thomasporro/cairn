@@ -106,11 +106,16 @@ enum SeedData {
             _ = try await Git.run(["commit", "-m", "Extract diff line formatting helper"], in: rootRepoURL)
             _ = try await Git.run(["merge", "--no-ff", "feature/design-tokens", "-m", "Merge branch 'feature/design-tokens'"], in: rootRepoURL)
 
+            // Configure issue tracker rule in local git config so commit messages show clickable issue links
+            _ = try await Git.run(["config", "--local", "issuetracker.github.regex", "#(\\d+)"], in: rootRepoURL)
+            _ = try await Git.run(["config", "--local", "issuetracker.github.url", "https://github.com/sourcegit-org/sourcegit/issues/$1"], in: rootRepoURL)
+
             // One extra commit on main so HEAD is distinct from the merge commit (shows both HEAD ring and Merge + dot!)
             let changelog = "# Changelog\n\n- Added design tokens and commit graph\n"
             try changelog.write(to: rootRepoURL.appendingPathComponent("CHANGELOG.md"), atomically: true, encoding: .utf8)
             _ = try await Git.run(["add", "-A"], in: rootRepoURL)
-            _ = try await Git.run(["commit", "-m", "Document M1 design tokens in changelog"], in: rootRepoURL)
+            let commitMsg = "Document M1 design tokens in changelog (#42)\n\nSummarizes the SwiftUI token migration and commit graph lanes.\nCloses #42."
+            _ = try await Git.run(["commit", "-m", commitMsg], in: rootRepoURL)
 
             // Staged change
             let readmeV2 = """

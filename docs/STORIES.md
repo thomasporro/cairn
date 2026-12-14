@@ -204,7 +204,13 @@ Acceptance:
 - [snap] Info tab plus Changes tab with the S-003 diff.
 - [self] Clicking a parent SHA selects that commit.
 - [unit] Issue tracker links in message become clickable (Commands/IssueTracker.cs).
-Status: todo
+UX:
+- Flow: select a Commit in History -> detail pane shows Info and Changes tabs -> Info lists Author, Committer, dates, SHA, clickable Parents, Refs, and full message -> click a Parent SHA to select that Commit -> switch to Changes for files and Diff
+- Surface: detail pane beside History with segmented Info / Changes tabs (shows details of the selection while people keep browsing)
+- States: no selection "No Commit Selected"; matching Author and Committer hides duplicate Committer block; issue tracker patterns from local config or `.issuetracker` render as clickable links
+- Words: tabs "Info", "Changes", labels "Author", "Committer", "SHA", "Parents", "Refs", "Message", tooltip "Copy commit SHA"
+- Access: parent SHAs are buttons with VoiceOver "Select parent commit <shortSHA>"; message text is selectable; links open in the default browser
+Status: done
 
 ### S-013 Checkout a branch
 As the user, I double-click a local branch in the sidebar to check it out.
