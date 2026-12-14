@@ -182,7 +182,7 @@ enum Snapshot {
             print("SNAPSHOT no window")
             return
         }
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         try? await Task.sleep(for: .milliseconds(250))
         let size = window.contentView?.bounds.size ?? .zero

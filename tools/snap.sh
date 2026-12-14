@@ -7,7 +7,9 @@ set -u
 app=~/Applications/SourceGit.app/Contents/MacOS/SourceGit
 store=/tmp/SourceGit-test-recent.json
 shots=/tmp/SourceGit-shots
+pkill -f "^$app" 2>/dev/null || true
+sleep 0.3
 rm -rf ~/Library/Saved\ Application\ State/com.sourcegit.mac.savedState
 rm -f "$store"
 rm -rf "$shots" /tmp/SourceGit-seed-repo /tmp/SourceGit-seed-remote.git /tmp/SourceGit-seed-docs
-APP_STORE="$store" APP_SEED=1 APP_SNAPSHOT="$shots" "$app" "$@"
+APP_STORE="$store" APP_SEED=1 APP_SNAPSHOT="$shots" "$app" -ApplePersistenceIgnoreState YES "$@"
