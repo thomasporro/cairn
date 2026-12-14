@@ -19,6 +19,7 @@ enum Snapshot {
         "history-search",
         "commit-detail",
         "working-copy",
+        "working-copy-conflict",
         "stashes",
         "diff-side-by-side",
         "discard-sheet",
@@ -195,6 +196,14 @@ enum Snapshot {
                 model.selectUnstaged([modified.id])
             }
             model.commitMessage = "Add design tokens for M1 views"
+
+        case "working-copy-conflict":
+            model.openRepository(SeedData.conflictRepoURL)
+            model.sidebarSelection = .localChanges
+            await model.reload()
+            if let conflicted = model.unstaged.first(where: \.isConflicted) {
+                model.selectUnstaged([conflicted.id])
+            }
 
         case "stashes":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

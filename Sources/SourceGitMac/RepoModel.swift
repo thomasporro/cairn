@@ -46,7 +46,8 @@ final class RepoModel {
     var selectedCommitFile: FileChange.ID?
 
     var activeSheet: RepoSheet?
-    var isMergeInProgress = false
+    var inProgressState: InProgressState?
+    var isMergeInProgress: Bool { inProgressState?.operation == .merge }
     var isSearchingCommits = false
     var searchMode: CommitSearchMode = .message
     var searchQuery = ""
@@ -161,6 +162,13 @@ final class RepoModel {
         activeLocalChange.map { .local($0.change, isStaged: $0.isStaged) }
     }
 
+    var activeConflictedChange: LocalChange? {
+        guard let target = activeLocalChange, !target.isStaged, target.change.isConflicted else {
+            return nil
+        }
+        return target.change
+    }
+
     func openRepository(_ repoURL: URL) {
         let normalized = repoURL.standardizedFileURL
         stopWatcher()
@@ -206,7 +214,7 @@ final class RepoModel {
         commitValidationError = nil
         showConfirmEmptyCommit = false
         activeSheet = nil
-        isMergeInProgress = false
+        inProgressState = nil
         isSearchingCommits = false
         searchQuery = ""
         searchResults = []
@@ -230,8 +238,8 @@ final class RepoModel {
             async let remotesOut = Git.run(Remotes.args, in: url)
             async let tagsOut = TagCommand.list(in: url)
             async let stashesOut = StashList.load(in: url)
-            let mergeInProgress = MergeCommand.isMergeInProgress(in: url)
-            async let logOut = Git.run(Log.args(ref: ref, filters: uiState.historyFilters, isInProgress: mergeInProgress), in: url)
+            let detectedInProgress = InProgressCommand.detect(in: url)
+            async let logOut = Git.run(Log.args(ref: ref, filters: uiState.historyFilters, isInProgress: detectedInProgress != nil), in: url)
             async let statusOut = Git.run(LocalChanges.args(), in: url)
             async let rulesOut = IssueTracker.loadRules(in: url)
             let (branchText, remoteText, loadedTags, loadedStashes, log, status, rules) = try await (branchesOut, remotesOut, tagsOut, stashesOut, logOut, statusOut, rulesOut)
@@ -249,7 +257,7 @@ final class RepoModel {
             commits = Log.parse(log)
             commitGraph = CommitGraph.generate(commits: commits)
             issueTrackerRules = rules
-            isMergeInProgress = MergeCommand.isMergeInProgress(in: url)
+            inProgressState = InProgressCommand.detect(in: url)
             applyLocalChanges(LocalChanges.parse(status))
             if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
                 self.selectedCommit = nil
@@ -422,15 +430,72 @@ final class RepoModel {
     }
 
     func abortMerge() async {
-        guard let url else { return }
+        await abortInProgress()
+    }
+
+    func continueInProgress() async {
+        guard let url, let state = inProgressState else { return }
         do {
             try await withWatcherSuspended {
-                try await MergeCommand.abort(in: url)
+                try await InProgressCommand.continueOperation(state.operation, commitMessage: commitMessage, in: url)
             }
+            commitMessage = ""
+            localChangesError = nil
             await reload()
         } catch {
             localChangesError = "\(error)"
+            await reload()
         }
+    }
+
+    func skipInProgress() async {
+        guard let url, let state = inProgressState else { return }
+        do {
+            try await withWatcherSuspended {
+                try await InProgressCommand.skipOperation(state.operation, in: url)
+            }
+            localChangesError = nil
+            await reload()
+        } catch {
+            localChangesError = "\(error)"
+            await reload()
+        }
+    }
+
+    func abortInProgress() async {
+        guard let url, let state = inProgressState else { return }
+        do {
+            try await withWatcherSuspended {
+                try await InProgressCommand.abortOperation(state.operation, in: url)
+            }
+            localChangesError = nil
+            await reload()
+        } catch {
+            localChangesError = "\(error)"
+            await reload()
+        }
+    }
+
+    func resolveConflict(_ changes: [LocalChange], side: ConflictSide) async {
+        guard let url, !changes.isEmpty else { return }
+        do {
+            try await withWatcherSuspended {
+                try await ConflictCommand.resolve(changes: changes, side: side, in: url)
+            }
+            localChangesError = nil
+            await loadLocalChanges()
+        } catch {
+            localChangesError = "\(error)"
+        }
+    }
+
+    func openExternalMergeTool(for change: LocalChange) async throws {
+        guard let url else { return }
+        let customCmd = UserDefaults.standard.string(forKey: "externalMergeToolCommand")
+        try await withWatcherSuspended {
+            try await ConflictCommand.openExternalMergeTool(path: change.path, customCommand: customCmd, in: url)
+        }
+        await loadLocalChanges()
     }
 
     func requestCreateBranchFromHead() {

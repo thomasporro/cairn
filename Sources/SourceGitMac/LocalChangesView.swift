@@ -14,27 +14,54 @@ struct LocalChangesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.isMergeInProgress || model.hasConflicts {
+            if let inProgress = model.inProgressState {
                 HStack(spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(SemanticColor.warning)
-                    Text(
-                        model.isMergeInProgress
-                            ? "Merge in progress. Resolve conflicts before committing."
-                            : "Conflicts detected. Resolve conflicted files before continuing."
-                    )
-                    .font(.caption.weight(.medium))
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text("\(inProgress.operation.title) in progress")
+                            .font(.caption.weight(.semibold))
+                        if model.hasConflicts {
+                            Text("Resolve conflicts before continuing.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     Spacer()
-                    if model.isMergeInProgress {
-                        Button("Abort Merge", role: .destructive) {
-                            Task { await model.abortMerge() }
+                    Button("Continue") {
+                        Task { await model.continueInProgress() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(model.hasConflicts)
+                    .help(model.hasConflicts ? "Resolve all conflicts before continuing" : "Continue \(inProgress.operation.title.lowercased())")
+
+                    if inProgress.operation.canSkip {
+                        Button("Skip") {
+                            Task { await model.skipInProgress() }
                         }
                         .controlSize(.small)
                     }
+
+                    Button("Abort", role: .destructive) {
+                        Task { await model.abortInProgress() }
+                    }
+                    .controlSize(.small)
                 }
                 .padding(Space.sm)
                 .background(Surface.warningFill)
-                Divider()
+                .overlay(alignment: .bottom) { Divider() }
+            } else if model.hasConflicts {
+                HStack(spacing: Space.sm) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(SemanticColor.warning)
+                    Text("Conflicts detected. Resolve conflicted files before continuing.")
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                }
+                .padding(Space.sm)
+                .background(Surface.warningFill)
+                .overlay(alignment: .bottom) { Divider() }
             }
 
             if let error = model.localChangesError {
@@ -297,6 +324,29 @@ struct LocalChangesView: View {
                                     ? model.staged.filter { model.selectedStaged.contains($0.id) }
                                     : [change]
                                 Task { await model.unstage(targets) }
+                            }
+                        } else if change.isConflicted {
+                            let targets = model.selectedUnstaged.contains(change.id)
+                                ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) && $0.isConflicted }
+                                : [change]
+                            Button("Use Mine") {
+                                Task { await model.resolveConflict(targets, side: .mine) }
+                            }
+                            Button("Use Theirs") {
+                                Task { await model.resolveConflict(targets, side: .theirs) }
+                            }
+                            Button("Open Merge Tool") {
+                                Task {
+                                    do {
+                                        try await model.openExternalMergeTool(for: change)
+                                    } catch {
+                                        model.localChangesError = error.localizedDescription
+                                    }
+                                }
+                            }
+                            Divider()
+                            Button("Stage") {
+                                Task { await model.stage(targets) }
                             }
                         } else {
                             Button("Stage") {

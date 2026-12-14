@@ -120,8 +120,8 @@ public enum Git {
     }
 
     /// Runs `git <args>` in `repo` and returns stdout; throws with stderr on non-zero exit.
-    public static func run(_ args: [String], in repo: URL) async throws -> String {
-        let output = try await runCapture(args, in: repo)
+    public static func run(_ args: [String], in repo: URL, extraEnv: [String: String] = [:]) async throws -> String {
+        let output = try await runCapture(args, in: repo, extraEnv: extraEnv)
         if output.exitCode == 0 {
             return output.stdout
         }
@@ -130,14 +130,16 @@ public enum Git {
     }
 
     /// Runs `git <args>` in `repo` and returns stdout, stderr and exit code without throwing on non-zero exit.
-    public static func runCapture(_ args: [String], in repo: URL) async throws -> GitOutput {
+    public static func runCapture(_ args: [String], in repo: URL, extraEnv: [String: String] = [:]) async throws -> GitOutput {
         try await withCheckedThrowingContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let proc = Process()
                 proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
                 proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
                 proc.currentDirectoryURL = repo
-                proc.environment = environment()
+                var env = environment()
+                for (k, v) in extraEnv { env[k] = v }
+                proc.environment = env
                 let out = Pipe(), err = Pipe()
                 proc.standardOutput = out
                 proc.standardError = err
