@@ -14,13 +14,23 @@ struct LocalChangesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.hasConflicts {
+            if model.isMergeInProgress || model.hasConflicts {
                 HStack(spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(SemanticColor.warning)
-                    Text("Conflicts detected. Resolve conflicted files before continuing.")
-                        .font(.caption.weight(.medium))
+                    Text(
+                        model.isMergeInProgress
+                            ? "Merge in progress. Resolve conflicts before committing."
+                            : "Conflicts detected. Resolve conflicted files before continuing."
+                    )
+                    .font(.caption.weight(.medium))
                     Spacer()
+                    if model.isMergeInProgress {
+                        Button("Abort Merge", role: .destructive) {
+                            Task { await model.abortMerge() }
+                        }
+                        .controlSize(.small)
+                    }
                 }
                 .padding(Space.sm)
                 .background(Surface.warningFill)

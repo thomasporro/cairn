@@ -49,6 +49,8 @@ final class RepoModel {
     var pendingCreateTagCommit: Commit?
     var pendingPushTag: Tag?
     var pendingDeleteTag: Tag?
+    var pendingMergeBranch: Branch?
+    var isMergeInProgress = false
     var isQuickFetching = false
     var diffSideBySide = false
     var settingsTab: SettingsTab = .appearance
@@ -202,6 +204,8 @@ final class RepoModel {
         pendingCreateTagCommit = nil
         pendingPushTag = nil
         pendingDeleteTag = nil
+        pendingMergeBranch = nil
+        isMergeInProgress = false
         localChangesError = nil
         error = nil
         recentRepositories = recentStore.load()
@@ -232,6 +236,7 @@ final class RepoModel {
             commits = Log.parse(log)
             commitGraph = CommitGraph.generate(commits: commits)
             issueTrackerRules = rules
+            isMergeInProgress = MergeCommand.isMergeInProgress(in: url)
             applyLocalChanges(LocalChanges.parse(status))
             if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
                 self.selectedCommit = nil
@@ -306,6 +311,18 @@ final class RepoModel {
             for l in built.locals where l.isFolderLike {
                 uiState.expandedNodes.insert(l.path)
             }
+        }
+    }
+
+    func abortMerge() async {
+        guard let url else { return }
+        do {
+            try await withWatcherSuspended {
+                try await MergeCommand.abort(in: url)
+            }
+            await reload()
+        } catch {
+            localChangesError = "\(error)"
         }
     }
 

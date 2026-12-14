@@ -297,7 +297,13 @@ Screens: merge-sheet
 Acceptance:
 - [unit] Default, `--no-ff`, `--squash` and `--no-commit` options build C# args.
 - [self] On conflict, the repo shows the in-progress banner (S-026).
-Status: todo
+UX:
+- Flow: right-click a non-current Branch in sidebar > "Merge into <current>…" -> Merge sheet shows Source, Into, and Mode -> Return merges -> History reloads; on conflict, switches to Local Changes with the in-progress merge banner
+- Surface: sheet (short task that must finish or cancel)
+- States: mode picker shows description for each option; conflict switches to Local Changes with "Merge in progress" banner and "Abort Merge" button; squash merge loads SQUASH_MSG into commit message
+- Words: title "Merge Branch", "Source", "Into", "Mode", modes "Default", "Fast-forward", "No Fast-forward", "Squash", "Don't commit", buttons "Merge" and "Cancel"
+- Access: Return confirms, Escape cancels; banner includes icon and text, never color alone
+Status: done
 
 ### S-019 Search commits
 As the user, I search history by message, author, SHA or file path.

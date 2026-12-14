@@ -161,6 +161,11 @@ private struct BranchTreeNodeRow: View {
                     Button(model.localChanges.isEmpty ? "Checkout" : "Checkout…") {
                         model.requestCheckout(b)
                     }
+                    if let current = model.currentBranch {
+                        Button("Merge into \(current.name)…") {
+                            model.pendingMergeBranch = b
+                        }
+                    }
                 }
                 Button("New Branch…") {
                     model.pendingCreateBranchBase = .branch(b)
@@ -182,6 +187,11 @@ private struct BranchTreeNodeRow: View {
             } else {
                 Button("Checkout…") {
                     model.requestCheckout(b)
+                }
+                if let current = model.currentBranch {
+                    Button("Merge into \(current.name)…") {
+                        model.pendingMergeBranch = b
+                    }
                 }
                 Button("New Branch…") {
                     model.pendingCreateBranchBase = .branch(b)
