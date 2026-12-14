@@ -175,13 +175,24 @@ public enum BranchTree {
 public struct RepoUIState: Codable, Equatable, Sendable {
     public var expandedNodes: Set<String>
     public var historyFilters: [HistoryFilter]
+    public var commitTemplates: [CommitTemplate]
 
     public init(
         expandedNodes: Set<String> = [],
-        historyFilters: [HistoryFilter] = []
+        historyFilters: [HistoryFilter] = [],
+        commitTemplates: [CommitTemplate] = []
     ) {
         self.expandedNodes = expandedNodes
         self.historyFilters = historyFilters
+        self.commitTemplates = commitTemplates
+    }
+
+    /// Fields added later decode as empty so older files still load.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        expandedNodes = try c.decodeIfPresent(Set<String>.self, forKey: .expandedNodes) ?? []
+        historyFilters = try c.decodeIfPresent([HistoryFilter].self, forKey: .historyFilters) ?? []
+        commitTemplates = try c.decodeIfPresent([CommitTemplate].self, forKey: .commitTemplates) ?? []
     }
 }
 

@@ -143,6 +143,22 @@ struct LocalChangesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
+                if !model.uiState.commitTemplates.isEmpty {
+                    Menu("Templates") {
+                        ForEach(model.uiState.commitTemplates) { template in
+                            Button(template.name) {
+                                model.commitMessage = template.apply(
+                                    branch: model.currentBranch?.name ?? "",
+                                    files: model.staged.map(\.path)
+                                )
+                            }
+                        }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .font(.caption)
+                    .help("Fill the message from a commit template (Repository Settings)")
+                }
                 Text("\(subjectLen)/\(CommitCommand.subjectGuideLength)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(overGuide ? SemanticColor.warning : .secondary)

@@ -631,7 +631,8 @@ Ref: ViewModels/RepositoryConfigure.cs, Views/RepositoryConfigure.axaml
 Screens: repo-settings
 Acceptance:
 - [unit] Values write to the repo's local config.
-Status: todo
+Note: Repository menu > Repository Settings…. General also has HTTP proxy and prune-on-fetch like C#. Commit templates are saved per repo in `repo-ui-states.json` and show as a Templates menu over the commit message; no `${files:N}` slices or regex rewrites yet.
+Status: done
 
 ### S-045 Submodules
 As the user, I see submodules, add, update, open, and remove them.

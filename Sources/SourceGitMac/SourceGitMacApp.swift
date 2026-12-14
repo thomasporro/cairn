@@ -282,6 +282,8 @@ struct SourceGitMacApp: App {
 
                 Divider()
 
+                Button("Repository Settings…") { launcher.active.activeSheet = .repositorySettings }
+                    .disabled(launcher.active.url == nil)
                 Button("Reveal in Finder") {
                     if let url = launcher.active.url { NSWorkspace.shared.open(url) }
                 }

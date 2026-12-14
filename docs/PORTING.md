@@ -48,5 +48,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-041: Welcome page groups, drag into group, rename, scan folder (`GitCore/RepositoryGroups.swift`, `RepoModel+Groups.swift`, `WelcomeView.swift`).
 - S-042: Preferences: theme, editor font, git identity, clone folder, merge tool, terminal, editor (`GitCore/Preferences.swift`, `AppSettings.swift`, `SettingsView.swift`).
 - S-043: Open the repository in Finder, terminal or editor, ⌃` (`AppSettings.swift`, `ContentView.swift`).
+- S-044: Repository settings: local identity, GPG, proxy, prune, issue tracker rules, commit templates (`GitCore/RepositoryConfig.swift`, `RepositorySettingsSheet.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.
