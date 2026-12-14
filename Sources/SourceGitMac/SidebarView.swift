@@ -30,9 +30,23 @@ struct SidebarView: View {
                 }
             }
 
-            Section("Remote") {
+            Section {
                 ForEach(model.remoteBranchTree) { node in
                     BranchTreeNodeRow(node: node, model: model)
+                }
+            } header: {
+                HStack(spacing: Space.xs) {
+                    Text("Remote")
+                    Spacer()
+                    Button {
+                        model.showAddRemoteSheet = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Add Remote…")
+                    .accessibilityLabel("Add Remote")
                 }
             }
 
@@ -159,6 +173,25 @@ private struct BranchTreeNodeRow: View {
                         Text("\(count)")
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
+                    }
+                }
+                .contextMenu {
+                    Button("Fetch") {
+                        Task { await model.fetchRemote(remote) }
+                    }
+                    Button("Prune") {
+                        Task { await model.pruneRemote(remote) }
+                    }
+                    Divider()
+                    Button("Edit…") {
+                        model.pendingEditRemote = remote
+                    }
+                    Button("Add Remote…") {
+                        model.showAddRemoteSheet = true
+                    }
+                    Divider()
+                    Button("Delete…", role: .destructive) {
+                        model.pendingDeleteRemote = remote
                     }
                 }
             }

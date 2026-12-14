@@ -72,6 +72,11 @@ struct ContentView: View {
                 model.openCommitSearch()
             }
         }
+        .focusedSceneValue(\.addRemoteAction) {
+            if model.url != nil {
+                model.showAddRemoteSheet = true
+            }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 model.openRepository(url)
@@ -180,6 +185,21 @@ struct ContentView: View {
         .sheet(item: $model.pendingMergeBranch) { branch in
             MergeSheet(model: model, sourceBranch: branch) {
                 model.pendingMergeBranch = nil
+            }
+        }
+        .sheet(isPresented: $model.showAddRemoteSheet) {
+            AddRemoteSheet(model: model) {
+                model.showAddRemoteSheet = false
+            }
+        }
+        .sheet(item: $model.pendingEditRemote) { remote in
+            EditRemoteSheet(model: model, remote: remote) {
+                model.pendingEditRemote = nil
+            }
+        }
+        .sheet(item: $model.pendingDeleteRemote) { remote in
+            DeleteRemoteSheet(model: model, remote: remote) {
+                model.pendingDeleteRemote = nil
             }
         }
         .sheet(isPresented: $model.showFetchSheet) {

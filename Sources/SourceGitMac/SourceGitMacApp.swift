@@ -39,6 +39,10 @@ struct SearchCommitsActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
 
+struct AddRemoteActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 extension FocusedValues {
     var openRepositoryAction: (() -> Void)? {
         get { self[OpenRepositoryActionKey.self] }
@@ -84,6 +88,11 @@ extension FocusedValues {
         get { self[SearchCommitsActionKey.self] }
         set { self[SearchCommitsActionKey.self] = newValue }
     }
+
+    var addRemoteAction: (() -> Void)? {
+        get { self[AddRemoteActionKey.self] }
+        set { self[AddRemoteActionKey.self] = newValue }
+    }
 }
 
 @main
@@ -121,6 +130,7 @@ struct SourceGitMacApp: App {
     @FocusedValue(\.pushAction) private var pushAction
     @FocusedValue(\.newBranchAction) private var newBranchAction
     @FocusedValue(\.searchCommitsAction) private var searchCommitsAction
+    @FocusedValue(\.addRemoteAction) private var addRemoteAction
 
     var body: some Scene {
         Window("SourceGit", id: "main") {
@@ -188,6 +198,10 @@ struct SourceGitMacApp: App {
                     newBranchAction?()
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+
+                Button("Add Remote…") {
+                    addRemoteAction?()
+                }
             }
         }
 

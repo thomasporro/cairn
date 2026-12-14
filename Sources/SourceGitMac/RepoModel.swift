@@ -42,6 +42,9 @@ final class RepoModel {
     var showFetchSheet = false
     var showPullSheet = false
     var showPushSheet = false
+    var showAddRemoteSheet = false
+    var pendingEditRemote: Remote?
+    var pendingDeleteRemote: Remote?
     var pendingCheckoutBranch: Branch?
     var pendingCreateBranchBase: BranchBase?
     var pendingRenameBranch: Branch?
@@ -269,6 +272,32 @@ final class RepoModel {
         do {
             try await withWatcherSuspended {
                 try await FetchCommand.fetch(remote: defaultRemoteName, allRemotes: remotes.count > 1, in: url)
+            }
+            await reload()
+        } catch {
+            self.error = "\(error)"
+        }
+    }
+
+    func fetchRemote(_ remote: Remote) async {
+        guard let url, !isQuickFetching else { return }
+        isQuickFetching = true
+        defer { isQuickFetching = false }
+        do {
+            try await withWatcherSuspended {
+                try await FetchCommand.fetch(remote: remote.name, allRemotes: false, in: url)
+            }
+            await reload()
+        } catch {
+            self.error = "\(error)"
+        }
+    }
+
+    func pruneRemote(_ remote: Remote) async {
+        guard let url else { return }
+        do {
+            try await withWatcherSuspended {
+                try await RemoteCommand.prune(name: remote.name, in: url)
             }
             await reload()
         } catch {

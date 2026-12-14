@@ -26,6 +26,7 @@ enum Snapshot {
         "delete-branch-sheet",
         "create-tag-sheet",
         "merge-sheet",
+        "add-remote-sheet",
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
@@ -116,6 +117,9 @@ enum Snapshot {
         model.pendingPushTag = nil
         model.pendingDeleteTag = nil
         model.pendingMergeBranch = nil
+        model.showAddRemoteSheet = false
+        model.pendingEditRemote = nil
+        model.pendingDeleteRemote = nil
         model.clearHistoryFilters()
         model.closeCommitSearch()
         model.showFetchSheet = false
@@ -257,6 +261,12 @@ enum Snapshot {
             if let branch = model.branches.first(where: { $0.isLocal && !$0.isCurrent }) {
                 model.pendingMergeBranch = branch
             }
+
+        case "add-remote-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            model.showAddRemoteSheet = true
 
         case "fetch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
