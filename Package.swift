@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "SourceGitMac",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     targets: [
         .target(name: "GitCore"),
         .executableTarget(name: "SourceGitMac", dependencies: ["GitCore"]),

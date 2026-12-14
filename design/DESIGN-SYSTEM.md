@@ -1,0 +1,46 @@
+# SourceGit Design System
+
+SourceGit keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped `Form`, system scroll bars, and system dark mode). Tokens live in `Sources/SourceGitMac/UI/` and cover only what the system does not provide.
+
+## Theme (`UI/Theme.swift`)
+- `ThemeStore.defaultID` stays `"system"` so the app follows the Mac's accent color.
+- Put `.themed()` on every scene root (`WindowGroup`, `Settings`).
+- Use `.tint` or `Palette.accent` for accent fills, `Palette.accentText` for accent-colored text, and `Palette.onAccent` for text/symbols on an accent fill (never fixed white).
+- Never hard-code hex colors in views. Define every custom color via `Color(light:dark:highContrastLight:highContrastDark:)`.
+
+## Grid (`UI/Grid.swift`)
+- Every padding, spacing, and metric uses `Space` (`xs 4`, `sm 8`, `md 12`, `lg 16`, `xl 20`, `xxl 24`, `section 32`, `margin 20`). Raw numbers are limited to `0`, `1`, `2`, or multiples of `4`.
+- Window and sheet margins are `Space.margin` (`20`); related controls sit `Space.sm` (`8`) apart; groups `Space.lg`–`Space.xl`.
+- Mark custom pages, panels, and sheets with `.gridArea` and their main parts with `.gridProbe` so `tools/check-layout.swift` validates alignment in snapshot mode.
+
+## Surfaces & Semantic Colors (`UI/Surfaces.swift`)
+- `Surface.editor` for code wells, diffs, and text editors; `Surface.hairline` for subtle 1 pt borders.
+- `Surface.countFill` for translucent neutral count capsules; `Surface.refFill` for accent-tinted branch/tag pills.
+- `Surface.warningFill` and `Surface.errorFill` for inline banners (conflicts, git errors, push rejections).
+- `Surface.diffAddedFill`, `Surface.diffDeletedFill`, `Surface.diffIndicatorFill`, `Surface.diffEmptyFill` for diff rows.
+- `SemanticColor` (`added`, `deleted`, `modified`, `renamed`, `untracked`, `warning`, `error`) for git status badges, diff gutters, and alerts. Always pair color with a letter badge, icon, or word — never color alone.
+
+## Radius (`UI/Radius.swift`)
+- `Radius.badge` (`4`) for compact 16×16 status badges.
+- `Radius.xs` (`6`) for text editors, code wells, and inline banners.
+- `Radius.sm` (`8`) for controls and sidebar row highlights.
+- `Radius.row` (`10`) for row hover fills; `Radius.md` (`12`) for cards and previews; `Radius.lg` (`18`) for widgets; `Radius.xl` (`26`) for floating glass panels.
+- Nested corners stay concentric: `inner = outer - inset`.
+
+## Layout (`UI/Layout.swift`)
+- Shared split-column widths (`sidebarMin/Ideal`, `localChangesMin/Ideal`, `historyMin/Ideal`), table column widths, diff gutter/line-number sizing, and sheet widths (`compactSheetWidth 360`, `sheetWidth 480`, `wideSheetWidth 640`, `settingsWidth 520`).
+- Controls take their height from `.controlSize`, never fixed heights.
+
+## Window Behavior (`UI/WindowBehavior.swift`)
+- Put `.noInitialFocus()` on windows and sheets so they open calm with no unasked-for focus ring or cursor (except typing-only panels like `AskpassRunner`).
+- Put `.fitsContent()` on grouped `Form`s inside sheets and Settings tabs so they size to content without unnecessary scroll bars.
+
+## Appearance Settings (`UI/AppearanceSettings.swift`)
+- `AppearanceSettings` exposes the accent picker in Settings > Appearance (`Command-,`). Light and dark mode follow macOS.
+- Use `APP_ACCENT=<id>` to compare accents in snapshot mode.
+
+## General Rules
+- One primary (`.borderedProminent`) button per page or sheet.
+- Style custom controls with `ButtonStyle` / `ToggleStyle`, never raw shapes.
+- Never animate a view's first layout, search results, or switchers. Respect Reduce Motion.
+- Truncate long paths in the middle with full path in `.help(...)`.

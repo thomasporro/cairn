@@ -15,9 +15,10 @@ struct FetchSheet: View {
     @State private var runningTask: Task<Void, Never>?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.lg) {
             Text("Fetch Remote Changes")
                 .font(.headline)
+                .gridProbe("fetchTitle", area: "fetchSheet")
 
             Form {
                 Picker("Remote", selection: $selectedRemote) {
@@ -35,9 +36,11 @@ struct FetchSheet: View {
                     .disabled(isRunning)
             }
             .formStyle(.grouped)
+            .fitsContent()
+            .gridProbe("fetchForm", area: "fetchSheet")
 
             if isRunning {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     ProgressView()
                         .controlSize(.small)
                     Text(lastOutput.isEmpty ? "Fetching…" : lastOutput)
@@ -46,20 +49,22 @@ struct FetchSheet: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
+                .gridProbe("fetchProgress", area: "fetchSheet")
             }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(SemanticColor.error)
                     Text(errorMessage)
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(SemanticColor.error)
                         .textSelection(.enabled)
                 }
+                .gridProbe("fetchError", area: "fetchSheet")
             }
 
-            HStack {
+            HStack(spacing: Space.sm) {
                 Spacer()
                 Button("Cancel", role: .cancel) {
                     cancel()
@@ -73,9 +78,12 @@ struct FetchSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || (!fetchAllRemotes && selectedRemote.isEmpty))
             }
+            .gridProbe("fetchActions", area: "fetchSheet")
         }
-        .padding(20)
-        .frame(width: 440)
+        .padding(Space.margin)
+        .frame(width: Layout.sheetWidth)
+        .gridArea("fetchSheet", inset: Space.margin)
+        .noInitialFocus()
         .onAppear {
             if selectedRemote.isEmpty {
                 selectedRemote = model.defaultRemoteName

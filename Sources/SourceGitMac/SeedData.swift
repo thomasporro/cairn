@@ -1,0 +1,159 @@
+import Foundation
+import GitCore
+
+/// Builds a disposable git repository + bare remote in /tmp for snapshot mode (APP_SEED=1).
+/// Never touches the user's real repositories or Application Support store.
+enum SeedData {
+    static let rootRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-repo")
+    static let remoteURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-remote.git")
+    static let secondRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-docs")
+    static let missingRepoPath = "/tmp/SourceGit-archived-project"
+
+    static func prepareIfRequested() async -> URL? {
+        let env = ProcessInfo.processInfo.environment
+        guard env["APP_SEED"] == "1", let storePath = env["APP_STORE"], !storePath.isEmpty else {
+            return nil
+        }
+
+        let fm = FileManager.default
+        for url in [rootRepoURL, remoteURL, secondRepoURL] {
+            try? fm.removeItem(at: url)
+        }
+
+        do {
+            try fm.createDirectory(at: remoteURL, withIntermediateDirectories: true)
+            _ = try await Git.run(["init", "--bare", "--initial-branch=main"], in: remoteURL)
+
+            try fm.createDirectory(at: rootRepoURL, withIntermediateDirectories: true)
+            _ = try await Git.run(["init", "--initial-branch=main"], in: rootRepoURL)
+            _ = try await Git.run(["config", "user.name", "Alex Rivera"], in: rootRepoURL)
+            _ = try await Git.run(["config", "user.email", "alex@sourcegit.dev"], in: rootRepoURL)
+            _ = try await Git.run(["remote", "add", "origin", remoteURL.path], in: rootRepoURL)
+
+            try fm.createDirectory(at: rootRepoURL.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: rootRepoURL.appendingPathComponent("Assets"), withIntermediateDirectories: true)
+
+            let readmeV1 = """
+            # SourceGit Demo
+
+            Native macOS git client written in SwiftUI.
+
+            ## Features
+            - Fast commit history
+            - Local changes staging
+            """
+            try readmeV1.write(to: rootRepoURL.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+
+            let appV1 = """
+            import Foundation
+
+            struct AppConfig {
+                let name = "SourceGit"
+                let maxCommits = 200
+                let showWhitespace = true
+
+                func summary() -> String {
+                    "\\(name) (\\(maxCommits) commits)"
+                }
+            }
+            """
+            try appV1.write(to: rootRepoURL.appendingPathComponent("Sources/AppConfig.swift"), atomically: true, encoding: .utf8)
+
+            let binV1 = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01, 0x02, 0x03])
+            try binV1.write(to: rootRepoURL.appendingPathComponent("Assets/icon.bin"))
+
+            _ = try await Git.run(["add", "-A"], in: rootRepoURL)
+            _ = try await Git.run(["commit", "-m", "Initial scaffold for SourceGit Demo"], in: rootRepoURL)
+
+            let appV2 = """
+            import Foundation
+
+            struct AppConfig {
+                let name = "SourceGit"
+                let maxCommits = 500
+                let showWhitespace = true
+                let enableWatcher = true
+
+                func summary() -> String {
+                    "\\(name) (\\(maxCommits) commits, watcher=\\(enableWatcher))"
+                }
+            }
+            """
+            try appV2.write(to: rootRepoURL.appendingPathComponent("Sources/AppConfig.swift"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["add", "-A"], in: rootRepoURL)
+            _ = try await Git.run(["commit", "-m", "Add repository watcher and increase commit limit"], in: rootRepoURL)
+            _ = try await Git.run(["push", "-u", "origin", "main"], in: rootRepoURL)
+
+            // Feature branch off origin/main
+            _ = try await Git.run(["branch", "feature/design-tokens"], in: rootRepoURL)
+
+            // One unpushed commit on main so sidebar shows ↑1
+            let helperV1 = """
+            import Foundation
+
+            enum DiffFormatting {
+                static func formatCount(_ count: Int) -> String {
+                    count == 1 ? "1 line" : "\\(count) lines"
+                }
+            }
+            """
+            try helperV1.write(to: rootRepoURL.appendingPathComponent("Sources/DiffFormatting.swift"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["add", "-A"], in: rootRepoURL)
+            _ = try await Git.run(["commit", "-m", "Extract diff line formatting helper"], in: rootRepoURL)
+
+            // Staged change
+            let readmeV2 = """
+            # SourceGit Demo
+
+            Native macOS git client written in SwiftUI.
+
+            ## Features
+            - Fast commit history
+            - Local changes staging
+            - Unified and side-by-side diffs
+            - Fetch, pull, and push sheets
+            """
+            try readmeV2.write(to: rootRepoURL.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["add", "README.md"], in: rootRepoURL)
+
+            // Unstaged modified file (rich diff for unified and side-by-side)
+            let appV3 = """
+            import Foundation
+
+            struct AppConfig {
+                let name = "SourceGit"
+                let maxCommits = 1000
+                let showWhitespace = false
+                let enableWatcher = true
+                let defaultRemote = "origin"
+
+                func summary() -> String {
+                    "\\(name) [\\(defaultRemote)] (\\(maxCommits) commits)"
+                }
+            }
+            """
+            try appV3.write(to: rootRepoURL.appendingPathComponent("Sources/AppConfig.swift"), atomically: true, encoding: .utf8)
+
+            // Untracked file
+            let notes = "Design token audit checklist\n"
+            try notes.write(to: rootRepoURL.appendingPathComponent("NOTES.md"), atomically: true, encoding: .utf8)
+
+            // Second valid repo for Welcome list
+            try fm.createDirectory(at: secondRepoURL, withIntermediateDirectories: true)
+            _ = try await Git.run(["init", "--initial-branch=main"], in: secondRepoURL)
+
+            // Populate test recent store with 2 valid repos + 1 missing repo
+            let store = RecentRepositoryStore(fileURL: URL(fileURLWithPath: storePath))
+            try store.save([
+                RepositoryEntry(path: rootRepoURL.path, name: "SourceGit Demo"),
+                RepositoryEntry(path: secondRepoURL.path, name: "Design Docs"),
+                RepositoryEntry(path: missingRepoPath, name: "Archived Prototype"),
+            ])
+
+            return rootRepoURL
+        } catch {
+            FileHandle.standardError.write(Data("SEED error: \(error)\n".utf8))
+            return nil
+        }
+    }
+}

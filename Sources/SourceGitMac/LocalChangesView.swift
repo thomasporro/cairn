@@ -15,22 +15,22 @@ struct LocalChangesView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.hasConflicts {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SemanticColor.warning)
                     Text("Conflicts detected. Resolve conflicted files before continuing.")
                         .font(.caption.weight(.medium))
                     Spacer()
                 }
-                .padding(8)
-                .background(.orange.opacity(0.14))
+                .padding(Space.sm)
+                .background(Surface.warningFill)
                 Divider()
             }
 
             if let error = model.localChangesError {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(SemanticColor.error)
                     Text(error)
                         .font(.caption)
                         .lineLimit(3)
@@ -39,8 +39,8 @@ struct LocalChangesView: View {
                         .buttonStyle(.borderless)
                         .controlSize(.small)
                 }
-                .padding(8)
-                .background(.red.opacity(0.1))
+                .padding(Space.sm)
+                .background(Surface.errorFill)
                 Divider()
             }
 
@@ -63,7 +63,7 @@ struct LocalChangesView: View {
                         focusTarget: .unstaged,
                         otherFocusTarget: .staged
                     )
-                    .frame(minHeight: 100)
+                    .frame(minHeight: Layout.sectionListMinHeight)
 
                     sectionList(
                         title: "Staged (\(model.staged.count))",
@@ -76,7 +76,7 @@ struct LocalChangesView: View {
                         focusTarget: .staged,
                         otherFocusTarget: .unstaged
                     )
-                    .frame(minHeight: 100)
+                    .frame(minHeight: Layout.sectionListMinHeight)
                 }
             }
 
@@ -117,7 +117,7 @@ struct LocalChangesView: View {
         let subjectLen = CommitCommand.subjectLength(of: model.commitMessage)
         let overGuide = subjectLen > CommitCommand.subjectGuideLength
 
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 Text("Commit message")
                     .font(.caption)
@@ -125,20 +125,21 @@ struct LocalChangesView: View {
                 Spacer()
                 Text("\(subjectLen)/\(CommitCommand.subjectGuideLength)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(overGuide ? .orange : .secondary)
+                    .foregroundStyle(overGuide ? SemanticColor.warning : .secondary)
                     .help("Recommended subject line length is \(CommitCommand.subjectGuideLength) characters")
             }
+            .gridProbe("commitHeader", area: "commitBox")
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $model.commitMessage)
                     .font(.system(.body, design: .monospaced))
-                    .frame(minHeight: 72, maxHeight: 120)
+                    .frame(minHeight: Layout.commitEditorMinHeight, maxHeight: Layout.commitEditorMaxHeight)
                     .scrollContentBackground(.hidden)
-                    .padding(4)
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                    .padding(Space.xs)
+                    .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(overGuide ? Color.orange.opacity(0.7) : Color.secondary.opacity(0.3), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
+                            .strokeBorder(overGuide ? SemanticColor.warning : Surface.hairline, lineWidth: 1)
                     )
                     .focused($focusedList, equals: .commitMessage)
                     .accessibilityLabel("Commit message")
@@ -159,19 +160,21 @@ struct LocalChangesView: View {
                     Text("Commit message")
                         .font(.system(.body, design: .monospaced))
                         .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, Space.sm)
+                        .padding(.vertical, Space.xs)
                         .allowsHitTesting(false)
                 }
             }
+            .gridProbe("commitEditor", area: "commitBox")
 
             if let validationError = model.commitValidationError {
                 Text(validationError)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(SemanticColor.error)
+                    .gridProbe("commitError", area: "commitBox")
             }
 
-            HStack {
+            HStack(spacing: Space.sm) {
                 Toggle("Amend", isOn: Binding(
                     get: { model.useAmend },
                     set: { enabled in Task { await model.setAmend(enabled) } }
@@ -193,9 +196,11 @@ struct LocalChangesView: View {
                 .keyboardShortcut(.return, modifiers: .command)
                 .help("Commit staged changes (⌘↩)")
             }
+            .gridProbe("commitActions", area: "commitBox")
         }
-        .padding(10)
+        .padding(Space.md)
         .background(.bar)
+        .gridArea("commitBox", inset: Space.md)
     }
 
     @ViewBuilder
@@ -208,7 +213,7 @@ struct LocalChangesView: View {
         otherFocusTarget: FocusList
     ) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.sm) {
                 Text(title)
                     .font(.headline)
                     .foregroundStyle(.secondary)
@@ -264,8 +269,8 @@ struct LocalChangesView: View {
                     .accessibilityLabel("Stage All")
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, Space.md)
+            .padding(.vertical, Space.sm)
             .background(.bar)
 
             Divider()
@@ -357,27 +362,17 @@ struct ChangeRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.sm) {
             if !isStaged && change.isConflicted {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(SemanticColor.warning)
                     .help("Conflict")
-                Text(state.badge)
-                    .font(.caption.monospaced().bold())
-                    .frame(width: 16, height: 16)
-                    .background(badgeColor.opacity(0.2), in: RoundedRectangle(cornerRadius: 3))
-                    .foregroundStyle(badgeColor)
-                    .help(state.label)
+                statusBadge
                 Text("Conflict")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(SemanticColor.warning)
             } else {
-                Text(state.badge)
-                    .font(.caption.monospaced().bold())
-                    .frame(width: 16, height: 16)
-                    .background(badgeColor.opacity(0.2), in: RoundedRectangle(cornerRadius: 3))
-                    .foregroundStyle(badgeColor)
-                    .help(state.label)
+                statusBadge
             }
 
             if !change.originalPath.isEmpty {
@@ -396,14 +391,24 @@ struct ChangeRowView: View {
         .accessibilityLabel("\(state.label), \(change.path)")
     }
 
+    private var statusBadge: some View {
+        Text(state.badge)
+            .font(.caption.monospaced().bold())
+            .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
+            .background(SemanticColor.badgeFill(for: badgeColor),
+                        in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
+            .foregroundStyle(badgeColor)
+            .help(state.label)
+    }
+
     private var badgeColor: Color {
         switch state {
-        case .added: .green
-        case .deleted: .red
-        case .renamed, .copied: .purple
-        case .untracked: .blue
-        case .conflicted: .orange
-        case .modified, .typeChanged: .orange
+        case .added: SemanticColor.added
+        case .deleted: SemanticColor.deleted
+        case .renamed, .copied: SemanticColor.renamed
+        case .untracked: SemanticColor.untracked
+        case .conflicted: SemanticColor.warning
+        case .modified, .typeChanged: SemanticColor.modified
         case .none: .secondary
         }
     }

@@ -26,7 +26,7 @@ struct WelcomeView: View {
                 ContentUnavailableView {
                     Label("No Repositories", systemImage: "externaldrive")
                 } actions: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: Space.md) {
                         Button("Open Repository…", action: onPickRepository)
                             .buttonStyle(.borderedProminent)
                         Button("Clone Repository…") {}
@@ -34,29 +34,28 @@ struct WelcomeView: View {
                     }
                 }
             } else {
-                VStack(spacing: 12) {
-                    HStack {
+                VStack(alignment: .leading, spacing: Space.md) {
+                    HStack(spacing: Space.sm) {
                         TextField("Filter repositories…", text: $searchText)
                             .textFieldStyle(.roundedBorder)
                         Button("Open Repository…", action: onPickRepository)
                             .buttonStyle(.borderedProminent)
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 20)
+                    .gridProbe("toolbar", area: "welcome")
 
                     List(filteredEntries, selection: $selectedID) { entry in
                         let exists = entry.exists
-                        HStack(spacing: 10) {
+                        HStack(spacing: Space.md) {
                             Image(systemName: exists ? "folder.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(exists ? Color.accentColor : Color.secondary)
-                                .frame(width: 18)
+                                .foregroundStyle(exists ? Palette.accent : SemanticColor.warning)
+                                .frame(width: Layout.welcomeIconWidth)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.name)
                                     .fontWeight(.medium)
                                     .foregroundStyle(exists ? .primary : .secondary)
                                     .lineLimit(1)
-                                HStack(spacing: 6) {
+                                HStack(spacing: Space.sm) {
                                     Text(abbreviatingHome(entry.path))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -65,7 +64,7 @@ struct WelcomeView: View {
                                     if !exists {
                                         Text("Folder not found")
                                             .font(.caption)
-                                            .foregroundStyle(.orange)
+                                            .foregroundStyle(SemanticColor.warning)
                                     }
                                 }
                             }
@@ -81,9 +80,9 @@ struct WelcomeView: View {
                                 .controlSize(.small)
                             }
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, Space.xs)
                         .contentShape(Rectangle())
-                        .opacity(exists ? 1.0 : 0.65)
+                        .opacity(exists ? 1.0 : 0.7)
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(exists ? "\(entry.name), \(entry.path)" : "\(entry.name), \(entry.path), Folder not found")
                         .simultaneousGesture(
@@ -110,6 +109,7 @@ struct WelcomeView: View {
                         }
                     }
                     .listStyle(.inset)
+                    .gridProbe("list", area: "welcome")
                     .onKeyPress(.return) {
                         if let id = selectedID,
                            let entry = filteredEntries.first(where: { $0.id == id }),
@@ -120,11 +120,14 @@ struct WelcomeView: View {
                         return .ignored
                     }
                 }
-                .frame(maxWidth: 720)
+                .padding(Space.margin)
+                .frame(maxWidth: Layout.welcomeMaxWidth, maxHeight: .infinity)
+                .gridArea("welcome", inset: Space.margin)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationTitle("SourceGit")
+        .noInitialFocus()
     }
 
     private func abbreviatingHome(_ path: String) -> String {

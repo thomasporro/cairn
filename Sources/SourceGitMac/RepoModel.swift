@@ -33,6 +33,8 @@ final class RepoModel {
     var showPullSheet = false
     var showPushSheet = false
     var isQuickFetching = false
+    var diffSideBySide = false
+    var settingsTab: SettingsTab = .appearance
 
     var localChanges: [LocalChange] = []
     var unstaged: [LocalChange] = []
@@ -52,9 +54,22 @@ final class RepoModel {
 
     var error: String?
 
-    init(recentStore: RecentRepositoryStore = RecentRepositoryStore()) {
-        self.recentStore = recentStore
-        self.recentRepositories = recentStore.load()
+    static var isStoreOverridden: Bool {
+        if let path = ProcessInfo.processInfo.environment["APP_STORE"], !path.isEmpty {
+            return true
+        }
+        return false
+    }
+
+    init(recentStore: RecentRepositoryStore? = nil) {
+        if let recentStore {
+            self.recentStore = recentStore
+        } else if let overridePath = ProcessInfo.processInfo.environment["APP_STORE"], !overridePath.isEmpty {
+            self.recentStore = RecentRepositoryStore(fileURL: URL(fileURLWithPath: overridePath))
+        } else {
+            self.recentStore = RecentRepositoryStore()
+        }
+        self.recentRepositories = self.recentStore.load()
     }
 
     var selectedBranchRef: String? {
