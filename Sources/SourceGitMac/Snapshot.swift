@@ -15,6 +15,7 @@ enum Snapshot {
     private static let allPages: [String] = [
         "welcome",
         "history",
+        "history-search",
         "commit-detail",
         "working-copy",
         "diff-side-by-side",
@@ -114,6 +115,7 @@ enum Snapshot {
         model.pendingPushTag = nil
         model.pendingDeleteTag = nil
         model.pendingMergeBranch = nil
+        model.closeCommitSearch()
         model.showFetchSheet = false
         model.showPullSheet = false
         model.showPushSheet = false
@@ -142,6 +144,20 @@ enum Snapshot {
             await model.reload()
             if let firstCommit = model.commits.first {
                 model.selectedCommit = firstCommit.id
+                await model.loadFiles()
+            }
+
+        case "history-search":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
+            await model.reload()
+            model.isSearchingCommits = true
+            model.searchMode = .message
+            model.searchQuery = "tokens"
+            await model.runCommitSearch()
+            if let first = model.searchResults.first {
+                model.selectedCommit = first.id
                 await model.loadFiles()
             }
 

@@ -312,7 +312,13 @@ Screens: history-search
 Acceptance:
 - [unit] Each search mode builds the same `log` args as C#.
 - [self] Picking a result selects it in the history.
-Status: todo
+UX:
+- Flow: View > Search Commits (⌘F) or search button in History header -> inline search bar opens with Mode picker and query field -> Return searches -> click a result to select that Commit in History -> Escape closes bar
+- Surface: inline search bar and results strip at the top of History (repeated input beside the list)
+- States: empty query shows no results panel; no matches shows "No matching commits"; matching rows show short SHA, subject, author, and date
+- Words: modes "Message", "Author", "SHA", "File Path", "Content", toggle "Current branch only", placeholder "Search commits…", tooltip "Search commits (⌘F)"
+- Access: ⌘F opens and focuses search input, Return searches, Escape closes; VoiceOver labels on search button, mode picker, and close button
+Status: done
 
 ### S-020 Filter history by branch or tag
 As the user, I include or exclude branches/tags from the history graph.
