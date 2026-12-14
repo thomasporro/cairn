@@ -27,6 +27,7 @@ enum Snapshot {
         "create-tag-sheet",
         "merge-sheet",
         "add-remote-sheet",
+        "set-upstream-sheet",
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
@@ -112,6 +113,7 @@ enum Snapshot {
         model.pendingCheckoutBranch = nil
         model.pendingCreateBranchBase = nil
         model.pendingRenameBranch = nil
+        model.pendingSetUpstreamBranch = nil
         model.pendingDeleteBranches = nil
         model.pendingCreateTagCommit = nil
         model.pendingPushTag = nil
@@ -267,6 +269,14 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             model.showAddRemoteSheet = true
+
+        case "set-upstream-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            if let branch = model.branches.first(where: { $0.isLocal && !$0.isCurrent }) ?? model.currentBranch {
+                model.pendingSetUpstreamBranch = branch
+            }
 
         case "fetch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

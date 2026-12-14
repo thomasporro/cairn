@@ -48,6 +48,7 @@ final class RepoModel {
     var pendingCheckoutBranch: Branch?
     var pendingCreateBranchBase: BranchBase?
     var pendingRenameBranch: Branch?
+    var pendingSetUpstreamBranch: Branch?
     var pendingDeleteBranches: DeleteBranchesRequest?
     var pendingCreateTagCommit: Commit?
     var pendingPushTag: Tag?
