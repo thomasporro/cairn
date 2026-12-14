@@ -38,6 +38,8 @@ final class RepoModel {
     var showPushSheet = false
     var pendingCheckoutBranch: Branch?
     var pendingCreateBranchBase: BranchBase?
+    var pendingRenameBranch: Branch?
+    var pendingDeleteBranches: DeleteBranchesRequest?
     var isQuickFetching = false
     var diffSideBySide = false
     var settingsTab: SettingsTab = .appearance
@@ -176,6 +178,8 @@ final class RepoModel {
         pendingDiscardChanges = nil
         pendingCheckoutBranch = nil
         pendingCreateBranchBase = nil
+        pendingRenameBranch = nil
+        pendingDeleteBranches = nil
         localChangesError = nil
         error = nil
         recentRepositories = recentStore.load()

@@ -76,3 +76,65 @@ import Testing
     branches = Branches.parse(try await Git.run(Branches.args, in: repo))
     #expect(branches.first(where: \.isCurrent)?.name == "feature/new")
 }
+
+@Test func renameUnmergedForceDeleteAndMultiDeleteBranches() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("sg-branch-ops-\(UUID().uuidString)")
+    let remote = base.appendingPathComponent("remote.git")
+    let repo = base.appendingPathComponent("repo")
+    try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: base) }
+
+    _ = try await Git.run(["init", "--bare", "--initial-branch=main"], in: remote)
+    _ = try await Git.run(["init", "--initial-branch=main"], in: repo)
+    _ = try await Git.run(["config", "user.name", "Tester"], in: repo)
+    _ = try await Git.run(["config", "user.email", "t@example.com"], in: repo)
+    _ = try await Git.run(["remote", "add", "origin", remote.path], in: repo)
+
+    try "v1\n".write(to: repo.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "-A"], in: repo)
+    _ = try await Git.run(["commit", "-m", "init"], in: repo)
+    _ = try await Git.run(["push", "-u", "origin", "main"], in: repo)
+
+    // Create unmerged branch with remote tracking
+    _ = try await Git.run(["checkout", "-b", "old-name"], in: repo)
+    try "unmerged\n".write(to: repo.appendingPathComponent("u.txt"), atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "-A"], in: repo)
+    _ = try await Git.run(["commit", "-m", "unmerged work"], in: repo)
+    _ = try await Git.run(["push", "-u", "origin", "old-name"], in: repo)
+
+    // Rename branch and add an unpushed commit so git treats it as unmerged
+    try await BranchCommand.rename(from: "old-name", to: "renamed-topic", in: repo)
+    try "unmerged-local\n".write(to: repo.appendingPathComponent("u2.txt"), atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "-A"], in: repo)
+    _ = try await Git.run(["commit", "-m", "unpushed local commit"], in: repo)
+    _ = try await Git.run(["checkout", "main"], in: repo)
+
+    // Two extra merged branches for multi-delete
+    _ = try await Git.run(["branch", "temp-a"], in: repo)
+    _ = try await Git.run(["branch", "temp-b"], in: repo)
+
+    let allBranches = Branches.parse(try await Git.run(Branches.args, in: repo))
+    let unmerged = try #require(allBranches.first(where: { $0.isLocal && $0.name == "renamed-topic" }))
+
+    // Non-force delete fails with unmerged message
+    do {
+        try await BranchCommand.delete(branches: [unmerged], force: false, deleteUpstream: false, in: repo)
+        Issue.record("Expected unmerged branch delete without force to fail")
+    } catch {
+        #expect(BranchCommand.isUnmergedDeleteError("\(error)"))
+    }
+
+    // Force delete + delete upstream removes both local and remote tracking branch
+    try await BranchCommand.delete(branches: [unmerged], force: true, deleteUpstream: true, in: repo)
+    let afterForce = Branches.parse(try await Git.run(Branches.args, in: repo))
+    #expect(!afterForce.contains(where: { $0.isLocal && $0.name == "renamed-topic" }))
+    #expect(!afterForce.contains(where: { $0.isRemote && $0.name == "origin/old-name" }))
+
+    // Multi-delete temp-a and temp-b
+    let toMultiDelete = afterForce.filter { $0.isLocal && ($0.name == "temp-a" || $0.name == "temp-b") }
+    #expect(toMultiDelete.count == 2)
+    try await BranchCommand.delete(branches: toMultiDelete, force: false, deleteUpstream: false, in: repo)
+    let finalBranches = Branches.parse(try await Git.run(Branches.args, in: repo))
+    #expect(!finalBranches.contains(where: { $0.name == "temp-a" || $0.name == "temp-b" }))
+}

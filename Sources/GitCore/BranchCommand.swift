@@ -76,6 +76,35 @@ public enum BranchCommand {
         ["push", remote, "--delete", branchName]
     }
 
+    public static func isUnmergedDeleteError(_ message: String) -> Bool {
+        message.localizedCaseInsensitiveContains("not fully merged")
+    }
+
+    public static func delete(
+        branches: [Branch],
+        force: Bool,
+        deleteUpstream: Bool,
+        in repo: URL
+    ) async throws {
+        for branch in branches {
+            if branch.isLocal {
+                try await deleteLocal(name: branch.name, force: force, in: repo)
+                if deleteUpstream, let pair = branch.upstreamRemoteAndBranch {
+                    try await deleteRemote(remote: pair.remote, branchName: pair.branch, in: repo)
+                }
+            } else if let pair = branch.remoteAndBranch {
+                do {
+                    try await deleteRemote(remote: pair.remote, branchName: pair.branch, in: repo)
+                } catch {
+                    _ = try await Git.run(
+                        deleteRemoteRefArgs(remote: pair.remote, name: pair.branch, force: force),
+                        in: repo
+                    )
+                }
+            }
+        }
+    }
+
     public static func create(
         name: String,
         basedOn: String,

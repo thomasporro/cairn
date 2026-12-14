@@ -21,6 +21,7 @@ enum Snapshot {
         "discard-sheet",
         "checkout-sheet",
         "create-branch-sheet",
+        "delete-branch-sheet",
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
@@ -105,6 +106,8 @@ enum Snapshot {
         model.pendingDiscardChanges = nil
         model.pendingCheckoutBranch = nil
         model.pendingCreateBranchBase = nil
+        model.pendingRenameBranch = nil
+        model.pendingDeleteBranches = nil
         model.showFetchSheet = false
         model.showPullSheet = false
         model.showPushSheet = false
@@ -187,6 +190,14 @@ enum Snapshot {
             await model.reload()
             if let commit = model.commits.first {
                 model.pendingCreateBranchBase = .commit(commit)
+            }
+
+        case "delete-branch-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            if let branch = model.branches.first(where: { !$0.isCurrent && $0.isLocal }) {
+                model.pendingDeleteBranches = DeleteBranchesRequest(branches: [branch], allowMultiSelect: false)
             }
 
         case "fetch-sheet":

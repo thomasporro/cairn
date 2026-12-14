@@ -251,7 +251,13 @@ Acceptance:
 - [self] Delete of an unmerged branch asks to force.
 - [self] Option to also delete the remote tracking branch.
 - [self] Multi-select deletes several branches at once.
-Status: todo
+UX:
+- Flow: right-click a Branch in the sidebar -> "Rename…" opens Rename Branch sheet, "Delete…" opens Delete Branch sheet, "Delete Multiple Branches…" opens multi-select delete sheet -> confirm -> sidebar and History update
+- Surface: sheet (short task / destructive action that must finish or cancel)
+- States: unmerged branch error offers inline "Force Delete" button; local branch with remote upstream offers "Also delete remote tracking branch"; multi-select lists all deletable branches with checkboxes and disables Delete until at least one is checked
+- Words: titles "Rename Branch", "Delete Branch", "Delete Multiple Branches", "Force delete", "Also delete remote tracking branch", buttons "Rename", "Delete" (destructive), "Cancel"
+- Access: Cancel is default on Delete sheets; Escape cancels; VoiceOver announces branch count and unmerged warning
+Status: done
 
 ### S-016 Branch tree with remotes and ahead/behind
 As the user, I see local and remote branches as folders (`feature/x`) with ahead/behind badges.
