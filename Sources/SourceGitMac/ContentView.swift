@@ -69,8 +69,15 @@ struct ContentView: View {
                     ConflictDetailView(model: model, change: conflict)
                         .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
                 } else {
-                    DiffView(target: model.activeLocalDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
-                        .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
+                    DiffView(
+                        target: model.activeLocalDiffTarget,
+                        repoURL: model.url,
+                        sideBySide: $model.diffSideBySide,
+                        onWorkingCopyChanged: {
+                            Task { await model.loadLocalChanges() }
+                        }
+                    )
+                    .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
                 }
             } else if model.sidebarSelection == .stashes {
                 DiffView(target: model.activeStashDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)

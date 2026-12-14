@@ -485,7 +485,13 @@ Depends: S-003, S-004
 Screens: diff-unified
 Acceptance:
 - [unit] Generated partial patch applies with `git apply --cached` for added, deleted and mixed selections.
-Status: todo
+UX:
+- Flow: view an unstaged or staged local file in unified Diff -> click "Stage Hunk" / "Discard Hunk" / "Unstage Hunk" on a hunk header, or click changed (+/-) lines (Shift-click for range) and click "Stage N Lines" / "Discard N Lines" / "Unstage N Lines" in the diff header -> working copy and diff reload immediately
+- Surface: inline buttons on hunk indicator rows + inline selection action controls in the diff header (direct manipulation, no modal)
+- States: hunk/line actions shown only for local tracked unstaged/staged files (hidden for commits, stashes, untracked, conflicted); selection clears on file change or after apply; inline error banner if git apply fails
+- Words: "Stage Hunk", "Unstage Hunk", "Discard Hunk", "Stage N Lines", "Unstage N Lines", "Discard N Lines", "Clear"
+- Access: distinct text labels and tooltips on hunk/line buttons; selected diff lines show both a leading accent bar and background highlight
+Status: done
 
 ## M4 Speed and inspection
 
