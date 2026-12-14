@@ -622,7 +622,8 @@ Depends: S-042
 Screens: toolbar
 Acceptance:
 - [manual] Terminal and VS Code open at the repo path.
-Status: todo
+Note: Toolbar "Open In" menu and Repository menu (⌃` terminal). Runs `open -a <app> <path>` like C#; apps come from Settings > Tools. Manual check not run by the loop.
+Status: done
 
 ### S-044 Repository settings
 As the user, I edit per-repo user identity, GPG signing, issue tracker rules and commit templates.

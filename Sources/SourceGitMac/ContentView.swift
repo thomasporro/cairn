@@ -157,6 +157,23 @@ struct ContentView: View {
             }
             ToolbarSpacer(.fixed)
             ToolbarItemGroup {
+                Menu("Open In", systemImage: "arrow.up.forward.app") {
+                    Button("Finder", systemImage: "folder") {
+                        if let url = model.url { NSWorkspace.shared.open(url) }
+                    }
+                    Button(AppSettings.shared.value.terminal, systemImage: "terminal") {
+                        if let url = model.url { AppSettings.shared.openInTerminal(url) }
+                    }
+                    if !AppSettings.shared.value.editor.isEmpty {
+                        Button(AppSettings.shared.value.editor, systemImage: "chevron.left.forwardslash.chevron.right") {
+                            if let url = model.url { AppSettings.shared.openInEditor(url) }
+                        }
+                    }
+                    Divider()
+                    SettingsLink { Text("Choose Terminal and Editor…") }
+                }
+                .disabled(model.url == nil)
+                .help("Open the repository in Finder, Terminal, or your editor (⌃`)")
                 Button("Reload", systemImage: "arrow.clockwise") { Task { await model.reload() } }
                     .disabled(model.url == nil)
                     .help("Reload repository")
