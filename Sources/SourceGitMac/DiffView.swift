@@ -1,3 +1,4 @@
+import AppKit
 import GitCore
 import SwiftUI
 
@@ -5,11 +6,26 @@ struct DiffView: View {
     let target: DiffTarget?
     let repoURL: URL?
     @Binding var sideBySide: Bool
+    var onWorkingCopyChanged: (() -> Void)? = nil
 
     @State private var result: DiffResult?
     @State private var showLoading = false
     @State private var showWhitespaceChanges = true
     @State private var allowLarge = false
+    @State private var selectedLineIndices: Set<Int> = []
+    @State private var lastClickedIndex: Int?
+    @State private var isApplyingPatch = false
+    @State private var patchError: String?
+    @State private var reloadNonce = 0
+
+    private var localPatchContext: (change: LocalChange, isStaged: Bool)? {
+        guard case .local(let change, let isStaged) = target,
+              !change.isConflicted,
+              !(change.workTree == .untracked && !isStaged) else {
+            return nil
+        }
+        return (change, isStaged)
+    }
 
     private var loadKey: String {
         let targetKey: String
@@ -23,13 +39,29 @@ struct DiffView: View {
         case nil:
             targetKey = "none"
         }
-        return "\(repoURL?.path ?? "")|\(targetKey)|\(showWhitespaceChanges)|\(allowLarge)"
+        return "\(repoURL?.path ?? "")|\(targetKey)|\(showWhitespaceChanges)|\(allowLarge)|\(reloadNonce)"
     }
 
     var body: some View {
         VStack(spacing: 0) {
             if let target {
                 header(for: target)
+                if let patchError {
+                    HStack(spacing: Space.sm) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(SemanticColor.error)
+                        Text(patchError)
+                            .font(.caption)
+                            .lineLimit(2)
+                        Spacer()
+                        Button("Dismiss") { self.patchError = nil }
+                            .buttonStyle(.borderless)
+                            .controlSize(.small)
+                    }
+                    .padding(.horizontal, Space.md)
+                    .padding(.vertical, Space.xs)
+                    .background(Surface.errorFill)
+                }
                 Divider()
                 content(for: target)
             } else {
@@ -38,6 +70,9 @@ struct DiffView: View {
         }
         .onChange(of: target) { _, _ in
             allowLarge = false
+            selectedLineIndices = []
+            lastClickedIndex = nil
+            patchError = nil
         }
         .task(id: loadKey) {
             await loadDiff()
@@ -64,6 +99,40 @@ struct DiffView: View {
             }
 
             Spacer()
+
+            if let ctx = localPatchContext, !sideBySide, !selectedLineIndices.isEmpty {
+                let count = selectedLineIndices.count
+                let noun = count == 1 ? "Line" : "Lines"
+                HStack(spacing: Space.xs) {
+                    if ctx.isStaged {
+                        Button("Unstage \(count) \(noun)") {
+                            applyPatch(indices: selectedLineIndices, mode: .unstage)
+                        }
+                        .controlSize(.small)
+                        .disabled(isApplyingPatch)
+                    } else {
+                        Button("Stage \(count) \(noun)") {
+                            applyPatch(indices: selectedLineIndices, mode: .stage)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(isApplyingPatch)
+
+                        Button("Discard \(count) \(noun)", role: .destructive) {
+                            applyPatch(indices: selectedLineIndices, mode: .discard)
+                        }
+                        .controlSize(.small)
+                        .disabled(isApplyingPatch)
+                    }
+
+                    Button("Clear") {
+                        selectedLineIndices = []
+                        lastClickedIndex = nil
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                }
+            }
 
             Toggle(isOn: $showWhitespaceChanges) {
                 Image(systemName: "paragraphsign")
@@ -110,7 +179,16 @@ struct DiffView: View {
                 if sideBySide {
                     SideBySideDiffBody(diff: textDiff)
                 } else {
-                    UnifiedDiffBody(diff: textDiff)
+                    UnifiedDiffBody(
+                        diff: textDiff,
+                        patchContext: localPatchContext,
+                        selectedLineIndices: $selectedLineIndices,
+                        lastClickedIndex: $lastClickedIndex,
+                        isApplying: isApplyingPatch,
+                        onApplyHunk: { indices, mode in
+                            applyPatch(indices: indices, mode: mode)
+                        }
+                    )
                 }
             } else {
                 ContentUnavailableView("No text changes", systemImage: "doc.text")
@@ -148,6 +226,42 @@ struct DiffView: View {
         guard !Task.isCancelled else { return }
         showLoading = false
         result = loaded
+        selectedLineIndices = []
+        lastClickedIndex = nil
+    }
+
+    private func applyPatch(indices: Set<Int>, mode: PatchApplyMode) {
+        guard let repoURL,
+              let ctx = localPatchContext,
+              let diff = result?.textDiff,
+              !indices.isEmpty,
+              !isApplyingPatch else {
+            return
+        }
+        guard let patch = PatchGenerator.generate(
+            path: ctx.change.path,
+            diff: diff,
+            selectedLineIndices: indices,
+            revert: mode.isReverse
+        ) else {
+            return
+        }
+
+        isApplyingPatch = true
+        patchError = nil
+        Task {
+            do {
+                try await ApplyCommand.apply(patch: patch, mode: mode, in: repoURL)
+                selectedLineIndices = []
+                lastClickedIndex = nil
+                isApplyingPatch = false
+                reloadNonce += 1
+                onWorkingCopyChanged?()
+            } catch {
+                isApplyingPatch = false
+                patchError = "\(error)"
+            }
+        }
     }
 
     private func binaryDescription(_ info: BinaryDiffInfo?) -> String {
@@ -162,6 +276,15 @@ struct DiffView: View {
 
 private struct UnifiedDiffBody: View {
     let diff: TextDiff
+    let patchContext: (change: LocalChange, isStaged: Bool)?
+    @Binding var selectedLineIndices: Set<Int>
+    @Binding var lastClickedIndex: Int?
+    let isApplying: Bool
+    let onApplyHunk: (Set<Int>, PatchApplyMode) -> Void
+
+    private var hunksByIndicator: [Int: DiffHunk] {
+        Dictionary(uniqueKeysWithValues: PatchGenerator.hunks(in: diff).map { ($0.indicatorIndex, $0) })
+    }
 
     private var lineNumberWidth: CGFloat {
         let digits = max(3, String(diff.maxLineNumber).count)
@@ -169,11 +292,32 @@ private struct UnifiedDiffBody: View {
     }
 
     var body: some View {
+        let hunkMap = hunksByIndicator
         GeometryReader { geo in
             ScrollView([.vertical, .horizontal]) {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(diff.lines) { line in
-                        UnifiedDiffLineRow(line: line, lineNumberWidth: lineNumberWidth)
+                    ForEach(Array(diff.lines.enumerated()), id: \.element.id) { index, line in
+                        let hunk = line.type == .indicator ? hunkMap[index] : nil
+                        let isSelectable = patchContext != nil && (line.type == .added || line.type == .deleted)
+                        UnifiedDiffLineRow(
+                            line: line,
+                            lineNumberWidth: lineNumberWidth,
+                            isSelected: selectedLineIndices.contains(index),
+                            isSelectable: isSelectable,
+                            showSelectionGutter: patchContext != nil,
+                            hunk: hunk,
+                            isStaged: patchContext?.isStaged ?? false,
+                            canPatchHunk: patchContext != nil && hunk != nil && !(hunk?.changedLineIndices.isEmpty ?? true),
+                            isApplying: isApplying,
+                            onToggleSelect: {
+                                toggleLineSelection(at: index)
+                            },
+                            onApplyHunk: { mode in
+                                if let hunk {
+                                    onApplyHunk(hunk.changedLineIndices, mode)
+                                }
+                            }
+                        )
                     }
                 }
                 .frame(minWidth: max(geo.size.width, Layout.diffMinWidth),
@@ -185,14 +329,48 @@ private struct UnifiedDiffBody: View {
         .textSelection(.enabled)
         .background(Surface.editor)
     }
+
+    private func toggleLineSelection(at index: Int) {
+        let shiftDown = NSEvent.modifierFlags.contains(.shift)
+        if shiftDown, let anchor = lastClickedIndex {
+            let low = min(anchor, index)
+            let high = max(anchor, index)
+            for idx in low...high {
+                let t = diff.lines[idx].type
+                if t == .added || t == .deleted {
+                    selectedLineIndices.insert(idx)
+                }
+            }
+        } else if selectedLineIndices.contains(index) {
+            selectedLineIndices.remove(index)
+        } else {
+            selectedLineIndices.insert(index)
+        }
+        lastClickedIndex = index
+    }
 }
 
 private struct UnifiedDiffLineRow: View {
     let line: TextDiffLine
     let lineNumberWidth: CGFloat
+    let isSelected: Bool
+    let isSelectable: Bool
+    let showSelectionGutter: Bool
+    let hunk: DiffHunk?
+    let isStaged: Bool
+    let canPatchHunk: Bool
+    let isApplying: Bool
+    let onToggleSelect: () -> Void
+    let onApplyHunk: (PatchApplyMode) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
+            if showSelectionGutter {
+                Rectangle()
+                    .fill(isSelected ? Palette.accent : .clear)
+                    .frame(width: Space.xs)
+            }
+
             Text(line.oldLineText)
                 .frame(width: lineNumberWidth, alignment: .trailing)
                 .padding(.trailing, Space.xs)
@@ -220,10 +398,44 @@ private struct UnifiedDiffLineRow: View {
             }
 
             Spacer(minLength: Space.lg)
+
+            if canPatchHunk {
+                HStack(spacing: Space.xs) {
+                    if isStaged {
+                        Button("Unstage Hunk") {
+                            onApplyHunk(.unstage)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .disabled(isApplying)
+                    } else {
+                        Button("Stage Hunk") {
+                            onApplyHunk(.stage)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .disabled(isApplying)
+
+                        Button("Discard Hunk", role: .destructive) {
+                            onApplyHunk(.discard)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .disabled(isApplying)
+                    }
+                }
+                .padding(.trailing, Space.sm)
+            }
         }
         .font(.system(.body, design: .monospaced))
         .padding(.vertical, 1)
         .background(backgroundColor)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isSelectable {
+                onToggleSelect()
+            }
+        }
     }
 
     private var gutterColor: Color {
@@ -235,11 +447,14 @@ private struct UnifiedDiffLineRow: View {
     }
 
     private var backgroundColor: Color {
+        if isSelected {
+            return Surface.refFill
+        }
         switch line.type {
-        case .added: Surface.diffAddedFill
-        case .deleted: Surface.diffDeletedFill
-        case .indicator: Surface.diffIndicatorFill
-        default: .clear
+        case .added: return Surface.diffAddedFill
+        case .deleted: return Surface.diffDeletedFill
+        case .indicator: return Surface.diffIndicatorFill
+        default: return .clear
         }
     }
 }
