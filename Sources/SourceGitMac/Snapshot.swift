@@ -16,6 +16,7 @@ enum Snapshot {
     private static let allPages: [String] = [
         "welcome",
         "tabs",
+        "clone-sheet",
         "command-palette-sheet",
         "blame-sheet",
         "file-history-sheet",
@@ -142,14 +143,14 @@ enum Snapshot {
     }
 
     /// Every hotkey on the C# Hotkeys page (macOS column) must be a main-menu key equivalent.
-    /// Not yet ported: ⌘R Clone (S-039), ⌘⌥P workspaces, ⌘-/= zoom, ⌃` terminal (S-043), ⌘J detail panel.
+    /// Not yet ported: ⌘⌥P workspaces, ⌘-/= zoom, ⌃` terminal (S-043), ⌘J detail panel.
     private static func checkHotkeys() {
         let f5 = String(UnicodeScalar(NSF5FunctionKey)!)
         let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
         let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!), right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
         let expected: [(String, NSEvent.ModifierFlags)] = [
             (",", .command), ("t", .command), ("w", .command), (left, [.command, .option]), (right, [.command, .option]),
-            ("l", .command), ("p", .command), ("q", .command),
+            ("l", .command), ("p", .command), ("q", .command), ("r", .command),
             ("1", .command), ("2", .command), ("3", .command), ("f", [.command, .shift]),
             ("\r", [.command, .shift]), ("\r", [.command, .option]), ("b", .command),
             (down, .command), (down, [.command, .shift]), (up, [.command, .shift]), ("p", [.command, .shift]),
@@ -195,7 +196,7 @@ enum Snapshot {
 
     private static func dismissSheets(model: RepoModel) {
         model.activeSheet = nil
-        launcherForSnapshot?.isPaletteOpen = false
+        launcherForSnapshot?.sheet = nil
         model.clearHistoryFilters()
         model.closeCommitSearch()
     }
@@ -252,9 +253,16 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.activeSheet = .blame(path: "Sources/AppConfig.swift", revision: "HEAD")
 
+        case "clone-sheet":
+            // Real clone so the sheet shows live git output.
+            UserDefaults.standard.set(NSTemporaryDirectory(), forKey: AppDefaults.defaultCloneDirKey)
+            try? FileManager.default.removeItem(atPath: NSTemporaryDirectory() + "t3code")
+            launcherForSnapshot?.sheet = .clone(url: "https://github.com/pingdotgg/t3code", start: true)
+            try? await Task.sleep(for: .seconds(2))
+
         case "command-palette-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
-            launcherForSnapshot?.isPaletteOpen = true
+            launcherForSnapshot?.sheet = .palette
 
         case "history":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

@@ -569,7 +569,7 @@ Ref: Views/Hotkeys.axaml
 Screens: hotkeys
 Acceptance:
 - [self] Each shortcut in the C# Hotkeys page triggers its action.
-Note: snapshot self-check verifies every macOS key from the C# page is a menu key equivalent. Not yet: ⌘R Clone (S-039), ⌃` terminal (S-043), ⌘⌥P workspaces, ⌘-/= zoom, ⌘J detail panel. View shortcuts now follow C#: ⌘1 History, ⌘2 Local Changes; Open Repository moved to ⌘L, Search Commits to ⌘⇧F, Fetch/Pull/Push to ⌘↓ / ⌘⇧↓ / ⌘⇧↑, New Branch to ⌘B.
+Note: snapshot self-check verifies every macOS key from the C# page is a menu key equivalent. Not yet: ⌃` terminal (S-043), ⌘⌥P workspaces, ⌘-/= zoom, ⌘J detail panel. View shortcuts now follow C#: ⌘1 History, ⌘2 Local Changes; Open Repository moved to ⌘L, Search Commits to ⌘⇧F, Fetch/Pull/Push to ⌘↓ / ⌘⇧↓ / ⌘⇧↑, New Branch to ⌘B.
 Status: done
 
 ## M5 Repos and system
@@ -582,7 +582,8 @@ Screens: clone-sheet
 Acceptance:
 - [snap] Progress shows git output.
 - [unit] Folder name defaults from the URL.
-Status: todo
+Note: ⌘R, welcome page and File menu. Parent folder is remembered (`defaultCloneDir`, editable in S-042). Submodule init after clone waits for S-045.
+Status: done
 
 ### S-040 Init a repository
 As the user, I open a folder that is not a repo and choose to init it.

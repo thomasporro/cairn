@@ -6,6 +6,7 @@ struct WelcomeView: View {
     let entries: [RepositoryEntry]
     let onOpenRepository: (RepositoryEntry) -> Void
     let onPickRepository: () -> Void
+    let onClone: () -> Void
     let onRemove: (RepositoryEntry) -> Void
 
     @State private var selectedID: RepositoryEntry.ID?
@@ -29,8 +30,7 @@ struct WelcomeView: View {
                     HStack(spacing: Space.md) {
                         Button("Open Repository…", action: onPickRepository)
                             .buttonStyle(.borderedProminent)
-                        Button("Clone Repository…") {}
-                            .disabled(true)
+                        Button("Clone Repository…", action: onClone)
                     }
                 }
             } else {
@@ -38,6 +38,7 @@ struct WelcomeView: View {
                     HStack(spacing: Space.sm) {
                         TextField("Filter repositories…", text: $searchText)
                             .textFieldStyle(.roundedBorder)
+                        Button("Clone Repository…", action: onClone)
                         Button("Open Repository…", action: onPickRepository)
                             .buttonStyle(.borderedProminent)
                     }
