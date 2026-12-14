@@ -1,3 +1,6 @@
 .build/
 .swiftpm/
 build/
+Resources/Assets.car
+Resources/AppIcon.icns
+.DS_Store
