@@ -44,6 +44,8 @@ final class RepoModel {
     var issueTrackerRules: [IssueTrackerRule] = []
     var files: [FileChange] = []
     var selectedCommitFile: FileChange.ID?
+    /// Path selected in the commit "Files" tab; kept while moving between commits.
+    var selectedRevisionFile: String?
 
     var activeSheet: RepoSheet?
     var inProgressState: InProgressState?

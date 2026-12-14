@@ -116,6 +116,26 @@ enum SemanticColor {
     }
 }
 
+/// Syntax colors for code previews (revision file viewer), Xcode-like, four-mode.
+enum CodeColor {
+    static let keyword = Color(
+        light: 0x9B2393, dark: 0xFF7AB2,
+        highContrastLight: 0x6E1A69, highContrastDark: 0xFFA3CC
+    )
+    static let string = Color(
+        light: 0xC41A16, dark: 0xFF8170,
+        highContrastLight: 0x8F120F, highContrastDark: 0xFFA99D
+    )
+    static let comment = Color(
+        light: 0x5D6C79, dark: 0x7F8C98,
+        highContrastLight: 0x3E4A55, highContrastDark: 0xA9B4BE
+    )
+    static let number = Color(
+        light: 0x1C00CF, dark: 0xD9C97C,
+        highContrastLight: 0x14009A, highContrastDark: 0xEADF9F
+    )
+}
+
 /// Ten adaptive lane colors for the commit graph (ported from C# CommitGraph default pens),
 /// with light, dark, and high-contrast variants.
 enum GraphPalette {

@@ -5,6 +5,7 @@ import SwiftUI
 enum CommitDetailTab: String, CaseIterable, Identifiable {
     case info
     case changes
+    case files
 
     var id: String { rawValue }
 
@@ -12,6 +13,7 @@ enum CommitDetailTab: String, CaseIterable, Identifiable {
         switch self {
         case .info: "Info"
         case .changes: "Changes"
+        case .files: "Files"
         }
     }
 }
@@ -30,6 +32,10 @@ struct CommitDetailView: View {
                     infoTab
                 case .changes:
                     changesTab
+                case .files:
+                    if let sha = model.selectedCommit {
+                        RevisionFilesView(model: model, revision: sha)
+                    }
                 }
             }
         }
@@ -44,11 +50,11 @@ struct CommitDetailView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
-            .frame(maxWidth: 200)
+            .frame(maxWidth: Layout.commitDetailTabsWidth)
 
             Spacer()
 
-            if !model.files.isEmpty {
+            if !model.files.isEmpty, model.commitDetailTab != .files {
                 Text("\(model.files.count) \(model.files.count == 1 ? "file" : "files")")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)

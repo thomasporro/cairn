@@ -70,6 +70,8 @@ public struct GitOutput: Sendable {
     public let stdout: String
     public let stderr: String
     public let exitCode: Int32
+    /// Raw stdout bytes, for binary blobs (`git show <rev>:<path>`).
+    public var stdoutData = Data()
 }
 
 private final class AskpassPathBox: @unchecked Sendable {
@@ -160,7 +162,8 @@ public enum Git {
                 cont.resume(returning: GitOutput(
                     stdout: String(decoding: data, as: UTF8.self),
                     stderr: String(decoding: errBox.data, as: UTF8.self),
-                    exitCode: proc.terminationStatus
+                    exitCode: proc.terminationStatus,
+                    stdoutData: data
                 ))
             }
         }

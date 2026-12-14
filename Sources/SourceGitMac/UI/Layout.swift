@@ -24,6 +24,7 @@ enum Layout {
     static let fileHistoryListIdeal: CGFloat = 320
     static let fileHistoryListMax: CGFloat = 440
     static let compareRevisionMaxWidth: CGFloat = 320
+    static let commitDetailTabsWidth: CGFloat = 240
 
     // Split view columns
     static let sidebarMin: CGFloat = 180
