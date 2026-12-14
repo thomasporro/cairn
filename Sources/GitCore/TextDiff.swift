@@ -1,0 +1,527 @@
+import Foundation
+
+public enum TextDiffLineType: Hashable, Sendable {
+    case none
+    case normal
+    case indicator
+    case added
+    case deleted
+}
+
+public struct TextDiffLine: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let type: TextDiffLineType
+    public let content: String
+    public let oldLineNumber: Int
+    public let newLineNumber: Int
+    public var noNewLineEndOfFile: Bool
+
+    public var oldLineText: String { oldLineNumber == 0 ? "" : "\(oldLineNumber)" }
+    public var newLineText: String { newLineNumber == 0 ? "" : "\(newLineNumber)" }
+
+    public var gutterSymbol: String {
+        switch type {
+        case .added: "+"
+        case .deleted: "-"
+        case .normal: " "
+        case .indicator, .none: ""
+        }
+    }
+
+    public init(
+        id: Int = 0,
+        type: TextDiffLineType = .none,
+        content: String = "",
+        oldLineNumber: Int = 0,
+        newLineNumber: Int = 0,
+        noNewLineEndOfFile: Bool = false
+    ) {
+        self.id = id
+        self.type = type
+        self.content = content
+        self.oldLineNumber = oldLineNumber
+        self.newLineNumber = newLineNumber
+        self.noNewLineEndOfFile = noNewLineEndOfFile
+    }
+}
+
+public struct SideBySideRow: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let old: TextDiffLine?
+    public let new: TextDiffLine?
+
+    public init(id: Int, old: TextDiffLine?, new: TextDiffLine?) {
+        self.id = id
+        self.old = old
+        self.new = new
+    }
+}
+
+public struct TextDiff: Hashable, Sendable {
+    public var lines: [TextDiffLine] = []
+    public var maxLineNumber: Int = 0
+    public var addedLines: Int = 0
+    public var deletedLines: Int = 0
+    public var oldMode: Int = 0
+    public var newMode: Int = 0
+    public var oldHash: String = ""
+    public var newHash: String = ""
+
+    public var isNewOrDeletedFile: Bool {
+        oldMode != newMode && (oldMode == 0 || newMode == 0)
+    }
+
+    /// Pairs deleted/added lines into aligned side-by-side rows (mirrors TwoSideTextDiff).
+    public func sideBySideRows() -> [SideBySideRow] {
+        var oldCol: [TextDiffLine?] = []
+        var newCol: [TextDiffLine?] = []
+
+        func padColumns() {
+            while oldCol.count < newCol.count { oldCol.append(nil) }
+            while newCol.count < oldCol.count { newCol.append(nil) }
+        }
+
+        for line in lines {
+            switch line.type {
+            case .added:
+                newCol.append(line)
+            case .deleted:
+                oldCol.append(line)
+            case .indicator, .normal, .none:
+                padColumns()
+                oldCol.append(line)
+                newCol.append(line)
+            }
+        }
+        padColumns()
+
+        return (0..<oldCol.count).map { i in
+            SideBySideRow(id: i, old: oldCol[i], new: newCol[i])
+        }
+    }
+}
+
+public struct BinaryDiffInfo: Hashable, Sendable {
+    public let oldSize: Int64
+    public let newSize: Int64
+
+    public init(oldSize: Int64, newSize: Int64) {
+        self.oldSize = oldSize
+        self.newSize = newSize
+    }
+}
+
+public struct DiffResult: Hashable, Sendable {
+    public var isBinary: Bool = false
+    public var isSubmoduleChange: Bool = false
+    public var isTooLarge: Bool = false
+    public var oldHash: String = ""
+    public var newHash: String = ""
+    public var oldMode: Int = 0
+    public var newMode: Int = 0
+    public var textDiff: TextDiff?
+    public var binaryInfo: BinaryDiffInfo?
+
+    public init(
+        isBinary: Bool = false,
+        isSubmoduleChange: Bool = false,
+        isTooLarge: Bool = false,
+        oldHash: String = "",
+        newHash: String = "",
+        oldMode: Int = 0,
+        newMode: Int = 0,
+        textDiff: TextDiff? = nil,
+        binaryInfo: BinaryDiffInfo? = nil
+    ) {
+        self.isBinary = isBinary
+        self.isSubmoduleChange = isSubmoduleChange
+        self.isTooLarge = isTooLarge
+        self.oldHash = oldHash
+        self.newHash = newHash
+        self.oldMode = oldMode
+        self.newMode = newMode
+        self.textDiff = textDiff
+        self.binaryInfo = binaryInfo
+    }
+}
+
+public enum DiffTarget: Hashable, Sendable {
+    case local(LocalChange, isStaged: Bool)
+    case commit(Commit, FileChange)
+
+    public var path: String {
+        switch self {
+        case .local(let change, _): change.path
+        case .commit(_, let file): file.path
+        }
+    }
+
+    public var originalPath: String {
+        switch self {
+        case .local(let change, _): change.originalPath
+        case .commit(_, let file): file.originalPath
+        }
+    }
+
+    public var title: String {
+        if originalPath.isEmpty || originalPath == "/dev/null" {
+            return path
+        }
+        return "\(originalPath) → \(path)"
+    }
+}
+
+/// `git diff` command & parser, mirrors src/Commands/Diff.cs and src/Models/DiffOption.cs.
+public enum TextDiffCommand {
+    public static let emptyTreeSHA1 = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+    public static let emptyTreeSHA256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+    public static let defaultMaxBytes = 2 * 1024 * 1024
+
+    public static func args(
+        for target: DiffTarget,
+        contextLines: Int = 4,
+        ignoreWhitespace: Bool = false,
+        ignoreCRAtEOL: Bool = false
+    ) -> [String] {
+        var result = ["diff", "--no-color", "--no-ext-diff", "--full-index", "--patch"]
+        if ignoreWhitespace {
+            result += ["--ignore-space-change", "--ignore-blank-lines"]
+        }
+        if ignoreCRAtEOL {
+            result.append("--ignore-cr-at-eol")
+        }
+        result.append("--unified=\(contextLines)")
+
+        switch target {
+        case .local(let change, let isStaged):
+            if !isStaged {
+                if change.workTree == .added || change.workTree == .untracked {
+                    result += ["--no-index", "--", "/dev/null", change.path]
+                } else {
+                    result.append("--")
+                    if !change.originalPath.isEmpty {
+                        result.append(change.originalPath)
+                    }
+                    result.append(change.path)
+                }
+            } else {
+                result += ["--cached", "--"]
+                if !change.originalPath.isEmpty {
+                    result.append(change.originalPath)
+                }
+                result.append(change.path)
+            }
+
+        case .commit(let commit, let file):
+            let base = commit.parents.first ?? (commit.sha.count == 40 ? emptyTreeSHA1 : emptyTreeSHA256)
+            result += [base, commit.sha, "--"]
+            if !file.originalPath.isEmpty {
+                result.append(file.originalPath)
+            }
+            result.append(file.path)
+        }
+
+        return result
+    }
+
+    public static func parse(_ output: String, maxBytes: Int? = defaultMaxBytes) -> DiffResult {
+        if let maxBytes, output.utf8.count > maxBytes {
+            // Still check headers for binary files before declaring too large.
+            for line in output.prefix(4096).split(separator: "\n", omittingEmptySubsequences: false) {
+                if line.hasPrefix("Binary files ") {
+                    return DiffResult(isBinary: true)
+                }
+            }
+            return DiffResult(isTooLarge: true)
+        }
+
+        var result = DiffResult()
+        var textDiff = TextDiff()
+        var deletedBuffer: [TextDiffLine] = []
+        var addedBuffer: [TextDiffLine] = []
+        var oldLine = 0
+        var newLine = 0
+        var isInChunk = false
+        var nextID = 0
+
+        enum LastTarget {
+            case main(Int)
+            case deleted(Int)
+            case added(Int)
+        }
+        var lastTarget: LastTarget?
+
+        func flushBuffers() {
+            if !deletedBuffer.isEmpty {
+                for var line in deletedBuffer {
+                    line = TextDiffLine(
+                        id: nextID,
+                        type: line.type,
+                        content: line.content,
+                        oldLineNumber: line.oldLineNumber,
+                        newLineNumber: line.newLineNumber,
+                        noNewLineEndOfFile: line.noNewLineEndOfFile
+                    )
+                    nextID += 1
+                    textDiff.lines.append(line)
+                }
+                deletedBuffer.removeAll(keepingCapacity: true)
+            }
+            if !addedBuffer.isEmpty {
+                for var line in addedBuffer {
+                    line = TextDiffLine(
+                        id: nextID,
+                        type: line.type,
+                        content: line.content,
+                        oldLineNumber: line.oldLineNumber,
+                        newLineNumber: line.newLineNumber,
+                        noNewLineEndOfFile: line.noNewLineEndOfFile
+                    )
+                    nextID += 1
+                    textDiff.lines.append(line)
+                }
+                addedBuffer.removeAll(keepingCapacity: true)
+            }
+            lastTarget = nil
+        }
+
+        let rawLines = output.split(separator: "\n", omittingEmptySubsequences: false)
+        for raw in rawLines {
+            var line = String(raw)
+            if line.hasSuffix("\r") {
+                line.removeLast()
+            }
+            if line.isEmpty {
+                continue
+            }
+
+            if isInChunk {
+                let prefix = line[line.startIndex]
+                let content = String(line.dropFirst())
+                if prefix == "-" {
+                    textDiff.deletedLines += 1
+                    deletedBuffer.append(TextDiffLine(
+                        id: 0,
+                        type: .deleted,
+                        content: content,
+                        oldLineNumber: oldLine,
+                        newLineNumber: 0
+                    ))
+                    lastTarget = .deleted(deletedBuffer.count - 1)
+                    oldLine += 1
+                    continue
+                }
+                if prefix == "+" {
+                    textDiff.addedLines += 1
+                    addedBuffer.append(TextDiffLine(
+                        id: 0,
+                        type: .added,
+                        content: content,
+                        oldLineNumber: 0,
+                        newLineNumber: newLine
+                    ))
+                    lastTarget = .added(addedBuffer.count - 1)
+                    newLine += 1
+                    continue
+                }
+                if prefix == " " {
+                    flushBuffers()
+                    textDiff.lines.append(TextDiffLine(
+                        id: nextID,
+                        type: .normal,
+                        content: content,
+                        oldLineNumber: oldLine,
+                        newLineNumber: newLine
+                    ))
+                    lastTarget = .main(textDiff.lines.count - 1)
+                    nextID += 1
+                    oldLine += 1
+                    newLine += 1
+                    continue
+                }
+                if prefix == "\\" {
+                    if content == " No newline at end of file" {
+                        switch lastTarget {
+                        case .main(let i):
+                            textDiff.lines[i].noNewLineEndOfFile = true
+                        case .deleted(let i):
+                            deletedBuffer[i].noNewLineEndOfFile = true
+                        case .added(let i):
+                            addedBuffer[i].noNewLineEndOfFile = true
+                        case nil:
+                            break
+                        }
+                    }
+                    continue
+                }
+
+                flushBuffers()
+                isInChunk = false
+            }
+
+            if let (startOld, startNew) = parseHunkHeader(line) {
+                oldLine = startOld
+                newLine = startNew
+                textDiff.lines.append(TextDiffLine(
+                    id: nextID,
+                    type: .indicator,
+                    content: line,
+                    oldLineNumber: 0,
+                    newLineNumber: 0
+                ))
+                lastTarget = .main(textDiff.lines.count - 1)
+                nextID += 1
+                isInChunk = true
+                continue
+            }
+
+            parseHeaderLine(line, into: &result)
+            if result.isBinary {
+                break
+            }
+        }
+
+        if isInChunk {
+            flushBuffers()
+        }
+
+        if result.isBinary || textDiff.lines.isEmpty {
+            result.textDiff = nil
+            return result
+        }
+
+        if textDiff.lines.count < 4 && textDiff.lines.count > 1 {
+            let isSubmodule = textDiff.lines.dropFirst().allSatisfy {
+                $0.content.hasPrefix("Subproject commit ")
+            }
+            if isSubmodule {
+                result.isSubmoduleChange = true
+                result.textDiff = nil
+                return result
+            }
+        }
+
+        textDiff.maxLineNumber = max(oldLine, newLine)
+        textDiff.oldMode = result.oldMode
+        textDiff.newMode = result.newMode
+        textDiff.oldHash = result.oldHash
+        textDiff.newHash = result.newHash
+        result.textDiff = textDiff
+        return result
+    }
+
+    public static func load(
+        for target: DiffTarget,
+        in repo: URL,
+        contextLines: Int = 4,
+        ignoreWhitespace: Bool = false,
+        allowLarge: Bool = false
+    ) async -> DiffResult {
+        let cmdArgs = args(for: target, contextLines: contextLines, ignoreWhitespace: ignoreWhitespace)
+        guard let output = try? await Git.runCapture(cmdArgs, in: repo) else {
+            return DiffResult()
+        }
+
+        var result = parse(output.stdout, maxBytes: allowLarge ? nil : defaultMaxBytes)
+        if result.isBinary {
+            let sizes = await queryBinarySizes(for: target, in: repo)
+            result.binaryInfo = sizes
+        }
+        return result
+    }
+
+    private static func queryBinarySizes(for target: DiffTarget, in repo: URL) async -> BinaryDiffInfo {
+        switch target {
+        case .local(let change, let isStaged):
+            let oldPath = change.originalPath.isEmpty ? change.path : change.originalPath
+            if !isStaged {
+                let oldSize: Int64
+                if change.workTree == .untracked || change.workTree == .added {
+                    oldSize = 0
+                } else {
+                    oldSize = await objectSize(spec: ":\(oldPath)", in: repo)
+                }
+                let newSize = fileSizeOnDisk(path: change.path, in: repo)
+                return BinaryDiffInfo(oldSize: oldSize, newSize: newSize)
+            } else {
+                let oldSize = await objectSize(spec: "HEAD:\(oldPath)", in: repo)
+                let newSize = await objectSize(spec: ":\(change.path)", in: repo)
+                return BinaryDiffInfo(oldSize: oldSize, newSize: newSize)
+            }
+
+        case .commit(let commit, let file):
+            let oldPath = file.originalPath.isEmpty ? file.path : file.originalPath
+            let oldSize: Int64
+            if let parent = commit.parents.first {
+                oldSize = await objectSize(spec: "\(parent):\(oldPath)", in: repo)
+            } else {
+                oldSize = 0
+            }
+            let newSize = await objectSize(spec: "\(commit.sha):\(file.path)", in: repo)
+            return BinaryDiffInfo(oldSize: oldSize, newSize: newSize)
+        }
+    }
+
+    private static func objectSize(spec: String, in repo: URL) async -> Int64 {
+        guard let out = try? await Git.run(["cat-file", "-s", spec], in: repo) else { return 0 }
+        return Int64(out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+
+    private static func fileSizeOnDisk(path: String, in repo: URL) -> Int64 {
+        let fileURL = repo.appendingPathComponent(path)
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+              let size = attrs[.size] as? NSNumber else {
+            return 0
+        }
+        return size.int64Value
+    }
+
+    private static func parseHunkHeader(_ line: String) -> (Int, Int)? {
+        guard line.hasPrefix("@@ -") else { return nil }
+        // Format: @@ -oldStart(,oldCount)? +newStart(,newCount)? @@...
+        let rest = line.dropFirst(4)
+        guard let plusIdx = rest.firstIndex(of: "+") else { return nil }
+        let oldPart = rest[..<plusIdx].trimmingCharacters(in: .whitespaces)
+        let afterPlus = rest[rest.index(after: plusIdx)...]
+        guard let endRange = afterPlus.range(of: " @@") else { return nil }
+        let newPart = afterPlus[..<endRange.lowerBound].trimmingCharacters(in: .whitespaces)
+
+        let oldStartStr = oldPart.split(separator: ",").first.map(String.init) ?? ""
+        let newStartStr = newPart.split(separator: ",").first.map(String.init) ?? ""
+        guard let oldStart = Int(oldStartStr), let newStart = Int(newStartStr) else { return nil }
+        return (oldStart, newStart)
+    }
+
+    private static func parseHeaderLine(_ line: String, into result: inout DiffResult) {
+        if line.hasPrefix("diff ") { return }
+        if line.hasPrefix("old mode "), let v = Int(line.dropFirst(9).trimmingCharacters(in: .whitespaces)) {
+            result.oldMode = v
+            return
+        }
+        if line.hasPrefix("new mode "), let v = Int(line.dropFirst(9).trimmingCharacters(in: .whitespaces)) {
+            result.newMode = v
+            return
+        }
+        if line.hasPrefix("deleted file mode "), let v = Int(line.dropFirst(18).trimmingCharacters(in: .whitespaces)) {
+            result.oldMode = v
+            return
+        }
+        if line.hasPrefix("new file mode "), let v = Int(line.dropFirst(14).trimmingCharacters(in: .whitespaces)) {
+            result.newMode = v
+            return
+        }
+        if line.hasPrefix("index ") {
+            let rest = line.dropFirst(6)
+            let token = rest.split(separator: " ").first.map(String.init) ?? ""
+            let parts = token.components(separatedBy: "..")
+            if parts.count == 2 {
+                if result.oldHash.isEmpty { result.oldHash = parts[0] }
+                result.newHash = parts[1]
+            }
+            return
+        }
+        if line.hasPrefix("Binary files ") {
+            result.isBinary = true
+        }
+    }
+}

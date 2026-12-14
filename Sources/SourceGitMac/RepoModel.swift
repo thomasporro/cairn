@@ -1,0 +1,430 @@
+import Foundation
+import GitCore
+import Observation
+
+enum SidebarSelection: Hashable {
+    case localChanges
+    case allBranches
+    case branch(String)
+}
+
+struct SelectedChangeTarget: Equatable {
+    let change: LocalChange
+    let isStaged: Bool
+}
+
+@MainActor @Observable
+final class RepoModel {
+    private let recentStore: RecentRepositoryStore
+    private var watcher: RepoWatcher?
+
+    var recentRepositories: [RepositoryEntry] = []
+    var url: URL?
+    var sidebarSelection: SidebarSelection? = .allBranches
+
+    var branches: [Branch] = []
+    var remotes: [Remote] = []
+    var commits: [Commit] = []
+    var selectedCommit: Commit.ID?
+    var files: [FileChange] = []
+    var selectedCommitFile: FileChange.ID?
+
+    var showFetchSheet = false
+    var showPullSheet = false
+    var showPushSheet = false
+    var isQuickFetching = false
+
+    var localChanges: [LocalChange] = []
+    var unstaged: [LocalChange] = []
+    var staged: [LocalChange] = []
+    var selectedUnstaged: Set<String> = []
+    var selectedStaged: Set<String> = []
+    var isStaging = false
+    var isUnstaging = false
+    var isCommitting = false
+    var commitMessage = ""
+    var useAmend = false
+    var commitValidationError: String?
+    var showConfirmEmptyCommit = false
+    var pendingDiscardChanges: [LocalChange]?
+    var focusCommitMessageToken = 0
+    var localChangesError: String?
+
+    var error: String?
+
+    init(recentStore: RecentRepositoryStore = RecentRepositoryStore()) {
+        self.recentStore = recentStore
+        self.recentRepositories = recentStore.load()
+    }
+
+    var selectedBranchRef: String? {
+        switch sidebarSelection {
+        case .branch(let ref): ref
+        default: nil
+        }
+    }
+
+    /// Changes whenever the history must be reloaded.
+    var historyKey: String {
+        let branchPart: String
+        switch sidebarSelection {
+        case .branch(let ref): branchPart = ref
+        default: branchPart = "*"
+        }
+        return "\(url?.path ?? "")|\(branchPart)"
+    }
+
+    var currentBranch: Branch? {
+        branches.first(where: { !$0.isRemote && $0.isCurrent })
+    }
+
+    var defaultRemoteName: String {
+        if let upstream = currentBranch?.upstreamRemoteAndBranch?.remote,
+           remotes.contains(where: { $0.name == upstream }) {
+            return upstream
+        }
+        if remotes.contains(where: { $0.name == "origin" }) {
+            return "origin"
+        }
+        return remotes.first?.name ?? ""
+    }
+
+    var hasConflicts: Bool {
+        unstaged.contains(where: \.isConflicted)
+    }
+
+    var activeLocalChange: SelectedChangeTarget? {
+        if selectedUnstaged.count == 1, let id = selectedUnstaged.first,
+           let change = unstaged.first(where: { $0.id == id }) {
+            return SelectedChangeTarget(change: change, isStaged: false)
+        }
+        if selectedStaged.count == 1, let id = selectedStaged.first,
+           let change = staged.first(where: { $0.id == id }) {
+            return SelectedChangeTarget(change: change, isStaged: true)
+        }
+        return nil
+    }
+
+    var activeCommitDiffTarget: DiffTarget? {
+        guard let commit = commits.first(where: { $0.id == selectedCommit }),
+              let fileID = selectedCommitFile,
+              let file = files.first(where: { $0.id == fileID }) else {
+            return nil
+        }
+        return .commit(commit, file)
+    }
+
+    var activeLocalDiffTarget: DiffTarget? {
+        activeLocalChange.map { .local($0.change, isStaged: $0.isStaged) }
+    }
+
+    func openRepository(_ repoURL: URL) {
+        let normalized = repoURL.standardizedFileURL
+        stopWatcher()
+        sidebarSelection = .allBranches
+        url = normalized
+        if let updated = try? recentStore.recordOpen(normalized) {
+            recentRepositories = updated
+        } else {
+            recentRepositories = recentStore.load()
+        }
+        startWatcher(for: normalized)
+        Task { await loadLocalChanges() }
+    }
+
+    func closeRepository() {
+        stopWatcher()
+        url = nil
+        branches = []
+        remotes = []
+        commits = []
+        selectedCommit = nil
+        files = []
+        localChanges = []
+        unstaged = []
+        staged = []
+        selectedUnstaged = []
+        selectedStaged = []
+        commitMessage = ""
+        useAmend = false
+        commitValidationError = nil
+        showConfirmEmptyCommit = false
+        pendingDiscardChanges = nil
+        localChangesError = nil
+        error = nil
+        recentRepositories = recentStore.load()
+    }
+
+    func removeRecentRepository(_ entry: RepositoryEntry) {
+        if let updated = try? recentStore.remove(path: entry.path) {
+            recentRepositories = updated
+        }
+    }
+
+    func reload() async {
+        guard let url else { return }
+        let ref = selectedBranchRef
+        do {
+            async let branchesOut = Git.run(Branches.args, in: url)
+            async let remotesOut = Git.run(Remotes.args, in: url)
+            async let logOut = Git.run(Log.args(ref: ref), in: url)
+            async let statusOut = Git.run(LocalChanges.args(), in: url)
+            let (branchText, remoteText, log, status) = try await (branchesOut, remotesOut, logOut, statusOut)
+            guard !Task.isCancelled else { return }
+            branches = Branches.parse(branchText)
+            remotes = Remotes.parse(remoteText)
+            commits = Log.parse(log)
+            applyLocalChanges(LocalChanges.parse(status))
+            if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
+                self.selectedCommit = nil
+            }
+            error = nil
+        } catch {
+            self.error = "\(error)"
+        }
+    }
+
+    func quickFetch() async {
+        guard let url, !remotes.isEmpty, !isQuickFetching else { return }
+        isQuickFetching = true
+        defer { isQuickFetching = false }
+        do {
+            try await withWatcherSuspended {
+                try await FetchCommand.fetch(remote: defaultRemoteName, allRemotes: remotes.count > 1, in: url)
+            }
+            await reload()
+        } catch {
+            self.error = "\(error)"
+        }
+    }
+
+    func loadLocalChanges() async {
+        guard let url else {
+            applyLocalChanges([])
+            return
+        }
+        do {
+            let out = try await Git.run(LocalChanges.args(), in: url)
+            guard !Task.isCancelled else { return }
+            applyLocalChanges(LocalChanges.parse(out))
+            localChangesError = nil
+        } catch {
+            localChangesError = "\(error)"
+        }
+    }
+
+    func loadFiles() async {
+        guard let url, let commit = commits.first(where: { $0.id == selectedCommit }) else {
+            files = []
+            selectedCommitFile = nil
+            return
+        }
+        do {
+            let out = try await Git.run(Diff.args(for: commit), in: url)
+            guard !Task.isCancelled else { return }
+            files = Diff.parse(out)
+            if let current = selectedCommitFile, !files.contains(where: { $0.id == current }) {
+                selectedCommitFile = files.first?.id
+            } else if selectedCommitFile == nil {
+                selectedCommitFile = files.first?.id
+            }
+        } catch {
+            self.error = "\(error)"
+        }
+    }
+
+    func selectUnstaged(_ ids: Set<String>) {
+        selectedUnstaged = ids
+        if !ids.isEmpty {
+            selectedStaged = []
+        }
+    }
+
+    func selectStaged(_ ids: Set<String>) {
+        selectedStaged = ids
+        if !ids.isEmpty {
+            selectedUnstaged = []
+        }
+    }
+
+    func stageSelected() async {
+        let targets = unstaged.filter { selectedUnstaged.contains($0.id) }
+        await stage(targets)
+    }
+
+    func stageAll() async {
+        await stage(unstaged)
+    }
+
+    func stage(_ targets: [LocalChange]) async {
+        guard let url, !targets.isEmpty, !isStaging else { return }
+        let removedIDs = Set(targets.map(\.id))
+        let nextID = Staging.nextSelection(afterRemoving: removedIDs, from: unstaged)
+        isStaging = true
+        defer { isStaging = false }
+
+        do {
+            try await withWatcherSuspended {
+                try await Staging.stage(targets, in: url)
+            }
+            localChangesError = nil
+            await loadLocalChanges()
+            if let nextID, unstaged.contains(where: { $0.id == nextID }) {
+                selectUnstaged([nextID])
+            } else {
+                selectedUnstaged = []
+            }
+        } catch {
+            localChangesError = "\(error)"
+        }
+    }
+
+    func unstageSelected() async {
+        let targets = staged.filter { selectedStaged.contains($0.id) }
+        await unstage(targets)
+    }
+
+    func unstageAll() async {
+        await unstage(staged)
+    }
+
+    func unstage(_ targets: [LocalChange]) async {
+        guard let url, !targets.isEmpty, !isUnstaging else { return }
+        let removedIDs = Set(targets.map(\.id))
+        let nextID = Staging.nextSelection(afterRemoving: removedIDs, from: staged)
+        isUnstaging = true
+        defer { isUnstaging = false }
+
+        do {
+            try await withWatcherSuspended {
+                try await Staging.unstage(targets, in: url)
+            }
+            localChangesError = nil
+            await loadLocalChanges()
+            if let nextID, staged.contains(where: { $0.id == nextID }) {
+                selectStaged([nextID])
+            } else {
+                selectedStaged = []
+            }
+        } catch {
+            localChangesError = "\(error)"
+        }
+    }
+
+    func setAmend(_ enabled: Bool) async {
+        guard let url else {
+            useAmend = false
+            return
+        }
+        useAmend = enabled
+        if enabled {
+            do {
+                commitMessage = try await CommitCommand.loadFullMessage(in: url)
+                commitValidationError = nil
+            } catch {
+                useAmend = false
+                localChangesError = "No commits to amend."
+            }
+        } else {
+            commitMessage = ""
+        }
+    }
+
+    func requestCommit() async {
+        guard !isCommitting else { return }
+        if commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            commitValidationError = "Enter a commit message."
+            return
+        }
+        commitValidationError = nil
+
+        if !useAmend && staged.isEmpty {
+            showConfirmEmptyCommit = true
+            return
+        }
+
+        await performCommit(stageAllFirst: false)
+    }
+
+    func performCommit(stageAllFirst: Bool) async {
+        guard let url, !isCommitting else { return }
+        isCommitting = true
+        defer { isCommitting = false }
+
+        do {
+            try await withWatcherSuspended {
+                if stageAllFirst && !unstaged.isEmpty {
+                    try await Staging.stage(unstaged, in: url)
+                }
+                try await CommitCommand.commit(message: commitMessage, amend: useAmend, in: url)
+            }
+            commitMessage = ""
+            useAmend = false
+            commitValidationError = nil
+            localChangesError = nil
+            await reload()
+        } catch {
+            localChangesError = "\(error)"
+        }
+    }
+
+    func discard(_ targets: [LocalChange]) async {
+        guard let url, !targets.isEmpty else { return }
+        let removedIDs = Set(targets.map(\.id))
+        let nextID = Staging.nextSelection(afterRemoving: removedIDs, from: unstaged)
+
+        do {
+            try await withWatcherSuspended {
+                try await DiscardCommand.discard(targets, in: url)
+            }
+            localChangesError = nil
+            await loadLocalChanges()
+            if let nextID, unstaged.contains(where: { $0.id == nextID }) {
+                selectUnstaged([nextID])
+            } else {
+                selectedUnstaged = []
+            }
+        } catch {
+            localChangesError = "\(error)"
+        }
+    }
+
+    func withWatcherSuspended<T>(_ operation: () async throws -> T) async rethrows -> T {
+        watcher?.suspend()
+        defer { watcher?.resume() }
+        return try await operation()
+    }
+
+    private func applyLocalChanges(_ parsed: [LocalChange]) {
+        localChanges = parsed
+        let newUnstaged = parsed.filter(\.isUnstaged)
+        let newStaged = parsed.filter(\.isStaged)
+        unstaged = newUnstaged
+        staged = newStaged
+
+        let unstagedIDs = Set(newUnstaged.map(\.id))
+        let stagedIDs = Set(newStaged.map(\.id))
+        selectedUnstaged = selectedUnstaged.intersection(unstagedIDs)
+        selectedStaged = selectedStaged.intersection(stagedIDs)
+    }
+
+    private func startWatcher(for repoURL: URL) {
+        let w = RepoWatcher(repoURL: repoURL) { [weak self] event in
+            Task { @MainActor [weak self] in
+                guard let self, self.url == repoURL else { return }
+                if event.contains(.refs) {
+                    await self.reload()
+                } else if event.contains(.workingCopy) {
+                    await self.loadLocalChanges()
+                }
+            }
+        }
+        watcher = w
+        w.start()
+    }
+
+    private func stopWatcher() {
+        watcher?.stop()
+        watcher = nil
+    }
+}

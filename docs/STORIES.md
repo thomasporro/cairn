@@ -1,0 +1,627 @@
+# User stories
+
+Backlog for porting SourceGit (`../sourcegit`, v2026.25) to SwiftUI.
+Each story names the C# files to port (`Ref:`), relative to `../sourcegit/src`. Keep the same git arguments and output parsing as the C# command.
+There are no reference screenshots yet, so `Screens:` names the snapshot page that will show the story.
+
+Already done (before this backlog): open a repo, branch sidebar, commit history list, changed files of a commit.
+
+## M1 Daily commit loop
+
+Goal: use the app instead of the terminal for a normal day of edit, stage, commit, pull, push.
+
+### S-001 Reopen recent repositories
+As the user, I see the repos I opened before on the welcome page and open one with a click.
+Ref: ViewModels/Welcome.cs, ViewModels/Preferences.cs (RepositoryNode), Views/Welcome.axaml
+Screens: welcome
+Acceptance:
+- [unit] Opened repo paths survive a restart (saved under Application Support).
+- [snap] Welcome page lists recent repos with name and path; empty state offers "Open Repository…".
+- [unit] A path that no longer exists is shown as missing, not removed silently.
+UX:
+- Flow: launch with no open Repository, or Command-Shift-O, File > Open Repository… -> click a row or pick a folder -> Repository opens in the window
+- Surface: welcome page in the main window (a place people come back to)
+- States: empty "No Repositories" with "Open Repository…" and "Clone Repository…" buttons; missing path greyed with "Folder not found" and "Remove from List"; long paths truncate in the middle with full path in tooltip
+- Words: "Open Repository…", "Remove from List", "Show in Finder"
+- Access: arrow keys move selection, Return opens; VoiceOver reads name then path
+Status: done
+
+### S-002 See local changes
+As the user, I open the Local Changes page and see unstaged and staged files with their status.
+Ref: Commands/QueryLocalChanges.cs, ViewModels/WorkingCopy.cs, Views/WorkingCopy.axaml
+Screens: working-copy
+Acceptance:
+- [unit] Parser handles modified, added, deleted, renamed, copied, untracked and conflicted entries from `git status --porcelain`.
+- [snap] Two lists, Unstaged and Staged, each with a count; clean tree shows an empty state.
+- [self] List refreshes within a second after a file changes on disk (FSEvents watcher, as `Models/Watcher.cs`).
+UX:
+- Flow: sidebar "Local Changes" (Command-1), or select the top row "Local Changes" in History -> two lists show -> select a file to see its Diff
+- Surface: sidebar page (a place people come back to)
+- States: clean "No Local Changes" text, no buttons; list of 5,000 files scrolls smoothly; conflicted files show a warning icon and the word "Conflict"
+- Words: section headers "Unstaged (3)", "Staged (1)"; status shown as letter badge plus tooltip "Modified", "Added", "Deleted", "Renamed", "Untracked", "Conflict"
+- Access: status never color-only (letter badge); Tab moves between the two lists
+Status: done
+
+### S-003 Show a text diff
+As the user, I select a changed file (working copy or commit) and read its diff.
+Ref: Commands/Diff.cs, Models/DiffResult.cs, ViewModels/DiffContext.cs, Views/TextDiffView.axaml
+Depends: S-002
+Screens: diff-unified, diff-side-by-side
+Acceptance:
+- [unit] Diff parser yields hunks with old/new line numbers, added/deleted/context lines, and "no newline at end" markers.
+- [snap] Unified view with line numbers and red/green backgrounds, light and dark.
+- [snap] Side-by-side toggle keeps both columns scrolled together.
+- [snap] Binary and too-large files show a placeholder instead of text.
+UX:
+- Flow: select a file in Local Changes or a Commit -> Diff shows on the right -> toolbar toggle switches Unified / Side by Side
+- Surface: inline detail pane beside the file list (shows details of the selection)
+- States: no selection "Select a file to view its changes"; binary "Binary file, 12 KB → 14 KB"; too large "Diff is too large to show" with "Show Anyway"; loading only after 0.5 s
+- Words: toggle tooltip "Show changes side by side", "Show whitespace changes"
+- Access: added/deleted lines also marked with +/- gutter, not color alone; monospaced text respects font size setting
+Status: done
+
+### S-004 Stage and unstage files
+As the user, I stage or unstage selected files with a button, double-click, or the Space key.
+Ref: Commands/Add.cs, Commands/Restore.cs, Commands/UpdateIndexInfo.cs, ViewModels/WorkingCopy.cs
+Depends: S-002
+Screens: working-copy
+Acceptance:
+- [unit] Stage uses `add --pathspec-from-file`, unstage uses `restore --staged` (same args as C#).
+- [self] "Stage All" / "Unstage All" move every file between lists.
+- [self] Selection moves to the next file after staging.
+UX:
+- Flow: select files -> Space, double-click, or "Stage" button in the list header -> file moves to Staged, selection moves to the next Unstaged file; same for Unstage. Command-Z not offered (git index change is cheap to redo by hand)
+- Surface: inline (changes state of rows already on screen)
+- States: error from git shown inline above the list with the git message
+- Words: "Stage", "Stage All", "Unstage", "Unstage All"; icon-button tooltips "Stage selected files (Space)", "Stage all changes (⌘⇧S)"
+- Access: whole flow keyboard-only; VoiceOver action "Stage" on each row
+Status: done
+
+### S-005 Commit staged changes
+As the user, I type a message and press Command-Return to commit.
+Ref: Commands/Commit.cs, Views/CommitMessageToolBox.axaml, ViewModels/WorkingCopy.cs
+Depends: S-004
+Screens: working-copy
+Acceptance:
+- [unit] Message is passed via a file (`commit --file`), multi-line messages kept verbatim.
+- [self] Commit with nothing staged asks to stage all or cancel (ConfirmEmptyCommit).
+- [self] "Amend" checkbox loads the last message and uses `--amend`.
+- [snap] Message box shows subject length guide.
+UX:
+- Flow: focus message box (Command-L) -> type subject, blank line, body -> Command-Return or "Commit" -> message clears, Staged empties, History shows the new Commit at top
+- Surface: inline message box at the bottom of Local Changes (repeated input beside the work)
+- States: nothing staged -> confirmation dialog "No Staged Changes" with "Stage All and Commit", "Cancel"; empty message -> inline "Enter a commit message." under the box; subject over 72 chars shows a counter in orange plus a number
+- Words: "Commit", checkbox "Amend", placeholder "Commit message", tooltip "Commit staged changes (⌘↩)"
+- Access: Command-Return commits from inside the text box; VoiceOver "Commit message, text field"
+Status: done
+
+### S-006 Discard changes
+As the user, I discard changes of selected files after a confirmation.
+Ref: Commands/Discard.cs, ViewModels/Discard.cs, Views/Discard.axaml
+Depends: S-002
+Screens: discard-sheet
+Acceptance:
+- [unit] Tracked files are restored, untracked files removed, same args as C#.
+- [snap] Confirmation sheet names how many files will be lost.
+UX:
+- Flow: select files -> context menu "Discard Changes…" or Command-Delete -> confirmation dialog -> "Discard" -> files leave the list
+- Surface: confirmation dialog (destroys data, cannot be undone)
+- States: dialog lists up to 10 file names then "and 12 more"
+- Words: title "Discard Changes to 3 Files?", message "You can't undo this action.", buttons "Discard" (destructive) and "Cancel"
+- Access: Escape cancels; default button is Cancel, not Discard
+Status: done
+
+### S-007 Fetch
+As the user, I press Fetch in the toolbar and remote branches update.
+Ref: Commands/Fetch.cs, ViewModels/Fetch.cs, Views/Fetch.axaml
+Screens: fetch-sheet, toolbar
+Acceptance:
+- [unit] Args `fetch --progress --verbose <remote>`; "all remotes", "--prune" and "--no-tags" options.
+- [snap] Running state shows progress output from git.
+- [self] Ahead/behind counts on branches update after fetch.
+UX:
+- Flow: toolbar Fetch or Command-Shift-F (Option-click fetches with defaults, no sheet) -> sheet with Remote picker -> Return runs -> progress in sheet -> sheet closes, Ahead/Behind update
+- Surface: sheet (short task that must finish or cancel)
+- States: running shows last git output line and "Cancel"; error shown in the sheet with git's message, sheet stays open
+- Words: title "Fetch Remote Changes", "Fetch all remotes", "Prune deleted remote branches", "Don't fetch tags", button "Fetch"; tooltip "Fetch changes from remotes (⌘⇧F)"
+- Access: Return confirms, Escape cancels
+Status: done
+
+### S-008 Pull
+As the user, I pull the current branch from its upstream.
+Ref: Commands/Pull.cs, ViewModels/Pull.cs, Views/Pull.axaml, Views/DealWithLocalChangesMethod.axaml
+Depends: S-007
+Screens: pull-sheet
+Acceptance:
+- [unit] Merge or rebase option builds the same args as C#.
+- [self] With local changes, user picks stash-and-reapply or discard before pulling.
+UX:
+- Flow: toolbar Pull or Command-Shift-L -> sheet pre-filled with Upstream -> Return -> progress -> sheet closes, History reloads
+- Surface: sheet
+- States: no Upstream -> inline "This branch has no upstream." with Remote branch picker; Local Changes present -> radio "Stash and Reapply" / "Discard"; conflict -> sheet closes and Local Changes shows the conflict banner
+- Words: title "Pull", "Remote", "Into", "Use rebase instead of merge", button "Pull"; tooltip "Pull changes from upstream (⌘⇧L)"
+- Access: Return confirms, Escape cancels
+Status: done
+
+### S-009 Push
+As the user, I push the current branch, setting upstream when it has none.
+Ref: Commands/Push.cs, ViewModels/Push.cs, Views/Push.axaml
+Screens: push-sheet
+Acceptance:
+- [unit] Args for set-upstream, force-with-lease and push-tags match C#.
+- [self] Branch with no upstream pre-fills `origin/<same-name>`.
+UX:
+- Flow: toolbar Push or Command-Shift-P -> sheet with Remote branch pre-filled -> Return -> progress -> sheet closes, Ahead badge clears
+- Surface: sheet
+- States: rejected (non-fast-forward) -> inline "Remote has commits you don't have. Pull first, or force push." with "Pull…" button
+- Words: title "Push", "Local Branch", "Remote", "Remote Branch", "Set as upstream", "Push all tags", "Force push (with lease)", button "Push"; tooltip "Push commits to remote (⌘⇧P)"
+- Access: force push checkbox also labeled, never color-only warning
+Status: done
+
+### S-010 Credentials for remote operations
+As the user, I type a password or SSH passphrase when git asks for one.
+Ref: Views/Askpass.axaml, App.axaml.cs (askpass mode), Commands/Command.cs (GIT_ASKPASS env)
+Depends: S-007
+Screens: askpass
+Acceptance:
+- [self] App binary works as `GIT_ASKPASS` / `SSH_ASKPASS` helper and shows a secure field.
+- [manual] HTTPS push to a private repo prompts once and succeeds.
+- [unit] `GIT_TERMINAL_PROMPT=0` is set so git never hangs waiting on a TTY.
+UX:
+- Flow: git asks -> modal panel names the host and what is asked -> type, Return -> operation continues; Escape cancels the git operation
+- Surface: alert-style panel (problem people must act on right now; runs from a git child process)
+- States: wrong password -> git error shown in the originating sheet, not the panel
+- Words: title "Credentials Required", message "Enter the password for git@github.com", "Enter passphrase for key ~/.ssh/id_ed25519", buttons "Continue" and "Cancel"
+- Access: secure field has focus; VoiceOver reads the host
+Status: done
+
+## M2 Branches and history
+
+Goal: browse history like the C# app and do every branch operation without the terminal.
+
+### S-011 Commit graph lanes
+As the user, I see colored graph lanes beside the commit list.
+Ref: Models/CommitGraph.cs, Views/Histories.axaml (CommitGraph control)
+Screens: history
+Acceptance:
+- [unit] Lane layout for merges and branch-outs matches C# output on a fixture repo.
+- [snap] Lanes draw in light and dark; HEAD commit highlighted.
+- [self] Scrolling 2000 commits stays smooth (draw only visible rows).
+Status: todo
+
+### S-012 Commit details
+As the user, I select a commit and see author, committer, dates, parents, refs and full message.
+Ref: Commands/QuerySingleCommit.cs, Commands/QueryCommitFullMessage.cs, ViewModels/CommitDetail.cs, Views/CommitBaseInfo.axaml
+Depends: S-003
+Screens: commit-detail
+Acceptance:
+- [snap] Info tab plus Changes tab with the S-003 diff.
+- [self] Clicking a parent SHA selects that commit.
+- [unit] Issue tracker links in message become clickable (Commands/IssueTracker.cs).
+Status: todo
+
+### S-013 Checkout a branch
+As the user, I double-click a local branch in the sidebar to check it out.
+Ref: Commands/Checkout.cs, ViewModels/Checkout.cs
+Screens: sidebar
+Acceptance:
+- [self] Current branch marker moves; history reloads.
+- [self] Local changes prompt stash / discard / cancel, like S-008.
+- [self] Checking out a remote branch offers to create a tracking local branch.
+Status: todo
+
+### S-014 Create a branch
+As the user, I create a branch from HEAD or a selected commit and optionally check it out.
+Ref: Commands/Branch.cs, ViewModels/CreateBranch.cs, Views/CreateBranch.axaml
+Screens: create-branch-sheet
+Acceptance:
+- [unit] Name validation rejects invalid ref names (same regex as C#).
+- [snap] Sheet shows the base (branch, commit or tag).
+Status: todo
+
+### S-015 Rename and delete branches
+As the user, I rename or delete a branch from its context menu.
+Ref: ViewModels/RenameBranch.cs, ViewModels/DeleteBranch.cs, ViewModels/DeleteMultipleBranches.cs
+Screens: delete-branch-sheet
+Acceptance:
+- [self] Delete of an unmerged branch asks to force.
+- [self] Option to also delete the remote tracking branch.
+- [self] Multi-select deletes several branches at once.
+Status: todo
+
+### S-016 Branch tree with remotes and ahead/behind
+As the user, I see local and remote branches as folders (`feature/x`) with ahead/behind badges.
+Ref: ViewModels/BranchTreeNode.cs, Commands/QueryBranches.cs, Commands/QueryTrackStatus.cs, Views/BranchTree.axaml
+Screens: sidebar
+Acceptance:
+- [unit] `feature/a`, `feature/b` group under a `feature` folder.
+- [snap] Ahead ↑ / behind ↓ counts next to tracking branches.
+- [unit] Folder expand state survives a restart.
+Status: todo
+
+### S-017 Tags
+As the user, I see tags in the sidebar, create a tag on a commit, push and delete it.
+Ref: Commands/Tag.cs, Commands/QueryTags.cs, ViewModels/CreateTag.cs, ViewModels/DeleteTag.cs, ViewModels/PushTag.cs, Views/TagsView.axaml
+Screens: sidebar, create-tag-sheet
+Acceptance:
+- [unit] Lightweight and annotated tags use the same args as C#.
+- [self] Delete optionally removes the tag from remotes.
+Status: todo
+
+### S-018 Merge a branch
+As the user, I merge a branch into the current one from its context menu.
+Ref: Commands/Merge.cs, ViewModels/Merge.cs, Views/Merge.axaml
+Screens: merge-sheet
+Acceptance:
+- [unit] Default, `--no-ff`, `--squash` and `--no-commit` options build C# args.
+- [self] On conflict, the repo shows the in-progress banner (S-026).
+Status: todo
+
+### S-019 Search commits
+As the user, I search history by message, author, SHA or file path.
+Ref: ViewModels/SearchCommitContext.cs, Views/CommitSearchView.axaml, Commands/QueryCommits.cs (search modes)
+Screens: history-search
+Acceptance:
+- [unit] Each search mode builds the same `log` args as C#.
+- [self] Picking a result selects it in the history.
+Status: todo
+
+### S-020 Filter history by branch or tag
+As the user, I include or exclude branches/tags from the history graph.
+Ref: ViewModels/FilterModeInGraph.cs, Views/FilterModeSwitchButton.axaml, Models/HistoryFilter.cs
+Depends: S-011
+Screens: history
+Acceptance:
+- [unit] Filters map to the same `log` ref arguments as C#.
+- [unit] Filters survive a restart per repo.
+Status: todo
+
+### S-021 Manage remotes
+As the user, I add, edit, prune and delete remotes.
+Ref: Commands/Remote.cs, ViewModels/AddRemote.cs, ViewModels/EditRemote.cs, ViewModels/DeleteRemote.cs, ViewModels/PruneRemote.cs
+Screens: add-remote-sheet
+Acceptance:
+- [unit] URL validation accepts https, ssh and scp-style URLs.
+- [self] Adding a remote fetches it when asked.
+Status: todo
+
+### S-022 Set upstream
+As the user, I set or unset the tracking branch of a local branch.
+Ref: ViewModels/SetUpstream.cs, Views/SetUpstream.axaml
+Depends: S-016
+Screens: set-upstream-sheet
+Acceptance:
+- [self] Badge in sidebar updates after the change.
+Status: todo
+
+## M3 Stash and rewriting history
+
+Goal: handle stashes, cherry-picks, resets, rebases and conflicts.
+
+### S-023 Stash changes
+As the user, I stash local changes with an optional message.
+Ref: Commands/Stash.cs, ViewModels/StashChanges.cs, Views/StashChanges.axaml
+Depends: S-002
+Screens: stash-sheet
+Acceptance:
+- [unit] Options include untracked and "only staged", same args as C#.
+Status: todo
+
+### S-024 Browse, apply and drop stashes
+As the user, I open the Stashes page, view a stash's changes, then apply, pop or drop it.
+Ref: Commands/QueryStashes.cs, ViewModels/StashesPage.cs, ViewModels/ApplyStash.cs, ViewModels/DropStash.cs, ViewModels/ClearStashes.cs
+Depends: S-023, S-003
+Screens: stashes
+Acceptance:
+- [unit] Stash list parser reads name, message, date and parents.
+- [snap] Stash list + changed files + diff.
+- [self] "Clear all" asks for confirmation.
+Status: todo
+
+### S-025 Cherry-pick and revert
+As the user, I cherry-pick or revert a commit from its context menu.
+Ref: Commands/CherryPick.cs, Commands/Revert.cs, ViewModels/CherryPick.cs, ViewModels/Revert.cs
+Screens: cherry-pick-sheet
+Acceptance:
+- [unit] Multi-commit cherry-pick and mainline option for merge commits match C# args.
+Status: todo
+
+### S-026 Resolve conflicts
+As the user, during a merge, rebase, cherry-pick or revert I see conflicted files, pick ours/theirs or open a merge tool, then continue or abort.
+Ref: ViewModels/InProgressContexts.cs, ViewModels/Conflict.cs, Commands/QueryConflictFileState.cs, Commands/MergeTool.cs, Views/Conflict.axaml
+Depends: S-002
+Screens: working-copy-conflict
+Acceptance:
+- [snap] Banner names the operation with Continue and Abort buttons.
+- [self] "Use mine" / "Use theirs" resolves a file and stages it.
+- [manual] External merge tool from settings opens on the file.
+Status: todo
+
+### S-027 Reset current branch
+As the user, I reset the current branch to a commit (soft, mixed, hard).
+Ref: Commands/Reset.cs, ViewModels/Reset.cs, Views/Reset.axaml
+Screens: reset-sheet
+Acceptance:
+- [snap] Hard mode shows a data-loss warning.
+Status: todo
+
+### S-028 Rebase
+As the user, I rebase the current branch onto another branch or commit.
+Ref: Commands/Rebase.cs, ViewModels/Rebase.cs
+Depends: S-026
+Screens: rebase-sheet
+Acceptance:
+- [unit] `--autostash` option matches C#.
+Status: todo
+
+### S-029 Interactive rebase
+As the user, I reorder, squash, fixup, reword or drop commits from a list, then start the rebase.
+Ref: Commands/InteractiveRebase.cs, Commands/QueryCommitsForInteractiveRebase.cs, ViewModels/InteractiveRebase.cs, Views/InteractiveRebase.axaml
+Depends: S-028
+Screens: interactive-rebase
+Acceptance:
+- [unit] Generated todo file matches C# output for each action.
+- [self] Drag reorders rows; keyboard shortcuts set the action.
+Status: todo
+
+### S-030 Stage individual hunks and lines
+As the user, I stage, unstage or discard a selected hunk or lines from the diff.
+Ref: ViewModels/TextDiffContext.cs, Models/DiffResult.cs (patch generation), Commands/Apply.cs
+Depends: S-003, S-004
+Screens: diff-unified
+Acceptance:
+- [unit] Generated partial patch applies with `git apply --cached` for added, deleted and mixed selections.
+Status: todo
+
+## M4 Speed and inspection
+
+### S-031 Repository tabs
+As the user, I open several repos as tabs in one window and switch with Command-1…9.
+Ref: ViewModels/Launcher.cs, ViewModels/LauncherPage.cs, Views/LauncherTabBar.axaml
+Screens: tabs
+Acceptance:
+- [unit] Open tabs restore after restart.
+- [self] Closing the last tab returns to the welcome page.
+Status: todo
+
+### S-032 Command palettes
+As the user, I press Command-K and jump to a repo, branch to checkout, file, or action by typing.
+Ref: ViewModels/RepositoryCommandPalette.cs, ViewModels/CheckoutCommandPalette.cs, ViewModels/OpenFileCommandPalette.cs, ViewModels/LauncherPagesCommandPalette.cs
+Screens: command-palette
+Acceptance:
+- [unit] Fuzzy match ranks the same as C# for a fixture list.
+Status: todo
+
+### S-033 Blame
+As the user, I open blame for a file and see author and commit per line.
+Ref: Commands/Blame.cs, ViewModels/Blame.cs, Views/Blame.axaml
+Screens: blame
+Acceptance:
+- [unit] Blame porcelain parser.
+- [self] Clicking a commit selects it in history.
+Status: todo
+
+### S-034 File and folder history
+As the user, I see every commit that touched a file or folder, with the diff at each.
+Ref: Commands/QueryFileHistory.cs, ViewModels/FileHistories.cs, ViewModels/DirHistories.cs
+Screens: file-history
+Acceptance:
+- [unit] Follows renames (`--follow`) like C#.
+Status: todo
+
+### S-035 Compare two revisions
+As the user, I select two commits (or a commit and the working tree) and see the changes between them.
+Ref: Commands/CompareRevisions.cs, ViewModels/RevisionCompare.cs, ViewModels/Compare.cs
+Depends: S-003
+Screens: compare
+Acceptance:
+- [self] Swap button reverses the direction.
+Status: todo
+
+### S-036 Browse files at a revision
+As the user, I browse the file tree of a commit and view a file's content as it was.
+Ref: Commands/QueryRevisionObjects.cs, Commands/QueryFileContent.cs, ViewModels/RevisionFileTreeNode.cs, Views/RevisionFiles.axaml
+Screens: revision-files
+Acceptance:
+- [snap] Text with syntax highlighting; images shown; binary shows size.
+- [self] "Save As…" writes the file (Commands/SaveRevisionFile.cs).
+Status: todo
+
+### S-037 Image diff
+As the user, I compare old and new versions of an image side by side, by swipe, or by blend.
+Ref: Views/ImageDiffView.axaml, ViewModels/ImageSource.cs
+Depends: S-003
+Screens: image-diff
+Acceptance:
+- [snap] Three modes with size and dimensions shown.
+Status: todo
+
+### S-038 Menu commands and shortcuts
+As the user, every frequent action has a menu item and shortcut matching the C# hotkey list.
+Ref: Views/Hotkeys.axaml
+Screens: hotkeys
+Acceptance:
+- [self] Each shortcut in the C# Hotkeys page triggers its action.
+Status: todo
+
+## M5 Repos and system
+
+### S-039 Clone a repository
+As the user, I clone from a URL into a folder and the repo opens when done.
+Ref: Commands/Clone.cs, ViewModels/Clone.cs, Views/Clone.axaml
+Depends: S-010
+Screens: clone-sheet
+Acceptance:
+- [snap] Progress shows git output.
+- [unit] Folder name defaults from the URL.
+Status: todo
+
+### S-040 Init a repository
+As the user, I open a folder that is not a repo and choose to init it.
+Ref: Commands/Init.cs, ViewModels/Init.cs
+Screens: init-sheet
+Acceptance:
+- [self] After init, repo opens with an empty history.
+Status: todo
+
+### S-041 Organize welcome page into groups
+As the user, I group repos into folders, rename, move and delete entries, and scan a folder for repos.
+Ref: ViewModels/RepositoryNode.cs, ViewModels/CreateGroup.cs, ViewModels/MoveRepositoryNode.cs, ViewModels/ScanRepositories.cs
+Depends: S-001
+Screens: welcome
+Acceptance:
+- [unit] Tree saves and restores.
+- [self] Drag a repo into a group.
+Status: todo
+
+### S-042 Preferences
+As the user, I set git user name/email, default clone dir, diff/merge tool, terminal, editor, theme and font.
+Ref: ViewModels/Preferences.cs, Views/Preferences.axaml
+Screens: settings
+Acceptance:
+- [unit] Settings persist across restarts.
+- [self] Git identity writes `git config --global`.
+Status: todo
+
+### S-043 Open in Finder, terminal and editor
+As the user, I open the repo in Finder, my terminal, or my editor from the toolbar.
+Ref: Native/MacOS.cs, Models/ExternalTool.cs, Models/ShellOrTerminal.cs
+Depends: S-042
+Screens: toolbar
+Acceptance:
+- [manual] Terminal and VS Code open at the repo path.
+Status: todo
+
+### S-044 Repository settings
+As the user, I edit per-repo user identity, GPG signing, issue tracker rules and commit templates.
+Ref: ViewModels/RepositoryConfigure.cs, Views/RepositoryConfigure.axaml
+Screens: repo-settings
+Acceptance:
+- [unit] Values write to the repo's local config.
+Status: todo
+
+### S-045 Submodules
+As the user, I see submodules, add, update, open, and remove them.
+Ref: Commands/Submodule.cs, Commands/QuerySubmodules.cs, ViewModels/SubmoduleCollection.cs, ViewModels/AddSubmodule.cs, ViewModels/UpdateSubmodules.cs, ViewModels/DeleteSubmodule.cs
+Screens: submodules
+Acceptance:
+- [unit] Submodule status parser (modified, uninitialized, out of sync).
+- [self] Opening a submodule opens it as a repo.
+Status: todo
+
+### S-046 Worktrees
+As the user, I list, add, open and remove worktrees.
+Ref: Commands/Worktree.cs, ViewModels/AddWorktree.cs, ViewModels/RemoveWorktree.cs, ViewModels/PruneWorktrees.cs
+Screens: worktrees
+Acceptance:
+- [unit] `worktree list --porcelain` parser.
+Status: todo
+
+### S-047 Command log
+As the user, I see every git command the app ran with its output.
+Ref: ViewModels/CommandLog.cs, ViewModels/ViewLogs.cs, Views/ViewLogs.axaml
+Screens: logs
+Acceptance:
+- [self] Each Git.run call appears with args, duration and exit code.
+Status: todo
+
+## M6 Polish and power features
+
+### S-048 Context menus everywhere
+As the user, right-click on commits, branches, tags, files and stashes gives the same actions as the C# app.
+Ref: ViewModels/Histories.cs, ViewModels/Repository.cs (CreateContextMenu… methods)
+Screens: commit-context-menu
+Acceptance:
+- [self] Every menu item from C# exists or is listed in Dropped.
+Status: todo
+
+### S-049 Drag and drop
+As the user, I drop a folder on the window to open it, and drag files between unstaged and staged.
+Ref: Views/Launcher.axaml.cs, Views/WorkingCopy.axaml.cs
+Screens: working-copy
+Acceptance:
+- [manual] Both drags work.
+Status: todo
+
+### S-050 Add to .gitignore and assume-unchanged
+As the user, I ignore a file or pattern, or mark a file assume-unchanged.
+Ref: ViewModels/AddToIgnore.cs, Commands/AssumeUnchanged.cs, ViewModels/AssumeUnchangedManager.cs
+Screens: add-to-ignore-sheet
+Acceptance:
+- [unit] Pattern written to the right .gitignore.
+Status: todo
+
+### S-051 Patches and archives
+As the user, I save changes as a patch, apply a patch, and export an archive of a revision.
+Ref: Commands/SaveChangesAsPatch.cs, Commands/FormatPatch.cs, Commands/Apply.cs, Commands/Archive.cs
+Screens: apply-sheet
+Acceptance:
+- [unit] Same args as C#.
+Status: todo
+
+### S-052 Git LFS
+As the user, I track patterns, fetch, pull, push, prune and lock LFS files.
+Ref: Commands/LFS.cs, ViewModels/LFS*.cs
+Screens: lfs-locks
+Acceptance:
+- [self] LFS menu only shows when the repo uses LFS.
+Status: todo
+
+### S-053 Git flow
+As the user, I init git-flow and start/finish feature, release and hotfix branches.
+Ref: Commands/GitFlow.cs, ViewModels/InitGitFlow.cs, ViewModels/GitFlowStart.cs, ViewModels/GitFlowFinish.cs
+Screens: gitflow-sheet
+Acceptance:
+- [unit] Same args as C#.
+Status: todo
+
+### S-054 Custom actions
+As the user, I define shell commands with placeholders and run them on the repo, a branch or a commit.
+Ref: Models/CustomAction.cs, ViewModels/ExecuteCustomAction.cs, ViewModels/ConfigureCustomActionControls.cs
+Screens: custom-action-sheet
+Acceptance:
+- [unit] Placeholder expansion (`${REPO}`, `${SHA}`, `${BRANCH}`…) matches C#.
+Status: todo
+
+### S-055 Statistics
+As the user, I see commit counts per author by week, month and year.
+Ref: Commands/Statistics.cs, ViewModels/Statistics.cs
+Screens: statistics
+Acceptance:
+- [snap] Chart and author table.
+Status: todo
+
+### S-056 Bisect
+As the user, I start a bisect, mark commits good or bad, and see the result.
+Ref: Commands/Bisect.cs, ViewModels/InProgressContexts.cs
+Screens: bisect-banner
+Acceptance:
+- [self] Banner shows good/bad/skip/reset.
+Status: todo
+
+### S-057 Conventional commit builder
+As the user, I build a commit message from type, scope and description fields.
+Ref: ViewModels/ConventionalCommitMessageBuilder.cs
+Depends: S-005
+Screens: conventional-commit-sheet
+Acceptance:
+- [unit] Output format matches C#.
+Status: todo
+
+## Later
+
+- Workspaces (ConfigureWorkspace): separate sets of open tabs.
+- AI assistant for commit messages (AIAssistant, GetFileChangeForAI): needs an API key setup.
+- SSH key generator and helper (SSHKeyGenerator, SSHKeyHelper).
+- Commit signature info (QueryCommitSignInfo).
+- Merge conflict editor in the app (MergeConflictEditor): external merge tool covers it until then.
+- Merge multiple branches at once (MergeMultiple).
+- Trust repository / safe.directory prompt (TrustRepository, AddSafeDirectory).
+- Branch descriptions (EditBranchDescription).
+- Localization (src/Resources/Locales).
+
+## Dropped
+
+- Self update (SelfUpdate): ship updates through releases or Sparkle later; not part of the port.
+- Custom window caption buttons (CaptionButtons): macOS has its own title bar.
+- Windows and Linux native code (Native/Windows.cs, Native/Linux.cs): macOS only.
