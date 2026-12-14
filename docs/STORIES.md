@@ -282,7 +282,13 @@ Screens: sidebar, create-tag-sheet
 Acceptance:
 - [unit] Lightweight and annotated tags use the same args as C#.
 - [self] Delete optionally removes the tag from remotes.
-Status: todo
+UX:
+- Flow: sidebar Tags section lists Tags (click selects the tagged Commit in History); right-click Commit > "Create Tag…" -> sheet creates lightweight or annotated Tag -> sidebar and History update; right-click Tag > "Push…" or "Delete…"
+- Surface: sidebar Tags section plus sheets for Create Tag, Push Tag, and Delete Tag
+- States: toggling Annotated reveals optional message box; invalid or duplicate tag name shows inline error; Delete Tag offers "Also delete from all remotes" when remotes exist
+- Words: section "Tags", titles "Create Tag", "Push Tag", "Delete Tag", "Annotated tag", "Also delete from all remotes", buttons "Create", "Push", "Delete" (destructive), "Cancel"
+- Access: Return confirms Create/Push, Cancel default on Delete, Escape cancels; tags carry icon + tooltip with message
+Status: done
 
 ### S-018 Merge a branch
 As the user, I merge a branch into the current one from its context menu.
