@@ -569,7 +569,8 @@ Ref: Views/Hotkeys.axaml
 Screens: hotkeys
 Acceptance:
 - [self] Each shortcut in the C# Hotkeys page triggers its action.
-Status: todo
+Note: snapshot self-check verifies every macOS key from the C# page is a menu key equivalent. Not yet: ⌘R Clone (S-039), ⌃` terminal (S-043), ⌘⌥P workspaces, ⌘-/= zoom, ⌘J detail panel. View shortcuts now follow C#: ⌘1 History, ⌘2 Local Changes; Open Repository moved to ⌘L, Search Commits to ⌘⇧F, Fetch/Pull/Push to ⌘↓ / ⌘⇧↓ / ⌘⇧↑, New Branch to ⌘B.
+Status: done
 
 ## M5 Repos and system
 

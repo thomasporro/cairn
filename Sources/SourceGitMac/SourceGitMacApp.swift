@@ -193,7 +193,7 @@ struct SourceGitMacApp: App {
                 Button("Open Repository…") {
                     openRepositoryAction?()
                 }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .keyboardShortcut("l", modifiers: [.command])
             }
             CommandGroup(before: .newItem) {
                 Button("New Tab") { launcher.newTab() }
@@ -208,79 +208,73 @@ struct SourceGitMacApp: App {
             CommandGroup(after: .windowArrangement) {
                 Button("Show Previous Tab") { launcher.selectPrevious() }
                     .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-                    .disabled(launcher.pages.count < 2)
                 Button("Show Next Tab") { launcher.selectNext() }
                     .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-                    .disabled(launcher.pages.count < 2)
             }
             CommandMenu("View") {
-                Button("Command Palette…") {
-                    commandPaletteAction?()
-                }
-                .keyboardShortcut("k", modifiers: [.command])
+                Button("Command Palette…") { commandPaletteAction?() }
+                    .keyboardShortcut("k", modifiers: [.command])
+                Button("Repository Commands…") { commandPaletteAction?() }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+                Button("Switch Tab…") { commandPaletteAction?() }
+                    .keyboardShortcut("p", modifiers: [.command])
 
                 Divider()
 
-                Button("Local Changes") {
-                    showLocalChangesAction?()
-                }
-                .keyboardShortcut("1", modifiers: [.command])
-
-                Button("History") {
-                    showHistoryAction?()
-                }
-                .keyboardShortcut("2", modifiers: [.command])
-
-                Button("Stashes") {
-                    showStashesAction?()
-                }
-                .keyboardShortcut("3", modifiers: [.command])
+                Button("History") { showHistoryAction?() }
+                    .keyboardShortcut("1", modifiers: [.command])
+                Button("Local Changes") { showLocalChangesAction?() }
+                    .keyboardShortcut("2", modifiers: [.command])
+                Button("Stashes") { showStashesAction?() }
+                    .keyboardShortcut("3", modifiers: [.command])
 
                 Divider()
 
-                Button("Focus Commit Message") {
-                    focusCommitMessageAction?()
-                }
-                .keyboardShortcut("l", modifiers: [.command])
-
-                Button("Search Commits…") {
-                    searchCommitsAction?()
-                }
-                .keyboardShortcut("f", modifiers: [.command])
+                Button("Focus Commit Message") { focusCommitMessageAction?() }
+                Button("Search Commits…") { searchCommitsAction?() }
+                    .keyboardShortcut("f", modifiers: [.command, .shift])
+                Button("Go to Parent Commit") { launcher.active.selectParentCommit() }
+                    .keyboardShortcut(.downArrow, modifiers: [.option])
+                Button("Go to Child Commit") { launcher.active.selectChildCommit() }
+                    .keyboardShortcut(.upArrow, modifiers: [.option])
             }
             CommandMenu("Repository") {
-                Button("Fetch…") {
-                    fetchAction?()
-                }
-                .keyboardShortcut("f", modifiers: [.command, .shift])
-
-                Button("Pull…") {
-                    pullAction?()
-                }
-                .keyboardShortcut("l", modifiers: [.command, .shift])
-
-                Button("Push…") {
-                    pushAction?()
-                }
-                .keyboardShortcut("p", modifiers: [.command, .shift])
+                Button("Fetch…") { fetchAction?() }
+                    .keyboardShortcut(.downArrow, modifiers: [.command])
+                Button("Pull…") { pullAction?() }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .shift])
+                Button("Push…") { pushAction?() }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .shift])
 
                 Divider()
 
-                Button("New Branch…") {
-                    newBranchAction?()
+                Button("Commit with Auto-Stage") {
+                    Task { await launcher.active.commitFromShortcut(autoStage: true, push: false) }
                 }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-
-                Button("Add Remote…") {
-                    addRemoteAction?()
+                .keyboardShortcut(.return, modifiers: [.command, .shift])
+                Button("Commit and Push") {
+                    Task { await launcher.active.commitFromShortcut(autoStage: false, push: true) }
                 }
+                .keyboardShortcut(.return, modifiers: [.command, .option])
 
                 Divider()
 
-                Button("Stash Changes…") {
-                    stashAction?()
+                Button("New Branch…") { newBranchAction?() }
+                    .keyboardShortcut("b", modifiers: [.command])
+                Button("Add Remote…") { addRemoteAction?() }
+                Button("Stash Changes…") { stashAction?() }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+
+                Divider()
+
+                Button("Reveal in Finder") {
+                    if let url = launcher.active.url { NSWorkspace.shared.open(url) }
                 }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .keyboardShortcut("e", modifiers: [.command])
+                Button("Reload") {
+                    Task { await launcher.active.reload() }
+                }
+                .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), modifiers: [])
             }
         }
 

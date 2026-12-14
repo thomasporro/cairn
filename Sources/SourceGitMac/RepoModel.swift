@@ -745,6 +745,33 @@ final class RepoModel {
         }
     }
 
+    /// ⌘⇧↩ commit with auto-stage and ⌘⌥↩ commit & push (C# Hotkeys.Repo.CommitWithAutoStage / CommitAndPush).
+    func commitFromShortcut(autoStage: Bool, push: Bool) async {
+        guard url != nil else { return }
+        if commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            sidebarSelection = .localChanges
+            commitValidationError = "Enter a commit message."
+            return
+        }
+        commitValidationError = nil
+        await performCommit(stageAllFirst: autoStage)
+        if push, localChangesError == nil, !remotes.isEmpty {
+            activeSheet = .push
+        }
+    }
+
+    /// ⌥↓ / ⌥↑ in History (C# Hotkeys.Repo.GoToParent / GoToChild).
+    func selectParentCommit() {
+        guard let commit = commits.first(where: { $0.id == selectedCommit }), let parent = commit.parents.first else { return }
+        selectCommit(sha: parent)
+    }
+
+    func selectChildCommit() {
+        guard let selected = selectedCommit,
+              let child = commits.last(where: { $0.parents.contains(selected) }) else { return }
+        selectedCommit = child.id
+    }
+
     func discard(_ targets: [LocalChange]) async {
         guard let url, !targets.isEmpty else { return }
         let removedIDs = Set(targets.map(\.id))

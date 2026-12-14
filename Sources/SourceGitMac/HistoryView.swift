@@ -211,7 +211,7 @@ struct HistoryView: View {
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
-                .help("Search commits (⌘F)")
+                .help("Search commits (⌘⇧F)")
                 .accessibilityLabel("Search commits")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
