@@ -51,6 +51,14 @@ final class RepoModel {
     var pendingDeleteTag: Tag?
     var pendingMergeBranch: Branch?
     var isMergeInProgress = false
+    var isSearchingCommits = false
+    var searchMode: CommitSearchMode = .message
+    var searchQuery = ""
+    var searchOnlyCurrentBranch = false
+    var searchResults: [Commit] = []
+    var isSearchingCommitResults = false
+    var hasRunCommitSearch = false
+    var focusSearchToken = 0
     var isQuickFetching = false
     var diffSideBySide = false
     var settingsTab: SettingsTab = .appearance
@@ -206,6 +214,10 @@ final class RepoModel {
         pendingDeleteTag = nil
         pendingMergeBranch = nil
         isMergeInProgress = false
+        isSearchingCommits = false
+        searchQuery = ""
+        searchResults = []
+        hasRunCommitSearch = false
         localChangesError = nil
         error = nil
         recentRepositories = recentStore.load()
@@ -311,6 +323,45 @@ final class RepoModel {
             for l in built.locals where l.isFolderLike {
                 uiState.expandedNodes.insert(l.path)
             }
+        }
+    }
+
+    func openCommitSearch() {
+        if sidebarSelection == .localChanges {
+            sidebarSelection = .allBranches
+        }
+        isSearchingCommits = true
+        focusSearchToken += 1
+    }
+
+    func closeCommitSearch() {
+        isSearchingCommits = false
+        searchQuery = ""
+        searchResults = []
+        hasRunCommitSearch = false
+    }
+
+    func runCommitSearch() async {
+        guard let url else { return }
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            searchResults = []
+            hasRunCommitSearch = false
+            return
+        }
+        isSearchingCommitResults = true
+        defer { isSearchingCommitResults = false }
+        do {
+            searchResults = try await CommitSearch.search(
+                query: trimmed,
+                mode: searchMode,
+                onlyCurrentBranch: searchOnlyCurrentBranch,
+                in: url
+            )
+            hasRunCommitSearch = true
+        } catch {
+            searchResults = []
+            hasRunCommitSearch = true
         }
     }
 

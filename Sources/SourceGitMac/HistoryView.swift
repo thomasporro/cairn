@@ -14,6 +14,11 @@ struct HistoryView: View {
                     localChangesBar
                 }
 
+                if model.isSearchingCommits {
+                    CommitSearchBar(model: model)
+                        .gridProbe("commitSearch", area: "history")
+                }
+
                 columnHeader
                     .gridProbe("historyHeader", area: "history")
 
@@ -102,8 +107,24 @@ struct HistoryView: View {
 
     private var columnHeader: some View {
         HStack(spacing: Space.sm) {
-            Text("Subject")
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: Space.xs) {
+                Text("Subject")
+                Spacer()
+                Button {
+                    if model.isSearchingCommits {
+                        model.closeCommitSearch()
+                    } else {
+                        model.openCommitSearch()
+                    }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .help("Search commits (⌘F)")
+                .accessibilityLabel("Search commits")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Text("Author")
                 .frame(width: Layout.authorColumnIdeal, alignment: .leading)
             Text("Date")

@@ -67,6 +67,11 @@ struct ContentView: View {
                 model.requestCreateBranchFromHead()
             }
         }
+        .focusedSceneValue(\.searchCommitsAction) {
+            if model.url != nil {
+                model.openCommitSearch()
+            }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 model.openRepository(url)

@@ -1,0 +1,90 @@
+import Foundation
+
+/// Commit search modes matching `Models/CommitSearchMethod.cs` & `Commands/QueryCommits.cs`.
+public enum CommitSearchMode: String, CaseIterable, Identifiable, Sendable {
+    case message
+    case author
+    case sha
+    case path
+    case content
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .message: "Message"
+        case .author: "Author"
+        case .sha: "SHA"
+        case .path: "File Path"
+        case .content: "Content"
+        }
+    }
+}
+
+public enum CommitSearch {
+    public static func args(query: String, mode: CommitSearchMode, onlyCurrentBranch: Bool) -> [String] {
+        var args = [
+            "log",
+            "-1000",
+            "--date-order",
+            "--no-show-signature",
+            "--decorate=full",
+            "--format=\(Log.format)",
+        ]
+
+        if !onlyCurrentBranch {
+            args.append(contentsOf: ["--branches", "--remotes"])
+        }
+
+        switch mode {
+        case .author:
+            args.append("-i")
+            args.append("--author=\(query)")
+        case .message:
+            let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+            for word in words where !word.isEmpty {
+                args.append("--grep=\(word)")
+            }
+            args.append("--all-match")
+            args.append("-i")
+        case .path:
+            args.append("--")
+            args.append(query)
+        case .content:
+            args.append("-G\(query)")
+        case .sha:
+            return CommitDetailCommand.singleCommitArgs(for: query)
+        }
+
+        return args
+    }
+
+    public static func search(
+        query: String,
+        mode: CommitSearchMode,
+        onlyCurrentBranch: Bool,
+        in repo: URL
+    ) async throws -> [Commit] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+
+        if mode == .sha {
+            guard let details = try? await CommitDetailCommand.load(sha: trimmed, in: repo) else {
+                return []
+            }
+            return [Commit(
+                sha: details.sha,
+                parents: details.parents,
+                refs: details.refs,
+                author: details.authorName,
+                email: details.authorEmail,
+                date: details.authorDate,
+                subject: details.subject,
+                isCurrentHead: false
+            )]
+        }
+
+        let out = try await Git.run(args(query: trimmed, mode: mode, onlyCurrentBranch: onlyCurrentBranch), in: repo)
+        return Log.parse(out)
+    }
+}
