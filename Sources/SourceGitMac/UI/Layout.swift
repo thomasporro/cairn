@@ -8,6 +8,9 @@ enum Layout {
     static let windowDefaultWidth: CGFloat = 1280
     static let windowDefaultHeight: CGFloat = 800
 
+    // Repository tab strip (S-031)
+    static let tabBarHeight: CGFloat = 28
+
     // Split view columns
     static let sidebarMin: CGFloat = 180
     static let sidebarIdeal: CGFloat = 208

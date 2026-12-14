@@ -502,7 +502,8 @@ Screens: tabs
 Acceptance:
 - [unit] Open tabs restore after restart.
 - [self] Closing the last tab returns to the welcome page.
-Status: todo
+Note: ⌘1–3 stay on Local Changes / History / Stashes as in the C# hotkey list; tabs switch with ⌘⌥← / ⌘⌥→, ⌘T new, ⌘W close.
+Status: done
 
 ### S-032 Command palettes
 As the user, I press Command-K and jump to a repo, branch to checkout, file, or action by typing.

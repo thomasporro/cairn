@@ -1,0 +1,99 @@
+import Foundation
+import GitCore
+import Observation
+
+/// App-level state: the open repository tabs of the main window (C# `ViewModels/Launcher.cs`).
+/// Each tab is its own `RepoModel`; a tab with `url == nil` shows the welcome page.
+@MainActor @Observable
+final class LauncherModel {
+    private(set) var pages: [RepoModel]
+    private(set) var activeIndex: Int
+    private let sessionStore: TabSessionStore
+
+    var active: RepoModel { pages[activeIndex] }
+
+    init(sessionStore: TabSessionStore? = nil, restore: Bool = true) {
+        let store = sessionStore ?? Self.defaultSessionStore()
+        self.sessionStore = store
+        // Snapshot runs start from one clean tab so captures are deterministic.
+        let session = restore && ProcessInfo.processInfo.environment["APP_SNAPSHOT"] == nil ? store.load() : TabSession()
+        var restored: [RepoModel] = []
+        for path in session.paths {
+            let page = RepoModel()
+            if let path, RepositoryEntry(path: path).exists {
+                page.openRepository(URL(fileURLWithPath: path))
+            }
+            restored.append(page)
+        }
+        pages = restored
+        activeIndex = session.activeIndex
+    }
+
+    private static func defaultSessionStore() -> TabSessionStore {
+        if let path = ProcessInfo.processInfo.environment["APP_STORE"], !path.isEmpty {
+            return TabSessionStore(fileURL: URL(fileURLWithPath: path).deletingLastPathComponent()
+                .appendingPathComponent("SourceGit-test-open-tabs.json"))
+        }
+        return TabSessionStore()
+    }
+
+    /// Opens `url` in the active tab when it shows the welcome page, switches to an existing tab
+    /// for the same repository, or adds a new tab.
+    func open(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        if let existing = pages.firstIndex(where: { $0.url?.path == path }) {
+            activeIndex = existing
+        } else if active.url == nil {
+            active.openRepository(url)
+        } else {
+            let page = RepoModel()
+            page.openRepository(url)
+            pages.insert(page, at: activeIndex + 1)
+            activeIndex += 1
+        }
+        save()
+    }
+
+    func newTab() {
+        pages.insert(RepoModel(), at: activeIndex + 1)
+        activeIndex += 1
+        save()
+    }
+
+    /// Closing the last tab leaves one welcome tab, as C# `Launcher.CloseTab` does.
+    func close(at index: Int) {
+        guard pages.indices.contains(index) else { return }
+        pages[index].closeRepository()
+        if pages.count == 1 {
+            pages = [RepoModel()]
+            activeIndex = 0
+        } else {
+            pages.remove(at: index)
+            if index < activeIndex || activeIndex == pages.count {
+                activeIndex -= 1
+            }
+        }
+        save()
+    }
+
+    func closeActive() { close(at: activeIndex) }
+
+    /// "Show Welcome Page": the active tab goes back to the welcome page.
+    func showWelcome() {
+        active.closeRepository()
+        save()
+    }
+
+    func select(_ index: Int) {
+        guard pages.indices.contains(index) else { return }
+        activeIndex = index
+        save()
+    }
+
+    func selectNext() { select((activeIndex + 1) % pages.count) }
+    func selectPrevious() { select((activeIndex - 1 + pages.count) % pages.count) }
+
+    private func save() {
+        try? sessionStore.save(TabSession(paths: pages.map { $0.url?.path }, activeIndex: activeIndex))
+    }
+}

@@ -51,6 +51,10 @@ struct StashActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
 
+struct CloseTabActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 extension FocusedValues {
     var openRepositoryAction: (() -> Void)? {
         get { self[OpenRepositoryActionKey.self] }
@@ -107,6 +111,11 @@ extension FocusedValues {
         set { self[AddRemoteActionKey.self] = newValue }
     }
 
+    var closeTabAction: (() -> Void)? {
+        get { self[CloseTabActionKey.self] }
+        set { self[CloseTabActionKey.self] = newValue }
+    }
+
     var stashAction: (() -> Void)? {
         get { self[StashActionKey.self] }
         set { self[StashActionKey.self] = newValue }
@@ -128,6 +137,8 @@ enum SourceGitLauncher {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Repositories open as in-window tabs (LauncherModel), not native window tabs.
+        NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
     }
@@ -137,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct SourceGitMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var model = RepoModel()
+    @State private var launcher = LauncherModel()
 
     @FocusedValue(\.openRepositoryAction) private var openRepositoryAction
     @FocusedValue(\.showLocalChangesAction) private var showLocalChangesAction
@@ -151,10 +162,11 @@ struct SourceGitMacApp: App {
     @FocusedValue(\.searchCommitsAction) private var searchCommitsAction
     @FocusedValue(\.addRemoteAction) private var addRemoteAction
     @FocusedValue(\.stashAction) private var stashAction
+    @FocusedValue(\.closeTabAction) private var closeTabAction
 
     var body: some Scene {
         Window("SourceGit", id: "main") {
-            ContentView(model: model)
+            LauncherView(launcher: launcher)
                 .themed()
                 .overlay {
                     if GridOverlay.enabled {
@@ -172,6 +184,24 @@ struct SourceGitMacApp: App {
                     openRepositoryAction?()
                 }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+            }
+            CommandGroup(before: .newItem) {
+                Button("New Tab") { launcher.newTab() }
+                    .keyboardShortcut("t", modifiers: [.command])
+            }
+            CommandGroup(replacing: .saveItem) {
+                Button("Close Tab") {
+                    if let closeTabAction { closeTabAction() } else { NSApp.keyWindow?.performClose(nil) }
+                }
+                .keyboardShortcut("w", modifiers: [.command])
+            }
+            CommandGroup(after: .windowArrangement) {
+                Button("Show Previous Tab") { launcher.selectPrevious() }
+                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                    .disabled(launcher.pages.count < 2)
+                Button("Show Next Tab") { launcher.selectNext() }
+                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                    .disabled(launcher.pages.count < 2)
             }
             CommandMenu("View") {
                 Button("Local Changes") {
@@ -238,7 +268,7 @@ struct SourceGitMacApp: App {
         }
 
         Settings {
-            SettingsView(model: model)
+            SettingsView(model: launcher.active)
                 .themed()
         }
         .windowResizability(.contentSize)

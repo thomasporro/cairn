@@ -14,6 +14,7 @@ enum Snapshot {
 
     private static let allPages: [String] = [
         "welcome",
+        "tabs",
         "history",
         "history-filtered",
         "history-search",
@@ -40,8 +41,9 @@ enum Snapshot {
         "push-sheet",
     ]
 
-    static func runIfRequested(model: RepoModel, openSettings: OpenSettingsAction) {
+    static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
         guard !started else { return }
+        let model = launcher.active
         let env = ProcessInfo.processInfo.environment
         guard let dir = env["APP_SNAPSHOT"], !dir.isEmpty else { return }
         started = true
@@ -82,12 +84,17 @@ enum Snapshot {
                 NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
 
                 for page in allPages where only?.contains(page) ?? true {
-                    await prepare(page: page, model: model, seedRepoURL: seedRepoURL)
+                    if page == "tabs" {
+                        await prepareTabs(launcher: launcher, seedRepoURL: seedRepoURL)
+                    } else {
+                        await prepare(page: page, model: model, seedRepoURL: seedRepoURL)
+                    }
                     try? await Task.sleep(for: .seconds(0.9))
                     let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
                     let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
                     dismissSheets(model: model)
+                    if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     try? await Task.sleep(for: .seconds(0.25))
                 }
             }
@@ -113,6 +120,30 @@ enum Snapshot {
             }
             NSApp.terminate(nil)
         }
+    }
+
+    /// "tabs": the seed repo, the conflict repo, and a New Tab (welcome page).
+    private static func prepareTabs(launcher: LauncherModel, seedRepoURL: URL?) async {
+        guard let seedRepoURL else { return }
+        launcher.open(seedRepoURL)
+        launcher.newTab()
+        launcher.open(SeedData.conflictRepoURL)
+        launcher.newTab()
+        launcher.select(0)
+        await launcher.active.reload()
+    }
+
+    /// Closes every extra tab, then self-checks that closing the last tab shows the welcome page.
+    private static func resetTabs(launcher: LauncherModel, keeping model: RepoModel) {
+        while launcher.pages.count > 1 {
+            launcher.close(at: launcher.pages.lastIndex(where: { $0 !== model }) ?? 0)
+        }
+        let probe = LauncherModel(sessionStore: TabSessionStore(fileURL: URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("SourceGit-selftest-tabs.json")), restore: false)
+        probe.open(SeedData.conflictRepoURL)
+        probe.close(at: 0)
+        let ok = probe.pages.count == 1 && probe.active.url == nil
+        print("SELF closing last tab returns to welcome: \(ok ? "PASS" : "FAIL")")
     }
 
     private static func dismissSheets(model: RepoModel) {

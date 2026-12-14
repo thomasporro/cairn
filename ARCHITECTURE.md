@@ -16,7 +16,7 @@ Tests/GitCoreTests    ──▶  Sources/GitCore
 - **`SourceGitMac` (macOS 26 SwiftUI app):**
   - App entry & menu commands (`SourceGitMacApp.swift`), askpass modal helper (`AskpassRunner.swift`).
   - Design system tokens & layout primitives (`UI/{Theme,Grid,Surfaces,Radius,Layout,WindowBehavior,AppearanceSettings}.swift`).
-  - State & routing: `RepoModel.swift` (`@MainActor @Observable`), unified sheet router `RepoSheet.swift` (`RepoSheet` enum + `RepoSheetContent`).
+  - State & routing: `LauncherModel.swift` (app-level tabs, one `RepoModel` per tab, session saved via `GitCore/TabSession.swift`), `RepoModel.swift` (`@MainActor @Observable`), unified sheet router `RepoSheet.swift` (`RepoSheet` enum + `RepoSheetContent`).
   - Workspace views: `ContentView.swift`, `WelcomeView.swift`, `SidebarView.swift`, `HistoryView.swift`, `CommitDetailView.swift`, `CommitSearchBar.swift`, `LocalChangesView.swift`, `ConflictDetailView.swift`, `StashesView.swift`, `DiffView.swift`, `SettingsView.swift`.
   - Modal sheets: `CheckoutSheet.swift`, `CreateBranchSheet.swift`, `BranchSheets.swift`, `SetUpstreamSheet.swift`, `TagSheets.swift`, `MergeSheet.swift`, `RemoteSheets.swift`, `StashSheet.swift`, `CherryPickRevertSheets.swift`, `ResetSheet.swift`, `RebaseSheet.swift`, `InteractiveRebaseSheet.swift`, `FetchSheet.swift`, `PullSheet.swift`, `PushSheet.swift`, `DiscardSheet.swift`.
   - Verification harness: `SeedData.swift` & `Snapshot.swift` (gated by `APP_SEED=1`, `APP_SNAPSHOT`, and `APP_STORE` pointing to `/tmp`).
