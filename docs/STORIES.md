@@ -641,7 +641,8 @@ Screens: submodules
 Acceptance:
 - [unit] Submodule status parser (modified, uninitialized, out of sync).
 - [self] Opening a submodule opens it as a repo.
-Status: todo
+Note: Sidebar "Submodules" section with status dots, double-click opens a tab, context menu Update / Update from Remote / Remove; header buttons Update All and Add. No set-url / set-branch editing yet.
+Status: done
 
 ### S-046 Worktrees
 As the user, I list, add, open and remove worktrees.

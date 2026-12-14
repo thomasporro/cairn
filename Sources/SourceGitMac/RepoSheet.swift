@@ -32,6 +32,8 @@ enum RepoSheet: Identifiable {
     case fileHistory(path: String, isDirectory: Bool)
     case compare(start: String, end: String)
     case repositorySettings
+    case addSubmodule
+    case removeSubmodule(Submodule)
 
     var id: String {
         switch self {
@@ -63,6 +65,8 @@ enum RepoSheet: Identifiable {
         case .blame(let path, let revision): "blame:\(revision):\(path)"
         case .compare(let start, let end): "compare:\(start):\(end)"
         case .repositorySettings: "repositorySettings"
+        case .addSubmodule: "addSubmodule"
+        case .removeSubmodule(let submodule): "removeSubmodule:\(submodule.path)"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
@@ -134,6 +138,10 @@ struct RepoSheetContent: View {
             CompareSheet(model: model, start: start, end: end, onDismiss: dismiss)
         case .repositorySettings:
             RepositorySettingsSheet(model: model, onDismiss: dismiss)
+        case .addSubmodule:
+            AddSubmoduleSheet(model: model, onDismiss: dismiss)
+        case .removeSubmodule(let submodule):
+            RemoveSubmoduleSheet(model: model, submodule: submodule, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .blame(let path, let revision):

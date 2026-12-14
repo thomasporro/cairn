@@ -23,6 +23,9 @@ final class RepoModel {
 
     var recentRepositories: [RepositoryEntry] = []
     var recentGroups: [String] = []
+    var submodules: [Submodule] = []
+    /// Set by LauncherModel so a submodule opens as its own tab.
+    var openInTab: ((URL) -> Void)?
     var url: URL?
     var sidebarSelection: SidebarSelection? = .allBranches
 
@@ -198,6 +201,7 @@ final class RepoModel {
         remotes = []
         tags = []
         stashes = []
+        submodules = []
         selectedStash = nil
         stashChanges = []
         selectedStashChange = nil
@@ -246,7 +250,9 @@ final class RepoModel {
             async let logOut = Git.run(Log.args(ref: ref, filters: uiState.historyFilters, isInProgress: detectedInProgress != nil), in: url)
             async let statusOut = Git.run(LocalChanges.args(), in: url)
             async let rulesOut = IssueTracker.loadRules(in: url)
+            async let submodulesOut = Submodules.load(in: url)
             let (branchText, remoteText, loadedTags, loadedStashes, log, status, rules) = try await (branchesOut, remotesOut, tagsOut, stashesOut, logOut, statusOut, rulesOut)
+            let loadedSubmodules = await submodulesOut
             guard !Task.isCancelled else { return }
             branches = Branches.parse(branchText)
             remotes = Remotes.parse(remoteText)
@@ -261,6 +267,7 @@ final class RepoModel {
             commits = Log.parse(log)
             commitGraph = CommitGraph.generate(commits: commits)
             issueTrackerRules = rules
+            submodules = loadedSubmodules
             inProgressState = InProgressCommand.detect(in: url)
             applyLocalChanges(LocalChanges.parse(status))
             if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
