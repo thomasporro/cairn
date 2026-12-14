@@ -118,6 +118,8 @@ enum SeedData {
             _ = try await Git.run(["commit", "-m", commitMsg], in: rootRepoURL)
             // Add a second feature branch so sidebar demonstrates the `feature` folder grouping (2)
             _ = try await Git.run(["branch", "feature/graph-lanes", "HEAD~1"], in: rootRepoURL)
+            // Add an annotated tag so the Tags sidebar section is populated
+            _ = try await Git.run(["tag", "--no-sign", "-a", "v0.1.0", "HEAD~2", "-m", "Milestone M1 release"], in: rootRepoURL)
 
             // Staged change
             let readmeV2 = """

@@ -35,6 +35,36 @@ struct SidebarView: View {
                     BranchTreeNodeRow(node: node, model: model)
                 }
             }
+
+            if !model.tags.isEmpty {
+                Section("Tags (\(model.tags.count))") {
+                    ForEach(model.tags) { tag in
+                        Label(tag.name, systemImage: "tag")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(tag.message ?? tag.sha)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                model.sidebarSelection = .allBranches
+                                model.selectCommit(sha: tag.sha)
+                            }
+                            .contextMenu {
+                                Button("New Branch…") {
+                                    model.pendingCreateBranchBase = .tag(name: tag.name, sha: tag.sha)
+                                }
+                                if !model.remotes.isEmpty {
+                                    Button("Push…") {
+                                        model.pendingPushTag = tag
+                                    }
+                                }
+                                Divider()
+                                Button("Delete…", role: .destructive) {
+                                    model.pendingDeleteTag = tag
+                                }
+                            }
+                    }
+                }
+            }
         }
         .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal)
     }

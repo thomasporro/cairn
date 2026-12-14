@@ -29,6 +29,7 @@ final class RepoModel {
     var remoteBranchTree: [BranchTreeNode] = []
     var uiState = RepoUIState()
     var remotes: [Remote] = []
+    var tags: [Tag] = []
     var commits: [Commit] = []
     var commitGraph: CommitGraph = .empty
     var selectedCommit: Commit.ID?
@@ -45,6 +46,9 @@ final class RepoModel {
     var pendingCreateBranchBase: BranchBase?
     var pendingRenameBranch: Branch?
     var pendingDeleteBranches: DeleteBranchesRequest?
+    var pendingCreateTagCommit: Commit?
+    var pendingPushTag: Tag?
+    var pendingDeleteTag: Tag?
     var isQuickFetching = false
     var diffSideBySide = false
     var settingsTab: SettingsTab = .appearance
@@ -174,6 +178,7 @@ final class RepoModel {
         remoteBranchTree = []
         uiState = RepoUIState()
         remotes = []
+        tags = []
         commits = []
         commitGraph = .empty
         selectedCommit = nil
@@ -194,6 +199,9 @@ final class RepoModel {
         pendingCreateBranchBase = nil
         pendingRenameBranch = nil
         pendingDeleteBranches = nil
+        pendingCreateTagCommit = nil
+        pendingPushTag = nil
+        pendingDeleteTag = nil
         localChangesError = nil
         error = nil
         recentRepositories = recentStore.load()
@@ -211,13 +219,15 @@ final class RepoModel {
         do {
             async let branchesOut = Git.run(Branches.args, in: url)
             async let remotesOut = Git.run(Remotes.args, in: url)
+            async let tagsOut = TagCommand.list(in: url)
             async let logOut = Git.run(Log.args(ref: ref), in: url)
             async let statusOut = Git.run(LocalChanges.args(), in: url)
             async let rulesOut = IssueTracker.loadRules(in: url)
-            let (branchText, remoteText, log, status, rules) = try await (branchesOut, remotesOut, logOut, statusOut, rulesOut)
+            let (branchText, remoteText, loadedTags, log, status, rules) = try await (branchesOut, remotesOut, tagsOut, logOut, statusOut, rulesOut)
             guard !Task.isCancelled else { return }
             branches = Branches.parse(branchText)
             remotes = Remotes.parse(remoteText)
+            tags = loadedTags
             rebuildBranchTree()
             commits = Log.parse(log)
             commitGraph = CommitGraph.generate(commits: commits)

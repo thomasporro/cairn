@@ -42,6 +42,9 @@ struct HistoryView: View {
                                         Button("Create Branch…") {
                                             model.pendingCreateBranchBase = .commit(commit)
                                         }
+                                        Button("Create Tag…") {
+                                            model.pendingCreateTagCommit = commit
+                                        }
                                     }
                                 }
                             }

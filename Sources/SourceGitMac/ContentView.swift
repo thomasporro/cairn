@@ -157,6 +157,21 @@ struct ContentView: View {
                 model.pendingDeleteBranches = nil
             }
         }
+        .sheet(item: $model.pendingCreateTagCommit) { commit in
+            CreateTagSheet(model: model, commit: commit) {
+                model.pendingCreateTagCommit = nil
+            }
+        }
+        .sheet(item: $model.pendingPushTag) { tag in
+            PushTagSheet(model: model, tag: tag) {
+                model.pendingPushTag = nil
+            }
+        }
+        .sheet(item: $model.pendingDeleteTag) { tag in
+            DeleteTagSheet(model: model, tag: tag) {
+                model.pendingDeleteTag = nil
+            }
+        }
         .sheet(isPresented: $model.showFetchSheet) {
             FetchSheet(model: model) {
                 model.showFetchSheet = false
