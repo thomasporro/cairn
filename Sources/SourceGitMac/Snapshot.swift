@@ -109,24 +109,9 @@ enum Snapshot {
     }
 
     private static func dismissSheets(model: RepoModel) {
-        model.pendingDiscardChanges = nil
-        model.pendingCheckoutBranch = nil
-        model.pendingCreateBranchBase = nil
-        model.pendingRenameBranch = nil
-        model.pendingSetUpstreamBranch = nil
-        model.pendingDeleteBranches = nil
-        model.pendingCreateTagCommit = nil
-        model.pendingPushTag = nil
-        model.pendingDeleteTag = nil
-        model.pendingMergeBranch = nil
-        model.showAddRemoteSheet = false
-        model.pendingEditRemote = nil
-        model.pendingDeleteRemote = nil
+        model.activeSheet = nil
         model.clearHistoryFilters()
         model.closeCommitSearch()
-        model.showFetchSheet = false
-        model.showPullSheet = false
-        model.showPushSheet = false
     }
 
     private static func ensureRepoOpen(model: RepoModel, seedRepoURL: URL?) async {
@@ -222,14 +207,14 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .localChanges
             await model.loadLocalChanges()
-            model.pendingDiscardChanges = model.unstaged
+            model.activeSheet = .discard(model.unstaged)
 
         case "checkout-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             await model.reload()
             if let branch = model.branches.first(where: { !$0.isRemote && !$0.isCurrent }) ?? model.branches.first(where: \.isRemote) {
-                model.pendingCheckoutBranch = branch
+                model.activeSheet = .checkout(branch)
             }
 
         case "create-branch-sheet":
@@ -237,7 +222,7 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             if let commit = model.commits.first {
-                model.pendingCreateBranchBase = .commit(commit)
+                model.activeSheet = .createBranch(.commit(commit))
             }
 
         case "delete-branch-sheet":
@@ -245,7 +230,7 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             if let branch = model.branches.first(where: { !$0.isCurrent && $0.isLocal }) {
-                model.pendingDeleteBranches = DeleteBranchesRequest(branches: [branch], allowMultiSelect: false)
+                model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [branch], allowMultiSelect: false))
             }
 
         case "create-tag-sheet":
@@ -253,7 +238,7 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             if let commit = model.commits.first {
-                model.pendingCreateTagCommit = commit
+                model.activeSheet = .createTag(commit)
             }
 
         case "merge-sheet":
@@ -261,37 +246,37 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             if let branch = model.branches.first(where: { $0.isLocal && !$0.isCurrent }) {
-                model.pendingMergeBranch = branch
+                model.activeSheet = .merge(branch)
             }
 
         case "add-remote-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             await model.reload()
-            model.showAddRemoteSheet = true
+            model.activeSheet = .addRemote
 
         case "set-upstream-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             await model.reload()
             if let branch = model.branches.first(where: { $0.isLocal && !$0.isCurrent }) ?? model.currentBranch {
-                model.pendingSetUpstreamBranch = branch
+                model.activeSheet = .setUpstream(branch)
             }
 
         case "fetch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
-            model.showFetchSheet = true
+            model.activeSheet = .fetch
 
         case "pull-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
-            model.showPullSheet = true
+            model.activeSheet = .pull
 
         case "push-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
-            model.showPushSheet = true
+            model.activeSheet = .push
 
         default:
             break

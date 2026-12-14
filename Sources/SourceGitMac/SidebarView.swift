@@ -39,7 +39,7 @@ struct SidebarView: View {
                     Text("Remote")
                     Spacer()
                     Button {
-                        model.showAddRemoteSheet = true
+                        model.activeSheet = .addRemote
                     } label: {
                         Image(systemName: "plus")
                             .font(.caption)
@@ -68,18 +68,18 @@ struct SidebarView: View {
                         }
                         .contextMenu {
                             Button("New Branch…") {
-                                model.pendingCreateBranchBase = .tag(name: tag.name, sha: tag.sha)
+                                model.activeSheet = .createBranch(.tag(name: tag.name, sha: tag.sha))
                             }
                             if !model.remotes.isEmpty {
                                 Button("Push…") {
-                                    model.pendingPushTag = tag
+                                    model.activeSheet = .pushTag(tag)
                                 }
                             }
                             Divider()
                             filterMenuItems(pattern: tag.name, type: .tag)
                             Divider()
                             Button("Delete…", role: .destructive) {
-                                model.pendingDeleteTag = tag
+                                model.activeSheet = .deleteTag(tag)
                             }
                         }
                     }
@@ -184,14 +184,14 @@ private struct BranchTreeNodeRow: View {
                     }
                     Divider()
                     Button("Edit…") {
-                        model.pendingEditRemote = remote
+                        model.activeSheet = .editRemote(remote)
                     }
                     Button("Add Remote…") {
-                        model.showAddRemoteSheet = true
+                        model.activeSheet = .addRemote
                     }
                     Divider()
                     Button("Delete…", role: .destructive) {
-                        model.pendingDeleteRemote = remote
+                        model.activeSheet = .deleteRemote(remote)
                     }
                 }
             }
@@ -248,19 +248,19 @@ private struct BranchTreeNodeRow: View {
                     }
                     if let current = model.currentBranch {
                         Button("Merge into \(current.name)…") {
-                            model.pendingMergeBranch = b
+                            model.activeSheet = .merge(b)
                         }
                     }
                 }
                 Button("New Branch…") {
-                    model.pendingCreateBranchBase = .branch(b)
+                    model.activeSheet = .createBranch(.branch(b))
                 }
                 Button("Rename…") {
-                    model.pendingRenameBranch = b
+                    model.activeSheet = .renameBranch(b)
                 }
                 if !model.remotes.isEmpty || !b.upstream.isEmpty {
                     Button("Set Upstream…") {
-                        model.pendingSetUpstreamBranch = b
+                        model.activeSheet = .setUpstream(b)
                     }
                 }
                 Divider()
@@ -268,12 +268,12 @@ private struct BranchTreeNodeRow: View {
                 Divider()
                 if !b.isCurrent {
                     Button("Delete…", role: .destructive) {
-                        model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: false)
+                        model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
                     }
                 }
                 if model.branches.filter({ !$0.isCurrent }).count > 1 {
                     Button("Delete Multiple Branches…", role: .destructive) {
-                        model.pendingDeleteBranches = DeleteBranchesRequest(branches: b.isCurrent ? [] : [b], allowMultiSelect: true)
+                        model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: b.isCurrent ? [] : [b], allowMultiSelect: true))
                     }
                 }
             } else {
@@ -282,21 +282,21 @@ private struct BranchTreeNodeRow: View {
                 }
                 if let current = model.currentBranch {
                     Button("Merge into \(current.name)…") {
-                        model.pendingMergeBranch = b
+                        model.activeSheet = .merge(b)
                     }
                 }
                 Button("New Branch…") {
-                    model.pendingCreateBranchBase = .branch(b)
+                    model.activeSheet = .createBranch(.branch(b))
                 }
                 Divider()
                 branchFilterMenuItems(pattern: b.ref, type: .remoteBranch)
                 Divider()
                 Button("Delete…", role: .destructive) {
-                    model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: false)
+                    model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
                 }
                 if model.branches.filter({ !$0.isCurrent }).count > 1 {
                     Button("Delete Multiple Branches…", role: .destructive) {
-                        model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: true)
+                        model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: true))
                     }
                 }
             }
