@@ -1,5 +1,118 @@
 import Foundation
 
+public struct Stash: Identifiable, Hashable, Sendable {
+    public let name: String
+    public let sha: String
+    public let parents: [String]
+    public let date: Date
+    public let message: String
+
+    public var id: String { sha }
+
+    public var subject: String {
+        message.split(separator: "\n", maxSplits: 1).first.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        } ?? ""
+    }
+
+    public var untrackedParent: String {
+        sha.count == 64 ? TextDiffCommand.emptyTreeSHA256 : TextDiffCommand.emptyTreeSHA1
+    }
+
+    public init(name: String, sha: String, parents: [String], date: Date, message: String) {
+        self.name = name
+        self.sha = sha
+        self.parents = parents
+        self.date = date
+        self.message = message
+    }
+}
+
+public struct StashFileChange: Identifiable, Hashable, Sendable {
+    public let file: FileChange
+    public let baseRevision: String
+    public let targetRevision: String
+    public let isUntracked: Bool
+
+    public var id: String { "\(isUntracked ? "u" : "t"):\(file.path)" }
+
+    public var diffTarget: DiffTarget {
+        .revisions(base: baseRevision, target: targetRevision, file: file)
+    }
+
+    public init(file: FileChange, baseRevision: String, targetRevision: String, isUntracked: Bool) {
+        self.file = file
+        self.baseRevision = baseRevision
+        self.targetRevision = targetRevision
+        self.isUntracked = isUntracked
+    }
+}
+
+/// Parses `git stash list`, mirrors src/Commands/QueryStashes.cs and StashesPage change loading.
+public enum StashList {
+    public static let args = [
+        "stash", "list", "-z", "--no-show-signature",
+        "--format=%H%n%P%n%ct%n%gd%n%B",
+    ]
+
+    public static func parse(_ output: String) -> [Stash] {
+        output.split(separator: "\0", omittingEmptySubsequences: true).compactMap { rawItem in
+            let lines = rawItem.split(separator: "\n", maxSplits: 4, omittingEmptySubsequences: false)
+            guard lines.count >= 4 else { return nil }
+            let sha = String(lines[0]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !sha.isEmpty else { return nil }
+            let parentsLine = String(lines[1])
+            let parents = parentsLine.count > 6
+                ? parentsLine.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+                : []
+            let timestamp = TimeInterval(lines[2]) ?? 0
+            let name = String(lines[3])
+            let message = lines.count >= 5
+                ? String(lines[4]).trimmingCharacters(in: .newlines)
+                : ""
+            return Stash(
+                name: name,
+                sha: sha,
+                parents: parents,
+                date: Date(timeIntervalSince1970: timestamp),
+                message: message
+            )
+        }
+    }
+
+    public static func load(in repo: URL) async throws -> [Stash] {
+        let out = try await Git.run(args, in: repo)
+        return parse(out)
+    }
+
+    public static func loadChanges(for stash: Stash, in repo: URL) async throws -> [StashFileChange] {
+        let baseParent = stash.parents.first ?? "\(stash.sha)^"
+        let trackedOut = try await Git.run(
+            ["diff", "--name-status", "-M", "-z", baseParent, stash.sha, "--"],
+            in: repo
+        )
+        var changes = Diff.parse(trackedOut).map {
+            StashFileChange(file: $0, baseRevision: baseParent, targetRevision: stash.sha, isUntracked: false)
+        }
+
+        if stash.parents.count >= 3 {
+            let untrackedParent = stash.untrackedParent
+            let untrackedCommit = stash.parents[2]
+            let untrackedOut = try await Git.run(
+                ["diff", "--name-status", "-M", "-z", untrackedParent, untrackedCommit, "--"],
+                in: repo
+            )
+            let untracked = Diff.parse(untrackedOut).map {
+                StashFileChange(file: $0, baseRevision: untrackedParent, targetRevision: untrackedCommit, isUntracked: true)
+            }
+            changes.append(contentsOf: untracked)
+            changes.sort { $0.file.path.localizedStandardCompare($1.file.path) == .orderedAscending }
+        }
+
+        return changes
+    }
+}
+
 public enum StashAfterMode: String, CaseIterable, Identifiable, Sendable {
     case discard
     case keepIndex

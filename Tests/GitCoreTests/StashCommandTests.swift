@@ -76,4 +76,48 @@ import Testing
     let stashList = try await Git.run(["stash", "list"], in: repo)
     #expect(stashList.contains("Rest with untracked"))
     #expect(stashList.contains("Only staged"))
+
+    // QueryStashes parser & change loading (including untracked 3rd parent!)
+    let parsed = try await StashList.load(in: repo)
+    #expect(parsed.count == 2)
+    #expect(parsed[0].name == "stash@{0}")
+    #expect(parsed[0].subject.contains("Rest with untracked"))
+    #expect(parsed[0].parents.count == 3)
+    #expect(parsed[1].name == "stash@{1}")
+    #expect(parsed[1].subject.contains("Only staged"))
+
+    let stash0Changes = try await StashList.loadChanges(for: parsed[0], in: repo)
+    #expect(stash0Changes.contains(where: { $0.file.path == "b.txt" && !$0.isUntracked }))
+    #expect(stash0Changes.contains(where: { $0.file.path == "c.txt" && $0.isUntracked }))
+
+    // Diff loading for an untracked stashed file works via DiffTarget.revisions
+    let untrackedFile = try #require(stash0Changes.first(where: { $0.file.path == "c.txt" }))
+    let diffResult = await TextDiffCommand.load(for: untrackedFile.diffTarget, in: repo)
+    #expect(diffResult.textDiff?.addedLines == 1)
+
+    // Pop stash@{0}, drop remaining, verify clear
+    try await StashCommand.pop(name: "stash@{0}", in: repo)
+    let afterPop = try await StashList.load(in: repo)
+    #expect(afterPop.count == 1)
+    try await StashCommand.clear(in: repo)
+    let afterClear = try await StashList.load(in: repo)
+    #expect(afterClear.isEmpty)
+}
+
+@Test func stashListParserReadsNameMessageDateAndParents() {
+    let raw = [
+        "1111111111111111111111111111111111111111\n2222222222222222222222222222222222222222 3333333333333333333333333333333333333333 4444444444444444444444444444444444444444\n1700000100\nstash@{0}\nOn main: WIP layout tweaks\nSecond line\n",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc\n1700000000\nstash@{1}\nWIP on feature: quick save\n",
+    ].joined(separator: "\0")
+
+    let stashes = StashList.parse(raw)
+    #expect(stashes.count == 2)
+    #expect(stashes[0].sha == "1111111111111111111111111111111111111111")
+    #expect(stashes[0].parents.count == 3)
+    #expect(stashes[0].name == "stash@{0}")
+    #expect(stashes[0].date == Date(timeIntervalSince1970: 1700000100))
+    #expect(stashes[0].subject == "On main: WIP layout tweaks")
+    #expect(stashes[0].message.contains("Second line"))
+    #expect(stashes[1].name == "stash@{1}")
+    #expect(stashes[1].parents.count == 2)
 }

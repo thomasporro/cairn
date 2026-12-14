@@ -19,6 +19,9 @@ enum RepoSheet: Identifiable {
     case deleteTag(Tag)
     case merge(Branch)
     case stash([LocalChange]?)
+    case applyStash(Stash)
+    case dropStash(Stash)
+    case clearStashes
     case discard([LocalChange])
 
     var id: String {
@@ -39,6 +42,9 @@ enum RepoSheet: Identifiable {
         case .deleteTag(let t): "deleteTag:\(t.id)"
         case .merge(let b): "merge:\(b.id)"
         case .stash(let changes): "stash:\(changes?.map(\.id).joined(separator: ",") ?? "all")"
+        case .applyStash(let s): "applyStash:\(s.id)"
+        case .dropStash(let s): "dropStash:\(s.id)"
+        case .clearStashes: "clearStashes"
         case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
         }
     }
@@ -90,6 +96,12 @@ struct RepoSheetContent: View {
             MergeSheet(model: model, sourceBranch: branch, onDismiss: dismiss)
         case .stash(let changes):
             StashSheet(model: model, selectedChanges: changes, onDismiss: dismiss)
+        case .applyStash(let stash):
+            ApplyStashSheet(model: model, stash: stash, onDismiss: dismiss)
+        case .dropStash(let stash):
+            DropStashSheet(model: model, stash: stash, onDismiss: dismiss)
+        case .clearStashes:
+            ClearStashesSheet(model: model, onDismiss: dismiss)
         case .discard(let changes):
             DiscardSheet(
                 changes: changes,

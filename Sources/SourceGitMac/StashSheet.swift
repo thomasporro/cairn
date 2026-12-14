@@ -143,3 +143,270 @@ struct StashSheet: View {
         }
     }
 }
+
+struct ApplyStashSheet: View {
+    @Bindable var model: RepoModel
+    let stash: Stash
+    let onDismiss: () -> Void
+
+    @State private var restoreIndex = true
+    @State private var dropAfterApply = false
+    @State private var isRunning = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.lg) {
+            Text("Apply Stash")
+                .font(.headline)
+                .gridProbe("applyStashTitle", area: "applyStashSheet")
+
+            Form {
+                LabeledContent("Stash") {
+                    VStack(alignment: .trailing, spacing: Space.xs) {
+                        Text(stash.subject.isEmpty ? stash.name : stash.subject)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text(stash.name)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Toggle("Restore index", isOn: $restoreIndex)
+                    .disabled(isRunning)
+                    .help("Restore previously staged changes to the index (--index)")
+
+                Toggle("Drop after applying", isOn: $dropAfterApply)
+                    .disabled(isRunning)
+            }
+            .formStyle(.grouped)
+            .fitsContent()
+            .gridProbe("applyStashForm", area: "applyStashSheet")
+
+            if let errorMessage {
+                HStack(alignment: .top, spacing: Space.sm) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(SemanticColor.error)
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundStyle(SemanticColor.error)
+                }
+                .gridProbe("applyStashError", area: "applyStashSheet")
+            }
+
+            HStack(spacing: Space.sm) {
+                if isRunning {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) {
+                    onDismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+
+                Button("Apply") {
+                    submit()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isRunning)
+            }
+            .gridProbe("applyStashActions", area: "applyStashSheet")
+        }
+        .padding(Space.margin)
+        .frame(width: Layout.sheetWidth)
+        .gridArea("applyStashSheet", inset: Space.margin)
+        .noInitialFocus()
+    }
+
+    private func submit() {
+        guard let url = model.url, !isRunning else { return }
+        isRunning = true
+        errorMessage = nil
+        let shouldRestoreIndex = restoreIndex
+        let shouldDrop = dropAfterApply
+
+        Task {
+            do {
+                try await model.withWatcherSuspended {
+                    try await StashCommand.apply(name: stash.name, restoreIndex: shouldRestoreIndex, in: url)
+                    if shouldDrop {
+                        try await StashCommand.drop(name: stash.name, in: url)
+                    }
+                }
+                await model.reload()
+                isRunning = false
+                onDismiss()
+            } catch {
+                isRunning = false
+                errorMessage = "\(error)"
+            }
+        }
+    }
+}
+
+struct DropStashSheet: View {
+    @Bindable var model: RepoModel
+    let stash: Stash
+    let onDismiss: () -> Void
+
+    @State private var isRunning = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.lg) {
+            Text("Drop Stash")
+                .font(.headline)
+                .gridProbe("dropStashTitle", area: "dropStashSheet")
+
+            Form {
+                LabeledContent("Stash") {
+                    Text(stash.subject.isEmpty ? stash.name : stash.subject)
+                        .lineLimit(2)
+                }
+                LabeledContent("Reference") {
+                    Text(stash.name)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .fitsContent()
+            .gridProbe("dropStashForm", area: "dropStashSheet")
+
+            Text("Dropping this stash permanently removes it. You can't undo this action.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if let errorMessage {
+                HStack(alignment: .top, spacing: Space.sm) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(SemanticColor.error)
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundStyle(SemanticColor.error)
+                }
+            }
+
+            HStack(spacing: Space.sm) {
+                Spacer()
+                Button("Cancel", role: .cancel) {
+                    onDismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+
+                Button("Drop", role: .destructive) {
+                    submit()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(SemanticColor.error)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isRunning)
+            }
+            .gridProbe("dropStashActions", area: "dropStashSheet")
+        }
+        .padding(Space.margin)
+        .frame(width: Layout.sheetWidth)
+        .gridArea("dropStashSheet", inset: Space.margin)
+        .noInitialFocus()
+    }
+
+    private func submit() {
+        guard let url = model.url, !isRunning else { return }
+        isRunning = true
+        errorMessage = nil
+
+        Task {
+            do {
+                try await model.withWatcherSuspended {
+                    try await StashCommand.drop(name: stash.name, in: url)
+                }
+                await model.reload()
+                isRunning = false
+                onDismiss()
+            } catch {
+                isRunning = false
+                errorMessage = "\(error)"
+            }
+        }
+    }
+}
+
+struct ClearStashesSheet: View {
+    @Bindable var model: RepoModel
+    let onDismiss: () -> Void
+
+    @State private var isRunning = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.lg) {
+            HStack(alignment: .top, spacing: Space.md) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.title2)
+                    .foregroundStyle(SemanticColor.warning)
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Clear All Stashes?")
+                        .font(.headline)
+                    Text("This permanently deletes all \(model.stashes.count) stashes in this repository. You can't undo this action.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .gridProbe("clearStashesHeader", area: "clearStashesSheet")
+
+            if let errorMessage {
+                HStack(alignment: .top, spacing: Space.sm) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(SemanticColor.error)
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundStyle(SemanticColor.error)
+                }
+            }
+
+            HStack(spacing: Space.sm) {
+                Spacer()
+                Button("Clear All", role: .destructive) {
+                    submit()
+                }
+                .disabled(isRunning)
+
+                Button("Cancel", role: .cancel) {
+                    onDismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            }
+            .gridProbe("clearStashesActions", area: "clearStashesSheet")
+        }
+        .padding(Space.margin)
+        .frame(width: Layout.sheetWidth)
+        .gridArea("clearStashesSheet", inset: Space.margin)
+        .noInitialFocus()
+    }
+
+    private func submit() {
+        guard let url = model.url, !isRunning else { return }
+        isRunning = true
+        errorMessage = nil
+
+        Task {
+            do {
+                try await model.withWatcherSuspended {
+                    try await StashCommand.clear(in: url)
+                }
+                await model.reload()
+                isRunning = false
+                onDismiss()
+            } catch {
+                isRunning = false
+                errorMessage = "\(error)"
+            }
+        }
+    }
+}

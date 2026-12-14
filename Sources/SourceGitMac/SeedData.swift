@@ -121,6 +121,28 @@ enum SeedData {
             // Add an annotated tag so the Tags sidebar section is populated
             _ = try await Git.run(["tag", "--no-sign", "-a", "v0.1.0", "HEAD~2", "-m", "Milestone M1 release"], in: rootRepoURL)
 
+            // Create two stashes so the Stashes page shows list + changed files + diff
+            let stash1Helper = """
+            import Foundation
+
+            enum DiffFormatting {
+                static func formatCount(_ count: Int) -> String {
+                    count == 1 ? "1 line" : "\\(count) lines"
+                }
+
+                static func formatDelta(added: Int, deleted: Int) -> String {
+                    "+\\(added) -\\(deleted)"
+                }
+            }
+            """
+            try stash1Helper.write(to: rootRepoURL.appendingPathComponent("Sources/DiffFormatting.swift"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["stash", "push", "--include-untracked", "-m", "WIP: add diff delta summary formatter"], in: rootRepoURL)
+
+            let stash2Tokens = "enum Space {\n    static let xs = 4\n    static let sm = 8\n    static let md = 12\n}\n"
+            try stash2Tokens.write(to: rootRepoURL.appendingPathComponent("Sources/Tokens.swift"), atomically: true, encoding: .utf8)
+            try "Scratch notes for M3 stash browser\n".write(to: rootRepoURL.appendingPathComponent("STASH_NOTES.md"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["stash", "push", "--include-untracked", "-m", "WIP: refine spacing tokens and notes"], in: rootRepoURL)
+
             // Staged change
             let readmeV2 = """
             # SourceGit Demo

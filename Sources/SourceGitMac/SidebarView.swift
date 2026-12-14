@@ -22,6 +22,19 @@ struct SidebarView: View {
 
                 Label("History", systemImage: "square.stack.3d.up")
                     .tag(SidebarSelection.allBranches as SidebarSelection?)
+
+                HStack(spacing: Space.sm) {
+                    Label("Stashes", systemImage: "tray")
+                    Spacer()
+                    if !model.stashes.isEmpty {
+                        Text("\(model.stashes.count)")
+                            .font(.caption.monospacedDigit())
+                            .padding(.horizontal, Space.sm)
+                            .padding(.vertical, 1)
+                            .background(Surface.countFill, in: Capsule())
+                    }
+                }
+                .tag(SidebarSelection.stashes as SidebarSelection?)
             }
 
             Section("Local") {

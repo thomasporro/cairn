@@ -6,6 +6,7 @@ import SwiftUI
 enum SidebarSelection: Hashable {
     case localChanges
     case allBranches
+    case stashes
     case branch(String)
 }
 
@@ -30,6 +31,11 @@ final class RepoModel {
     var uiState = RepoUIState()
     var remotes: [Remote] = []
     var tags: [Tag] = []
+    var stashes: [Stash] = []
+    var selectedStash: Stash.ID?
+    var stashChanges: [StashFileChange] = []
+    var selectedStashChange: StashFileChange.ID?
+    var stashSearchFilter = ""
     var commits: [Commit] = []
     var commitGraph: CommitGraph = .empty
     var selectedCommit: Commit.ID?
@@ -179,6 +185,11 @@ final class RepoModel {
         uiState = RepoUIState()
         remotes = []
         tags = []
+        stashes = []
+        selectedStash = nil
+        stashChanges = []
+        selectedStashChange = nil
+        stashSearchFilter = ""
         commits = []
         commitGraph = .empty
         selectedCommit = nil
@@ -218,15 +229,22 @@ final class RepoModel {
             async let branchesOut = Git.run(Branches.args, in: url)
             async let remotesOut = Git.run(Remotes.args, in: url)
             async let tagsOut = TagCommand.list(in: url)
+            async let stashesOut = StashList.load(in: url)
             let mergeInProgress = MergeCommand.isMergeInProgress(in: url)
             async let logOut = Git.run(Log.args(ref: ref, filters: uiState.historyFilters, isInProgress: mergeInProgress), in: url)
             async let statusOut = Git.run(LocalChanges.args(), in: url)
             async let rulesOut = IssueTracker.loadRules(in: url)
-            let (branchText, remoteText, loadedTags, log, status, rules) = try await (branchesOut, remotesOut, tagsOut, logOut, statusOut, rulesOut)
+            let (branchText, remoteText, loadedTags, loadedStashes, log, status, rules) = try await (branchesOut, remotesOut, tagsOut, stashesOut, logOut, statusOut, rulesOut)
             guard !Task.isCancelled else { return }
             branches = Branches.parse(branchText)
             remotes = Remotes.parse(remoteText)
             tags = loadedTags
+            stashes = loadedStashes
+            if let currentStash = selectedStash, !stashes.contains(where: { $0.id == currentStash }) {
+                selectedStash = stashes.first?.id
+            } else if selectedStash == nil {
+                selectedStash = stashes.first?.id
+            }
             rebuildBranchTree()
             commits = Log.parse(log)
             commitGraph = CommitGraph.generate(commits: commits)
@@ -445,6 +463,57 @@ final class RepoModel {
     func selectCommit(sha: String) {
         if commits.contains(where: { $0.id == sha }) {
             selectedCommit = sha
+        }
+    }
+
+    var visibleStashes: [Stash] {
+        let trimmed = stashSearchFilter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return stashes }
+        return stashes.filter {
+            $0.message.localizedCaseInsensitiveContains(trimmed)
+                || $0.name.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    var activeStashDiffTarget: DiffTarget? {
+        guard let selectedStashChange,
+              let item = stashChanges.first(where: { $0.id == selectedStashChange }) else {
+            return nil
+        }
+        return item.diffTarget
+    }
+
+    func loadStashChanges() async {
+        guard let url, let selectedStash,
+              let stash = stashes.first(where: { $0.id == selectedStash }) else {
+            stashChanges = []
+            selectedStashChange = nil
+            return
+        }
+        do {
+            let loaded = try await StashList.loadChanges(for: stash, in: url)
+            guard !Task.isCancelled else { return }
+            stashChanges = loaded
+            if let current = selectedStashChange, !loaded.contains(where: { $0.id == current }) {
+                selectedStashChange = loaded.first?.id
+            } else if selectedStashChange == nil {
+                selectedStashChange = loaded.first?.id
+            }
+        } catch {
+            stashChanges = []
+            selectedStashChange = nil
+        }
+    }
+
+    func popStash(_ stash: Stash) async {
+        guard let url else { return }
+        do {
+            try await withWatcherSuspended {
+                try await StashCommand.pop(name: stash.name, in: url)
+            }
+            await reload()
+        } catch {
+            self.error = "\(error)"
         }
     }
 
