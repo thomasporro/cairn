@@ -172,6 +172,11 @@ struct ContentView: View {
                 model.pendingDeleteTag = nil
             }
         }
+        .sheet(item: $model.pendingMergeBranch) { branch in
+            MergeSheet(model: model, sourceBranch: branch) {
+                model.pendingMergeBranch = nil
+            }
+        }
         .sheet(isPresented: $model.showFetchSheet) {
             FetchSheet(model: model) {
                 model.showFetchSheet = false
