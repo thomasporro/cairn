@@ -30,6 +30,7 @@ enum Snapshot {
         "image-diff",
         "image-diff-swipe",
         "image-diff-blend",
+        "real-repo",
         "history",
         "history-filtered",
         "history-search",
@@ -102,6 +103,8 @@ enum Snapshot {
                 NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
 
                 for page in allPages where only?.contains(page) ?? true {
+                    // "real-repo" runs only with APP_SNAPSHOT_REPO=<path>, e.g. a large clone for timing.
+                    if page == "real-repo" && env["APP_SNAPSHOT_REPO"] == nil { continue }
                     if page == "tabs" {
                         await prepareTabs(launcher: launcher, seedRepoURL: seedRepoURL)
                     } else {
@@ -337,6 +340,16 @@ enum Snapshot {
             await model.reload()
             if let url = model.url { _ = try? await Git.run(["rev-parse", "--verify", "missing-branch"], in: url) }
             model.activeSheet = .commandLog
+
+        case "real-repo":
+            guard let path = ProcessInfo.processInfo.environment["APP_SNAPSHOT_REPO"] else { return }
+            model.openRepository(URL(fileURLWithPath: path))
+            let start = Date()
+            await model.reload()
+            print("PERF reload \((path as NSString).lastPathComponent): \(Int(Date().timeIntervalSince(start) * 1000)) ms, \(model.commits.count) commits, \(model.branches.count) branches, \(model.localChanges.count) changes")
+            model.sidebarSelection = .allBranches
+            model.selectedCommit = model.commits.first?.id
+            await model.loadFiles()
 
         case "repo-settings-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
