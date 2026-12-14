@@ -26,6 +26,7 @@ enum RepoSheet: Identifiable {
     case revert(Commit)
     case reset(Commit, initialMode: ResetMode = .mixed)
     case rebase(RebaseTarget)
+    case interactiveRebase(Commit)
     case discard([LocalChange])
 
     var id: String {
@@ -53,6 +54,7 @@ enum RepoSheet: Identifiable {
         case .revert(let c): "revert:\(c.id)"
         case .reset(let c, let mode): "reset:\(c.id):\(mode.rawValue)"
         case .rebase(let target): "rebase:\(target.id)"
+        case .interactiveRebase(let commit): "interactiveRebase:\(commit.id)"
         case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
         }
     }
@@ -118,6 +120,8 @@ struct RepoSheetContent: View {
             ResetSheet(model: model, targetCommit: commit, initialMode: mode, onDismiss: dismiss)
         case .rebase(let target):
             RebaseSheet(model: model, target: target, onDismiss: dismiss)
+        case .interactiveRebase(let commit):
+            InteractiveRebaseSheet(model: model, baseCommit: commit, onDismiss: dismiss)
         case .discard(let changes):
             DiscardSheet(
                 changes: changes,
