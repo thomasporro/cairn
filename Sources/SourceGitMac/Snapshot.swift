@@ -19,6 +19,7 @@ enum Snapshot {
         "working-copy",
         "diff-side-by-side",
         "discard-sheet",
+        "checkout-sheet",
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
@@ -101,6 +102,7 @@ enum Snapshot {
 
     private static func dismissSheets(model: RepoModel) {
         model.pendingDiscardChanges = nil
+        model.pendingCheckoutBranch = nil
         model.showFetchSheet = false
         model.showPullSheet = false
         model.showPushSheet = false
@@ -168,6 +170,14 @@ enum Snapshot {
             model.sidebarSelection = .localChanges
             await model.loadLocalChanges()
             model.pendingDiscardChanges = model.unstaged
+
+        case "checkout-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            if let branch = model.branches.first(where: { !$0.isRemote && !$0.isCurrent }) ?? model.branches.first(where: \.isRemote) {
+                model.pendingCheckoutBranch = branch
+            }
 
         case "fetch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

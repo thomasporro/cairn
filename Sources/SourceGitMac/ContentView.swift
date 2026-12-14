@@ -114,12 +114,32 @@ struct ContentView: View {
                                 .foregroundStyle(.secondary)
                             }
                         }
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) {
+                            model.requestCheckout(b)
+                        }
+                        .contextMenu {
+                            if !b.isCurrent {
+                                Button(model.localChanges.isEmpty ? "Checkout" : "Checkout…") {
+                                    model.requestCheckout(b)
+                                }
+                            }
+                        }
                         .tag(SidebarSelection.branch(b.id) as SidebarSelection?)
                     }
                 }
                 Section("Remote") {
                     ForEach(model.branches.filter(\.isRemote)) { b in
                         Label(b.name, systemImage: "network")
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) {
+                                model.requestCheckout(b)
+                            }
+                            .contextMenu {
+                                Button("Checkout…") {
+                                    model.requestCheckout(b)
+                                }
+                            }
                             .tag(SidebarSelection.branch(b.id) as SidebarSelection?)
                     }
                 }
@@ -178,6 +198,11 @@ struct ContentView: View {
                 Button("Reload", systemImage: "arrow.clockwise") { Task { await model.reload() } }
                     .disabled(model.url == nil)
                     .help("Reload repository")
+            }
+        }
+        .sheet(item: $model.pendingCheckoutBranch) { branch in
+            CheckoutSheet(model: model, branch: branch) {
+                model.pendingCheckoutBranch = nil
             }
         }
         .sheet(isPresented: $model.showFetchSheet) {

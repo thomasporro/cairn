@@ -25,3 +25,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Credentials | Password, token or SSH passphrase git asks for | login, auth |
 | Graph | Colored branch lanes and commit dots drawn beside commit subjects in History | tree, network, diagram |
 | HEAD | The commit currently checked out in the Repository, shown with a double-ring dot | current commit, active commit |
+| Checkout | Switch HEAD to a local Branch, or create a local tracking Branch from a remote Branch | switch to, activate, open branch |
