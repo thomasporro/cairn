@@ -25,6 +25,7 @@ struct LauncherView: View {
             switch sheet {
             case .palette: CommandPaletteView(launcher: launcher)
             case .clone(let url, let start): CloneSheet(launcher: launcher, url: url, startImmediately: start)
+            case .initRepo(let url, let reason): InitSheet(launcher: launcher, folder: url, reason: reason)
             }
         }
     }
@@ -50,7 +51,7 @@ struct ContentView: View {
             .modifier(RepoCommandsBridge(model: model))
             .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result {
-                    launcher.open(url)
+                    Task { await launcher.openOrInit(url) }
                 }
             }
             .task(id: model.historyKey) { await model.reload() }

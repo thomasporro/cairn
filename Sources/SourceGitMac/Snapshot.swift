@@ -17,6 +17,7 @@ enum Snapshot {
         "welcome",
         "tabs",
         "clone-sheet",
+        "init-sheet",
         "command-palette-sheet",
         "blame-sheet",
         "file-history-sheet",
@@ -108,6 +109,7 @@ enum Snapshot {
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
+                    if page == "init-sheet" { await checkInit() }
                     if page == "blame-sheet", let target = model.commits.last {
                         // Blame prints abbreviated SHAs; clicking one must select the full commit in History.
                         model.sidebarSelection = .stashes
@@ -168,6 +170,19 @@ enum Snapshot {
         walk(NSApp.mainMenu)
         let missing = expected.filter { key, mods in !found.contains { $0.0 == key && $0.1 == mods } }
         print("SELF C# hotkeys in menus: \(missing.isEmpty ? "PASS" : "FAIL missing \(missing.map { "\($0.1.rawValue)+\($0.0.unicodeScalars.map { String($0.value, radix: 16) })" })")")
+    }
+
+    /// After init, the folder opens as a repository with an empty history.
+    private static func checkInit() async {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("SourceGit-init-demo")
+        try? await InitCommand.initialize(at: folder)
+        let probe = LauncherModel(sessionStore: TabSessionStore(fileURL: URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("SourceGit-selftest-tabs.json")), restore: false)
+        await probe.openOrInit(folder)
+        await probe.active.reload()
+        let ok = probe.sheet == nil && probe.active.url != nil && probe.active.commits.isEmpty
+        print("SELF init opens repo with empty history: \(ok ? "PASS" : "FAIL")")
+        probe.close(at: 0)
     }
 
     /// "tabs": the seed repo, the conflict repo, and a New Tab (welcome page).
@@ -252,6 +267,14 @@ enum Snapshot {
         case "blame-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.activeSheet = .blame(path: "Sources/AppConfig.swift", revision: "HEAD")
+
+        case "init-sheet":
+            let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("SourceGit-init-demo")
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            if let launcher = launcherForSnapshot {
+                await launcher.openOrInit(folder)
+            }
 
         case "clone-sheet":
             // Real clone so the sheet shows live git output.

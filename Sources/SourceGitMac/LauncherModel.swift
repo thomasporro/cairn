@@ -6,10 +6,13 @@ enum LauncherSheet: Identifiable {
     case palette
     /// `start` begins cloning right away (snapshot mode shows live output).
     case clone(url: String = "", start: Bool = false)
+    /// The folder is not inside a repository; offer `git init` (C# `ViewModels/Init.cs`).
+    case initRepo(URL, reason: String)
     var id: String {
         switch self {
         case .palette: "palette"
         case .clone: "clone"
+        case .initRepo(let url, _): "init:\(url.path)"
         }
     }
 }
@@ -68,6 +71,14 @@ final class LauncherModel {
             activeIndex += 1
         }
         save()
+    }
+
+    /// Opens a folder the user picked: its repository root, or the init sheet when it is not a repository.
+    func openOrInit(_ url: URL) async {
+        switch await InitCommand.repositoryRoot(of: url) {
+        case .success(let root): open(root)
+        case .failure(let error): sheet = .initRepo(url, reason: error.message)
+        }
     }
 
     func newTab() {
