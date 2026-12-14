@@ -11,6 +11,16 @@ struct LauncherView: View {
             .id(launcher.active.id)
             .background(RepoTabBarAccessory(launcher: launcher))
         .focusedSceneValue(\.closeTabAction) { launcher.closeActive() }
+        .focusedSceneValue(\.commandPaletteAction) {
+            if launcher.active.activeSheet == nil { launcher.isPaletteOpen = true }
+        }
+        .sheet(isPresented: Bindable(launcher).isPaletteOpen, onDismiss: {
+            let action = launcher.pendingPaletteAction
+            launcher.pendingPaletteAction = nil
+            action?()
+        }) {
+            CommandPaletteView(launcher: launcher)
+        }
     }
 }
 

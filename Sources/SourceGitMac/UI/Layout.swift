@@ -10,6 +10,7 @@ enum Layout {
 
     // Repository tab strip (S-031)
     static let tabBarHeight: CGFloat = 28
+    static let paletteListHeight: CGFloat = 360
 
     // Split view columns
     static let sidebarMin: CGFloat = 180

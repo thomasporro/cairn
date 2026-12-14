@@ -11,10 +11,12 @@ import SwiftUI
 @MainActor
 enum Snapshot {
     private static var started = false
+    private static weak var launcherForSnapshot: LauncherModel?
 
     private static let allPages: [String] = [
         "welcome",
         "tabs",
+        "command-palette-sheet",
         "history",
         "history-filtered",
         "history-search",
@@ -44,6 +46,7 @@ enum Snapshot {
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
         guard !started else { return }
         let model = launcher.active
+        launcherForSnapshot = launcher
         let env = ProcessInfo.processInfo.environment
         guard let dir = env["APP_SNAPSHOT"], !dir.isEmpty else { return }
         started = true
@@ -148,6 +151,7 @@ enum Snapshot {
 
     private static func dismissSheets(model: RepoModel) {
         model.activeSheet = nil
+        launcherForSnapshot?.isPaletteOpen = false
         model.clearHistoryFilters()
         model.closeCommitSearch()
     }
@@ -166,6 +170,10 @@ enum Snapshot {
         switch page {
         case "welcome":
             model.closeRepository()
+
+        case "command-palette-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            launcherForSnapshot?.isPaletteOpen = true
 
         case "history":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
