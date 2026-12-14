@@ -17,6 +17,7 @@ enum Snapshot {
         "welcome",
         "tabs",
         "command-palette-sheet",
+        "blame-sheet",
         "history",
         "history-filtered",
         "history-search",
@@ -98,6 +99,13 @@ enum Snapshot {
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
+                    if page == "blame-sheet", let target = model.commits.last {
+                        // Blame prints abbreviated SHAs; clicking one must select the full commit in History.
+                        model.sidebarSelection = .stashes
+                        model.selectCommit(sha: String(target.id.prefix(7)))
+                        model.sidebarSelection = .allBranches
+                        print("SELF blame commit click selects it in history: \(model.selectedCommit == target.id ? "PASS" : "FAIL")")
+                    }
                     try? await Task.sleep(for: .seconds(0.25))
                 }
             }
@@ -170,6 +178,10 @@ enum Snapshot {
         switch page {
         case "welcome":
             model.closeRepository()
+
+        case "blame-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.activeSheet = .blame(path: "Sources/AppConfig.swift", revision: "HEAD")
 
         case "command-palette-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

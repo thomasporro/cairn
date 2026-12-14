@@ -248,6 +248,11 @@ struct CommitDetailView: View {
                         .help(f.path)
                 }
                 .tag(f.id)
+                .contextMenu {
+                    if f.status != "D", let sha = model.selectedCommit {
+                        Button("Blame") { model.activeSheet = .blame(path: f.path, revision: sha) }
+                    }
+                }
             }
             .frame(
                 minHeight: Layout.commitFilesMinHeight,

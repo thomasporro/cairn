@@ -525,9 +525,11 @@ final class RepoModel {
         }
     }
 
+    /// Accepts a full or abbreviated SHA (blame prints short ones).
     func selectCommit(sha: String) {
-        if commits.contains(where: { $0.id == sha }) {
-            selectedCommit = sha
+        guard !sha.isEmpty else { return }
+        if let commit = commits.first(where: { $0.id.hasPrefix(sha) }) {
+            selectedCommit = commit.id
         }
     }
 

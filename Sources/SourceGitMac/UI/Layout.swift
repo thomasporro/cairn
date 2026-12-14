@@ -12,6 +12,13 @@ enum Layout {
     static let tabBarHeight: CGFloat = 28
     static let paletteListHeight: CGFloat = 360
 
+    // Blame sheet (S-033)
+    static let blameSheetWidth: CGFloat = 960
+    static let blameSheetHeight: CGFloat = 640
+    static let blameGutterWidth: CGFloat = 280
+    static let blameLineNumberWidth: CGFloat = 48
+    static let blameRowHeight: CGFloat = 20
+
     // Split view columns
     static let sidebarMin: CGFloat = 180
     static let sidebarIdeal: CGFloat = 208
