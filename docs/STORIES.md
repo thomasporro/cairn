@@ -408,7 +408,13 @@ Ref: Commands/CherryPick.cs, Commands/Revert.cs, ViewModels/CherryPick.cs, ViewM
 Screens: cherry-pick-sheet
 Acceptance:
 - [unit] Multi-commit cherry-pick and mainline option for merge commits match C# args.
-Status: todo
+UX:
+- Flow: right-click a Commit in History -> "Cherry-Pick…" or "Revert…" -> choose mainline (for merge commits), append-source (-x), and auto-commit options -> submit -> reloads History (or opens Local Changes if conflicts occur)
+- Surface: sheets (CherryPickSheet, RevertSheet) routed through RepoSheet
+- States: mainline parent picker shown only when target commit has multiple parents; inline error on non-conflict failure
+- Words: "Cherry-Pick", "Revert Commit", "Commit", "Mainline", "Append source commit SHA", "Auto-commit changes", "Cancel"
+- Access: labeled form controls, Return submits, Escape cancels
+Status: done
 
 ### S-026 Resolve conflicts
 As the user, during a merge, rebase, cherry-pick or revert I see conflicted files, pick ours/theirs or open a merge tool, then continue or abort.
