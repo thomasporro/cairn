@@ -650,7 +650,8 @@ Ref: Commands/Worktree.cs, ViewModels/AddWorktree.cs, ViewModels/RemoveWorktree.
 Screens: worktrees
 Acceptance:
 - [unit] `worktree list --porcelain` parser.
-Status: todo
+Note: Sidebar "Worktrees" section (the current one hidden), double-click opens a tab, Lock/Unlock, Remove with force, Prune. Add creates a new branch or checks out a free local branch; folder defaults to `<repo>-<branch>` next to the repo. Remote-branch tracking option not ported.
+Status: done
 
 ### S-047 Command log
 As the user, I see every git command the app ran with its output.

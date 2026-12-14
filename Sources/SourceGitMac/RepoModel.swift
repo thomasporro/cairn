@@ -24,6 +24,8 @@ final class RepoModel {
     var recentRepositories: [RepositoryEntry] = []
     var recentGroups: [String] = []
     var submodules: [Submodule] = []
+    /// Linked worktrees, without the one this repository is.
+    var worktrees: [Worktree] = []
     /// Set by LauncherModel so a submodule opens as its own tab.
     var openInTab: ((URL) -> Void)?
     var url: URL?
@@ -202,6 +204,7 @@ final class RepoModel {
         tags = []
         stashes = []
         submodules = []
+        worktrees = []
         selectedStash = nil
         stashChanges = []
         selectedStashChange = nil
@@ -251,8 +254,10 @@ final class RepoModel {
             async let statusOut = Git.run(LocalChanges.args(), in: url)
             async let rulesOut = IssueTracker.loadRules(in: url)
             async let submodulesOut = Submodules.load(in: url)
+            async let worktreesOut = Worktrees.load(in: url)
             let (branchText, remoteText, loadedTags, loadedStashes, log, status, rules) = try await (branchesOut, remotesOut, tagsOut, stashesOut, logOut, statusOut, rulesOut)
             let loadedSubmodules = await submodulesOut
+            let loadedWorktrees = await worktreesOut
             guard !Task.isCancelled else { return }
             branches = Branches.parse(branchText)
             remotes = Remotes.parse(remoteText)
@@ -268,6 +273,7 @@ final class RepoModel {
             commitGraph = CommitGraph.generate(commits: commits)
             issueTrackerRules = rules
             submodules = loadedSubmodules
+            worktrees = loadedWorktrees.filter { !$0.isBare && URL(fileURLWithPath: $0.path).standardizedFileURL.resolvingSymlinksInPath() != url.resolvingSymlinksInPath() }
             inProgressState = InProgressCommand.detect(in: url)
             applyLocalChanges(LocalChanges.parse(status))
             if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {

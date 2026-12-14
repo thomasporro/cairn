@@ -128,6 +128,33 @@ struct SidebarView: View {
                     .accessibilityLabel("Add Submodule")
                 }
             }
+
+            Section {
+                ForEach(model.worktrees) { worktree in
+                    WorktreeRow(worktree: worktree, model: model)
+                }
+            } header: {
+                HStack(spacing: Space.xs) {
+                    Text(model.worktrees.isEmpty ? "Worktrees" : "Worktrees (\(model.worktrees.count))")
+                    Spacer()
+                    Button {
+                        Task { await model.runWorktreeCommand(Worktrees.pruneArgs) }
+                    } label: {
+                        Image(systemName: "scissors").font(.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Prune worktrees whose folders are gone")
+                    .accessibilityLabel("Prune Worktrees")
+                    Button {
+                        model.activeSheet = .addWorktree
+                    } label: {
+                        Image(systemName: "plus").font(.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Add Worktree…")
+                    .accessibilityLabel("Add Worktree")
+                }
+            }
         }
         .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal)
     }
@@ -452,5 +479,54 @@ private struct SubmoduleRow: View {
             Button("Remove…", role: .destructive) { model.activeSheet = .removeSubmodule(submodule) }
         }
         .accessibilityAction(named: "Open Submodule") { model.openSubmodule(submodule) }
+    }
+}
+
+/// One linked worktree: folder name and branch; double-click opens it as a tab.
+private struct WorktreeRow: View {
+    let worktree: Worktree
+    let model: RepoModel
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Label {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(worktree.name).lineLimit(1)
+                    Text(worktree.isDetached ? "Detached at \(worktree.head.prefix(7))" : worktree.branchName)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            } icon: {
+                Image(systemName: "rectangle.split.2x1")
+            }
+            .help(worktree.path)
+            Spacer()
+            if worktree.isLocked {
+                Image(systemName: "lock.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Locked")
+                    .accessibilityLabel("Locked")
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { model.openInTab?(URL(fileURLWithPath: worktree.path)) }
+        .contextMenu {
+            Button("Open Worktree") { model.openInTab?(URL(fileURLWithPath: worktree.path)) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: worktree.path)]) }
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(worktree.path, forType: .string)
+            }
+            Divider()
+            Button(worktree.isLocked ? "Unlock" : "Lock") {
+                Task { await model.runWorktreeCommand(Worktrees.lockArgs(path: worktree.path, lock: !worktree.isLocked)) }
+            }
+            Button("Remove…", role: .destructive) { model.activeSheet = .removeWorktree(worktree) }
+                .disabled(worktree.isLocked)
+        }
+        .accessibilityAction(named: "Open Worktree") { model.openInTab?(URL(fileURLWithPath: worktree.path)) }
     }
 }
