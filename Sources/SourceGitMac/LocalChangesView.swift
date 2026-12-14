@@ -305,6 +305,12 @@ struct LocalChangesView: View {
                                     : [change]
                                 Task { await model.stage(targets) }
                             }
+                            Button("Stash Selected…") {
+                                let targets = model.selectedUnstaged.contains(change.id)
+                                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                                    : [change]
+                                model.activeSheet = .stash(targets)
+                            }
                             Divider()
                             Button("Discard Changes…", role: .destructive) {
                                 let targets = model.selectedUnstaged.contains(change.id)
