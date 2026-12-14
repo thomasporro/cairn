@@ -263,6 +263,9 @@ private struct BranchTreeNodeRow: View {
                         Button("Merge into \(current.name)…") {
                             model.activeSheet = .merge(b)
                         }
+                        Button("Rebase \(current.name) onto \(b.name)…") {
+                            model.activeSheet = .rebase(.branch(b))
+                        }
                     }
                 }
                 Button("New Branch…") {
@@ -296,6 +299,9 @@ private struct BranchTreeNodeRow: View {
                 if let current = model.currentBranch {
                     Button("Merge into \(current.name)…") {
                         model.activeSheet = .merge(b)
+                    }
+                    Button("Rebase \(current.name) onto \(b.name)…") {
+                        model.activeSheet = .rebase(.branch(b))
                     }
                 }
                 Button("New Branch…") {

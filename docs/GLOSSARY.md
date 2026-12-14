@@ -33,3 +33,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Revert | Create a new Commit that undoes the changes of an earlier Commit | undo, rollback, discard |
 | Conflict | A file whose changes from two commits overlap and must be resolved before continuing | clash, collision |
 | Reset | Move the current Branch pointer to another Commit, optionally changing staged and working files | rollback, rewind |
+| Rebase | Reapply commits from the current Branch on top of another Branch or Commit | replay, graft |
