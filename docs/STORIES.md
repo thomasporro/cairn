@@ -521,7 +521,8 @@ Screens: blame
 Acceptance:
 - [unit] Blame porcelain parser.
 - [self] Clicking a commit selects it in history.
-Status: todo
+Note: opens as a sheet from the file context menu in commit Changes and Local Changes.
+Status: done
 
 ### S-034 File and folder history
 As the user, I see every commit that touched a file or folder, with the diff at each.

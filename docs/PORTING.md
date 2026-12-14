@@ -37,5 +37,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - M2 (S-011–S-022) and M3 (S-023–S-030): see `docs/STORIES.md`.
 - S-031: Repository tabs in one window, restored on restart (`LauncherModel.swift`, `RepoTabBar.swift`, `TabSession.swift`).
 - S-032: ⌘K command palette (`CommandPaletteView.swift`, `GitCore/CommandPalette.swift`).
+- S-033: Blame sheet (`GitCore/Blame.swift`, `BlameSheet.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.

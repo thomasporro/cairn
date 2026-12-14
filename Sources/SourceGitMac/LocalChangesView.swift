@@ -318,6 +318,10 @@ struct LocalChangesView: View {
                         }
                     }
                     .contextMenu {
+                        if change.index != .added && change.workTree != .untracked && change.workTree != .added {
+                            Button("Blame") { model.activeSheet = .blame(path: change.path, revision: "HEAD") }
+                            Divider()
+                        }
                         if isStaged {
                             Button("Unstage") {
                                 let targets = model.selectedStaged.contains(change.id)
