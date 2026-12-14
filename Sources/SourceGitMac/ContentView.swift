@@ -132,6 +132,20 @@ struct ContentView: View {
                             Button("New Branch…") {
                                 model.pendingCreateBranchBase = .branch(b)
                             }
+                            Button("Rename…") {
+                                model.pendingRenameBranch = b
+                            }
+                            Divider()
+                            if !b.isCurrent {
+                                Button("Delete…", role: .destructive) {
+                                    model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: false)
+                                }
+                            }
+                            if model.branches.filter({ !$0.isCurrent }).count > 1 {
+                                Button("Delete Multiple Branches…", role: .destructive) {
+                                    model.pendingDeleteBranches = DeleteBranchesRequest(branches: b.isCurrent ? [] : [b], allowMultiSelect: true)
+                                }
+                            }
                         }
                         .tag(SidebarSelection.branch(b.id) as SidebarSelection?)
                     }
@@ -149,6 +163,15 @@ struct ContentView: View {
                                 }
                                 Button("New Branch…") {
                                     model.pendingCreateBranchBase = .branch(b)
+                                }
+                                Divider()
+                                Button("Delete…", role: .destructive) {
+                                    model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: false)
+                                }
+                                if model.branches.filter({ !$0.isCurrent }).count > 1 {
+                                    Button("Delete Multiple Branches…", role: .destructive) {
+                                        model.pendingDeleteBranches = DeleteBranchesRequest(branches: [b], allowMultiSelect: true)
+                                    }
                                 }
                             }
                             .tag(SidebarSelection.branch(b.id) as SidebarSelection?)
@@ -219,6 +242,16 @@ struct ContentView: View {
         .sheet(item: $model.pendingCreateBranchBase) { base in
             CreateBranchSheet(model: model, base: base) {
                 model.pendingCreateBranchBase = nil
+            }
+        }
+        .sheet(item: $model.pendingRenameBranch) { branch in
+            RenameBranchSheet(model: model, branch: branch) {
+                model.pendingRenameBranch = nil
+            }
+        }
+        .sheet(item: $model.pendingDeleteBranches) { request in
+            DeleteBranchesSheet(model: model, request: request) {
+                model.pendingDeleteBranches = nil
             }
         }
         .sheet(isPresented: $model.showFetchSheet) {

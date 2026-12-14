@@ -45,6 +45,7 @@ public struct Branch: Identifiable, Hashable, Sendable {
     public let behind: Int
     public let isUpstreamGone: Bool
     public var id: String { ref }
+    public var isLocal: Bool { !isRemote }
 
     /// For remote branches like `origin/main`, returns `("origin", "main")`.
     public var remoteAndBranch: (remote: String, branch: String)? {
