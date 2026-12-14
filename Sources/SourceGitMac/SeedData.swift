@@ -65,6 +65,10 @@ enum SeedData {
             _ = try await Git.run(id + ["commit", "-m", "Add submodules"], in: root)
             try "draft\n".write(to: root.appendingPathComponent("vendor/app/DRAFT.md"), atomically: true, encoding: .utf8)
             _ = try await Git.run(Submodules.deinitArgs(path: "vendor/merge-demo"), in: root)
+            // A linked worktree on its own branch, made with the app's own command.
+            let worktree = root.deletingLastPathComponent().appendingPathComponent("SourceGit-seed-submodules-login")
+            try? fm.removeItem(at: worktree)
+            _ = try await Git.run(Worktrees.addArgs(path: worktree.path, newBranch: "feature/login"), in: root)
         } catch {
             print("SEED submodule repo failed: \(error)")
         }

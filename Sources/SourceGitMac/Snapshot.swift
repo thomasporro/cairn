@@ -17,6 +17,7 @@ enum Snapshot {
         "welcome",
         "tabs",
         "submodules",
+        "add-worktree-sheet",
         "clone-sheet",
         "init-sheet",
         "command-palette-sheet",
@@ -311,6 +312,14 @@ enum Snapshot {
             model.openRepository(SeedData.submoduleRepoURL)
             await model.reload()
             model.sidebarSelection = .allBranches
+
+        case "add-worktree-sheet":
+            if model.url != SeedData.submoduleRepoURL {
+                await SeedData.prepareSubmoduleRepo()
+                model.openRepository(SeedData.submoduleRepoURL)
+                await model.reload()
+            }
+            model.activeSheet = .addWorktree
 
         case "repo-settings-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

@@ -29,6 +29,7 @@ struct AddSubmoduleSheet: View {
             }
             .formStyle(.grouped)
             .fitsContent()
+            .gridProbe("form", area: "addSubmoduleSheet")
             .disabled(isRunning)
 
             if let errorMessage {
@@ -93,6 +94,7 @@ struct RemoveSubmoduleSheet: View {
             }
             .formStyle(.grouped)
             .fitsContent()
+            .gridProbe("form", area: "removeSubmoduleSheet")
 
             Text("The submodule folder and its entry in .gitmodules are removed and staged. Uncommitted work inside it is lost.")
                 .font(.caption)

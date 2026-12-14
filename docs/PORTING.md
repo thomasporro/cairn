@@ -50,5 +50,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-043: Open the repository in Finder, terminal or editor, ⌃` (`AppSettings.swift`, `ContentView.swift`).
 - S-044: Repository settings: local identity, GPG, proxy, prune, issue tracker rules, commit templates (`GitCore/RepositoryConfig.swift`, `RepositorySettingsSheet.swift`).
 - S-045: Submodules: list with status, add, update, open as tab, remove (`GitCore/Submodules.swift`, `SubmoduleSheets.swift`, `SidebarView.swift`).
+- S-046: Worktrees: list, add, open as tab, lock, remove, prune (`GitCore/Worktrees.swift`, `WorktreeSheets.swift`, `RepoModel+Modules.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.
