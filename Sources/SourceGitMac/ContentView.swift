@@ -62,6 +62,11 @@ struct ContentView: View {
                 model.showPushSheet = true
             }
         }
+        .focusedSceneValue(\.newBranchAction) {
+            if model.url != nil {
+                model.requestCreateBranchFromHead()
+            }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 model.openRepository(url)
@@ -124,6 +129,9 @@ struct ContentView: View {
                                     model.requestCheckout(b)
                                 }
                             }
+                            Button("New Branch…") {
+                                model.pendingCreateBranchBase = .branch(b)
+                            }
                         }
                         .tag(SidebarSelection.branch(b.id) as SidebarSelection?)
                     }
@@ -138,6 +146,9 @@ struct ContentView: View {
                             .contextMenu {
                                 Button("Checkout…") {
                                     model.requestCheckout(b)
+                                }
+                                Button("New Branch…") {
+                                    model.pendingCreateBranchBase = .branch(b)
                                 }
                             }
                             .tag(SidebarSelection.branch(b.id) as SidebarSelection?)
@@ -203,6 +214,11 @@ struct ContentView: View {
         .sheet(item: $model.pendingCheckoutBranch) { branch in
             CheckoutSheet(model: model, branch: branch) {
                 model.pendingCheckoutBranch = nil
+            }
+        }
+        .sheet(item: $model.pendingCreateBranchBase) { base in
+            CreateBranchSheet(model: model, base: base) {
+                model.pendingCreateBranchBase = nil
             }
         }
         .sheet(isPresented: $model.showFetchSheet) {

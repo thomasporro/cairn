@@ -37,6 +37,7 @@ final class RepoModel {
     var showPullSheet = false
     var showPushSheet = false
     var pendingCheckoutBranch: Branch?
+    var pendingCreateBranchBase: BranchBase?
     var isQuickFetching = false
     var diffSideBySide = false
     var settingsTab: SettingsTab = .appearance
@@ -174,6 +175,7 @@ final class RepoModel {
         showConfirmEmptyCommit = false
         pendingDiscardChanges = nil
         pendingCheckoutBranch = nil
+        pendingCreateBranchBase = nil
         localChangesError = nil
         error = nil
         recentRepositories = recentStore.load()
@@ -238,6 +240,14 @@ final class RepoModel {
             localChangesError = nil
         } catch {
             localChangesError = "\(error)"
+        }
+    }
+
+    func requestCreateBranchFromHead() {
+        if let current = currentBranch {
+            pendingCreateBranchBase = .branch(current)
+        } else if let headCommit = commits.first {
+            pendingCreateBranchBase = .commit(headCommit)
         }
     }
 

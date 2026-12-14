@@ -38,6 +38,11 @@ struct HistoryView: View {
                                         model.selectedCommit = commit.id
                                         listFocused = true
                                     }
+                                    .contextMenu {
+                                        Button("Create Branch…") {
+                                            model.pendingCreateBranchBase = .commit(commit)
+                                        }
+                                    }
                                 }
                             }
                         }
