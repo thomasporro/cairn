@@ -2,6 +2,18 @@ import Foundation
 import GitCore
 import Observation
 
+enum LauncherSheet: Identifiable {
+    case palette
+    /// `start` begins cloning right away (snapshot mode shows live output).
+    case clone(url: String = "", start: Bool = false)
+    var id: String {
+        switch self {
+        case .palette: "palette"
+        case .clone: "clone"
+        }
+    }
+}
+
 /// App-level state: the open repository tabs of the main window (C# `ViewModels/Launcher.cs`).
 /// Each tab is its own `RepoModel`; a tab with `url == nil` shows the welcome page.
 @MainActor @Observable
@@ -9,7 +21,8 @@ final class LauncherModel {
     private(set) var pages: [RepoModel]
     private(set) var activeIndex: Int
     private let sessionStore: TabSessionStore
-    var isPaletteOpen = false
+    /// App-level sheet over the main window (works on the welcome page too).
+    var sheet: LauncherSheet?
     /// Set by the palette; runs once the palette sheet is gone so follow-up sheets can present.
     var pendingPaletteAction: (@MainActor () -> Void)?
 
@@ -99,4 +112,10 @@ final class LauncherModel {
     private func save() {
         try? sessionStore.save(TabSession(paths: pages.map { $0.url?.path }, activeIndex: activeIndex))
     }
+}
+
+/// UserDefaults keys shared by more than one view.
+enum AppDefaults {
+    static let defaultCloneDirKey = "defaultCloneDir"
+    static var defaultCloneDir: String { FileManager.default.homeDirectoryForCurrentUser.path }
 }

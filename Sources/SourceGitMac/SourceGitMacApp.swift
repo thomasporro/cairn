@@ -59,6 +59,10 @@ struct CommandPaletteActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
 
+struct CloneActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 extension FocusedValues {
     var openRepositoryAction: (() -> Void)? {
         get { self[OpenRepositoryActionKey.self] }
@@ -113,6 +117,11 @@ extension FocusedValues {
     var addRemoteAction: (() -> Void)? {
         get { self[AddRemoteActionKey.self] }
         set { self[AddRemoteActionKey.self] = newValue }
+    }
+
+    var cloneAction: (() -> Void)? {
+        get { self[CloneActionKey.self] }
+        set { self[CloneActionKey.self] = newValue }
     }
 
     var commandPaletteAction: (() -> Void)? {
@@ -173,6 +182,7 @@ struct SourceGitMacApp: App {
     @FocusedValue(\.stashAction) private var stashAction
     @FocusedValue(\.closeTabAction) private var closeTabAction
     @FocusedValue(\.commandPaletteAction) private var commandPaletteAction
+    @FocusedValue(\.cloneAction) private var cloneAction
 
     var body: some Scene {
         Window("SourceGit", id: "main") {
@@ -194,6 +204,10 @@ struct SourceGitMacApp: App {
                     openRepositoryAction?()
                 }
                 .keyboardShortcut("l", modifiers: [.command])
+                Button("Clone Repository…") {
+                    cloneAction?()
+                }
+                .keyboardShortcut("r", modifiers: [.command])
             }
             CommandGroup(before: .newItem) {
                 Button("New Tab") { launcher.newTab() }

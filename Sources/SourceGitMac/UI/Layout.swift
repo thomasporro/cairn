@@ -26,6 +26,7 @@ enum Layout {
     static let compareRevisionMaxWidth: CGFloat = 320
     static let commitDetailTabsWidth: CGFloat = 240
     static let imageDiffSliderWidth: CGFloat = 320
+    static let cloneLogHeight: CGFloat = 120
 
     // Split view columns
     static let sidebarMin: CGFloat = 180

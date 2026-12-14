@@ -12,14 +12,20 @@ struct LauncherView: View {
             .background(RepoTabBarAccessory(launcher: launcher))
         .focusedSceneValue(\.closeTabAction) { launcher.closeActive() }
         .focusedSceneValue(\.commandPaletteAction) {
-            if launcher.active.activeSheet == nil { launcher.isPaletteOpen = true }
+            if launcher.active.activeSheet == nil { launcher.sheet = .palette }
         }
-        .sheet(isPresented: Bindable(launcher).isPaletteOpen, onDismiss: {
+        .focusedSceneValue(\.cloneAction) {
+            if launcher.active.activeSheet == nil { launcher.sheet = .clone() }
+        }
+        .sheet(item: Bindable(launcher).sheet, onDismiss: {
             let action = launcher.pendingPaletteAction
             launcher.pendingPaletteAction = nil
             action?()
-        }) {
-            CommandPaletteView(launcher: launcher)
+        }) { sheet in
+            switch sheet {
+            case .palette: CommandPaletteView(launcher: launcher)
+            case .clone(let url, let start): CloneSheet(launcher: launcher, url: url, startImmediately: start)
+            }
         }
     }
 }
@@ -64,6 +70,9 @@ struct ContentView: View {
                 },
                 onPickRepository: {
                     importing = true
+                },
+                onClone: {
+                    launcher.sheet = .clone()
                 },
                 onRemove: { entry in
                     model.removeRecentRepository(entry)
