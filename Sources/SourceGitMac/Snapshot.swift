@@ -33,6 +33,7 @@ enum Snapshot {
         "stash-sheet",
         "cherry-pick-sheet",
         "reset-sheet",
+        "rebase-sheet",
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
@@ -305,6 +306,14 @@ enum Snapshot {
             await model.reload()
             if let commit = model.commits.dropFirst().first ?? model.commits.first {
                 model.activeSheet = .reset(commit, initialMode: .hard)
+            }
+
+        case "rebase-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            if let branch = model.branches.first(where: { $0.isLocal && !$0.isCurrent }) {
+                model.activeSheet = .rebase(.branch(branch))
             }
 
         case "fetch-sheet":

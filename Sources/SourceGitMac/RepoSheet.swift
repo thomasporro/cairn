@@ -25,6 +25,7 @@ enum RepoSheet: Identifiable {
     case cherryPick([Commit])
     case revert(Commit)
     case reset(Commit, initialMode: ResetMode = .mixed)
+    case rebase(RebaseTarget)
     case discard([LocalChange])
 
     var id: String {
@@ -51,6 +52,7 @@ enum RepoSheet: Identifiable {
         case .cherryPick(let cs): "cherryPick:\(cs.map(\.id).joined(separator: ","))"
         case .revert(let c): "revert:\(c.id)"
         case .reset(let c, let mode): "reset:\(c.id):\(mode.rawValue)"
+        case .rebase(let target): "rebase:\(target.id)"
         case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
         }
     }
@@ -114,6 +116,8 @@ struct RepoSheetContent: View {
             RevertSheet(model: model, commit: commit, onDismiss: dismiss)
         case .reset(let commit, let mode):
             ResetSheet(model: model, targetCommit: commit, initialMode: mode, onDismiss: dismiss)
+        case .rebase(let target):
+            RebaseSheet(model: model, target: target, onDismiss: dismiss)
         case .discard(let changes):
             DiscardSheet(
                 changes: changes,

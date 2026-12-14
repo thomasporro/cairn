@@ -454,7 +454,13 @@ Depends: S-026
 Screens: rebase-sheet
 Acceptance:
 - [unit] `--autostash` option matches C#.
-Status: todo
+UX:
+- Flow: right-click a Branch in sidebar ("Rebase <current> onto <branch>…") or Commit in History ("Rebase <current> onto Here…") -> configure Auto-stash (--autostash) and Bypass hooks (--no-verify) -> click Rebase -> reloads History or switches to Local Changes if conflicts occur
+- Surface: sheet (RebaseSheet) routed through RepoSheet.rebase(RebaseTarget)
+- States: Auto-stash defaults on; spinner while running; routes to Local Changes banner on conflict; inline error on failure
+- Words: "Rebase", "Branch", "Onto", "Auto-stash local changes", "Bypass hooks", "Cancel"
+- Access: labeled controls, Return starts rebase, Escape cancels, tooltips showing git flags
+Status: done
 
 ### S-029 Interactive rebase
 As the user, I reorder, squash, fixup, reword or drop commits from a list, then start the rebase.

@@ -67,6 +67,9 @@ struct HistoryView: View {
                                             Button("Reset \(current.name) to Here…") {
                                                 model.activeSheet = .reset(commit)
                                             }
+                                            Button("Rebase \(current.name) onto Here…") {
+                                                model.activeSheet = .rebase(.commit(commit))
+                                            }
                                         }
                                     }
                                 }
