@@ -540,7 +540,8 @@ Depends: S-003
 Screens: compare
 Acceptance:
 - [self] Swap button reverses the direction.
-Status: todo
+Note: History context menu: Compare with Selected / HEAD / Working Tree. Swap direction checked in `CompareRevisionsTests`.
+Status: done
 
 ### S-036 Browse files at a revision
 As the user, I browse the file tree of a commit and view a file's content as it was.

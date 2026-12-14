@@ -19,6 +19,7 @@ enum Snapshot {
         "command-palette-sheet",
         "blame-sheet",
         "file-history-sheet",
+        "compare-sheet",
         "history",
         "history-filtered",
         "history-search",
@@ -179,6 +180,12 @@ enum Snapshot {
         switch page {
         case "welcome":
             model.closeRepository()
+
+        case "compare-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            if let oldest = model.commits.last, let newest = model.commits.first {
+                model.activeSheet = .compare(start: oldest.id, end: newest.id)
+            }
 
         case "file-history-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

@@ -56,6 +56,20 @@ struct HistoryView: View {
                                             model.activeSheet = .createTag(commit)
                                         }
                                         Divider()
+                                        if let selected = model.selectedCommit, selected != commit.id {
+                                            Button("Compare with Selected") {
+                                                model.activeSheet = .compare(start: selected, end: commit.id)
+                                            }
+                                        }
+                                        if let head = model.commits.first(where: \.isCurrentHead), head.id != commit.id {
+                                            Button("Compare with HEAD") {
+                                                model.activeSheet = .compare(start: commit.id, end: head.id)
+                                            }
+                                        }
+                                        Button("Compare with Working Tree") {
+                                            model.activeSheet = .compare(start: commit.id, end: "")
+                                        }
+                                        Divider()
                                         Button("Cherry-Pick…") {
                                             model.activeSheet = .cherryPick([commit])
                                         }

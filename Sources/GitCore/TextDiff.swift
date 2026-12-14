@@ -224,7 +224,7 @@ public enum TextDiffCommand {
             result.append(file.path)
 
         case .revisions(let base, let target, let file):
-            result += [base, target, "--"]
+            result += CompareRevisions.revisionArgs(start: base, end: target) + ["--"]
             if !file.originalPath.isEmpty {
                 result.append(file.originalPath)
             }
