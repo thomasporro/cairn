@@ -591,7 +591,8 @@ Ref: Commands/Init.cs, ViewModels/Init.cs
 Screens: init-sheet
 Acceptance:
 - [self] After init, repo opens with an empty history.
-Status: todo
+Note: Open Repository runs `rev-parse --show-toplevel` first; a subfolder opens its repo root, a plain folder shows the init sheet.
+Status: done
 
 ### S-041 Organize welcome page into groups
 As the user, I group repos into folders, rename, move and delete entries, and scan a folder for repos.
