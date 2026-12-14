@@ -267,7 +267,13 @@ Acceptance:
 - [unit] `feature/a`, `feature/b` group under a `feature` folder.
 - [snap] Ahead ↑ / behind ↓ counts next to tracking branches.
 - [unit] Folder expand state survives a restart.
-Status: todo
+UX:
+- Flow: open Repository -> sidebar Local and Remote sections group slash-separated branches into expandable folders and group remote branches under each Remote -> toggle folders (persisted per Repository across restarts)
+- Surface: hierarchical sidebar tree (`DisclosureGroup` rows inside the sidebar)
+- States: folders sort before leaf branches with branch count; folder containing the current branch expands automatically; upstream gone shows muted warning badge; expanded state persists per repo
+- Words: sections "Local", "Remote", badges "↑N" / "↓N" with tooltip "N ahead / M behind upstream"
+- Access: folders toggle via keyboard arrows/Return; ahead/behind badges expose VoiceOver labels
+Status: done
 
 ### S-017 Tags
 As the user, I see tags in the sidebar, create a tag on a commit, push and delete it.

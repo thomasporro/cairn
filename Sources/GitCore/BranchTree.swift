@@ -1,0 +1,227 @@
+import Foundation
+
+/// Hierarchical sidebar tree node for local and remote branches (ported from `ViewModels/BranchTreeNode.cs`).
+public struct BranchTreeNode: Identifiable, Hashable, Sendable {
+    public enum Kind: Hashable, Sendable {
+        case folder(count: Int)
+        case remote(Remote, count: Int)
+        case branch(Branch)
+    }
+
+    public let name: String
+    public let path: String
+    public let kind: Kind
+    public let children: [BranchTreeNode]
+
+    public var id: String { path }
+
+    public var branch: Branch? {
+        if case .branch(let b) = kind { return b }
+        return nil
+    }
+
+    public var remote: Remote? {
+        if case .remote(let r, _) = kind { return r }
+        return nil
+    }
+
+    public var isFolderLike: Bool {
+        switch kind {
+        case .folder, .remote: true
+        case .branch: false
+        }
+    }
+
+    public var count: Int {
+        switch kind {
+        case .folder(let c), .remote(_, let c): c
+        case .branch: 0
+        }
+    }
+}
+
+public enum BranchTree {
+    public struct Result: Sendable {
+        public let locals: [BranchTreeNode]
+        public let remotes: [BranchTreeNode]
+        public let autoExpandedPaths: Set<String>
+    }
+
+    private final class MutableNode {
+        let name: String
+        let path: String
+        var remote: Remote?
+        var branch: Branch?
+        var count = 0
+        var children: [MutableNode] = []
+
+        init(name: String, path: String, remote: Remote? = nil, branch: Branch? = nil) {
+            self.name = name
+            self.path = path
+            self.remote = remote
+            self.branch = branch
+        }
+
+        func freeze() -> BranchTreeNode {
+            let sortedChildren = children.sorted { lhs, rhs in
+                let lhsIsBranch = lhs.branch != nil
+                let rhsIsBranch = rhs.branch != nil
+                if lhsIsBranch != rhsIsBranch {
+                    return !lhsIsBranch
+                }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }.map { $0.freeze() }
+
+            let kind: BranchTreeNode.Kind
+            if let branch {
+                kind = .branch(branch)
+            } else if let remote {
+                kind = .remote(remote, count: count)
+            } else {
+                kind = .folder(count: count)
+            }
+
+            return BranchTreeNode(name: name, path: path, kind: kind, children: sortedChildren)
+        }
+    }
+
+    public static func build(branches: [Branch], remotes: [Remote]) -> Result {
+        var localRoots: [MutableNode] = []
+        var remoteRoots: [MutableNode] = []
+        var foldersByPath: [String: MutableNode] = [:]
+        var autoExpanded = Set<String>()
+
+        for remote in remotes {
+            let path = "refs/remotes/\(remote.name)"
+            let node = MutableNode(name: remote.name, path: path, remote: remote)
+            foldersByPath[path] = node
+            remoteRoots.append(node)
+        }
+
+        func insertBranch(_ branch: Branch, displayName: String, prefix: String, into roots: inout [MutableNode]) {
+            let parts = displayName.split(separator: "/").map(String.init)
+            let fullPath = "\(prefix)/\(displayName)"
+
+            guard parts.count > 1 else {
+                roots.append(MutableNode(name: displayName, path: fullPath, branch: branch))
+                return
+            }
+
+            var currentFolder: MutableNode?
+            var accum = ""
+            for folderName in parts.dropLast() {
+                accum = accum.isEmpty ? folderName : "\(accum)/\(folderName)"
+                let folderPath = "\(prefix)/\(accum)"
+                if branch.isCurrent {
+                    autoExpanded.insert(folderPath)
+                }
+
+                if let existing = foldersByPath[folderPath] {
+                    existing.count += 1
+                    currentFolder = existing
+                } else {
+                    let folder = MutableNode(name: folderName, path: folderPath)
+                    folder.count = 1
+                    foldersByPath[folderPath] = folder
+                    if let parent = currentFolder {
+                        parent.children.append(folder)
+                    } else {
+                        roots.append(folder)
+                    }
+                    currentFolder = folder
+                }
+            }
+
+            let leaf = MutableNode(name: parts.last ?? displayName, path: fullPath, branch: branch)
+            currentFolder?.children.append(leaf)
+        }
+
+        for branch in branches {
+            if branch.isLocal {
+                insertBranch(branch, displayName: branch.name, prefix: "refs/heads", into: &localRoots)
+            } else if let pair = branch.remoteAndBranch {
+                let remotePath = "refs/remotes/\(pair.remote)"
+                if let remoteNode = foldersByPath[remotePath] {
+                    remoteNode.count += 1
+                    insertBranch(branch, displayName: pair.branch, prefix: remotePath, into: &remoteNode.children)
+                } else {
+                    let node = MutableNode(name: pair.remote, path: remotePath, remote: Remote(name: pair.remote, url: ""))
+                    node.count = 1
+                    foldersByPath[remotePath] = node
+                    remoteRoots.append(node)
+                    insertBranch(branch, displayName: pair.branch, prefix: remotePath, into: &node.children)
+                }
+            }
+        }
+
+        let sortedLocals = localRoots.sorted { lhs, rhs in
+            let lhsIsBranch = lhs.branch != nil
+            let rhsIsBranch = rhs.branch != nil
+            if lhsIsBranch != rhsIsBranch {
+                return !lhsIsBranch
+            }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }.map { $0.freeze() }
+
+        let sortedRemotes = remoteRoots.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }.map { $0.freeze() }
+
+        return Result(locals: sortedLocals, remotes: sortedRemotes, autoExpandedPaths: autoExpanded)
+    }
+}
+
+/// Persisted per-repository sidebar expand states and history filter preferences.
+public struct RepoUIState: Codable, Equatable, Sendable {
+    public var expandedNodes: Set<String>
+    public var includedRefs: Set<String>
+    public var excludedRefs: Set<String>
+
+    public init(
+        expandedNodes: Set<String> = [],
+        includedRefs: Set<String> = [],
+        excludedRefs: Set<String> = []
+    ) {
+        self.expandedNodes = expandedNodes
+        self.includedRefs = includedRefs
+        self.excludedRefs = excludedRefs
+    }
+}
+
+public struct RepoUIStateStore: Sendable {
+    public let fileURL: URL
+
+    public static var defaultFileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
+        return base
+            .appendingPathComponent("SourceGit", isDirectory: true)
+            .appendingPathComponent("repo-ui-states.json")
+    }
+
+    public init(fileURL: URL = RepoUIStateStore.defaultFileURL) {
+        self.fileURL = fileURL
+    }
+
+    public func load(for repoPath: String) -> RepoUIState {
+        let key = RepositoryEntry.normalize(repoPath)
+        return loadAll()[key] ?? RepoUIState()
+    }
+
+    public func save(_ state: RepoUIState, for repoPath: String) throws {
+        let key = RepositoryEntry.normalize(repoPath)
+        var all = loadAll()
+        all[key] = state
+        let dir = fileURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(all)
+        try data.write(to: fileURL, options: .atomic)
+    }
+
+    private func loadAll() -> [String: RepoUIState] {
+        guard let data = try? Data(contentsOf: fileURL) else { return [:] }
+        return (try? JSONDecoder().decode([String: RepoUIState].self, from: data)) ?? [:]
+    }
+}

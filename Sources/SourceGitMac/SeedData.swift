@@ -116,6 +116,8 @@ enum SeedData {
             _ = try await Git.run(["add", "-A"], in: rootRepoURL)
             let commitMsg = "Document M1 design tokens in changelog (#42)\n\nSummarizes the SwiftUI token migration and commit graph lanes.\nCloses #42."
             _ = try await Git.run(["commit", "-m", commitMsg], in: rootRepoURL)
+            // Add a second feature branch so sidebar demonstrates the `feature` folder grouping (2)
+            _ = try await Git.run(["branch", "feature/graph-lanes", "HEAD~1"], in: rootRepoURL)
 
             // Staged change
             let readmeV2 = """

@@ -1,6 +1,7 @@
 import Foundation
 import GitCore
 import Observation
+import SwiftUI
 
 enum SidebarSelection: Hashable {
     case localChanges
@@ -16,6 +17,7 @@ struct SelectedChangeTarget: Equatable {
 @MainActor @Observable
 final class RepoModel {
     private let recentStore: RecentRepositoryStore
+    private let uiStateStore: RepoUIStateStore
     private var watcher: RepoWatcher?
 
     var recentRepositories: [RepositoryEntry] = []
@@ -23,6 +25,9 @@ final class RepoModel {
     var sidebarSelection: SidebarSelection? = .allBranches
 
     var branches: [Branch] = []
+    var localBranchTree: [BranchTreeNode] = []
+    var remoteBranchTree: [BranchTreeNode] = []
+    var uiState = RepoUIState()
     var remotes: [Remote] = []
     var commits: [Commit] = []
     var commitGraph: CommitGraph = .empty
@@ -69,13 +74,18 @@ final class RepoModel {
         return false
     }
 
-    init(recentStore: RecentRepositoryStore? = nil) {
+    init(recentStore: RecentRepositoryStore? = nil, uiStateStore: RepoUIStateStore? = nil) {
         if let recentStore {
             self.recentStore = recentStore
+            self.uiStateStore = uiStateStore ?? RepoUIStateStore()
         } else if let overridePath = ProcessInfo.processInfo.environment["APP_STORE"], !overridePath.isEmpty {
-            self.recentStore = RecentRepositoryStore(fileURL: URL(fileURLWithPath: overridePath))
+            let storeURL = URL(fileURLWithPath: overridePath)
+            self.recentStore = RecentRepositoryStore(fileURL: storeURL)
+            let stateURL = storeURL.deletingLastPathComponent().appendingPathComponent("SourceGit-test-ui-states.json")
+            self.uiStateStore = uiStateStore ?? RepoUIStateStore(fileURL: stateURL)
         } else {
             self.recentStore = RecentRepositoryStore()
+            self.uiStateStore = uiStateStore ?? RepoUIStateStore()
         }
         self.recentRepositories = self.recentStore.load()
     }
@@ -146,6 +156,7 @@ final class RepoModel {
         stopWatcher()
         sidebarSelection = .allBranches
         url = normalized
+        uiState = uiStateStore.load(for: normalized.path)
         if let updated = try? recentStore.recordOpen(normalized) {
             recentRepositories = updated
         } else {
@@ -159,6 +170,9 @@ final class RepoModel {
         stopWatcher()
         url = nil
         branches = []
+        localBranchTree = []
+        remoteBranchTree = []
+        uiState = RepoUIState()
         remotes = []
         commits = []
         commitGraph = .empty
@@ -204,6 +218,7 @@ final class RepoModel {
             guard !Task.isCancelled else { return }
             branches = Branches.parse(branchText)
             remotes = Remotes.parse(remoteText)
+            rebuildBranchTree()
             commits = Log.parse(log)
             commitGraph = CommitGraph.generate(commits: commits)
             issueTrackerRules = rules
@@ -244,6 +259,43 @@ final class RepoModel {
             localChangesError = nil
         } catch {
             localChangesError = "\(error)"
+        }
+    }
+
+    func expandedBinding(for nodePath: String) -> Binding<Bool> {
+        Binding(
+            get: { self.uiState.expandedNodes.contains(nodePath) },
+            set: { isExpanded in
+                if isExpanded {
+                    self.uiState.expandedNodes.insert(nodePath)
+                } else {
+                    self.uiState.expandedNodes.remove(nodePath)
+                }
+                self.persistUIState()
+            }
+        )
+    }
+
+    func persistUIState() {
+        guard let url else { return }
+        try? uiStateStore.save(uiState, for: url.path)
+    }
+
+    private func rebuildBranchTree() {
+        let built = BranchTree.build(branches: branches, remotes: remotes)
+        localBranchTree = built.locals
+        remoteBranchTree = built.remotes
+        if !built.autoExpandedPaths.isEmpty {
+            uiState.expandedNodes.formUnion(built.autoExpandedPaths)
+        }
+        // Auto-expand first remote root on initial open when nothing is saved yet
+        if uiState.expandedNodes.isEmpty {
+            for r in built.remotes {
+                uiState.expandedNodes.insert(r.path)
+            }
+            for l in built.locals where l.isFolderLike {
+                uiState.expandedNodes.insert(l.path)
+            }
         }
     }
 
