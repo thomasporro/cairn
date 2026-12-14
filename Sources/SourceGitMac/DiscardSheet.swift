@@ -15,11 +15,11 @@ struct DiscardSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.lg) {
+            HStack(spacing: Space.md) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.title2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(SemanticColor.warning)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.headline)
@@ -28,8 +28,9 @@ struct DiscardSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .gridProbe("discardHeader", area: "discardSheet")
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(changes.prefix(Self.maxListedFiles)) { change in
                     Text(change.path)
                         .font(.system(.caption, design: .monospaced))
@@ -44,11 +45,16 @@ struct DiscardSheet: View {
                         .padding(.top, 2)
                 }
             }
-            .padding(10)
+            .padding(Space.md)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+            .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
+                    .strokeBorder(Surface.hairline, lineWidth: 1)
+            )
+            .gridProbe("discardList", area: "discardSheet")
 
-            HStack {
+            HStack(spacing: Space.sm) {
                 Spacer()
                 Button("Discard", role: .destructive) {
                     onDiscard()
@@ -58,9 +64,12 @@ struct DiscardSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
             }
+            .gridProbe("discardActions", area: "discardSheet")
         }
-        .padding(20)
-        .frame(width: 420)
+        .padding(Space.margin)
+        .frame(width: Layout.sheetWidth)
+        .gridArea("discardSheet", inset: Space.margin)
+        .noInitialFocus()
         .onExitCommand {
             onCancel()
         }

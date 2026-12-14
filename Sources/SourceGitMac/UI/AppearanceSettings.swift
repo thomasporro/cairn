@@ -1,0 +1,164 @@
+import SwiftUI
+
+/// Settings > Appearance: the accent color. Light and dark mode follow the Mac.
+struct AppearanceSettings: View {
+    @Bindable private var store = ThemeStore.shared
+
+    var body: some View {
+        Section {
+            AccentPreview()
+                .padding(.vertical, Space.xs)
+            LabeledContent("Accent color") {
+                VStack(alignment: .trailing, spacing: Space.xs) {
+                    HStack(spacing: Space.sm) {
+                        ForEach(Theme.all) { theme in
+                            AccentSwatch(theme: theme, selected: store.themeID == theme.id) {
+                                store.themeID = theme.id
+                            }
+                        }
+                    }
+                    Text(store.theme.name)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// A small sample SourceGit window in the chosen accent. It redraws as people pick a color.
+private struct AccentPreview: View {
+    private let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            content
+        }
+        .frame(height: 152)
+        .background(.background, in: shape)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(.separator, lineWidth: 1))
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview of the accent color")
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.xs) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Circle().fill(.quaternary).frame(width: Space.sm, height: Space.sm)
+                }
+            }
+            .padding(.leading, Space.xs)
+            .padding(.bottom, Space.sm)
+            sidebarRow("Local Changes", symbol: "square.and.pencil", selected: true)
+            sidebarRow("History", symbol: "square.stack.3d.up", selected: false)
+            sidebarRow("main", symbol: "arrow.triangle.branch", selected: false)
+            Spacer(minLength: 0)
+        }
+        .padding(Space.sm)
+        .frame(width: Layout.previewSidebarWidth)
+        .background(.background.secondary)
+    }
+
+    private func sidebarRow(_ title: String, symbol: String, selected: Bool) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.callout)
+            .lineLimit(1)
+            .foregroundStyle(selected ? Palette.onAccent : .primary)
+            .padding(.horizontal, Space.sm)
+            .frame(maxWidth: .infinity, minHeight: Space.xxl, alignment: .leading)
+            .background(selected ? Palette.accent : .clear,
+                        in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Local Changes").font(.headline)
+                Spacer()
+                Text("2 staged").font(.caption).foregroundStyle(Palette.accentText)
+            }
+            fileRow("ContentView.swift", staged: true)
+            fileRow("Theme.swift", staged: false, badge: "main")
+            Spacer(minLength: 0)
+            // Drawn, not real controls: the preview is a picture, and real
+            // controls turn gray when the window is not in front.
+            HStack {
+                Label("Commit", systemImage: "checkmark")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Palette.onAccent)
+                    .padding(.horizontal, Space.md)
+                    .frame(height: Space.xxl)
+                    .background(Palette.accent, in: Capsule())
+                Spacer()
+                Text("Amend").font(.caption).foregroundStyle(.secondary)
+                Capsule()
+                    .fill(Palette.accent)
+                    .frame(width: 28, height: Space.lg)
+                    .overlay(alignment: .trailing) {
+                        Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.2), radius: 1, y: 1)
+                    }
+            }
+        }
+        .padding(Space.md)
+    }
+
+    private func fileRow(_ title: String, staged: Bool, badge: String? = nil) -> some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: staged ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(staged ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+            Text(title)
+                .foregroundStyle(staged ? .secondary : .primary)
+                .lineLimit(1)
+            Spacer()
+            if let badge {
+                Text(badge)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Palette.accentText)
+                    .padding(.horizontal, Space.sm)
+                    .padding(.vertical, 2)
+                    .background(Surface.refFill, in: Capsule())
+            }
+        }
+        .font(.callout)
+    }
+}
+
+/// One color dot, like the accent row in System Settings.
+private struct AccentSwatch: View {
+    let theme: Theme
+    let selected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            Circle()
+                .fill(fill)
+                .frame(width: Space.lg, height: Space.lg)
+                .overlay {
+                    if selected {
+                        Circle().fill(theme.onAccent).frame(width: 6, height: 6) // grid: ok swatch dot
+                    }
+                }
+                .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(theme.name)
+        .accessibilityLabel(theme.name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var fill: AnyShapeStyle {
+        if let tint = theme.tint {
+            AnyShapeStyle(tint)
+        } else {
+            AnyShapeStyle(AngularGradient(colors: [.red, .orange, .yellow, .green, .blue, .purple, .pink, .red],
+                                          center: .center))
+        }
+    }
+}

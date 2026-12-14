@@ -18,11 +18,12 @@ enum AskpassRunner {
         alert.addButton(withTitle: "Continue")
         alert.addButton(withTitle: "Cancel")
 
+        let frame = NSRect(x: 0, y: 0, width: Layout.askpassFieldWidth, height: Layout.askpassFieldHeight)
         let field: NSTextField
         if parsed.isSecret {
-            field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+            field = NSSecureTextField(frame: frame)
         } else {
-            field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+            field = NSTextField(frame: frame)
         }
         field.placeholderString = parsed.isSecret ? "Password or passphrase" : "Username"
         field.setAccessibilityLabel(parsed.message)

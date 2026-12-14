@@ -31,17 +31,19 @@ struct PullSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.lg) {
             Text("Pull")
                 .font(.headline)
+                .gridProbe("pullTitle", area: "pullSheet")
 
             if !hasUpstream {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: "info.circle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SemanticColor.warning)
                     Text("This branch has no upstream.")
                         .font(.caption)
                 }
+                .gridProbe("pullUpstreamNotice", area: "pullSheet")
             }
 
             Form {
@@ -80,9 +82,11 @@ struct PullSheet: View {
                 }
             }
             .formStyle(.grouped)
+            .fitsContent()
+            .gridProbe("pullForm", area: "pullSheet")
 
             if isRunning {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     ProgressView()
                         .controlSize(.small)
                     Text(lastOutput.isEmpty ? "Pulling…" : lastOutput)
@@ -91,20 +95,22 @@ struct PullSheet: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
+                .gridProbe("pullProgress", area: "pullSheet")
             }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(SemanticColor.error)
                     Text(errorMessage)
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(SemanticColor.error)
                         .textSelection(.enabled)
                 }
+                .gridProbe("pullError", area: "pullSheet")
             }
 
-            HStack {
+            HStack(spacing: Space.sm) {
                 Spacer()
                 Button("Cancel", role: .cancel) {
                     cancel()
@@ -118,9 +124,12 @@ struct PullSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || selectedRemote.isEmpty || selectedRemoteBranch.isEmpty)
             }
+            .gridProbe("pullActions", area: "pullSheet")
         }
-        .padding(20)
-        .frame(width: 460)
+        .padding(Space.margin)
+        .frame(width: Layout.sheetWidth)
+        .gridArea("pullSheet", inset: Space.margin)
+        .noInitialFocus()
         .onAppear {
             initializeSelection()
         }

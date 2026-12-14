@@ -82,6 +82,8 @@ enum SourceGitLauncher {
 }
 
 struct SourceGitMacApp: App {
+    @State private var model = RepoModel()
+
     @FocusedValue(\.openRepositoryAction) private var openRepositoryAction
     @FocusedValue(\.showLocalChangesAction) private var showLocalChangesAction
     @FocusedValue(\.showHistoryAction) private var showHistoryAction
@@ -97,10 +99,19 @@ struct SourceGitMacApp: App {
 
     var body: some Scene {
         WindowGroup("SourceGit") {
-            ContentView()
+            ContentView(model: model)
+                .themed()
+                .overlay {
+                    if GridOverlay.enabled {
+                        GridOverlay()
+                    }
+                }
                 .onAppear { NSApplication.shared.activate() }
         }
+        .defaultSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight)
         .commands {
+            SidebarCommands()
+            ToolbarCommands()
             CommandGroup(after: .newItem) {
                 Button("Open Repository…") {
                     openRepositoryAction?()
@@ -141,6 +152,11 @@ struct SourceGitMacApp: App {
                 }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
             }
+        }
+
+        Settings {
+            SettingsView(model: model)
+                .themed()
         }
     }
 }

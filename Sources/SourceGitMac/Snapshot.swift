@@ -1,0 +1,211 @@
+import AppKit
+import GitCore
+import IOKit.pwr_mgt
+import SwiftUI
+
+/// Screenshot mode for agents.
+///   APP_STORE=/tmp/test.json APP_SEED=1 APP_SNAPSHOT=/tmp/shots ~/Applications/SourceGit.app/Contents/MacOS/SourceGit
+/// Writes <page>-light.png and <page>-dark.png plus <page>-<mode>-layout.json, then quits.
+/// APP_SNAPSHOT_PAGES=welcome,working-copy,settings limits the pages.
+/// Add APP_ACCENT=<id> to compare accent colors.
+@MainActor
+enum Snapshot {
+    private static var started = false
+
+    private static let allPages: [String] = [
+        "welcome",
+        "history",
+        "working-copy",
+        "diff-side-by-side",
+        "discard-sheet",
+        "fetch-sheet",
+        "pull-sheet",
+        "push-sheet",
+    ]
+
+    static func runIfRequested(model: RepoModel, openSettings: OpenSettingsAction) {
+        guard !started else { return }
+        let env = ProcessInfo.processInfo.environment
+        guard let dir = env["APP_SNAPSHOT"], !dir.isEmpty else { return }
+        started = true
+
+        guard RepoModel.isStoreOverridden else {
+            print("SNAPSHOT refused: set APP_STORE to a file in /tmp")
+            NSApp.terminate(nil)
+            return
+        }
+
+        let only = env["APP_SNAPSHOT_PAGES"].map { Set($0.split(separator: ",").map(String.init)) }
+
+        Task {
+            var activity: IOPMAssertionID = 0
+            IOPMAssertionDeclareUserActivity("Snapshots" as CFString, kIOPMUserActiveLocal, &activity)
+            var awake: IOPMAssertionID = 0
+            IOPMAssertionCreateWithName(
+                kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
+                IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                "Snapshots" as CFString,
+                &awake
+            )
+
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+
+            let seedRepoURL = await SeedData.prepareIfRequested()
+            model.recentRepositories = RecentRepositoryStore(
+                fileURL: URL(fileURLWithPath: env["APP_STORE"]!)
+            ).load()
+
+            try? await Task.sleep(for: .seconds(1.2))
+            if let main = NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) {
+                main.setContentSize(NSSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight))
+                main.center()
+            }
+
+            for mode in ["light", "dark"] {
+                NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+
+                for page in allPages where only?.contains(page) ?? true {
+                    await prepare(page: page, model: model, seedRepoURL: seedRepoURL)
+                    try? await Task.sleep(for: .seconds(0.9))
+                    let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+                    let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
+                    await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
+                    dismissSheets(model: model)
+                    try? await Task.sleep(for: .seconds(0.25))
+                }
+            }
+
+            if only == nil || only?.contains("settings") == true {
+                let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+                openSettings()
+                try? await Task.sleep(for: .seconds(0.9))
+                for mode in ["light", "dark"] {
+                    NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+                    for tab in SettingsTab.allCases {
+                        model.settingsTab = tab
+                        try? await Task.sleep(for: .seconds(0.7))
+                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                        await capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
+                    }
+                }
+            }
+
+            print("SNAPSHOT done \(dir)")
+            for window in NSApp.windows {
+                if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
+    private static func dismissSheets(model: RepoModel) {
+        model.pendingDiscardChanges = nil
+        model.showFetchSheet = false
+        model.showPullSheet = false
+        model.showPushSheet = false
+    }
+
+    private static func ensureRepoOpen(model: RepoModel, seedRepoURL: URL?) async {
+        guard let seedRepoURL else { return }
+        if model.url != seedRepoURL {
+            model.openRepository(seedRepoURL)
+            await model.reload()
+        }
+    }
+
+    private static func prepare(page: String, model: RepoModel, seedRepoURL: URL?) async {
+        dismissSheets(model: model)
+
+        switch page {
+        case "welcome":
+            model.closeRepository()
+
+        case "history":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.diffSideBySide = false
+            await model.reload()
+            if let firstCommit = model.commits.first {
+                model.selectedCommit = firstCommit.id
+                await model.loadFiles()
+            }
+
+        case "working-copy":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            model.diffSideBySide = false
+            await model.loadLocalChanges()
+            if let modified = model.unstaged.first(where: { $0.path.hasSuffix("AppConfig.swift") }) ?? model.unstaged.first {
+                model.selectUnstaged([modified.id])
+            }
+            model.commitMessage = "Add design tokens for M1 views"
+
+        case "diff-side-by-side":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            model.diffSideBySide = true
+            await model.loadLocalChanges()
+            if let modified = model.unstaged.first(where: { $0.path.hasSuffix("AppConfig.swift") }) ?? model.unstaged.first {
+                model.selectUnstaged([modified.id])
+            }
+            model.commitMessage = "Add design tokens for M1 views"
+
+        case "discard-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            await model.loadLocalChanges()
+            model.pendingDiscardChanges = model.unstaged
+
+        case "fetch-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.showFetchSheet = true
+
+        case "pull-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.showPullSheet = true
+
+        case "push-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.showPushSheet = true
+
+        default:
+            break
+        }
+    }
+
+    private static func capture(to path: String, window: NSWindow? = nil) async {
+        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+        guard let window = window ?? NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) else {
+            print("SNAPSHOT no window")
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        try? await Task.sleep(for: .milliseconds(250))
+        let size = window.contentView?.bounds.size ?? .zero
+        GridProbes.shared.write(to: path.replacingOccurrences(of: ".png", with: "-layout.json"), window: size)
+        try? FileManager.default.removeItem(atPath: path)
+        for _ in 1...3 {
+            let shot = Process()
+            shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            shot.arguments = ["-x", "-o", "-l", String(window.windowNumber), path]
+            try? shot.run()
+            shot.waitUntilExit()
+            if FileManager.default.fileExists(atPath: path) {
+                print("SNAPSHOT \(path)")
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard let view = window.contentView?.superview ?? window.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        if let data = rep.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: path))
+            print("SNAPSHOT \(path) (fallback: no Screen Recording permission, sidebars and glass are blank)")
+        }
+    }
+}

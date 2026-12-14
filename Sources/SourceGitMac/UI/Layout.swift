@@ -1,0 +1,58 @@
+import CoreGraphics
+
+/// Shared column, sheet, and control widths on the 4 pt grid.
+enum Layout {
+    // Main window
+    static let windowMinWidth: CGFloat = 1120
+    static let windowMinHeight: CGFloat = 640
+    static let windowDefaultWidth: CGFloat = 1280
+    static let windowDefaultHeight: CGFloat = 800
+
+    // Split view columns
+    static let sidebarMin: CGFloat = 180
+    static let sidebarIdeal: CGFloat = 208
+    static let localChangesMin: CGFloat = 260
+    static let localChangesIdeal: CGFloat = 320
+    static let historyMin: CGFloat = 460
+    static let historyIdeal: CGFloat = 560
+    static let detailMin: CGFloat = 400
+    static let detailIdeal: CGFloat = 512
+
+    // Detail split heights
+    static let sectionListMinHeight: CGFloat = 100
+    static let commitFilesMinHeight: CGFloat = 120
+    static let commitFilesIdealHeight: CGFloat = 180
+    static let commitFilesMaxHeight: CGFloat = 280
+    static let commitDiffMinHeight: CGFloat = 240
+    static let commitEditorMinHeight: CGFloat = 72
+    static let commitEditorMaxHeight: CGFloat = 120
+
+    // Sheets and windows (layout-grid rule: 360, 480, or 640 wide)
+    static let compactSheetWidth: CGFloat = 360
+    static let sheetWidth: CGFloat = 480
+    static let wideSheetWidth: CGFloat = 640
+    static let settingsWidth: CGFloat = 520
+    static let welcomeMaxWidth: CGFloat = 720
+    static let previewSidebarWidth: CGFloat = 156
+
+    // History table columns
+    static let subjectColumnMin: CGFloat = 180
+    static let subjectColumnIdeal: CGFloat = 240
+    static let authorColumnMin: CGFloat = 80
+    static let authorColumnIdeal: CGFloat = 100
+    static let dateColumnMin: CGFloat = 96
+    static let dateColumnIdeal: CGFloat = 116
+    static let shaColumnWidth: CGFloat = 76
+
+    // Diff & list metrics
+    static let diffMinWidth: CGFloat = 480
+    static let diffGutterWidth: CGFloat = 16
+    static let diffLineNumberCharWidth: CGFloat = 8
+    static let diffLineNumberPadding: CGFloat = 8
+    static let statusBadgeSize: CGFloat = 16
+    static let welcomeIconWidth: CGFloat = 20
+
+    // Askpass modal input
+    static let askpassFieldWidth: CGFloat = 300
+    static let askpassFieldHeight: CGFloat = 24
+}

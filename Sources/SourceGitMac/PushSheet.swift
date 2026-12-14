@@ -24,9 +24,10 @@ struct PushSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.lg) {
             Text("Push")
                 .font(.headline)
+                .gridProbe("pushTitle", area: "pushSheet")
 
             Form {
                 Picker("Local Branch", selection: $selectedLocalBranch) {
@@ -55,20 +56,22 @@ struct PushSheet: View {
                 Toggle("Push all tags", isOn: $pushAllTags)
                     .disabled(isRunning)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Toggle("Force push (with lease)", isOn: $forceWithLease)
                         .disabled(isRunning)
                     if forceWithLease {
                         Label("Warning: Force push rewrites remote history.", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(SemanticColor.warning)
                     }
                 }
             }
             .formStyle(.grouped)
+            .fitsContent()
+            .gridProbe("pushForm", area: "pushSheet")
 
             if isRunning {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     ProgressView()
                         .controlSize(.small)
                     Text(lastOutput.isEmpty ? "Pushing…" : lastOutput)
@@ -77,12 +80,13 @@ struct PushSheet: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
+                .gridProbe("pushProgress", area: "pushSheet")
             }
 
             if isRejected {
-                HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .center, spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(SemanticColor.warning)
                     Text("Remote has commits you don't have. Pull first, or force push.")
                         .font(.caption)
                     Spacer()
@@ -91,22 +95,24 @@ struct PushSheet: View {
                     }
                     .controlSize(.small)
                 }
-                .padding(8)
-                .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                .padding(Space.sm)
+                .background(Surface.warningFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                .gridProbe("pushRejected", area: "pushSheet")
             }
 
             if let errorMessage, !isRejected {
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(SemanticColor.error)
                     Text(errorMessage)
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(SemanticColor.error)
                         .textSelection(.enabled)
                 }
+                .gridProbe("pushError", area: "pushSheet")
             }
 
-            HStack {
+            HStack(spacing: Space.sm) {
                 Spacer()
                 Button("Cancel", role: .cancel) {
                     cancel()
@@ -120,9 +126,12 @@ struct PushSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || selectedLocalBranch.isEmpty || selectedRemote.isEmpty || remoteBranch.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            .gridProbe("pushActions", area: "pushSheet")
         }
-        .padding(20)
-        .frame(width: 460)
+        .padding(Space.margin)
+        .frame(width: Layout.sheetWidth)
+        .gridArea("pushSheet", inset: Space.margin)
+        .noInitialFocus()
         .onAppear {
             if selectedLocalBranch.isEmpty {
                 selectedLocalBranch = model.currentBranch?.name ?? localBranches.first?.name ?? ""

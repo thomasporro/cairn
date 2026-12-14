@@ -4,10 +4,10 @@ import SwiftUI
 struct DiffView: View {
     let target: DiffTarget?
     let repoURL: URL?
+    @Binding var sideBySide: Bool
 
     @State private var result: DiffResult?
     @State private var showLoading = false
-    @State private var sideBySide = false
     @State private var showWhitespaceChanges = true
     @State private var allowLarge = false
 
@@ -43,19 +43,20 @@ struct DiffView: View {
     }
 
     private func header(for target: DiffTarget) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Text(target.title)
                 .font(.headline)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(target.title)
+                .gridProbe("diffTitle", area: "diffHeader", edge: nil)
 
             if let textDiff = result?.textDiff {
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Text("+\(textDiff.addedLines)")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(SemanticColor.added)
                     Text("-\(textDiff.deletedLines)")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(SemanticColor.deleted)
                 }
                 .font(.caption.monospacedDigit())
             }
@@ -78,9 +79,10 @@ struct DiffView: View {
             .help("Show changes side by side")
             .accessibilityLabel("Show changes side by side")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, Space.sm)
         .background(.bar)
+        .gridArea("diffHeader", inset: Space.md)
     }
 
     @ViewBuilder
@@ -161,20 +163,25 @@ private struct UnifiedDiffBody: View {
 
     private var lineNumberWidth: CGFloat {
         let digits = max(3, String(diff.maxLineNumber).count)
-        return CGFloat(digits) * 8 + 10
+        return CGFloat(digits) * Layout.diffLineNumberCharWidth + Layout.diffLineNumberPadding
     }
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(diff.lines) { line in
-                    UnifiedDiffLineRow(line: line, lineNumberWidth: lineNumberWidth)
+        GeometryReader { geo in
+            ScrollView([.vertical, .horizontal]) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(diff.lines) { line in
+                        UnifiedDiffLineRow(line: line, lineNumberWidth: lineNumberWidth)
+                    }
                 }
+                .frame(minWidth: max(geo.size.width, Layout.diffMinWidth),
+                       minHeight: geo.size.height,
+                       alignment: .topLeading)
             }
-            .frame(minWidth: 600, maxWidth: .infinity, alignment: .leading)
+            .defaultScrollAnchor(.topLeading)
         }
         .textSelection(.enabled)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(Surface.editor)
     }
 }
 
@@ -186,29 +193,31 @@ private struct UnifiedDiffLineRow: View {
         HStack(spacing: 0) {
             Text(line.oldLineText)
                 .frame(width: lineNumberWidth, alignment: .trailing)
-                .padding(.trailing, 4)
+                .padding(.trailing, Space.xs)
                 .foregroundStyle(.secondary)
 
             Text(line.newLineText)
                 .frame(width: lineNumberWidth, alignment: .trailing)
-                .padding(.trailing, 6)
+                .padding(.trailing, Space.sm)
                 .foregroundStyle(.secondary)
 
             Text(line.gutterSymbol)
-                .frame(width: 14, alignment: .center)
+                .frame(width: Layout.diffGutterWidth, alignment: .center)
                 .foregroundStyle(gutterColor)
 
             Text(line.content.isEmpty ? " " : line.content)
                 .foregroundStyle(line.type == .indicator ? .secondary : .primary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
 
             if line.noNewLineEndOfFile {
                 Text("⏎ No newline at end of file")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .padding(.leading, 8)
+                    .padding(.leading, Space.sm)
             }
 
-            Spacer(minLength: 16)
+            Spacer(minLength: Space.lg)
         }
         .font(.system(.body, design: .monospaced))
         .padding(.vertical, 1)
@@ -217,17 +226,17 @@ private struct UnifiedDiffLineRow: View {
 
     private var gutterColor: Color {
         switch line.type {
-        case .added: .green
-        case .deleted: .red
+        case .added: SemanticColor.added
+        case .deleted: SemanticColor.deleted
         default: .secondary
         }
     }
 
     private var backgroundColor: Color {
         switch line.type {
-        case .added: Color.green.opacity(0.16)
-        case .deleted: Color.red.opacity(0.16)
-        case .indicator: Color.accentColor.opacity(0.1)
+        case .added: Surface.diffAddedFill
+        case .deleted: Surface.diffDeletedFill
+        case .indicator: Surface.diffIndicatorFill
         default: .clear
         }
     }
@@ -242,7 +251,7 @@ private struct SideBySideDiffBody: View {
 
     private var lineNumberWidth: CGFloat {
         let digits = max(3, String(diff.maxLineNumber).count)
-        return CGFloat(digits) * 8 + 8
+        return CGFloat(digits) * Layout.diffLineNumberCharWidth + Layout.diffLineNumberPadding
     }
 
     var body: some View {
@@ -254,11 +263,11 @@ private struct SideBySideDiffBody: View {
                             Text(row.old?.content ?? "")
                                 .font(.system(.body, design: .monospaced))
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, Space.sm)
                                 .padding(.vertical, 2)
                             Spacer()
                         }
-                        .background(Color.accentColor.opacity(0.1))
+                        .background(Surface.diffIndicatorFill)
                     } else {
                         HStack(spacing: 0) {
                             sideCell(line: row.old, isNewSide: false)
@@ -272,7 +281,7 @@ private struct SideBySideDiffBody: View {
             }
         }
         .textSelection(.enabled)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(Surface.editor)
     }
 
     private func sideCell(line: TextDiffLine?, isNewSide: Bool) -> some View {
@@ -280,11 +289,11 @@ private struct SideBySideDiffBody: View {
             let numText = line.map { isNewSide ? $0.newLineText : $0.oldLineText } ?? ""
             Text(numText)
                 .frame(width: lineNumberWidth, alignment: .trailing)
-                .padding(.trailing, 6)
+                .padding(.trailing, Space.sm)
                 .foregroundStyle(.secondary)
 
             Text(line?.gutterSymbol ?? "")
-                .frame(width: 14, alignment: .center)
+                .frame(width: Layout.diffGutterWidth, alignment: .center)
                 .foregroundStyle(gutterColor(for: line?.type))
 
             Text((line?.content).flatMap { $0.isEmpty ? " " : $0 } ?? " ")
@@ -295,11 +304,11 @@ private struct SideBySideDiffBody: View {
                 Text("⏎")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .padding(.leading, 4)
+                    .padding(.leading, Space.xs)
                     .help("No newline at end of file")
             }
 
-            Spacer(minLength: 4)
+            Spacer(minLength: Space.xs)
         }
         .font(.system(.body, design: .monospaced))
         .padding(.vertical, 1)
@@ -308,17 +317,17 @@ private struct SideBySideDiffBody: View {
 
     private func gutterColor(for type: TextDiffLineType?) -> Color {
         switch type {
-        case .added: .green
-        case .deleted: .red
+        case .added: SemanticColor.added
+        case .deleted: SemanticColor.deleted
         default: .secondary
         }
     }
 
     private func cellBackground(for type: TextDiffLineType?) -> Color {
         switch type {
-        case .added: Color.green.opacity(0.16)
-        case .deleted: Color.red.opacity(0.16)
-        case nil, .some(.none): Color.secondary.opacity(0.06)
+        case .added: Surface.diffAddedFill
+        case .deleted: Surface.diffDeletedFill
+        case nil, .some(.none): Surface.diffEmptyFill
         default: .clear
         }
     }
