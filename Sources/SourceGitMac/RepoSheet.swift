@@ -35,6 +35,7 @@ enum RepoSheet: Identifiable {
     case addSubmodule
     case removeSubmodule(Submodule)
     case addWorktree
+    case commandLog
     case removeWorktree(Worktree)
 
     var id: String {
@@ -70,6 +71,7 @@ enum RepoSheet: Identifiable {
         case .addSubmodule: "addSubmodule"
         case .removeSubmodule(let submodule): "removeSubmodule:\(submodule.path)"
         case .addWorktree: "addWorktree"
+        case .commandLog: "commandLog"
         case .removeWorktree(let worktree): "removeWorktree:\(worktree.path)"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
@@ -148,6 +150,8 @@ struct RepoSheetContent: View {
             RemoveSubmoduleSheet(model: model, submodule: submodule, onDismiss: dismiss)
         case .addWorktree:
             AddWorktreeSheet(model: model, onDismiss: dismiss)
+        case .commandLog:
+            CommandLogSheet(model: model, onDismiss: dismiss)
         case .removeWorktree(let worktree):
             RemoveWorktreeSheet(model: model, worktree: worktree, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):

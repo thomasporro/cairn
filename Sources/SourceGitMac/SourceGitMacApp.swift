@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.setActivationPolicy(.regular)
         AppSettings.shared.applyTheme()
+        _ = CommandLogFeed.shared
         NSApp.activate()
     }
 
@@ -283,6 +284,8 @@ struct SourceGitMacApp: App {
                 Divider()
 
                 Button("Repository Settings…") { launcher.active.activeSheet = .repositorySettings }
+                    .disabled(launcher.active.url == nil)
+                Button("Command Log") { launcher.active.activeSheet = .commandLog }
                     .disabled(launcher.active.url == nil)
                 Button("Reveal in Finder") {
                     if let url = launcher.active.url { NSWorkspace.shared.open(url) }

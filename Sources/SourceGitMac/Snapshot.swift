@@ -25,6 +25,7 @@ enum Snapshot {
         "file-history-sheet",
         "compare-sheet",
         "repo-settings-sheet",
+        "command-log-sheet",
         "revision-files",
         "image-diff",
         "image-diff-swipe",
@@ -114,6 +115,7 @@ enum Snapshot {
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "init-sheet" { await checkInit() }
                     if page == "submodules" { await checkOpenSubmodule(model: model) }
+                    if page == "command-log-sheet" { checkCommandLog(model: model) }
                     if page == "blame-sheet", let target = model.commits.last {
                         // Blame prints abbreviated SHAs; clicking one must select the full commit in History.
                         model.sidebarSelection = .stashes
@@ -205,6 +207,15 @@ enum Snapshot {
         print("SELF opening a submodule opens it as a repo: \(ok ? "PASS" : "FAIL") [\(statuses)]")
         if opened !== model, let index = launcher.pages.firstIndex(where: { $0 === opened }) { launcher.close(at: index) }
         if let index = launcher.pages.firstIndex(where: { $0 === model }) { launcher.select(index) }
+    }
+
+    /// Each Git.run shows up in the log sheet's feed with args, duration and exit code.
+    private static func checkCommandLog(model: RepoModel) {
+        let path = model.url?.path ?? "-"
+        let mine = CommandLogFeed.shared.entries.filter { $0.directory == path }
+        let ok = mine.contains { $0.args.contains("status") && $0.exitCode == 0 && $0.duration > 0 }
+            && mine.contains { $0.args == ["rev-parse", "--verify", "missing-branch"] && $0.exitCode != 0 && $0.output.contains("fatal") }
+        print("SELF each Git.run appears in command log: \(ok ? "PASS" : "FAIL") (\(mine.count) entries)")
     }
 
     /// After init, the folder opens as a repository with an empty history.
@@ -320,6 +331,12 @@ enum Snapshot {
                 await model.reload()
             }
             model.activeSheet = .addWorktree
+
+        case "command-log-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            await model.reload()
+            if let url = model.url { _ = try? await Git.run(["rev-parse", "--verify", "missing-branch"], in: url) }
+            model.activeSheet = .commandLog
 
         case "repo-settings-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

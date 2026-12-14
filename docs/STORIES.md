@@ -659,7 +659,8 @@ Ref: ViewModels/CommandLog.cs, ViewModels/ViewLogs.cs, Views/ViewLogs.axaml
 Screens: logs
 Acceptance:
 - [self] Each Git.run call appears with args, duration and exit code.
-Status: todo
+Note: `GitCore/CommandLog.swift` records every `runCapture`/`runStreaming` process (last 1000, in memory, output capped at 8 KB). Repository menu > Command Log shows this repo's commands newest first, failed-only filter, output pane. Also fixed: the worktree list hid the current repo by URL equality, which missed `/tmp` vs `/private/tmp`.
+Status: done
 
 ## M6 Polish and power features
 

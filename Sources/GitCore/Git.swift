@@ -135,6 +135,7 @@ public enum Git {
     public static func runCapture(_ args: [String], in repo: URL, extraEnv: [String: String] = [:]) async throws -> GitOutput {
         try await withCheckedThrowingContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
+                let start = Date()
                 let proc = Process()
                 proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
                 proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
@@ -159,12 +160,15 @@ public enum Git {
                 group.wait()
                 proc.waitUntilExit()
 
-                cont.resume(returning: GitOutput(
+                let output = GitOutput(
                     stdout: String(decoding: data, as: UTF8.self),
                     stderr: String(decoding: errBox.data, as: UTF8.self),
                     exitCode: proc.terminationStatus,
                     stdoutData: data
-                ))
+                )
+                CommandLog.shared.record(args: args, directory: repo, start: start, exitCode: output.exitCode,
+                                         stdout: output.stdout, stderr: output.stderr)
+                cont.resume(returning: output)
             }
         }
     }
@@ -179,6 +183,7 @@ public enum Git {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
                 DispatchQueue.global(qos: .userInitiated).async {
+                    let start = Date()
                     let proc = Process()
                     proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
                     proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
@@ -234,6 +239,8 @@ public enum Git {
                     streamHandle(err.fileHandleForReading, isError: true)
                     group.wait()
                     proc.waitUntilExit()
+                    CommandLog.shared.record(args: args, directory: repo, start: start, exitCode: proc.terminationStatus,
+                                             stdout: "", stderr: collector.message)
 
                     if procBox.isCancelled {
                         cont.resume(throwing: CancellationError())
