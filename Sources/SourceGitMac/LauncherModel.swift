@@ -9,6 +9,9 @@ final class LauncherModel {
     private(set) var pages: [RepoModel]
     private(set) var activeIndex: Int
     private let sessionStore: TabSessionStore
+    var isPaletteOpen = false
+    /// Set by the palette; runs once the palette sheet is gone so follow-up sheets can present.
+    var pendingPaletteAction: (@MainActor () -> Void)?
 
     var active: RepoModel { pages[activeIndex] }
 

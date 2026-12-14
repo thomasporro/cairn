@@ -55,6 +55,10 @@ struct CloseTabActionKey: FocusedValueKey {
     typealias Value = () -> Void
 }
 
+struct CommandPaletteActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
 extension FocusedValues {
     var openRepositoryAction: (() -> Void)? {
         get { self[OpenRepositoryActionKey.self] }
@@ -111,6 +115,11 @@ extension FocusedValues {
         set { self[AddRemoteActionKey.self] = newValue }
     }
 
+    var commandPaletteAction: (() -> Void)? {
+        get { self[CommandPaletteActionKey.self] }
+        set { self[CommandPaletteActionKey.self] = newValue }
+    }
+
     var closeTabAction: (() -> Void)? {
         get { self[CloseTabActionKey.self] }
         set { self[CloseTabActionKey.self] = newValue }
@@ -163,6 +172,7 @@ struct SourceGitMacApp: App {
     @FocusedValue(\.addRemoteAction) private var addRemoteAction
     @FocusedValue(\.stashAction) private var stashAction
     @FocusedValue(\.closeTabAction) private var closeTabAction
+    @FocusedValue(\.commandPaletteAction) private var commandPaletteAction
 
     var body: some Scene {
         Window("SourceGit", id: "main") {
@@ -204,6 +214,13 @@ struct SourceGitMacApp: App {
                     .disabled(launcher.pages.count < 2)
             }
             CommandMenu("View") {
+                Button("Command Palette…") {
+                    commandPaletteAction?()
+                }
+                .keyboardShortcut("k", modifiers: [.command])
+
+                Divider()
+
                 Button("Local Changes") {
                     showLocalChangesAction?()
                 }

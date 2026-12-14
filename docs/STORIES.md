@@ -511,7 +511,8 @@ Ref: ViewModels/RepositoryCommandPalette.cs, ViewModels/CheckoutCommandPalette.c
 Screens: command-palette
 Acceptance:
 - [unit] Fuzzy match ranks the same as C# for a fixture list.
-Status: todo
+Note: one ⌘K palette with Tabs, Repositories, Actions, Checkout and Open File sections (C# uses separate ⌘P / ⌘⇧P palettes; ⌘⇧P is Push here until S-038).
+Status: done
 
 ### S-033 Blame
 As the user, I open blame for a file and see author and commit per line.
