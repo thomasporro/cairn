@@ -274,7 +274,11 @@ private struct CommitHistoryRow: View {
                         .padding(.horizontal, Space.sm)
                         .padding(.vertical, 1)
                         .background(isSelected ? Palette.onAccent.opacity(0.2) : Surface.refFill, in: Capsule())
-                        .fixedSize(horizontal: true, vertical: false)
+                        // Long ref names (CI branches) shrink before they can push the fixed columns.
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(ref)
+                        .layoutPriority(1)
                 }
 
                 Text(commit.subject)
@@ -286,7 +290,8 @@ private struct CommitHistoryRow: View {
 
                 Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .clipped()
 
             Text(commit.author)
                 .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
