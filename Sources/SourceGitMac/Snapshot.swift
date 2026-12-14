@@ -16,6 +16,7 @@ enum Snapshot {
     private static let allPages: [String] = [
         "welcome",
         "tabs",
+        "submodules",
         "clone-sheet",
         "init-sheet",
         "command-palette-sheet",
@@ -111,6 +112,7 @@ enum Snapshot {
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "init-sheet" { await checkInit() }
+                    if page == "submodules" { await checkOpenSubmodule(model: model) }
                     if page == "blame-sheet", let target = model.commits.last {
                         // Blame prints abbreviated SHAs; clicking one must select the full commit in History.
                         model.sidebarSelection = .stashes
@@ -186,6 +188,22 @@ enum Snapshot {
         let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         let ok = text.contains("name = Snapshot User") && text.contains("email = snapshot@example.com")
         print("SELF git identity writes global config: \(ok ? "PASS" : "FAIL")")
+    }
+
+    /// Opening an initialized submodule opens it as a repository tab.
+    private static func checkOpenSubmodule(model: RepoModel) async {
+        guard let launcher = launcherForSnapshot, let docs = model.submodules.first(where: { $0.path == "vendor/images" }) else {
+            print("SELF opening a submodule opens it as a repo: FAIL (no submodules: \(model.submodules.map(\.path)))")
+            return
+        }
+        let statuses = model.submodules.map { "\($0.path)=\($0.status)" }.joined(separator: ",")
+        model.openSubmodule(docs)
+        let opened = launcher.active
+        await opened.reload()
+        let ok = opened !== model && opened.url?.path == SeedData.submoduleRepoURL.appendingPathComponent("vendor/images").path && !opened.commits.isEmpty
+        print("SELF opening a submodule opens it as a repo: \(ok ? "PASS" : "FAIL") [\(statuses)]")
+        if opened !== model, let index = launcher.pages.firstIndex(where: { $0 === opened }) { launcher.close(at: index) }
+        if let index = launcher.pages.firstIndex(where: { $0 === model }) { launcher.select(index) }
     }
 
     /// After init, the folder opens as a repository with an empty history.
@@ -287,6 +305,12 @@ enum Snapshot {
             await model.loadFiles()
             model.commitDetailTab = .files
             model.selectedRevisionFile = "Sources/AppConfig.swift"
+
+        case "submodules":
+            await SeedData.prepareSubmoduleRepo()
+            model.openRepository(SeedData.submoduleRepoURL)
+            await model.reload()
+            model.sidebarSelection = .allBranches
 
         case "repo-settings-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

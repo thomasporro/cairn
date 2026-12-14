@@ -1,3 +1,4 @@
+import AppKit
 import GitCore
 import SwiftUI
 
@@ -96,6 +97,35 @@ struct SidebarView: View {
                             }
                         }
                     }
+                }
+            }
+
+            Section {
+                ForEach(model.submodules) { submodule in
+                    SubmoduleRow(submodule: submodule, model: model)
+                }
+            } header: {
+                HStack(spacing: Space.xs) {
+                    Text(model.submodules.isEmpty ? "Submodules" : "Submodules (\(model.submodules.count))")
+                    Spacer()
+                    if model.submodules.contains(where: { !$0.isInitialized || $0.status == .revisionChanged }) {
+                        Button {
+                            Task { await model.updateSubmodules([]) }
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath").font(.caption)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Update All Submodules")
+                        .accessibilityLabel("Update All Submodules")
+                    }
+                    Button {
+                        model.activeSheet = .addSubmodule
+                    } label: {
+                        Image(systemName: "plus").font(.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Add Submodule…")
+                    .accessibilityLabel("Add Submodule")
                 }
             }
         }
@@ -366,5 +396,61 @@ private struct BranchTreeNodeRow: View {
                 model.setHistoryFilter(pattern: pattern, type: type, mode: .none)
             }
         }
+    }
+}
+
+/// One submodule: path, status, double-click to open as a repository tab.
+private struct SubmoduleRow: View {
+    let submodule: Submodule
+    let model: RepoModel
+
+    private var statusText: String? {
+        switch submodule.status {
+        case .normal: nil
+        case .notInitialized: "Not initialized"
+        case .revisionChanged: "Revision changed"
+        case .unmerged: "Unmerged"
+        case .modified: "Modified"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Label(submodule.path, systemImage: "shippingbox")
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundStyle(submodule.isInitialized ? .primary : .secondary)
+                .help([submodule.url, submodule.sha].filter { !$0.isEmpty }.joined(separator: "\n"))
+            Spacer()
+            if let statusText {
+                Circle()
+                    .fill(submodule.status == .notInitialized ? SemanticColor.warning : Palette.accent)
+                    .frame(width: Space.sm, height: Space.sm)
+                    .help(statusText)
+                    .accessibilityLabel(statusText)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { model.openSubmodule(submodule) }
+        .contextMenu {
+            Button("Open Submodule") { model.openSubmodule(submodule) }
+                .disabled(!submodule.isInitialized)
+            Button(submodule.isInitialized ? "Update" : "Initialize") {
+                Task { await model.updateSubmodules([submodule.path]) }
+            }
+            Button("Update from Remote Branch") {
+                Task { await model.updateSubmodules([submodule.path], remote: true) }
+            }
+            .disabled(!submodule.isInitialized)
+            if !submodule.url.isEmpty {
+                Button("Copy URL") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(submodule.url, forType: .string)
+                }
+            }
+            Divider()
+            Button("Remove…", role: .destructive) { model.activeSheet = .removeSubmodule(submodule) }
+        }
+        .accessibilityAction(named: "Open Submodule") { model.openSubmodule(submodule) }
     }
 }

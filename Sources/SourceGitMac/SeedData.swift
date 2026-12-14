@@ -44,6 +44,32 @@ enum SeedData {
     }
     static let missingRepoPath = "/tmp/SourceGit-archived-project"
 
+    static let submoduleRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-submodules")
+
+    /// A repo with three submodules: clean, modified, and not initialized.
+    static func prepareSubmoduleRepo() async {
+        let fm = FileManager.default
+        let root = submoduleRepoURL
+        try? fm.removeItem(at: root)
+        if !fm.fileExists(atPath: imageRepoURL.path) { await prepareImageRepo() }
+        let id = ["-c", "user.name=Alex Rivera", "-c", "user.email=alex@sourcegit.dev"]
+        do {
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            try await InitCommand.initialize(at: root)
+            try "# App with submodules\n".write(to: root.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(["add", "-A"], in: root)
+            _ = try await Git.run(id + ["commit", "-m", "Initial commit"], in: root)
+            for (source, path) in [(rootRepoURL, "vendor/app"), (imageRepoURL, "vendor/images"), (conflictRepoURL, "vendor/merge-demo")] {
+                _ = try await Git.run(Submodules.addArgs(url: source.path, path: path), in: root)
+            }
+            _ = try await Git.run(id + ["commit", "-m", "Add submodules"], in: root)
+            try "draft\n".write(to: root.appendingPathComponent("vendor/app/DRAFT.md"), atomically: true, encoding: .utf8)
+            _ = try await Git.run(Submodules.deinitArgs(path: "vendor/merge-demo"), in: root)
+        } catch {
+            print("SEED submodule repo failed: \(error)")
+        }
+    }
+
     static func prepareIfRequested() async -> URL? {
         let env = ProcessInfo.processInfo.environment
         guard env["APP_SEED"] == "1", let storePath = env["APP_STORE"], !storePath.isEmpty else {

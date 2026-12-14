@@ -46,6 +46,14 @@ final class LauncherModel {
         }
         pages = restored
         activeIndex = session.activeIndex
+        pages.forEach { attach($0) }
+    }
+
+    /// Lets a page open another repository (a submodule) as a tab.
+    @discardableResult
+    private func attach(_ page: RepoModel) -> RepoModel {
+        page.openInTab = { [weak self] url in self?.open(url) }
+        return page
     }
 
     private static func defaultSessionStore() -> TabSessionStore {
@@ -65,7 +73,7 @@ final class LauncherModel {
         } else if active.url == nil {
             active.openRepository(url)
         } else {
-            let page = RepoModel()
+            let page = attach(RepoModel())
             page.openRepository(url)
             pages.insert(page, at: activeIndex + 1)
             activeIndex += 1
@@ -82,7 +90,7 @@ final class LauncherModel {
     }
 
     func newTab() {
-        pages.insert(RepoModel(), at: activeIndex + 1)
+        pages.insert(attach(RepoModel()), at: activeIndex + 1)
         activeIndex += 1
         save()
     }
@@ -92,7 +100,7 @@ final class LauncherModel {
         guard pages.indices.contains(index) else { return }
         pages[index].closeRepository()
         if pages.count == 1 {
-            pages = [RepoModel()]
+            pages = [attach(RepoModel())]
             activeIndex = 0
         } else {
             pages.remove(at: index)
