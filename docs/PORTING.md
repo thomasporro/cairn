@@ -34,5 +34,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-008: Pull sheet with merge/rebase, stash-and-reapply/discard local changes, and conflict handling (`PullCommand.swift`, `PullSheet.swift`).
 - S-009: Push sheet with upstream pre-fill, tags, force-with-lease, and non-fast-forward pull prompt (`PushCommand.swift`, `PushSheet.swift`).
 - S-010: `GIT_ASKPASS` / `SSH_ASKPASS` modal credential helper and `GIT_TERMINAL_PROMPT=0` (`Askpass.swift`, `AskpassRunner.swift`).
+- M2 (S-011–S-022) and M3 (S-023–S-030): see `docs/STORIES.md`.
+- S-031: Repository tabs in one window, restored on restart (`LauncherModel.swift`, `RepoTabBar.swift`, `TabSession.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.

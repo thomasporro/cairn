@@ -2,8 +2,23 @@ import AppKit
 import GitCore
 import SwiftUI
 
+/// The main window: the active tab's page, with the tab strip under the toolbar when 2+ tabs are open.
+struct LauncherView: View {
+    var launcher: LauncherModel
+
+    var body: some View {
+        ContentView(model: launcher.active, launcher: launcher)
+            .id(launcher.active.id)
+            .background(RepoTabBarAccessory(launcher: launcher))
+        .focusedSceneValue(\.closeTabAction) { launcher.closeActive() }
+    }
+}
+
+extension RepoModel: Identifiable {}
+
 struct ContentView: View {
     @Bindable var model: RepoModel
+    var launcher: LauncherModel
     @State private var importing = false
     @Environment(\.openSettings) private var openSettings
 
@@ -19,13 +34,13 @@ struct ContentView: View {
             .modifier(RepoCommandsBridge(model: model))
             .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result {
-                    model.openRepository(url)
+                    launcher.open(url)
                 }
             }
             .task(id: model.historyKey) { await model.reload() }
             .task(id: model.selectedCommit) { await model.loadFiles() }
             .onAppear {
-                Snapshot.runIfRequested(model: model, openSettings: openSettings)
+                Snapshot.runIfRequested(launcher: launcher, openSettings: openSettings)
             }
     }
 
@@ -35,7 +50,7 @@ struct ContentView: View {
             WelcomeView(
                 entries: model.recentRepositories,
                 onOpenRepository: { entry in
-                    model.openRepository(entry.url)
+                    launcher.open(entry.url)
                 },
                 onPickRepository: {
                     importing = true
@@ -91,7 +106,7 @@ struct ContentView: View {
         .noInitialFocus()
         .toolbar {
             ToolbarItemGroup {
-                Button("Repositories", systemImage: "house") { model.closeRepository() }
+                Button("Repositories", systemImage: "house") { launcher.showWelcome() }
                     .help("Show Welcome Page")
                 Button("Open Repository…", systemImage: "folder") { importing = true }
                     .help("Open Repository… (⌘⇧O)")
