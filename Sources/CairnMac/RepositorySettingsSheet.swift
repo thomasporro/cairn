@@ -176,8 +176,12 @@ private struct IssueTrackerEditor: View {
 
     private static let presets: [(String, String, String)] = [
         ("GitHub", "#(\\d+)", "https://github.com/OWNER/REPO/issues/$1"),
-        ("Jira", "PROJ-(\\d+)", "https://jira.example.com/browse/PROJ-$1"),
+        ("AzureDevOps", "#(\\d+)", "https://dev.azure.com/ORG/PROJECT/_workitems/edit/$1"),
         ("GitLab", "#(\\d+)", "https://gitlab.com/OWNER/REPO/-/issues/$1"),
+        ("Bitbucket", "#(\\d+)", "https://bitbucket.org/WORKSPACE/REPO/issues/$1"),
+        ("Codeberg", "#(\\d+)", "https://codeberg.org/OWNER/REPO/issues/$1"),
+        ("Gitea", "#(\\d+)", "https://gitea.org/OWNER/REPO/issues/$1"),
+        ("Jira", "PROJ-(\\d+)", "https://jira.example.com/browse/PROJ-$1"),
     ]
 
     private var canAdd: Bool {

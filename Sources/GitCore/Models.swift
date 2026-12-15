@@ -94,75 +94,25 @@ public struct Remote: Identifiable, Hashable, Sendable {
         self.pushURL = pushURL
     }
 
-    /// Browser-openable web URL for this remote, mirroring C# `Models/Remote.cs` `TryGetVisitURL`.
+    /// Browser-openable web URL for this remote, supporting GitHub, GitLab, Azure DevOps,
+    /// Bitbucket, Codeberg, Gitea/Forgejo, Gitee, SourceHut, and AWS CodeCommit.
     public var visitURL: URL? {
-        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
-            let noGit = trimmed.hasSuffix(".git") ? String(trimmed.dropLast(4)) : trimmed
-            guard var comps = URLComponents(string: noGit) else { return nil }
-            comps.user = nil
-            comps.password = nil
-            if comps.port == 80 || comps.port == 443 { comps.port = nil }
-            return comps.url
-        }
-
-        // scp-style: git@host:owner/repo(.git)
-        if let at = trimmed.firstIndex(of: "@"),
-           let colon = trimmed[at...].firstIndex(of: ":"),
-           !trimmed.contains("://")
-        {
-            var host = String(trimmed[trimmed.index(after: at)..<colon])
-            var path = String(trimmed[trimmed.index(after: colon)...])
-            if path.hasSuffix(".git") { path = String(path.dropLast(4)) }
-            guard !host.isEmpty, !path.isEmpty else { return nil }
-            if host == "ssh.bitbucket.org" { host = "bitbucket.org" }
-            return URL(string: "https://\(host)/\(path)")
-        }
-
-        // ssh://git@host/owner/repo(.git)
-        if trimmed.hasPrefix("ssh://"), var comps = URLComponents(string: trimmed) {
-            var host = comps.host ?? ""
-            var path = comps.path
-            if path.hasSuffix(".git") { path = String(path.dropLast(4)) }
-            guard !host.isEmpty, !path.isEmpty else { return nil }
-            if host == "ssh.bitbucket.org" { host = "bitbucket.org" }
-            comps.scheme = "https"
-            comps.user = nil
-            comps.password = nil
-            comps.port = nil
-            comps.host = host
-            comps.path = path
-            return comps.url
-        }
-
-        return nil
+        GitHostingService.visitURL(for: url)
     }
 
-    /// Pull/merge request creation URL for `branch`, mirroring C# `Models/Remote.cs` `TryGetCreatePullRequestURL`.
+    /// Detected Git hosting provider and repository coordinates for this remote.
+    public var hostingContext: GitHostingContext? {
+        GitHostingService.hostingContext(for: url)
+    }
+
+    /// Pull/merge request creation URL for `branch`.
     public func createPullRequestURL(branch: String) -> URL? {
-        guard let base = visitURL, let host = base.host?.lowercased() else { return nil }
-        let baseStr = base.absoluteString
-        let encoded = branch.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? branch
-        if host.contains("github.com") {
-            return URL(string: "\(baseStr)/compare/\(encoded)?expand=1")
-        }
-        if host.contains("gitlab") {
-            let queryEncoded = branch.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? branch
-            return URL(string: "\(baseStr)/-/merge_requests/new?merge_request%5Bsource_branch%5D=\(queryEncoded)")
-        }
-        if host == "gitee.com" {
-            return URL(string: "\(baseStr)/pulls/new?source=\(encoded)")
-        }
-        if host == "bitbucket.org" {
-            return URL(string: "\(baseStr)/pull-requests/new?source=\(encoded)")
-        }
-        if host == "gitea.org" {
-            return URL(string: "\(baseStr)/compare/\(encoded)")
-        }
-        if host.contains("azure.com") || host.contains("visualstudio.com") {
-            return URL(string: "\(baseStr)/pullrequestcreate?sourceRef=\(encoded)")
-        }
-        return nil
+        GitHostingService.createPullRequestURL(for: url, branch: branch)
+    }
+
+    /// Browser URL for a specific commit SHA on this remote's hosting service.
+    public func commitURL(sha: String) -> URL? {
+        GitHostingService.commitURL(for: url, sha: sha)
     }
 }
 

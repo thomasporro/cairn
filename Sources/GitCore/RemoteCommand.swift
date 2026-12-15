@@ -5,8 +5,8 @@ public enum RemoteCommand {
     private static let namePattern = #"^[A-Za-z0-9_\-\.]+$"#
     private static let httpsPattern = #"^https?://[^/]+/.+[^/\.]$"#
     private static let gitPattern = #"^git://[^/]+/.+[^/\.]$"#
-    private static let sshScpPattern = #"^[\w\-]+@[\w\.\-]+(\:[0-9]+)?:([a-zA-Z0-9~%][\w\-\./~%]*)?[a-zA-Z0-9](\.git)?$"#
-    private static let sshURLPattern = #"^ssh://([\w\-]+@)?[\w\.\-]+(\:[0-9]+)?/([a-zA-Z0-9~%][\w\-\./~%]*)?[a-zA-Z0-9](\.git)?$"#
+    private static let sshScpPattern = #"^[\w\.\-]+@[\w\.\-]+(\:[0-9]+)?:([a-zA-Z0-9~%][\w\-\./~%]*)?[a-zA-Z0-9](\.git)?$"#
+    private static let sshURLPattern = #"^ssh://([\w\.\-]+@)?[\w\.\-]+(\:[0-9]+)?/([a-zA-Z0-9~%][\w\-\./~%]*)?[a-zA-Z0-9](\.git)?$"#
 
     private static func matches(_ value: String, pattern: String) -> Bool {
         value.range(of: pattern, options: .regularExpression) != nil

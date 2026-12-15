@@ -42,6 +42,8 @@ struct SettingsView: View {
                     AppearanceSettings()
                 case .git:
                     GitSettings()
+                case .accounts:
+                    AccountsSettings()
                 case .tools:
                     ToolsSettings()
                 }
@@ -59,6 +61,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case appearance
     case git
+    case accounts
     case tools
 
     var id: String { rawValue }
@@ -68,6 +71,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "General"
         case .appearance: "Appearance"
         case .git: "Git"
+        case .accounts: "Accounts"
         case .tools: "Tools"
         }
     }
@@ -77,6 +81,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "gearshape.fill"
         case .appearance: "paintpalette.fill"
         case .git: "point.3.connected.trianglepath.dotted"
+        case .accounts: "person.crop.circle.fill"
         case .tools: "wrench.and.screwdriver.fill"
         }
     }
@@ -86,6 +91,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: .gray
         case .appearance: .indigo
         case .git: .orange
+        case .accounts: .blue
         case .tools: .teal
         }
     }

@@ -165,6 +165,8 @@ struct ContentView: View {
         }
         .navigationTitle(model.url?.lastPathComponent ?? "Cairn")
         .navigationSubtitle(model.currentBranch?.name ?? "")
+        .environment(\.avatarHostingContext, model.primaryHostingContext)
+        .environment(\.avatarRepoDirectory, model.url)
         .noInitialFocus()
         .toolbar {
             ToolbarItemGroup {
