@@ -49,3 +49,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Signature | A cryptographic GPG, SSH, or X.509 signature on a Commit verifying the signer and key validity | GPG badge, verification tag |
 | Workspace | A named set of open Repository tabs with its own accent color that can be switched and restored as a group | tab group, session, profile |
 | Command Line Tool | The bundled `sgit` executable that opens a Repository or folder in SourceGit from Terminal via `sourcegit://` | shell helper, launcher script |
+| Quick Look | macOS preview panel (`Space`) for inspecting a working-tree file in Local Changes or a historical blob in Commit Files | file viewer, pop-out preview |

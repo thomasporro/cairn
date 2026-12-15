@@ -303,7 +303,7 @@ struct LocalChangesView: View {
                     }
                     .buttonStyle(.borderless)
                     .disabled(model.selectedStaged.isEmpty || model.isUnstaging)
-                    .help("Unstage selected files (Space)")
+                    .help("Unstage selected files")
                     .accessibilityLabel("Unstage")
 
                     Button {
@@ -324,7 +324,7 @@ struct LocalChangesView: View {
                     }
                     .buttonStyle(.borderless)
                     .disabled(model.selectedUnstaged.isEmpty || model.isStaging)
-                    .help("Stage selected files (Space)")
+                    .help("Stage selected files")
                     .accessibilityLabel("Stage")
 
                     Button {
@@ -370,6 +370,11 @@ struct LocalChangesView: View {
                     }
                     .contextMenu {
                         if model.fileExistsOnDisk(change.path) {
+                            Button("Quick Look") {
+                                if let url = model.fileURL(for: change.path) {
+                                    QuickLookController.shared.preview(urls: [url])
+                                }
+                            }
                             Button("Open File") { model.openFile(change.path) }
                             Button("Show in Finder") { model.revealFile(change.path) }
                             Divider()
@@ -520,14 +525,18 @@ struct LocalChangesView: View {
                 return .handled
             }
             .onKeyPress(.space) {
-                Task {
-                    if isStaged {
-                        await model.unstageSelected()
-                    } else {
-                        await model.stageSelected()
-                    }
-                }
+                guard !QuickLookController.isTextInputFocused() else { return .ignored }
+                let urls = selectedFileURLs(changes: changes, selection: selection.wrappedValue)
+                guard !urls.isEmpty else { return .ignored }
+                QuickLookController.shared.togglePreview(urls: urls)
                 return .handled
+            }
+            .onChange(of: selection.wrappedValue) { _, newSelection in
+                guard QuickLookController.shared.isVisible else { return }
+                let urls = selectedFileURLs(changes: changes, selection: newSelection)
+                if !urls.isEmpty {
+                    QuickLookController.shared.updateIfVisible(urls: urls)
+                }
             }
             .onKeyPress(keys: [.delete]) { press in
                 guard !isStaged, press.modifiers.contains(.command), !model.selectedUnstaged.isEmpty else {
@@ -558,6 +567,12 @@ struct LocalChangesView: View {
                 isTargetingUnstaged = targeted
             }
         }
+    }
+
+    private func selectedFileURLs(changes: [LocalChange], selection: Set<String>) -> [URL] {
+        changes
+            .filter { selection.contains($0.id) && model.fileExistsOnDisk($0.path) }
+            .compactMap { model.fileURL(for: $0.path) }
     }
 
     private func dragPayload(for change: LocalChange, isStaged: Bool) -> String {
