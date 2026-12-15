@@ -80,43 +80,43 @@ struct RefBadgeView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 2) {
+            HStack(spacing: Space.xs) {
                 if badge.kind == .remoteBranch {
                     RemoteProviderIcon(provider: badge.remoteProvider)
                 } else {
                     Image(systemName: badge.kind.iconName)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                 }
                 Text(badge.name)
-                    .font(.caption.weight(badge.kind == .head ? .semibold : .medium))
+                    .font(.callout.weight(badge.kind == .head ? .semibold : .medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .padding(.horizontal, Space.xs)
+            .padding(.horizontal, Space.sm)
 
             ForEach(badge.remotes, id: \.fullName) { remote in
                 Rectangle()
                     .fill(dividerColor)
                     .frame(width: 1, height: 12)
 
-                HStack(spacing: 2) {
+                HStack(spacing: Space.xs) {
                     RemoteProviderIcon(provider: remote.provider)
                     if !badge.hasSingleRemote || remote.differsFromLocalName {
                         Text(remote.displayLabel)
-                            .font(.caption.italic().weight(.semibold))
+                            .font(.callout.italic().weight(.semibold))
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                 }
-                .padding(.horizontal, Space.xs)
+                .padding(.horizontal, Space.sm)
             }
         }
         .foregroundStyle(foregroundColor)
-        .padding(.vertical, 1)
-        .background(backgroundColor, in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
+        .padding(.vertical, 2)
+        .background(backgroundColor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
         .overlay {
             if borderColor != .clear {
-                RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
                     .strokeBorder(borderColor, lineWidth: 1)
             }
         }
