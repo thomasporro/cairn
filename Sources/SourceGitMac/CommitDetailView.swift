@@ -50,9 +50,11 @@ struct CommitDetailView: View {
                 case .files:
                     if let sha = model.selectedCommit {
                         RevisionFilesView(model: model, revision: sha)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -449,12 +451,14 @@ struct CommitDetailView: View {
                     .frame(
                         minWidth: Layout.commitFilesMinWidth,
                         idealWidth: Layout.commitFilesIdealWidth,
-                        maxWidth: Layout.commitFilesMaxWidth
+                        maxWidth: Layout.commitFilesMaxWidth,
+                        maxHeight: .infinity
                     )
 
                 DiffView(target: model.activeCommitDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
-                    .frame(minWidth: Layout.diffMinWidth, maxWidth: .infinity)
+                    .frame(minWidth: Layout.diffMinWidth, maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VSplitView {
                 changesFileList

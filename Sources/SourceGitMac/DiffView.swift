@@ -68,8 +68,10 @@ struct DiffView: View {
                 content(for: target)
             } else {
                 ContentUnavailableView("Select a file to view its changes", systemImage: "doc.text")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: target) { _, _ in
             allowLarge = false
             selectedLineIndices = []
