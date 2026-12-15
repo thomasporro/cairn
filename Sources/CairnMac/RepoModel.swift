@@ -50,8 +50,17 @@ final class RepoModel {
         let files: [FileChange]
     }
 
+    private struct InFlightLoad {
+        let key: String
+        let task: Task<Void, Never>
+    }
+
     @ObservationIgnored private let commitPayloadCache = AsyncLRUCache<String, CachedCommitPayload>(capacity: 64)
     @ObservationIgnored private var commitSearchTask: Task<Void, Never>?
+    @ObservationIgnored private var loadedHistoryKey: String?
+    @ObservationIgnored private var loadedCommitKey: String?
+    @ObservationIgnored private var inFlightLoad: InFlightLoad?
+    private(set) var refClassifier = RefClassifier(branches: [], tags: [])
 
     var commits: [Commit] = []
     @ObservationIgnored var commitIndexByID: [String: Int] = [:]
@@ -90,6 +99,7 @@ final class RepoModel {
     var focusSearchToken = 0
 
     var localChangesFilter = ""
+    var sidebarFilter = ""
     var focusLocalChangesFilterToken = 0
     var focusStashesFilterToken = 0
     var focusSidebarFilterToken = 0
@@ -144,7 +154,7 @@ final class RepoModel {
         } else if let overridePath = ProcessInfo.processInfo.environment["APP_STORE"], !overridePath.isEmpty {
             let storeURL = URL(fileURLWithPath: overridePath)
             self.recentStore = RecentRepositoryStore(fileURL: storeURL)
-            let stateURL = storeURL.deletingLastPathComponent().appendingPathComponent("SourceGit-test-ui-states.json")
+            let stateURL = storeURL.deletingLastPathComponent().appendingPathComponent("Cairn-test-ui-states.json")
             self.uiStateStore = uiStateStore ?? RepoUIStateStore(fileURL: stateURL)
         } else {
             self.recentStore = RecentRepositoryStore()
@@ -170,6 +180,11 @@ final class RepoModel {
         }
         let filterPart = uiState.historyFilters.map { "\($0.id)=\($0.mode.rawValue)" }.joined(separator: ",")
         return "\(url?.path ?? "")|\(branchPart)|\(filterPart)"
+    }
+
+    /// Changes whenever the selected commit's files/details must be loaded.
+    var selectedCommitKey: String {
+        "\(url?.path ?? "")|\(selectedCommit ?? "")"
     }
 
     var currentBranch: Branch? {
@@ -230,6 +245,11 @@ final class RepoModel {
     func openRepository(_ repoURL: URL) {
         let normalized = repoURL.standardizedFileURL
         stopWatcher()
+        inFlightLoad?.task.cancel()
+        inFlightLoad = nil
+        loadedHistoryKey = nil
+        loadedCommitKey = nil
+        sidebarFilter = ""
         sidebarSelection = .allBranches
         url = normalized
         uiState = uiStateStore.load(for: normalized.path)
@@ -243,6 +263,12 @@ final class RepoModel {
 
     func closeRepository() {
         stopWatcher()
+        inFlightLoad?.task.cancel()
+        inFlightLoad = nil
+        loadedHistoryKey = nil
+        loadedCommitKey = nil
+        sidebarFilter = ""
+        refClassifier = RefClassifier(branches: [], tags: [])
         url = nil
         branches = []
         localBranchTree = []
@@ -303,8 +329,29 @@ final class RepoModel {
         }
     }
 
+    /// Loads the repository snapshot only when the current `historyKey` has not yet been loaded.
+    /// Avoids redundant `git` subprocesses when switching back to an already-loaded tab.
+    func loadIfNeeded() async {
+        guard url != nil else { return }
+        let key = historyKey
+        if loadedHistoryKey == key { return }
+        if let inFlight = inFlightLoad, inFlight.key == key {
+            await inFlight.task.value
+            return
+        }
+        let task: Task<Void, Never> = Task { [weak self] in
+            await self?.reload()
+        }
+        inFlightLoad = InFlightLoad(key: key, task: task)
+        await task.value
+        if inFlightLoad?.key == key {
+            inFlightLoad = nil
+        }
+    }
+
     func reload() async {
         guard let url else { return }
+        let key = historyKey
         let ref = selectedBranchRef
         let limit = max(Self.commitPageSize, commits.count)
         do {
@@ -316,6 +363,7 @@ final class RepoModel {
             )
             guard !Task.isCancelled else { return }
             apply(snapshot, requestedLimit: limit)
+            loadedHistoryKey = key
             await CommitSearch.clearCache()
             error = nil
         } catch {
@@ -369,6 +417,7 @@ final class RepoModel {
         branches = snapshot.branches
         remotes = snapshot.remotes
         tags = snapshot.tags
+        refClassifier = RefClassifier(branches: snapshot.branches, tags: snapshot.tags)
         stashes = snapshot.stashes
         if let currentStash = selectedStash, !stashes.contains(where: { $0.id == currentStash }) {
             selectedStash = stashes.first?.id
@@ -733,7 +782,14 @@ final class RepoModel {
         }
     }
 
+    func loadFilesIfNeeded() async {
+        let key = selectedCommitKey
+        if loadedCommitKey == key { return }
+        await loadFiles()
+    }
+
     func loadFiles() async {
+        let key = selectedCommitKey
         guard let url,
               let selectedID = selectedCommit,
               let idx = commitIndexByID[selectedID],
@@ -742,6 +798,7 @@ final class RepoModel {
             selectedCommitFile = nil
             selectedCommitDetails = nil
             selectedCommitSignature = nil
+            loadedCommitKey = key
             return
         }
         let commit = commits[idx]
@@ -756,6 +813,7 @@ final class RepoModel {
             } else if selectedCommitFile == nil {
                 selectedCommitFile = files.first?.id
             }
+            loadedCommitKey = key
             return
         }
         do {
@@ -781,6 +839,7 @@ final class RepoModel {
             } else if selectedCommitFile == nil {
                 selectedCommitFile = files.first?.id
             }
+            loadedCommitKey = key
         } catch is CancellationError {
             return
         } catch {

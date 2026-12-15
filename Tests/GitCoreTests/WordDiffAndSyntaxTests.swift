@@ -151,10 +151,10 @@ import Testing
 }
 
 @Test func syntaxLexerTokenizesJSONYAMLHTMLCSSMarkdownShellAndSQL() {
-    let json = "{\"name\": \"SourceGit\", \"stars\": 100, \"active\": true}"
+    let json = "{\"name\": \"Cairn\", \"stars\": 100, \"active\": true}"
     let jsonTokens = SyntaxLexer.tokenize(json, language: .json)
     #expect(slices(json, tokens: jsonTokens, kind: .attribute) == ["\"name\"", "\"stars\"", "\"active\""])
-    #expect(slices(json, tokens: jsonTokens, kind: .string) == ["\"SourceGit\""])
+    #expect(slices(json, tokens: jsonTokens, kind: .string) == ["\"Cairn\""])
     #expect(slices(json, tokens: jsonTokens, kind: .number) == ["100"])
     #expect(slices(json, tokens: jsonTokens, kind: .keyword) == ["true"])
 

@@ -10,7 +10,7 @@ import Testing
 
 @Test func resetSoftMixedAndHardBehaveCorrectlyInGitRepo() async throws {
     let repo = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-reset-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-reset-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
 

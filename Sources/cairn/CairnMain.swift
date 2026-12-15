@@ -2,60 +2,60 @@ import Foundation
 import GitCore
 
 @main
-enum SGitMain {
+enum CairnMain {
     static func main() async {
         let executablePath = Bundle.main.executablePath ?? CommandLine.arguments.first ?? ""
         let version = resolveVersion(executablePath: executablePath)
 
-        switch SGitCLI.parse(arguments: CommandLine.arguments) {
+        switch CairnCLI.parse(arguments: CommandLine.arguments) {
         case .success(.help):
-            print(SGitCLI.helpText(version: version))
+            print(CairnCLI.helpText(version: version))
             exit(0)
 
         case .success(.version):
-            print(SGitCLI.versionText(version: version))
+            print(CairnCLI.versionText(version: version))
             exit(0)
 
         case .success(.open(let rawPath)):
-            let resolved = SourceGitURL.resolveLocalPath(rawPath)
+            let resolved = CairnURL.resolveLocalPath(rawPath)
             guard FileManager.default.fileExists(atPath: resolved.path) else {
-                writeStderr("sgit: path does not exist: \(resolved.path)\n")
+                writeStderr("cairn: path does not exist: \(resolved.path)\n")
                 exit(1)
             }
 
-            let target = await SourceGitURL.resolveRepositoryOrFolder(at: resolved)
-            guard let deepLink = SourceGitURL.openURL(forPath: target.path) else {
-                writeStderr("sgit: failed to construct URL for path: \(target.path)\n")
+            let target = await CairnURL.resolveRepositoryOrFolder(at: resolved)
+            guard let deepLink = CairnURL.openURL(forPath: target.path) else {
+                writeStderr("cairn: failed to construct URL for path: \(target.path)\n")
                 exit(1)
             }
 
-            let exitCode = launchSourceGit(url: deepLink, executablePath: executablePath)
+            let exitCode = launchCairn(url: deepLink, executablePath: executablePath)
             exit(exitCode)
 
         case .failure(let error):
-            writeStderr("sgit: \(error.message)\n")
+            writeStderr("cairn: \(error.message)\n")
             exit(2)
         }
     }
 
     private static func resolveVersion(executablePath: String) -> String {
-        guard let appBundle = SGitCLI.enclosingAppBundle(forExecutablePath: executablePath) else {
-            return SGitCLI.defaultVersion
+        guard let appBundle = CairnCLI.enclosingAppBundle(forExecutablePath: executablePath) else {
+            return CairnCLI.defaultVersion
         }
         let plistURL = appBundle.appendingPathComponent("Contents/Info.plist")
         guard let data = try? Data(contentsOf: plistURL),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let shortVersion = plist["CFBundleShortVersionString"] as? String,
               !shortVersion.isEmpty else {
-            return SGitCLI.defaultVersion
+            return CairnCLI.defaultVersion
         }
         return shortVersion
     }
 
-    private static func launchSourceGit(url: URL, executablePath: String) -> Int32 {
+    private static func launchCairn(url: URL, executablePath: String) -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        if let appBundle = SGitCLI.enclosingAppBundle(forExecutablePath: executablePath) {
+        if let appBundle = CairnCLI.enclosingAppBundle(forExecutablePath: executablePath) {
             process.arguments = ["-a", appBundle.path, url.absoluteString]
         } else {
             process.arguments = [url.absoluteString]
@@ -65,7 +65,7 @@ enum SGitMain {
             process.waitUntilExit()
             return process.terminationStatus
         } catch {
-            writeStderr("sgit: failed to launch SourceGit: \(error.localizedDescription)\n")
+            writeStderr("cairn: failed to launch Cairn: \(error.localizedDescription)\n")
             return 1
         }
     }

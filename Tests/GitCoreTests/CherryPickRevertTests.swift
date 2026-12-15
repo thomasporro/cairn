@@ -30,7 +30,7 @@ import Testing
 
 @Test func cherryPickAndRevertWorkEndToEndInGitRepo() async throws {
     let repo = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-cp-rev-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-cp-rev-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
 

@@ -16,7 +16,7 @@ import Testing
 
 @Test func rebaseWithAutoStashReplaysBranchAndPreservesLocalChanges() async throws {
     let repo = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-rebase-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-rebase-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
 

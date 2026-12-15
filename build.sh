@@ -1,14 +1,14 @@
 #!/bin/zsh
-# Builds SourceGit and installs it to ~/Applications/SourceGit.app.
-# Build products live in ~/Library/Developer/SourceGit, outside the repo.
+# Builds Cairn and installs it to ~/Applications/Cairn.app.
+# Build products live in ~/Library/Developer/Cairn, outside the repo.
 #
 # Usage: ./build.sh            release build, install
 #        ./build.sh --debug    debug build, install
 #        ./build.sh --open     install, then quit the running copy and open the new one
 set -euo pipefail
 here=${0:A:h}
-name="SourceGit"
-exec_name="SourceGitMac"
+name="Cairn"
+exec_name="CairnMac"
 scratch="$HOME/Library/Developer/$name/build"
 config=release
 [[ " $* " == *" --debug "* ]] && config=debug
@@ -26,9 +26,9 @@ grep -E "error|warning|Build complete" "$build_log" | grep -v "^\[" || true
 rm -f "$build_log"
 [[ "$build_ok" == 1 ]] || { echo "build failed"; exit 1; }
 bin="$scratch/$config/$exec_name"
-cli_bin="$scratch/$config/sgit"
+cli_bin="$scratch/$config/cairn"
 [[ -x "$bin" ]] || { echo "build failed"; exit 1; }
-[[ -x "$cli_bin" ]] || { echo "build failed: sgit binary missing"; exit 1; }
+[[ -x "$cli_bin" ]] || { echo "build failed: cairn binary missing"; exit 1; }
 stale=$(find "$here/Sources" -name '*.swift' -newer "$bin" | head -1)
 if [[ -n "$stale" ]]; then
   echo "build failed: binary is older than $stale"
@@ -41,7 +41,7 @@ mkdir -p "$HOME/Applications"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
-cp "$cli_bin" "$app/Contents/MacOS/sgit"
+cp "$cli_bin" "$app/Contents/MacOS/cairn"
 sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" "$here/Info.plist.in" > "$app/Contents/Info.plist"
 if [[ -d "$here/Icon/AppIcon.icon" && -x "$here/tools/make_icon.sh" ]]; then
   car="$here/Resources/Assets.car"
@@ -51,7 +51,7 @@ if [[ -d "$here/Icon/AppIcon.icon" && -x "$here/tools/make_icon.sh" ]]; then
   cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
 fi
 xattr -cr "$app"
-codesign --force --sign "$identity" "$app/Contents/MacOS/sgit" 2>&1 | grep -v "replacing existing signature" || true
+codesign --force --sign "$identity" "$app/Contents/MacOS/cairn" 2>&1 | grep -v "replacing existing signature" || true
 codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
 echo "installed $app (signed: ${identity})"
 

@@ -37,7 +37,7 @@ import Testing
 }
 
 @Test func revisionDirectoryMatchesFullTreeOrdering() async throws {
-    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-revdir-\(UUID().uuidString)")
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-revdir-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo.appendingPathComponent("src/ui"), withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
     _ = try await Git.run(["init", "-b", "main"], in: repo)
@@ -65,7 +65,7 @@ import Testing
 }
 
 @Test func saveRevisionFileWritesBytes() async throws {
-    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-revfiles-\(UUID().uuidString)")
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-revfiles-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
     _ = try await Git.run(["init", "-b", "main"], in: repo)

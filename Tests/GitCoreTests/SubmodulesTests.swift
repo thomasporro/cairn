@@ -27,7 +27,7 @@ import Testing
 }
 
 @Test func submoduleAddUpdateRemoveRoundTrip() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-sub-\(UUID().uuidString)")
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-sub-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
     let lib = root.appendingPathComponent("lib"), app = root.appendingPathComponent("app")
     for dir in [lib, app] {

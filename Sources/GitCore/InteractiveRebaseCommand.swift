@@ -193,7 +193,7 @@ public enum InteractiveRebaseCommand {
         in repo: URL
     ) async throws {
         let fm = FileManager.default
-        let tempDir = fm.temporaryDirectory.appendingPathComponent("sourcegit-ir-\(UUID().uuidString)")
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("cairn-ir-\(UUID().uuidString)")
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempDir) }
 

@@ -37,7 +37,7 @@ struct HistoryView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .gridProbe("historyList", area: "history")
                 } else {
-                    let classifier = RefClassifier(branches: model.branches, tags: model.tags)
+                    let classifier = model.refClassifier
                     ScrollViewReader { proxy in
                         ScrollView(.vertical) {
                             LazyVStack(spacing: 0) {
@@ -369,6 +369,8 @@ struct HistoryView: View {
 }
 
 private struct CommitHistoryRow: View {
+    private static let dateStyle: Date.FormatStyle = .dateTime.year().month().day().hour().minute()
+
     let commit: Commit
     let index: Int
     let graph: CommitGraph
@@ -438,7 +440,7 @@ private struct CommitHistoryRow: View {
                 .lineLimit(1)
                 .frame(width: Layout.shaColumnWidth, alignment: .leading)
 
-            Text(commit.date, format: .dateTime.year().month().day().hour().minute())
+            Text(commit.date, format: Self.dateStyle)
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
                 .lineLimit(1)

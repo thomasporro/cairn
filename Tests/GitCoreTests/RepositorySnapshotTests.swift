@@ -4,7 +4,7 @@ import Testing
 
 @Test func repositorySnapshotLoadsAllSectionsAndRespectsRefAndFilters() async throws {
     let root = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-snapshot-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-snapshot-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
 
     let origin = root.appendingPathComponent("origin.git")
@@ -115,7 +115,7 @@ import Testing
 
 @Test func repositorySnapshotDetectsInProgressMergeConflict() async throws {
     let repo = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-snapshot-conflict-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-snapshot-conflict-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: repo) }
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
 

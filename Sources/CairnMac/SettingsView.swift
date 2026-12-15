@@ -91,7 +91,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings > General: command line tool (`sgit`) installation and deep-link info.
+/// Settings > General: command line tool (`cairn`) installation and deep-link info.
 struct GeneralSettings: View {
     @State private var bundledBinaryURL: URL?
     @State private var installStatus: CLIInstallStatus?
@@ -128,11 +128,11 @@ struct GeneralSettings: View {
                 HStack(spacing: Space.sm) {
                     Button("Install CLI Tool…", action: installCLI)
                         .disabled(bundledBinaryURL == nil)
-                        .help("Choose a folder on your PATH to create the sgit symlink")
+                        .help("Choose a folder on your PATH to create the cairn symlink")
 
                     if installedLinkURL != nil {
                         Button("Uninstall", role: .destructive, action: uninstallCLI)
-                            .help("Remove the installed sgit symlink")
+                            .help("Remove the installed cairn symlink")
                     }
                 }
             }
@@ -160,9 +160,9 @@ struct GeneralSettings: View {
                 }
             }
         } header: {
-            Text("Command Line Tool (sgit)")
+            Text("Command Line Tool (cairn)")
         } footer: {
-            Text("Run sgit [path] in Terminal to open a repository in SourceGit, or open sourcegit://open?path=… links.")
+            Text("Run cairn [path] in Terminal to open a repository in Cairn, or open cairn://open?path=… links.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -172,7 +172,7 @@ struct GeneralSettings: View {
     @ViewBuilder
     private var statusLabel: some View {
         if bundledBinaryURL == nil {
-            Text("Unavailable (launch SourceGit.app)")
+            Text("Unavailable (launch Cairn.app)")
                 .foregroundStyle(.secondary)
         } else {
             switch installStatus {
@@ -214,7 +214,7 @@ struct GeneralSettings: View {
         panel.canCreateDirectories = true
         panel.showsHiddenFiles = true
         panel.prompt = "Install"
-        panel.message = "Choose a folder on your PATH (such as ~/.local/bin or /usr/local/bin) for the sgit command."
+        panel.message = "Choose a folder on your PATH (such as ~/.local/bin or /usr/local/bin) for the cairn command."
         panel.directoryURL = preferredInstallDirectory()
 
         guard panel.runModal() == .OK, let directory = panel.url else { return }

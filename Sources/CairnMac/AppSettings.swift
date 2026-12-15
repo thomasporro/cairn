@@ -26,8 +26,8 @@ final class AppSettings {
             self.globalGitConfig = globalGitConfig
         } else if let path = ProcessInfo.processInfo.environment["APP_STORE"], !path.isEmpty {
             let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
-            self.store = PreferencesStore(fileURL: dir.appendingPathComponent("SourceGit-test-preferences.json"))
-            self.globalGitConfig = dir.appendingPathComponent("SourceGit-test-gitconfig")
+            self.store = PreferencesStore(fileURL: dir.appendingPathComponent("Cairn-test-preferences.json"))
+            self.globalGitConfig = dir.appendingPathComponent("Cairn-test-gitconfig")
         } else {
             self.store = PreferencesStore()
             self.globalGitConfig = nil

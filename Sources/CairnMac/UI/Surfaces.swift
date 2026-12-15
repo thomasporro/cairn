@@ -35,6 +35,48 @@ enum Surface {
         alpha: 0.18, darkAlpha: 0.26, highContrastAlpha: 0.42
     )
 
+    /// Recessed track fill behind the repository tab strip.
+    static let tabTrackFill = Color(
+        light: 0x000000, dark: 0x000000,
+        highContrastLight: 0x000000, highContrastDark: 0x000000,
+        alpha: 0.05, darkAlpha: 0.24, highContrastAlpha: 0.12
+    )
+
+    /// Elevated active tab pill in the repository tab strip (key window).
+    static let tabActiveFill = Color(
+        light: 0xFFFFFF, dark: 0xFFFFFF,
+        highContrastLight: 0xFFFFFF, highContrastDark: 0xFFFFFF,
+        alpha: 0.92, darkAlpha: 0.14, highContrastAlpha: 0.28
+    )
+
+    /// Dimmed active tab pill when the window is inactive.
+    static let tabActiveInactiveWindowFill = Color(
+        light: 0xFFFFFF, dark: 0xFFFFFF,
+        highContrastLight: 0xFFFFFF, highContrastDark: 0xFFFFFF,
+        alpha: 0.56, darkAlpha: 0.08, highContrastAlpha: 0.16
+    )
+
+    /// Hairline border around the active tab pill.
+    static let tabActiveBorder = Color(
+        light: 0x000000, dark: 0xFFFFFF,
+        highContrastLight: 0x000000, highContrastDark: 0xFFFFFF,
+        alpha: 0.09, darkAlpha: 0.14, highContrastAlpha: 0.36
+    )
+
+    /// Hover fill for an inactive tab pill.
+    static let tabHoverFill = Color(
+        light: 0x000000, dark: 0xFFFFFF,
+        highContrastLight: 0x000000, highContrastDark: 0xFFFFFF,
+        alpha: 0.05, darkAlpha: 0.07, highContrastAlpha: 0.14
+    )
+
+    /// Subtle elevation shadow under the active tab pill.
+    static let tabShadow = Color(
+        light: 0x000000, dark: 0x000000,
+        highContrastLight: 0x000000, highContrastDark: 0x000000,
+        alpha: 0.08, darkAlpha: 0.24, highContrastAlpha: 0.16
+    )
+
     /// Warning banner fill (conflicts, push rejection).
     static let warningFill = Color(
         light: 0xFFF4E5, dark: 0x3D260A,

@@ -28,14 +28,14 @@ import Testing
     #expect(ConflictCommand.parseFileState("diff --cc file.txt\n +resolved line\n") == .resolved)
 
     let customArgs = ConflictCommand.mergeToolArgs(path: "a.swift", customCommand: "opendiff \"$LOCAL\" \"$REMOTE\" -ancestor \"$BASE\" -merge \"$MERGED\"")
-    #expect(customArgs.contains("--tool=sourcegit"))
+    #expect(customArgs.contains("--tool=cairn"))
     #expect(customArgs.last == "a.swift")
     #expect(ConflictCommand.mergeToolArgs(path: "a.swift", customCommand: nil) == ["mergetool", "-g", "--no-prompt", "a.swift"])
 }
 
 @Test func useMineAndUseTheirsResolveConflictAndStageFileThenContinueMerge() async throws {
     let repo = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-conflict-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-conflict-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
 

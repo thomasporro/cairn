@@ -12,7 +12,7 @@ public struct RepoWatchEvent: OptionSet, Sendable {
 /// FSEvents-based repository file watcher, mirroring src/Models/Watcher.cs.
 public final class RepoWatcher: @unchecked Sendable {
     private let rootPath: String
-    private let queue = DispatchQueue(label: "com.sourcegit.repowatcher", qos: .utility)
+    private let queue = DispatchQueue(label: "it.thomasporro.cairn.repowatcher", qos: .utility)
     private let debounceInterval: TimeInterval
     private let onChange: @Sendable (RepoWatchEvent) -> Void
 

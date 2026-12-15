@@ -4,7 +4,7 @@ import IOKit.pwr_mgt
 import SwiftUI
 
 /// Screenshot mode for agents.
-///   APP_STORE=/tmp/test.json APP_SEED=1 APP_SNAPSHOT=/tmp/shots ~/Applications/SourceGit.app/Contents/MacOS/SourceGit
+///   APP_STORE=/tmp/test.json APP_SEED=1 APP_SNAPSHOT=/tmp/shots ~/Applications/Cairn.app/Contents/MacOS/Cairn
 /// Writes <page>-light.png and <page>-dark.png plus <page>-<mode>-layout.json, then quits.
 /// APP_SNAPSHOT_PAGES=welcome,working-copy,settings limits the pages.
 /// Add APP_ACCENT=<id> to compare accent colors.
@@ -235,10 +235,10 @@ enum Snapshot {
 
     /// After init, the folder opens as a repository with an empty history.
     private static func checkInit() async {
-        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("SourceGit-init-demo")
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Cairn-init-demo")
         try? await InitCommand.initialize(at: folder)
         let probe = LauncherModel(sessionStore: TabSessionStore(fileURL: URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("SourceGit-selftest-tabs.json")), restore: false)
+            .appendingPathComponent("Cairn-selftest-tabs.json")), restore: false)
         await probe.openOrInit(folder)
         await probe.active.reload()
         let ok = probe.sheet == nil && probe.active.url != nil && probe.active.commits.isEmpty
@@ -280,7 +280,7 @@ enum Snapshot {
             launcher.close(at: launcher.pages.lastIndex(where: { $0 !== model }) ?? 0)
         }
         let probe = LauncherModel(sessionStore: TabSessionStore(fileURL: URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("SourceGit-selftest-tabs.json")), restore: false)
+            .appendingPathComponent("Cairn-selftest-tabs.json")), restore: false)
         probe.open(SeedData.conflictRepoURL)
         probe.close(at: 0)
         let ok = probe.pages.count == 1 && probe.active.url == nil
@@ -384,7 +384,7 @@ enum Snapshot {
             model.activeSheet = .blame(path: "Sources/AppConfig.swift", revision: "HEAD")
 
         case "init-sheet":
-            let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("SourceGit-init-demo")
+            let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Cairn-init-demo")
             try? FileManager.default.removeItem(at: folder)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             if let launcher = launcherForSnapshot {
@@ -697,7 +697,7 @@ enum Snapshot {
                 let work = Workspace(
                     name: "Work",
                     color: "blue",
-                    repos: [seedRepoURL?.path ?? "/tmp/SourceGit-seed-repo", SeedData.conflictRepoURL.path],
+                    repos: [seedRepoURL?.path ?? "/tmp/Cairn-seed-repo", SeedData.conflictRepoURL.path],
                     activeRepo: seedRepoURL?.path
                 )
                 let oss = Workspace(

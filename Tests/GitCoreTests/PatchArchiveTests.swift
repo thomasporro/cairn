@@ -18,7 +18,7 @@ import Testing
 
 @Test func formatPatchApplyPatchSaveLocalPatchAndArchiveWorkEndToEnd() async throws {
     let dir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("SourceGit-patch-test-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("Cairn-patch-test-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 

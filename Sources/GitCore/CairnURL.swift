@@ -1,17 +1,17 @@
 import Foundation
 
-/// Parser, builder, and path resolver for `sourcegit://` deep links.
+/// Parser, builder, and path resolver for `cairn://` deep links.
 ///
 /// Supported format:
-/// - `sourcegit://open?path=<percent-encoded-absolute-path>`
-public enum SourceGitURL {
-    public static let scheme = "sourcegit"
+/// - `cairn://open?path=<percent-encoded-absolute-path>`
+public enum CairnURL {
+    public static let scheme = "cairn"
 
     public enum Action: Equatable, Sendable {
         case open(path: String)
     }
 
-    /// Builds `sourcegit://open?path=<encoded-abs-path>` for a local filesystem path.
+    /// Builds `cairn://open?path=<encoded-abs-path>` for a local filesystem path.
     public static func openURL(forPath path: String) -> URL? {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -24,7 +24,7 @@ public enum SourceGitURL {
         return components.url
     }
 
-    /// Parses a `sourcegit://` URL into a typed action.
+    /// Parses a `cairn://` URL into a typed action.
     public static func parse(_ url: URL) -> Action? {
         guard url.scheme?.lowercased() == scheme else { return nil }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
@@ -87,8 +87,8 @@ public enum SourceGitURL {
     }
 }
 
-/// Pure argument parser and helpers for the bundled `sgit` command line tool.
-public enum SGitCLI {
+/// Pure argument parser and helpers for the bundled `cairn` command line tool.
+public enum CairnCLI {
     public static let defaultVersion = "0.1"
 
     public enum Command: Equatable, Sendable {
@@ -136,7 +136,7 @@ public enum SGitCLI {
                     return .success(.version)
                 }
                 if arg.hasPrefix("-") && arg != "-" {
-                    return .failure(ParseError("Unknown option: \(arg)\nRun 'sgit --help' for usage."))
+                    return .failure(ParseError("Unknown option: \(arg)\nRun 'cairn --help' for usage."))
                 }
             }
             positional.append(arg)
@@ -146,17 +146,17 @@ public enum SGitCLI {
             return .success(.open(path: "."))
         }
         if positional.count > 1 {
-            return .failure(ParseError("Expected at most one path, got \(positional.count).\nRun 'sgit --help' for usage."))
+            return .failure(ParseError("Expected at most one path, got \(positional.count).\nRun 'cairn --help' for usage."))
         }
         return .success(.open(path: positional[0]))
     }
 
     public static func helpText(version: String = defaultVersion) -> String {
         """
-        sgit \(version) — Open repositories in SourceGit
+        cairn \(version) — Open repositories in Cairn
 
         USAGE:
-          sgit [path]
+          cairn [path]
 
         ARGUMENTS:
           path              Repository or folder to open (defaults to current directory)
@@ -168,11 +168,11 @@ public enum SGitCLI {
     }
 
     public static func versionText(version: String = defaultVersion) -> String {
-        "sgit \(version)"
+        "cairn \(version)"
     }
 
-    /// Given the resolved path of the `sgit` executable, returns the enclosing `.app` bundle URL if bundled
-    /// inside `<App>.app/Contents/MacOS/sgit`.
+    /// Given the resolved path of the `cairn` executable, returns the enclosing `.app` bundle URL if bundled
+    /// inside `<App>.app/Contents/MacOS/cairn`.
     public static func enclosingAppBundle(forExecutablePath executablePath: String) -> URL? {
         let execURL = URL(fileURLWithPath: executablePath).resolvingSymlinksInPath().standardizedFileURL
         let macOSDir = execURL.deletingLastPathComponent()

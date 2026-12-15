@@ -4,7 +4,7 @@ import Testing
 
 @Test func partialPatchAppliesWithGitApplyCachedForAddedDeletedMixedAndMultiHunk() async throws {
     let repo = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-patch-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-patch-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
 

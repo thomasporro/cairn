@@ -25,7 +25,7 @@ import Testing
 
 @Test func stageAndUnstageMoveFilesInGitRepo() async throws {
     let dir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-stage-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("cairn-stage-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 

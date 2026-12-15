@@ -257,11 +257,11 @@ public enum ConflictCommand {
     public static func mergeToolArgs(path: String, customCommand: String?) -> [String] {
         if let custom = customCommand?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
             return [
-                "-c", "mergetool.sourcegit.cmd=\(custom)",
+                "-c", "mergetool.cairn.cmd=\(custom)",
                 "-c", "mergetool.writeToTemp=true",
                 "-c", "mergetool.keepBackup=false",
                 "-c", "mergetool.trustExitCode=true",
-                "mergetool", "--tool=sourcegit", "--no-prompt", path,
+                "mergetool", "--tool=cairn", "--no-prompt", path,
             ]
         }
         return ["mergetool", "-g", "--no-prompt", path]

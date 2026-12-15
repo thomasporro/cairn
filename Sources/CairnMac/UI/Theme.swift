@@ -5,7 +5,7 @@ import SwiftUI
 /// One accent color in three shades. Everything else is Apple's look.
 /// People pick the accent in Settings > Appearance (AppearanceSettings.swift).
 /// Light and dark mode follow the Mac: there is no app-specific mode setting.
-///   APP_ACCENT=mint SourceGit     run with another accent, to compare
+///   APP_ACCENT=mint Cairn     run with another accent, to compare
 struct Theme: Identifiable, Hashable, Sendable {
     struct Shades: Hashable, Sendable {
         let light: UInt32

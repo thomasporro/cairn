@@ -3,7 +3,7 @@ import Testing
 @testable import GitCore
 
 @Test func gitRunsAreLoggedWithArgsDurationAndExitCode() async throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-log-\(UUID().uuidString)")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-log-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
     try await InitCommand.initialize(at: dir)

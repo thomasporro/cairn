@@ -18,7 +18,7 @@ import Testing
 }
 
 @Test func cloneLocalRepositoryStreamsOutputAndReturnsFolder() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-clone-\(UUID().uuidString)")
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-clone-\(UUID().uuidString)")
     let source = root.appendingPathComponent("source.git")
     try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }

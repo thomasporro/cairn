@@ -7,7 +7,7 @@ import Testing
 }
 
 @Test func gcCommandPacksObjectsInRepository() async throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-gc-\(UUID().uuidString)")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-gc-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 
@@ -38,7 +38,7 @@ import Testing
 }
 
 @Test func gcCommandStreamingSucceedsInRepository() async throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-gc-stream-\(UUID().uuidString)")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-gc-stream-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 

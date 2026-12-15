@@ -41,7 +41,7 @@ public enum CommitCommand {
         in repo: URL
     ) async throws {
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("sourcegit-commit-msg-\(UUID().uuidString).txt")
+            .appendingPathComponent("cairn-commit-msg-\(UUID().uuidString).txt")
         try Data(message.utf8).write(to: tmp, options: .atomic)
         defer { try? FileManager.default.removeItem(at: tmp) }
 

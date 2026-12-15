@@ -9,5 +9,5 @@ import Testing
     #expect(StagingDragPayload.decode(staged.encode()) == staged)
 
     #expect(StagingDragPayload.decode("plain text") == nil)
-    #expect(StagingDragPayload.decode("sourcegit-staged\n") == nil)
+    #expect(StagingDragPayload.decode("cairn-staged\n") == nil)
 }

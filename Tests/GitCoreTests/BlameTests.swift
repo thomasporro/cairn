@@ -27,7 +27,7 @@ import Testing
 }
 
 @Test func blameReadsRealRepository() async throws {
-    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-blame-\(UUID().uuidString)")
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-blame-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
     _ = try await Git.run(["init", "-b", "main"], in: repo)

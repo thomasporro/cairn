@@ -4,7 +4,7 @@ import GitCore
 import SwiftUI
 
 @main
-enum SourceGitLauncher {
+enum CairnLauncher {
     @MainActor
     static func main() {
         if Askpass.isAskpassInvocation() {
@@ -12,7 +12,7 @@ enum SourceGitLauncher {
             exit(code)
         }
         Git.askpassExecutablePath = Bundle.main.executablePath ?? CommandLine.arguments.first
-        SourceGitMacApp.main()
+        CairnMacApp.main()
     }
 }
 
@@ -69,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc func openInSourceGit(
+    @objc func openInCairn(
         _ pboard: NSPasteboard,
         userData: String?,
         error: AutoreleasingUnsafeMutablePointer<NSString?>
@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         var seen: Set<String> = []
         for url in urls {
-            let folder = SourceGitURL.resolveFolder(for: url)
+            let folder = CairnURL.resolveFolder(for: url)
             if seen.insert(folder.path).inserted {
                 handleOpenURL(folder)
             }
@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
-struct SourceGitMacApp: App {
+struct CairnMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var launcher = LauncherModel()
     @ObservedObject private var menuBridge = MenuCommandBridge.shared
@@ -117,7 +117,7 @@ struct SourceGitMacApp: App {
         let isMainKey = launcher.isMainWindowKey
         let canAct = isMainKey && launcher.active.url != nil
 
-        Window("SourceGit", id: "main") {
+        Window("Cairn", id: "main") {
             LauncherView(launcher: launcher)
                 .themed()
                 .onAppear {

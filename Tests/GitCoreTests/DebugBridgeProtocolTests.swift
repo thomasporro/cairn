@@ -4,23 +4,23 @@ import Testing
 
 @Test func debugBridgeConfigIsOptInOnly() {
     #expect(DebugBridgeConfig.socketPath(environment: [:]) == nil)
-    #expect(DebugBridgeConfig.socketPath(environment: ["SOURCEGIT_DEBUG_BRIDGE": "0"]) == nil)
-    #expect(DebugBridgeConfig.socketPath(environment: ["SOURCEGIT_DEBUG_BRIDGE": "false"]) == nil)
-    #expect(DebugBridgeConfig.socketPath(environment: ["SOURCEGIT_DEBUG_SOCKET": "   "]) == nil)
+    #expect(DebugBridgeConfig.socketPath(environment: ["CAIRN_DEBUG_BRIDGE": "0"]) == nil)
+    #expect(DebugBridgeConfig.socketPath(environment: ["CAIRN_DEBUG_BRIDGE": "false"]) == nil)
+    #expect(DebugBridgeConfig.socketPath(environment: ["CAIRN_DEBUG_SOCKET": "   "]) == nil)
 
     #expect(
-        DebugBridgeConfig.socketPath(environment: ["SOURCEGIT_DEBUG_BRIDGE": "1"])
+        DebugBridgeConfig.socketPath(environment: ["CAIRN_DEBUG_BRIDGE": "1"])
             == DebugBridgeConfig.defaultSocketPath
     )
     #expect(
-        DebugBridgeConfig.socketPath(environment: ["SOURCEGIT_DEBUG_BRIDGE": "true"])
+        DebugBridgeConfig.socketPath(environment: ["CAIRN_DEBUG_BRIDGE": "true"])
             == DebugBridgeConfig.defaultSocketPath
     )
     #expect(
         DebugBridgeConfig.socketPath(environment: [
-            "SOURCEGIT_DEBUG_BRIDGE": "1",
-            "SOURCEGIT_DEBUG_SOCKET": "/tmp/custom-sourcegit.sock",
-        ]) == "/tmp/custom-sourcegit.sock"
+            "CAIRN_DEBUG_BRIDGE": "1",
+            "CAIRN_DEBUG_SOCKET": "/tmp/custom-cairn.sock",
+        ]) == "/tmp/custom-cairn.sock"
     )
 }
 
@@ -29,7 +29,7 @@ import Testing
         .ping,
         .state,
         .openRepo(path: "/tmp/repo-a", url: nil),
-        .openRepo(path: nil, url: "sourcegit://open?path=%2Ftmp%2Frepo-b"),
+        .openRepo(path: nil, url: "cairn://open?path=%2Ftmp%2Frepo-b"),
         .closeTab(index: nil),
         .closeTab(index: 1),
         .switchTab(index: 0, direction: nil),

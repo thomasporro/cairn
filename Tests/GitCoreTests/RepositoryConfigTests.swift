@@ -3,7 +3,7 @@ import Testing
 @testable import GitCore
 
 @Test func repositorySettingsWriteToLocalConfig() async throws {
-    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-repocfg-\(UUID().uuidString)")
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-repocfg-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: repo) }
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     try await InitCommand.initialize(at: repo)

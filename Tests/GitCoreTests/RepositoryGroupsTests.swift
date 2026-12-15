@@ -3,7 +3,7 @@ import Testing
 @testable import GitCore
 
 @Test func welcomeTreeSavesAndRestores() throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-groups-\(UUID().uuidString)")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-groups-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: dir) }
     let file = dir.appendingPathComponent("recent.json")
 
@@ -42,7 +42,7 @@ import Testing
 }
 
 @Test func scannerFindsNestedRepositoriesButNotInsideThem() throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-scan-\(UUID().uuidString)")
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-scan-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
     for path in ["one/.git", "deep/a/b/two/.git", "one/inner/.git", ".hidden/three/.git", "plain/src"] {
         try FileManager.default.createDirectory(at: root.appendingPathComponent(path), withIntermediateDirectories: true)

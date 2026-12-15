@@ -16,7 +16,7 @@ import Testing
 
 @Test func gitIgnoreAppendWritesNewAndExistingFilesCleanly() throws {
     let dir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("SourceGit-ignore-test-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("Cairn-ignore-test-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 
@@ -36,7 +36,7 @@ import Testing
     #expect(AssumeUnchangedCommand.parseList("H tracked.txt\nh hidden.txt\nH dir/file.swift\n") == ["hidden.txt"])
 
     let dir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("SourceGit-assume-test-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("Cairn-assume-test-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 

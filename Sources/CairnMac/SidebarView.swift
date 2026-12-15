@@ -4,11 +4,10 @@ import SwiftUI
 
 struct SidebarView: View {
     @Bindable var model: RepoModel
-    @State private var filterText = ""
     @FocusState private var filterFocused: Bool
 
     private var trimmedFilter: String {
-        filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        model.sidebarFilter.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var filteredLocalTree: [BranchTreeNode] {
@@ -195,7 +194,7 @@ struct SidebarView: View {
                 Image(systemName: "line.3.horizontal.decrease")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextField("Filter sidebar…", text: $filterText)
+                TextField("Filter sidebar…", text: $model.sidebarFilter)
                     .textFieldStyle(.plain)
                     .font(.callout)
                     .focused($filterFocused)
@@ -205,15 +204,15 @@ struct SidebarView: View {
                         filterFocused = true
                     }
                     .onExitCommand {
-                        if !filterText.isEmpty {
-                            filterText = ""
+                        if !model.sidebarFilter.isEmpty {
+                            model.sidebarFilter = ""
                         } else {
                             filterFocused = false
                         }
                     }
-                if !filterText.isEmpty {
+                if !model.sidebarFilter.isEmpty {
                     Button {
-                        filterText = ""
+                        model.sidebarFilter = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.caption)

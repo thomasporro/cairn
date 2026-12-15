@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "SourceGitMac",
+    name: "CairnMac",
     platforms: [.macOS(.v26)],
     targets: [
         .target(name: "GitCore"),
-        .executableTarget(name: "SourceGitMac", dependencies: ["GitCore"]),
-        .executableTarget(name: "sgit", dependencies: ["GitCore"]),
+        .executableTarget(name: "CairnMac", dependencies: ["GitCore"]),
+        .executableTarget(name: "cairn", dependencies: ["GitCore"]),
         .testTarget(name: "GitCoreTests", dependencies: ["GitCore"]),
     ]
 )

@@ -9,10 +9,10 @@ import Testing
     #expect(baseEnv["LC_ALL"] == "C")
     #expect(baseEnv["GIT_ASKPASS"] == nil)
 
-    let withAskpass = Git.environment(base: [:], askpassPath: "/Applications/SourceGit.app/Contents/MacOS/SourceGit")
+    let withAskpass = Git.environment(base: [:], askpassPath: "/Applications/Cairn.app/Contents/MacOS/Cairn")
     #expect(withAskpass["GIT_TERMINAL_PROMPT"] == "0")
-    #expect(withAskpass["GIT_ASKPASS"] == "/Applications/SourceGit.app/Contents/MacOS/SourceGit")
-    #expect(withAskpass["SSH_ASKPASS"] == "/Applications/SourceGit.app/Contents/MacOS/SourceGit")
+    #expect(withAskpass["GIT_ASKPASS"] == "/Applications/Cairn.app/Contents/MacOS/Cairn")
+    #expect(withAskpass["SSH_ASKPASS"] == "/Applications/Cairn.app/Contents/MacOS/Cairn")
     #expect(withAskpass["SSH_ASKPASS_REQUIRE"] == "prefer")
     #expect(withAskpass["SOURCEGIT_LAUNCH_AS_ASKPASS"] == "TRUE")
     #expect(withAskpass["DISPLAY"] == "required")

@@ -44,10 +44,10 @@ import Testing
 }
 
 @Test func safeDirectoryAddsPathToTemporaryGlobalConfig() async throws {
-    let tempConfig = URL(fileURLWithPath: "/tmp/sourcegit-safe-dir-\(UUID().uuidString).gitconfig")
+    let tempConfig = URL(fileURLWithPath: "/tmp/cairn-safe-dir-\(UUID().uuidString).gitconfig")
     defer { try? FileManager.default.removeItem(at: tempConfig) }
 
-    let repoPath = "/tmp/sourcegit-untrusted-repo"
+    let repoPath = "/tmp/cairn-untrusted-repo"
     try await SafeDirectoryCommand.add(directory: repoPath, globalFile: tempConfig)
 
     let contents = try String(contentsOf: tempConfig, encoding: .utf8)

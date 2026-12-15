@@ -99,7 +99,7 @@ import Testing
 
 @Test func watcherDetectsFileChangeWithinOneSecond() async throws {
     let dir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-watch-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("cairn-watch-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 

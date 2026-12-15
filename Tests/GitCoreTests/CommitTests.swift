@@ -22,7 +22,7 @@ import Testing
 
 @Test func commitsMultilineMessageVerbatimAndAmends() async throws {
     let dir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-commit-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("cairn-commit-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 

@@ -54,7 +54,7 @@ import Testing
 
 @Test func pushSetsUpstreamAndClearsAheadCount() async throws {
     let root = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-push-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("cairn-push-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
 

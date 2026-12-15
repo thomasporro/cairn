@@ -4,7 +4,7 @@ import Testing
 
 @Test func remoteURLValidationAcceptsHttpsSshScpGitAndLocalPaths() throws {
     // HTTPS / HTTP
-    #expect(RemoteCommand.isValidURL("https://github.com/sourcegit-scm/sourcegit.git"))
+    #expect(RemoteCommand.isValidURL("https://github.com/cairn-scm/cairn.git"))
     #expect(RemoteCommand.isValidURL("https://github.com/org/repo"))
     #expect(RemoteCommand.isValidURL("http://git.example.com:8080/team/app.git"))
 
@@ -17,9 +17,9 @@ import Testing
     #expect(RemoteCommand.isSSH("ssh://git@github.com/org/repo.git"))
 
     // SCP-style SSH
-    #expect(RemoteCommand.isValidURL("git@github.com:sourcegit-scm/sourcegit.git"))
+    #expect(RemoteCommand.isValidURL("git@github.com:cairn-scm/cairn.git"))
     #expect(RemoteCommand.isValidURL("git@gitlab.example.com:2222:group/repo"))
-    #expect(RemoteCommand.isSSH("git@github.com:sourcegit-scm/sourcegit.git"))
+    #expect(RemoteCommand.isSSH("git@github.com:cairn-scm/cairn.git"))
 
     // Local & file://
     #expect(RemoteCommand.isValidURL("file:///tmp/bare.git"))
@@ -57,7 +57,7 @@ import Testing
 
 @Test func addEditPruneAndDeleteRemoteInGitRepo() async throws {
     let base = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-remote-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-remote-\(UUID().uuidString)")
     let bareURL = base.appendingPathComponent("upstream.git")
     let seedURL = base.appendingPathComponent("seed")
     let localURL = base.appendingPathComponent("local")

@@ -3,12 +3,12 @@ import Foundation
 /// Environment variable configuration for the opt-in in-app debug bridge.
 ///
 /// The debug bridge is completely dormant during normal user launches. It only
-/// activates when `SOURCEGIT_DEBUG_SOCKET` is set to a non-empty path, or when
-/// `SOURCEGIT_DEBUG_BRIDGE=1` (using `defaultSocketPath`).
+/// activates when `CAIRN_DEBUG_SOCKET` is set to a non-empty path, or when
+/// `CAIRN_DEBUG_BRIDGE=1` (using `defaultSocketPath`).
 public enum DebugBridgeConfig: Sendable {
-    public static let socketEnvKey = "SOURCEGIT_DEBUG_SOCKET"
-    public static let enabledEnvKey = "SOURCEGIT_DEBUG_BRIDGE"
-    public static let defaultSocketPath = "/tmp/sourcegit-debug.sock"
+    public static let socketEnvKey = "CAIRN_DEBUG_SOCKET"
+    public static let enabledEnvKey = "CAIRN_DEBUG_BRIDGE"
+    public static let defaultSocketPath = "/tmp/cairn-debug.sock"
     /// Maximum Unix domain socket path length on Darwin (`sizeof(sockaddr_un.sun_path) - 1`).
     public static let maxSocketPathBytes = 103
 
