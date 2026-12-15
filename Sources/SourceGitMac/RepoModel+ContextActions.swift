@@ -110,6 +110,45 @@ extension RepoModel {
         activeSheet = .gitFlowFinish(branch, type)
     }
 
+    func requestCustomActions() {
+        guard url != nil, activeSheet == nil else { return }
+        activeSheet = .customActions
+    }
+
+    func customActions(for scope: CustomActionScope) -> [CustomAction] {
+        uiState.customActions.filter { $0.scope == scope }
+    }
+
+    func saveCustomActions(_ actions: [CustomAction]) {
+        uiState.customActions = actions
+        if let path = url?.path {
+            try? uiStateStore.save(uiState, for: path)
+        }
+    }
+
+    func customActionContext(
+        branch: Branch? = nil,
+        remote: Remote? = nil,
+        commit: Commit? = nil,
+        tag: Tag? = nil,
+        file: String? = nil
+    ) -> CustomActionContext {
+        CustomActionContext(
+            repoPath: url?.path ?? "",
+            currentBranch: currentBranch?.name,
+            targetBranch: branch?.name,
+            targetBranchFriendlyName: branch?.name,
+            remote: remote?.name ?? branch?.remoteAndBranch?.remote,
+            sha: commit?.id ?? tag?.sha,
+            tag: tag?.name,
+            file: file
+        )
+    }
+
+    func runCustomAction(_ action: CustomAction, context: CustomActionContext) {
+        activeSheet = .executeCustomAction(action, context)
+    }
+
     func runLFSAction(_ work: @escaping (URL, String) async throws -> Void) async {
         guard let url else { return }
         let remote = defaultRemoteName

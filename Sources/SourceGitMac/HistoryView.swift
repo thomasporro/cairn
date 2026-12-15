@@ -101,6 +101,16 @@ struct HistoryView: View {
                                         Button("Export Archive…") {
                                             model.activeSheet = .archive(revision: commit.id, label: commit.shortSHA)
                                         }
+                                        let commitActions = model.customActions(for: .commit)
+                                        if !commitActions.isEmpty {
+                                            Menu("Custom Actions") {
+                                                ForEach(commitActions) { action in
+                                                    Button(action.name) {
+                                                        model.runCustomAction(action, context: model.customActionContext(commit: commit))
+                                                    }
+                                                }
+                                            }
+                                        }
                                         Divider()
                                         Menu("Copy") {
                                             Button("Copy SHA") {

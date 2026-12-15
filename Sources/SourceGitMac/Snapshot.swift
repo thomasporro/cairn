@@ -60,6 +60,7 @@ enum Snapshot {
         "apply-sheet",
         "lfs-locks-sheet",
         "gitflow-sheet",
+        "custom-action-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -625,6 +626,15 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             model.activeSheet = .gitFlowInit
+
+        case "custom-action-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.saveCustomActions([
+                CustomAction(name: "Run Swift Tests", scope: .repository, executable: "/usr/bin/swift", arguments: "test --package-path ${REPO}"),
+                CustomAction(name: "Inspect Commit", scope: .commit, executable: "/usr/bin/git", arguments: "show --stat ${SHA}"),
+            ])
+            model.activeSheet = .customActions
 
         default:
             break

@@ -176,15 +176,18 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     public var expandedNodes: Set<String>
     public var historyFilters: [HistoryFilter]
     public var commitTemplates: [CommitTemplate]
+    public var customActions: [CustomAction]
 
     public init(
         expandedNodes: Set<String> = [],
         historyFilters: [HistoryFilter] = [],
-        commitTemplates: [CommitTemplate] = []
+        commitTemplates: [CommitTemplate] = [],
+        customActions: [CustomAction] = []
     ) {
         self.expandedNodes = expandedNodes
         self.historyFilters = historyFilters
         self.commitTemplates = commitTemplates
+        self.customActions = customActions
     }
 
     /// Fields added later decode as empty so older files still load.
@@ -193,6 +196,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         expandedNodes = try c.decodeIfPresent(Set<String>.self, forKey: .expandedNodes) ?? []
         historyFilters = try c.decodeIfPresent([HistoryFilter].self, forKey: .historyFilters) ?? []
         commitTemplates = try c.decodeIfPresent([CommitTemplate].self, forKey: .commitTemplates) ?? []
+        customActions = try c.decodeIfPresent([CustomAction].self, forKey: .customActions) ?? []
     }
 }
 
