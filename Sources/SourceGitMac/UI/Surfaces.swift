@@ -21,6 +21,20 @@ enum Surface {
         alpha: 0.08, darkAlpha: 0.14, highContrastAlpha: 0.24
     )
 
+    /// Hover fill for compact icon buttons (sidebar section headers, inline actions).
+    static let controlHoverFill = Color(
+        light: 0x000000, dark: 0xFFFFFF,
+        highContrastLight: 0x000000, highContrastDark: 0xFFFFFF,
+        alpha: 0.13, darkAlpha: 0.20, highContrastAlpha: 0.34
+    )
+
+    /// Pressed fill for compact icon buttons.
+    static let controlPressFill = Color(
+        light: 0x000000, dark: 0xFFFFFF,
+        highContrastLight: 0x000000, highContrastDark: 0xFFFFFF,
+        alpha: 0.18, darkAlpha: 0.26, highContrastAlpha: 0.42
+    )
+
     /// Warning banner fill (conflicts, push rejection).
     static let warningFill = Color(
         light: 0xFFF4E5, dark: 0x3D260A,

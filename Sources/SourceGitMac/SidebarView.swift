@@ -52,15 +52,9 @@ struct SidebarView: View {
                 HStack(spacing: Space.xs) {
                     Text("Remote")
                     Spacer()
-                    Button {
+                    SidebarHeaderButton(systemImage: "plus", help: "Add Remote…", accessibilityLabel: "Add Remote") {
                         model.activeSheet = .addRemote
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.caption)
                     }
-                    .buttonStyle(.borderless)
-                    .help("Add Remote…")
-                    .accessibilityLabel("Add Remote")
                 }
             }
 
@@ -126,23 +120,17 @@ struct SidebarView: View {
                     Text(model.submodules.isEmpty ? "Submodules" : "Submodules (\(model.submodules.count))")
                     Spacer()
                     if model.submodules.contains(where: { !$0.isInitialized || $0.status == .revisionChanged }) {
-                        Button {
+                        SidebarHeaderButton(
+                            systemImage: "arrow.triangle.2.circlepath",
+                            help: "Update All Submodules",
+                            accessibilityLabel: "Update All Submodules"
+                        ) {
                             Task { await model.updateSubmodules([]) }
-                        } label: {
-                            Image(systemName: "arrow.triangle.2.circlepath").font(.caption)
                         }
-                        .buttonStyle(.borderless)
-                        .help("Update All Submodules")
-                        .accessibilityLabel("Update All Submodules")
                     }
-                    Button {
+                    SidebarHeaderButton(systemImage: "plus", help: "Add Submodule…", accessibilityLabel: "Add Submodule") {
                         model.activeSheet = .addSubmodule
-                    } label: {
-                        Image(systemName: "plus").font(.caption)
                     }
-                    .buttonStyle(.borderless)
-                    .help("Add Submodule…")
-                    .accessibilityLabel("Add Submodule")
                 }
             }
 
@@ -154,22 +142,16 @@ struct SidebarView: View {
                 HStack(spacing: Space.xs) {
                     Text(model.worktrees.isEmpty ? "Worktrees" : "Worktrees (\(model.worktrees.count))")
                     Spacer()
-                    Button {
+                    SidebarHeaderButton(
+                        systemImage: "scissors",
+                        help: "Prune worktrees whose folders are gone",
+                        accessibilityLabel: "Prune Worktrees"
+                    ) {
                         Task { await model.runWorktreeCommand(Worktrees.pruneArgs) }
-                    } label: {
-                        Image(systemName: "scissors").font(.caption)
                     }
-                    .buttonStyle(.borderless)
-                    .help("Prune worktrees whose folders are gone")
-                    .accessibilityLabel("Prune Worktrees")
-                    Button {
+                    SidebarHeaderButton(systemImage: "plus", help: "Add Worktree…", accessibilityLabel: "Add Worktree") {
                         model.activeSheet = .addWorktree
-                    } label: {
-                        Image(systemName: "plus").font(.caption)
                     }
-                    .buttonStyle(.borderless)
-                    .help("Add Worktree…")
-                    .accessibilityLabel("Add Worktree")
                 }
             }
         }
@@ -212,6 +194,43 @@ struct SidebarView: View {
                 model.setHistoryFilter(pattern: pattern, type: type, mode: .none)
             }
         }
+    }
+}
+
+private struct SidebarHeaderButton: View {
+    let systemImage: String
+    let help: String
+    let accessibilityLabel: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.subheadline.weight(.medium))
+                .imageScale(.small)
+        }
+        .buttonStyle(SidebarHeaderButtonStyle())
+        .help(help)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+private struct SidebarHeaderButtonStyle: ButtonStyle {
+    @State private var isHovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isHovering || configuration.isPressed ? .primary : .secondary)
+            .frame(width: Space.xl, height: Space.xl)
+            .background(
+                configuration.isPressed
+                    ? Surface.controlPressFill
+                    : (isHovering ? Surface.controlHoverFill : Surface.countFill),
+                in: RoundedRectangle(cornerRadius: Radius.xs)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Radius.xs))
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .onHover { isHovering = $0 }
     }
 }
 
