@@ -20,6 +20,7 @@ enum Snapshot {
         "add-worktree-sheet",
         "clone-sheet",
         "init-sheet",
+        "trust-repo-sheet",
         "command-palette-sheet",
         "blame-sheet",
         "file-history-sheet",
@@ -376,6 +377,11 @@ enum Snapshot {
             if let launcher = launcherForSnapshot {
                 await launcher.openOrInit(folder)
             }
+
+        case "trust-repo-sheet":
+            let untrusted = URL(fileURLWithPath: "/Volumes/Shared/team-project", isDirectory: true)
+            let reason = "fatal: detected dubious ownership in repository at '/Volumes/Shared/team-project'"
+            launcherForSnapshot?.sheet = .trustRepo(untrusted, safeDirectory: untrusted.path, reason: reason)
 
         case "clone-sheet":
             // Real clone so the sheet shows live git output.

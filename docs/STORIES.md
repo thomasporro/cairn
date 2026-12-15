@@ -662,6 +662,34 @@ Acceptance:
 Note: `GitCore/CommandLog.swift` records every `runCapture`/`runStreaming` process (last 1000, in memory, output capped at 8 KB). Repository menu > Command Log shows this repo's commands newest first, failed-only filter, output pane. Also fixed: the worktree list hid the current repo by URL equality, which missed `/tmp` vs `/private/tmp`.
 Status: done
 
+### S-047a Repository cleanup (GC)
+As the user, I run `git gc --prune=now` on the active repository from the Repository menu and see progress, completion, or error feedback.
+Ref: Commands/GC.cs, ViewModels/Cleanup.cs, Views/Cleanup.axaml
+Acceptance:
+- [unit] `GCCommand` runs `git gc --prune=now` and packs objects cleanly.
+UX:
+- Flow: Repository > Cleanup (GC)… or ⌘K "Cleanup (GC)…" -> Cleanup sheet -> Return / "Clean Up" runs with live progress -> inline completion checkmark with "Done"; Escape cancels
+- Surface: sheet (`CleanupSheet`, 480 pt) routed through `RepoSheet.cleanup`
+- States: ready, running (progress spinner + last git output line), completed (checkmark + "Done"), error (inline selectable git error)
+- Words: title "Cleanup Repository", command preview `git gc --prune=now`, buttons "Clean Up", "Done", "Cancel"
+- Access: Return confirms, Escape cancels, watcher suspended during GC
+Status: done
+
+### S-047b Trust repository (`safe.directory`)
+As the user, when opening a repository fails with Git's dubious ownership error, I can review the warning and trust the repository so it opens.
+Ref: Commands/AddSafeDirectory.cs, Models/SafeDirectories.cs, ViewModels/TrustRepository.cs, Views/TrustRepository.axaml
+Screens: trust-repo-sheet
+Acceptance:
+- [unit] `SafeDirectoryCommand` detects dubious ownership / unsafe repository errors, parses git's suggested `safe.directory` value, and writes to `GIT_CONFIG_GLOBAL` via `git config --global --add safe.directory <path>`.
+- [snap] `trust-repo-sheet` renders cleanly in light and dark mode and passes `check-layout.swift`.
+UX:
+- Flow: Open Repository… on an untrusted folder -> `TrustRepositorySheet` explains the warning and shows the exact `git config` command -> "Trust Repository" adds the path to global `safe.directory` and retries opening -> Escape cancels
+- Surface: sheet (`TrustRepositorySheet`, 480 pt) routed through `LauncherSheet.trustRepo`
+- States: warning banner with git's first error line, monospaced command preview, inline error if trusting or reopening fails
+- Words: title "Untrusted Repository", buttons "Trust Repository" and "Cancel"
+- Access: warning icon paired with text (never color alone), Return confirms, Escape cancels, long paths truncated in the middle with full path in tooltip
+Status: done
+
 ## M6 Polish and power features
 
 ### S-048 Context menus everywhere
@@ -753,7 +781,6 @@ Status: todo
 - Commit signature info (QueryCommitSignInfo).
 - Merge conflict editor in the app (MergeConflictEditor): external merge tool covers it until then.
 - Merge multiple branches at once (MergeMultiple).
-- Trust repository / safe.directory prompt (TrustRepository, AddSafeDirectory).
 - Branch descriptions (EditBranchDescription).
 - Localization (src/Resources/Locales).
 
