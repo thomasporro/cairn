@@ -49,9 +49,11 @@ public enum FileChangeTree {
         }
     }
 
-    /// Groups items by their `/` path segments, compacts single-folder chains, and sorts folders before files.
+    /// Groups items by their `/` path segments, optionally compacts single-folder chains
+    /// (matching SourceGit `ChangeTreeNode.Build(..., bool compactFolders)`), and sorts folders before files.
     public static func build<Item: Sendable>(
         from items: [Item],
+        compactFolders: Bool = true,
         id: (Item) -> String,
         path: (Item) -> String
     ) -> [FileChangeTreeNode<Item>] {
@@ -81,7 +83,7 @@ public enum FileChangeTree {
             current.files.append((id: id(item), name: parts.last ?? fullPath, path: fullPath, item: item))
         }
 
-        return materializeChildren(of: root)
+        return materializeChildren(of: root, compactFolders: compactFolders)
     }
 
     /// Flattens the tree in display order, skipping children of any folder whose `path` is in `collapsedFolders`.
@@ -103,14 +105,25 @@ public enum FileChangeTree {
     }
 
     private static func materializeChildren<Item: Sendable>(
-        of folder: FolderBuilder<Item>
+        of folder: FolderBuilder<Item>,
+        compactFolders: Bool
     ) -> [FileChangeTreeNode<Item>] {
         let sortedFolders = folder.folders.values
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            .map(materializeFolder)
+            .map { materializeFolder($0, compactFolders: compactFolders) }
+            .sorted { lhs, rhs in
+                let cmp = lhs.name.localizedStandardCompare(rhs.name)
+                if cmp != .orderedSame { return cmp == .orderedAscending }
+                if lhs.name != rhs.name { return lhs.name < rhs.name }
+                return lhs.path < rhs.path
+            }
 
         let sortedFiles = folder.files
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .sorted { lhs, rhs in
+                let cmp = lhs.name.localizedStandardCompare(rhs.name)
+                if cmp != .orderedSame { return cmp == .orderedAscending }
+                if lhs.name != rhs.name { return lhs.name < rhs.name }
+                return lhs.path < rhs.path
+            }
             .map { file in
                 FileChangeTreeNode(
                     id: file.id,
@@ -124,18 +137,21 @@ public enum FileChangeTree {
     }
 
     private static func materializeFolder<Item: Sendable>(
-        _ folder: FolderBuilder<Item>
+        _ folder: FolderBuilder<Item>,
+        compactFolders: Bool
     ) -> FileChangeTreeNode<Item> {
-        // Compact chains of single-child folders (e.g. Sources/GitCore/Models).
+        // Optionally compact chains of single-child folders (e.g. Sources/GitCore/Models).
         var compactedName = folder.name
         var current = folder
-        while current.files.isEmpty && current.folders.count == 1,
-              let onlyChild = current.folders.values.first {
-            compactedName += "/\(onlyChild.name)"
-            current = onlyChild
+        if compactFolders {
+            while current.files.isEmpty && current.folders.count == 1,
+                  let onlyChild = current.folders.values.first {
+                compactedName += "/\(onlyChild.name)"
+                current = onlyChild
+            }
         }
 
-        let children = materializeChildren(of: current)
+        let children = materializeChildren(of: current, compactFolders: compactFolders)
         let count = countFiles(in: children)
         return FileChangeTreeNode(
             id: "folder:\(current.path)",

@@ -111,6 +111,25 @@ public struct BinaryDiffInfo: Hashable, Sendable {
     }
 }
 
+/// Parsed Git LFS pointer diff (mirrors SourceGit `Models/DiffResult.cs` & `Commands/Diff.cs`).
+public struct LFSDiff: Hashable, Sendable {
+    public var oldOid: String
+    public var oldSize: Int64
+    public var newOid: String
+    public var newSize: Int64
+
+    public var isValid: Bool {
+        !oldOid.isEmpty || !newOid.isEmpty
+    }
+
+    public init(oldOid: String = "", oldSize: Int64 = 0, newOid: String = "", newSize: Int64 = 0) {
+        self.oldOid = oldOid
+        self.oldSize = oldSize
+        self.newOid = newOid
+        self.newSize = newSize
+    }
+}
+
 public struct DiffResult: Hashable, Sendable {
     public var isBinary: Bool = false
     public var isSubmoduleChange: Bool = false
@@ -121,6 +140,7 @@ public struct DiffResult: Hashable, Sendable {
     public var newMode: Int = 0
     public var textDiff: TextDiff?
     public var binaryInfo: BinaryDiffInfo?
+    public var lfsDiff: LFSDiff?
 
     public init(
         isBinary: Bool = false,
@@ -131,7 +151,8 @@ public struct DiffResult: Hashable, Sendable {
         oldMode: Int = 0,
         newMode: Int = 0,
         textDiff: TextDiff? = nil,
-        binaryInfo: BinaryDiffInfo? = nil
+        binaryInfo: BinaryDiffInfo? = nil,
+        lfsDiff: LFSDiff? = nil
     ) {
         self.isBinary = isBinary
         self.isSubmoduleChange = isSubmoduleChange
@@ -142,6 +163,7 @@ public struct DiffResult: Hashable, Sendable {
         self.newMode = newMode
         self.textDiff = textDiff
         self.binaryInfo = binaryInfo
+        self.lfsDiff = lfsDiff
     }
 }
 
@@ -411,6 +433,13 @@ public enum TextDiffCommand {
             }
         }
 
+        // Mirror SourceGit `Commands/Diff.cs`: detect Git LFS pointer diffs.
+        if let lfs = parseLFSPointerDiff(lines: textDiff.lines) {
+            result.lfsDiff = lfs
+            result.textDiff = nil
+            return result
+        }
+
         textDiff.maxLineNumber = max(oldLine, newLine)
         textDiff.oldMode = result.oldMode
         textDiff.newMode = result.newMode
@@ -426,21 +455,68 @@ public enum TextDiffCommand {
         await immutableCache.removeAll()
     }
 
+    private static func isImmutableHexSHA(_ ref: String) -> Bool {
+        guard ref.count == 40 || ref.count == 64 else { return false }
+        return ref.utf8.allSatisfy { b in
+            (b >= 0x30 && b <= 0x39) || (b >= 0x61 && b <= 0x66) || (b >= 0x41 && b <= 0x46)
+        }
+    }
+
+    private static func parseLFSPointerDiff(lines: [TextDiffLine]) -> LFSDiff? {
+        let contentLines = lines.filter { $0.type != .indicator && $0.type != .none }
+        guard let first = contentLines.first,
+              first.content.hasPrefix("version https://git-lfs.github.com/spec/") else {
+            return nil
+        }
+        var lfs = LFSDiff()
+        for line in contentLines {
+            if line.content.hasPrefix("oid sha256:") {
+                let oid = String(line.content.dropFirst("oid sha256:".count))
+                switch line.type {
+                case .deleted:
+                    lfs.oldOid = oid
+                case .added:
+                    lfs.newOid = oid
+                case .normal:
+                    lfs.oldOid = oid
+                    lfs.newOid = oid
+                case .indicator, .none:
+                    break
+                }
+            } else if line.content.hasPrefix("size ") {
+                let size = Int64(line.content.dropFirst("size ".count).trimmingCharacters(in: .whitespaces)) ?? 0
+                switch line.type {
+                case .deleted:
+                    lfs.oldSize = size
+                case .added:
+                    lfs.newSize = size
+                case .normal:
+                    lfs.oldSize = size
+                    lfs.newSize = size
+                case .indicator, .none:
+                    break
+                }
+            }
+        }
+        return lfs.isValid ? lfs : nil
+    }
+
     private static func cacheKey(
         for target: DiffTarget,
         in repo: URL,
         contextLines: Int,
         ignoreWhitespace: Bool,
+        ignoreCRAtEOL: Bool,
         allowLarge: Bool
     ) -> String? {
         switch target {
         case .local:
             return nil
         case .commit(let commit, let file):
-            return "\(repo.path)|commit|\(commit.sha)|\(file.path)|\(contextLines)|\(ignoreWhitespace)|\(allowLarge)"
+            return "\(repo.path)|commit|\(commit.sha)|\(file.originalPath)|\(file.path)|\(contextLines)|\(ignoreWhitespace)|\(ignoreCRAtEOL)|\(allowLarge)"
         case .revisions(let base, let end, let file):
-            guard !base.isEmpty && !end.isEmpty else { return nil }
-            return "\(repo.path)|rev|\(base)|\(end)|\(file.path)|\(contextLines)|\(ignoreWhitespace)|\(allowLarge)"
+            guard isImmutableHexSHA(base) && isImmutableHexSHA(end) else { return nil }
+            return "\(repo.path)|rev|\(base)|\(end)|\(file.originalPath)|\(file.path)|\(contextLines)|\(ignoreWhitespace)|\(ignoreCRAtEOL)|\(allowLarge)"
         }
     }
 
@@ -449,6 +525,7 @@ public enum TextDiffCommand {
         in repo: URL,
         contextLines: Int = 4,
         ignoreWhitespace: Bool = false,
+        ignoreCRAtEOL: Bool = false,
         allowLarge: Bool = false
     ) async -> DiffResult {
         let key = cacheKey(
@@ -456,13 +533,19 @@ public enum TextDiffCommand {
             in: repo,
             contextLines: contextLines,
             ignoreWhitespace: ignoreWhitespace,
+            ignoreCRAtEOL: ignoreCRAtEOL,
             allowLarge: allowLarge
         )
         if let key, let cached = await immutableCache.get(key) {
             return cached
         }
 
-        let cmdArgs = args(for: target, contextLines: contextLines, ignoreWhitespace: ignoreWhitespace)
+        let cmdArgs = args(
+            for: target,
+            contextLines: contextLines,
+            ignoreWhitespace: ignoreWhitespace,
+            ignoreCRAtEOL: ignoreCRAtEOL
+        )
         guard let output = try? await Git.runCapture(cmdArgs, in: repo) else {
             return DiffResult()
         }
