@@ -825,7 +825,13 @@ Depends: S-005
 Screens: conventional-commit-sheet
 Acceptance:
 - [unit] Output format matches C#.
-Status: todo
+UX:
+- Flow: click Conventional Commit button in Local Changes commit header -> Conventional Commit sheet -> pick Type, optional Scope, Description, optional Detail, Breaking Changes, Closed Issue -> live preview updates -> Apply fills the Commit message box
+- Surface: sheet (`ConventionalCommitSheet`, 480 pt) routed through `RepoSheet.conventionalCommit`
+- States: Apply disabled until Description is non-empty; Breaking Changes adds `!` to header and `BREAKING CHANGE:` footer
+- Words: "Conventional Commit", "Type", "Scope", "Description", "Detail", "Breaking Changes", "Closed Issue", "Preview", "Apply"
+- Access: Return applies, Escape cancels; button in Local Changes header has tooltip and VoiceOver label
+Status: done
 
 ## Later
 
