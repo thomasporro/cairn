@@ -42,6 +42,8 @@ enum RepoSheet: Identifiable {
     case assumeUnchanged
     case applyPatch
     case archive(revision: String, label: String)
+    case lfsTrack(pattern: String)
+    case lfsLocks(previewLocks: [LFSLock]?)
 
     var id: String {
         switch self {
@@ -83,6 +85,8 @@ enum RepoSheet: Identifiable {
         case .assumeUnchanged: "assumeUnchanged"
         case .applyPatch: "applyPatch"
         case .archive(let rev, _): "archive:\(rev)"
+        case .lfsTrack(let p): "lfsTrack:\(p)"
+        case .lfsLocks: "lfsLocks"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
@@ -174,6 +178,10 @@ struct RepoSheetContent: View {
             ApplyPatchSheet(model: model, onDismiss: dismiss)
         case .archive(let revision, let label):
             ArchiveSheet(model: model, revision: revision, label: label, onDismiss: dismiss)
+        case .lfsTrack(let pattern):
+            LFSTrackSheet(model: model, initialPattern: pattern, onDismiss: dismiss)
+        case .lfsLocks(let previewLocks):
+            LFSLocksSheet(model: model, previewLocks: previewLocks, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .blame(let path, let revision):

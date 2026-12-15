@@ -178,6 +178,41 @@ struct SourceGitMacApp: App {
                 Button("Apply Patch…") { launcher.activeRepoForMenuCommand?.requestApplyPatch() }
                     .disabled(!canActOnRepo)
 
+                if activeRepo.isLFSEnabled {
+                    Menu("Git LFS") {
+                        Button("Track Pattern…") { launcher.activeRepoForMenuCommand?.requestLFSTrack() }
+                            .disabled(!canActOnRepo)
+                        Button("Locks…") { launcher.activeRepoForMenuCommand?.requestLFSLocks() }
+                            .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+                        Divider()
+                        Button("Fetch") {
+                            if let repo = launcher.activeRepoForMenuCommand {
+                                Task { await repo.runLFSAction { url, remote in try await LFSCommand.fetch(remote: remote, in: url) } }
+                            }
+                        }
+                        .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+                        Button("Pull") {
+                            if let repo = launcher.activeRepoForMenuCommand {
+                                Task { await repo.runLFSAction { url, remote in try await LFSCommand.pull(remote: remote, in: url) } }
+                            }
+                        }
+                        .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+                        Button("Push") {
+                            if let repo = launcher.activeRepoForMenuCommand {
+                                Task { await repo.runLFSAction { url, remote in try await LFSCommand.push(remote: remote, in: url) } }
+                            }
+                        }
+                        .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+                        Divider()
+                        Button("Prune") {
+                            if let repo = launcher.activeRepoForMenuCommand {
+                                Task { await repo.runLFSAction { url, _ in try await LFSCommand.prune(in: url) } }
+                            }
+                        }
+                        .disabled(!canActOnRepo)
+                    }
+                }
+
                 Divider()
 
                 Button("Repository Settings…") { launcher.activeRepoForMenuCommand?.requestRepositorySettings() }

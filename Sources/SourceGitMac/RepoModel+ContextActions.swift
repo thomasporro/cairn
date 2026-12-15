@@ -85,6 +85,29 @@ extension RepoModel {
         activeSheet = .applyPatch
     }
 
+    func requestLFSTrack(pattern: String = "") {
+        guard url != nil, activeSheet == nil else { return }
+        activeSheet = .lfsTrack(pattern: pattern)
+    }
+
+    func requestLFSLocks() {
+        guard url != nil, activeSheet == nil else { return }
+        activeSheet = .lfsLocks(previewLocks: nil)
+    }
+
+    func runLFSAction(_ work: @escaping (URL, String) async throws -> Void) async {
+        guard let url else { return }
+        let remote = defaultRemoteName
+        do {
+            try await withWatcherSuspended {
+                try await work(url, remote)
+            }
+            await reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     func saveCommitAsPatch(_ commit: Commit) {
         guard let repo = url else { return }
         let panel = NSSavePanel()

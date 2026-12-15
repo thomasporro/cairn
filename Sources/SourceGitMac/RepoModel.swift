@@ -55,6 +55,7 @@ final class RepoModel {
 
     var activeSheet: RepoSheet?
     var inProgressState: InProgressState?
+    var isLFSEnabled = false
     var isMergeInProgress: Bool { inProgressState?.operation == .merge }
     var isSearchingCommits = false
     var searchMode: CommitSearchMode = .message
@@ -230,6 +231,7 @@ final class RepoModel {
         showConfirmEmptyCommit = false
         activeSheet = nil
         inProgressState = nil
+        isLFSEnabled = false
         isSearchingCommits = false
         searchQuery = ""
         searchResults = []
@@ -275,6 +277,7 @@ final class RepoModel {
         submodules = snapshot.submodules
         worktrees = snapshot.worktrees
         inProgressState = snapshot.inProgress
+        isLFSEnabled = snapshot.isLFSEnabled
         applyLocalChanges(snapshot.localChanges)
         if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
             self.selectedCommit = nil

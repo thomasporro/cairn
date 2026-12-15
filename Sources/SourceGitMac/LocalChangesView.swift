@@ -444,6 +444,37 @@ struct LocalChangesView: View {
                             }
                         }
                         Divider()
+                        if model.isLFSEnabled {
+                            Menu("Git LFS") {
+                                Button("Track \"\(change.path)\"…") {
+                                    model.activeSheet = .lfsTrack(pattern: change.path)
+                                }
+                                let ext = (change.path as NSString).pathExtension
+                                if !ext.isEmpty {
+                                    Button("Track *.\(ext)…") {
+                                        model.activeSheet = .lfsTrack(pattern: "*.\(ext)")
+                                    }
+                                }
+                                if !model.remotes.isEmpty {
+                                    Divider()
+                                    Button("Lock") {
+                                        Task {
+                                            await model.runLFSAction { url, remote in
+                                                try await LFSCommand.lock(remote: remote, path: change.path, in: url)
+                                            }
+                                        }
+                                    }
+                                    Button("Unlock") {
+                                        Task {
+                                            await model.runLFSAction { url, remote in
+                                                try await LFSCommand.unlock(remote: remote, path: change.path, force: false, in: url)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Divider()
+                        }
                         Button("Copy Relative Path") { model.copyToPasteboard(change.path) }
                         if let full = model.fileURL(for: change.path) {
                             Button("Copy Full Path") { model.copyToPasteboard(full.path) }
