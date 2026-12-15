@@ -44,6 +44,7 @@ public struct Branch: Identifiable, Hashable, Sendable {
     public let ahead: Int
     public let behind: Int
     public let isUpstreamGone: Bool
+    public let head: String
     public var id: String { ref }
     public var isLocal: Bool { !isRemote }
     /// True when this is a local branch with no configured upstream tracking branch.
@@ -71,7 +72,8 @@ public struct Branch: Identifiable, Hashable, Sendable {
         upstream: String = "",
         ahead: Int = 0,
         behind: Int = 0,
-        isUpstreamGone: Bool = false
+        isUpstreamGone: Bool = false,
+        head: String = ""
     ) {
         self.ref = ref
         self.name = name
@@ -81,6 +83,7 @@ public struct Branch: Identifiable, Hashable, Sendable {
         self.ahead = ahead
         self.behind = behind
         self.isUpstreamGone = isUpstreamGone
+        self.head = head
     }
 }
 
@@ -271,7 +274,7 @@ public enum Refs {
 public enum Branches {
     public static let args = [
         "for-each-ref",
-        "--format=%(refname)%00%(HEAD)%00%(upstream)%00%(upstream:track)",
+        "--format=%(refname)%00%(HEAD)%00%(upstream)%00%(upstream:track)%00%(objectname)",
         "refs/heads",
         "refs/remotes",
     ]
@@ -284,6 +287,7 @@ public enum Branches {
             let isCurrent = parts[1] == "*"
             let upstream = String(parts[2])
             let track = String(parts[3])
+            let head = parts.count >= 5 ? String(parts[4]) : ""
             let (ahead, behind, gone) = parseTrack(track)
 
             if ref.hasPrefix("refs/heads/") {
@@ -295,14 +299,16 @@ public enum Branches {
                     upstream: upstream,
                     ahead: ahead,
                     behind: behind,
-                    isUpstreamGone: gone
+                    isUpstreamGone: gone,
+                    head: head
                 )
             }
             if ref.hasPrefix("refs/remotes/"), !ref.hasSuffix("/HEAD") {
                 return Branch(
                     ref: ref,
                     name: String(ref.dropFirst(13)),
-                    isRemote: true
+                    isRemote: true,
+                    head: head
                 )
             }
             return nil

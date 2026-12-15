@@ -72,6 +72,7 @@ final class RepoModel {
     var isLoadingMoreCommits = false
     var commitGraph: CommitGraph = .empty
     var selectedCommit: Commit.ID?
+    var scrollToCommitToken = 0
     var selectedCommitDetails: CommitDetails?
     var selectedCommitSignature: CommitSignature?
     var commitDetailTab: CommitDetailTab = .info
@@ -167,22 +168,10 @@ final class RepoModel {
         self.recentGroups = self.recentStore.loadGroups()
     }
 
-    var selectedBranchRef: String? {
-        switch sidebarSelection {
-        case .branch(let ref): ref
-        default: nil
-        }
-    }
-
     /// Changes whenever the history must be reloaded.
     var historyKey: String {
-        let branchPart: String
-        switch sidebarSelection {
-        case .branch(let ref): branchPart = ref
-        default: branchPart = "*"
-        }
         let filterPart = uiState.historyFilters.map { "\($0.id)=\($0.mode.rawValue)" }.joined(separator: ",")
-        return "\(url?.path ?? "")|\(branchPart)|\(filterPart)"
+        return "\(url?.path ?? "")|\(filterPart)"
     }
 
     /// Changes whenever the selected commit's files/details must be loaded.
@@ -254,6 +243,7 @@ final class RepoModel {
         loadedCommitKey = nil
         sidebarFilter = ""
         sidebarSelection = .allBranches
+        scrollToCommitToken = 0
         url = normalized
         uiState = uiStateStore.load(for: normalized.path)
         expandedNodes = uiState.expandedNodes
@@ -297,6 +287,7 @@ final class RepoModel {
         isLoadingMoreCommits = false
         commitGraph = .empty
         selectedCommit = nil
+        scrollToCommitToken = 0
         selectedCommitDetails = nil
         selectedCommitSignature = nil
         issueTrackerRules = []
@@ -359,12 +350,11 @@ final class RepoModel {
     func reload() async {
         guard let url else { return }
         let key = historyKey
-        let ref = selectedBranchRef
         let limit = max(Self.commitPageSize, commits.count)
         do {
             let snapshot = try await RepositorySnapshot.load(
                 in: url,
-                ref: ref,
+                ref: nil,
                 filters: uiState.historyFilters,
                 limit: limit
             )
@@ -381,7 +371,6 @@ final class RepoModel {
     func loadMoreCommits() async {
         guard let url, hasMoreCommits, !isLoadingMoreCommits else { return }
         let keyBefore = historyKey
-        let ref = selectedBranchRef
         let filters = uiState.historyFilters
         let inProgress = inProgressState != nil
         let existing = commits
@@ -390,7 +379,7 @@ final class RepoModel {
         do {
             let page = try await RepositorySnapshot.loadMoreCommits(
                 in: url,
-                ref: ref,
+                ref: nil,
                 filters: filters,
                 isInProgress: inProgress,
                 skip: existing.count,
@@ -766,9 +755,33 @@ final class RepoModel {
     /// Accepts a full or abbreviated SHA (blame prints short ones).
     func selectCommit(sha: String) {
         guard !sha.isEmpty else { return }
-        if let commit = commits.first(where: { $0.id.hasPrefix(sha) }) {
+        if commitIndexByID[sha] != nil {
+            selectedCommit = sha
+            scrollToCommitToken += 1
+        } else if let commit = commits.first(where: { $0.id.hasPrefix(sha) }) {
             selectedCommit = commit.id
+            scrollToCommitToken += 1
         }
+    }
+
+    /// Highlights the branch's tip commit in the full history graph without filtering it.
+    func navigateToBranch(_ branch: Branch) {
+        if sidebarSelection != .branch(branch.id) {
+            sidebarSelection = .branch(branch.id)
+        }
+        if !branch.head.isEmpty {
+            selectCommit(sha: branch.head)
+            if selectedCommit == branch.head { return }
+        }
+        if let commit = commits.first(where: { $0.refs.contains(branch.name) }) {
+            selectedCommit = commit.id
+            scrollToCommitToken += 1
+        }
+    }
+
+    func navigateToBranch(ref: String) {
+        guard let branch = branches.first(where: { $0.ref == ref }) else { return }
+        navigateToBranch(branch)
     }
 
     var visibleStashes: [Stash] {

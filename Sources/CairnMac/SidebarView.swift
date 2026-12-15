@@ -286,6 +286,11 @@ struct SidebarView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             sidebarTopHeader(data: data)
         }
+        .onChange(of: model.sidebarSelection) { _, newSelection in
+            if case .branch(let ref) = newSelection {
+                model.navigateToBranch(ref: ref)
+            }
+        }
         .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal)
     }
 
@@ -858,6 +863,9 @@ private struct BranchTreeNodeRow: View {
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             model.requestCheckout(b)
+        })
+        .simultaneousGesture(TapGesture(count: 1).onEnded {
+            model.navigateToBranch(b)
         })
         .contextMenu {
             if b.isLocal {
