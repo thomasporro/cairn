@@ -739,8 +739,13 @@ final class RepoModel {
     }
 
     func requestCheckout(_ branch: Branch) {
+        if branch.isRemote {
+            let target = CommitCheckoutResolver.resolve(remoteBranch: branch, branches: branches)
+            applyCheckoutTarget(target)
+            return
+        }
         guard !branch.isCurrent else { return }
-        if branch.isRemote || !localChanges.isEmpty {
+        if !localChanges.isEmpty {
             activeSheet = .checkout(branch)
             return
         }
@@ -754,6 +759,44 @@ final class RepoModel {
             } catch {
                 self.error = "\(error)"
             }
+        }
+    }
+
+    func requestCheckout(commit: Commit) {
+        let target = CommitCheckoutResolver.resolve(
+            commit: commit,
+            branches: branches,
+            classifier: refClassifier,
+            isBisecting: bisectState != nil
+        )
+        applyCheckoutTarget(target)
+    }
+
+    func requestCheckout(badge: CommitRefBadge, on commit: Commit) {
+        if let target = CommitCheckoutResolver.resolve(
+            badge: badge,
+            on: commit,
+            branches: branches,
+            isBisecting: bisectState != nil
+        ) {
+            applyCheckoutTarget(target)
+        } else {
+            requestCheckout(commit: commit)
+        }
+    }
+
+    private func applyCheckoutTarget(_ target: CommitCheckoutTarget) {
+        switch target {
+        case .noAction:
+            return
+        case .checkoutLocal(let branch):
+            requestCheckout(branch)
+        case .checkoutAndFastForward(let local, let remote):
+            activeSheet = .checkoutAndFastForward(local: local, remote: remote)
+        case .createFromRemote(let remote):
+            activeSheet = .checkout(remote)
+        case .checkoutDetached(let commit):
+            activeSheet = .checkoutDetached(commit)
         }
     }
 

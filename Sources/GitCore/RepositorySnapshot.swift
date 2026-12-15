@@ -94,11 +94,31 @@ public struct RepositorySnapshot: Sendable {
         let loadedSigningConfig = await signingConfigOut
 
         // Parse git output, build the branch tree, and compute commit graph layout off the main actor.
+        let initialCommits = await Task.detached(priority: .userInitiated) {
+            Log.parse(logText)
+        }.value
+
+        var extraHeadAncestors: Set<String> = []
+        if !initialCommits.isEmpty && !initialCommits.contains(where: \.isMerged) {
+            let oldestTimestamp = Int(initialCommits.last?.date.timeIntervalSince1970 ?? 0)
+            if let hashesRaw = try? await Git.run(
+                Log.currentBranchHashesArgs(sinceTimestamp: oldestTimestamp),
+                in: repo
+            ) {
+                extraHeadAncestors = Set(
+                    hashesRaw.split(whereSeparator: \.isNewline).map(String.init)
+                )
+            }
+        }
+
+        let resolvedExtraHeadAncestors = extraHeadAncestors
         return await Task.detached(priority: .userInitiated) {
             let parsedBranches = Branches.parse(branchText)
             let parsedRemotes = Remotes.parse(remoteText)
             let branchTree = BranchTree.build(branches: parsedBranches, remotes: parsedRemotes)
-            let commits = Log.parse(logText)
+            let commits = resolvedExtraHeadAncestors.isEmpty
+                ? initialCommits
+                : Log.markMerged(initialCommits, extraHeadAncestors: resolvedExtraHeadAncestors)
             let commitGraph = CommitGraph.generate(commits: commits)
             let localChanges = LocalChanges.parse(statusText)
             let here = (repo.path as NSString).resolvingSymlinksInPath
@@ -146,9 +166,10 @@ public struct RepositorySnapshot: Sendable {
             guard !nextPage.isEmpty else {
                 return (existingCommits, CommitGraph.generate(commits: existingCommits), 0)
             }
-            var merged = existingCommits
-            merged.reserveCapacity(existingCommits.count + nextPage.count)
-            merged.append(contentsOf: nextPage)
+            var combined = existingCommits
+            combined.reserveCapacity(existingCommits.count + nextPage.count)
+            combined.append(contentsOf: nextPage)
+            let merged = Log.markMerged(combined)
             let graph = CommitGraph.generate(commits: merged)
             return (merged, graph, nextPage.count)
         }.value

@@ -10,6 +10,8 @@ enum RepoSheet: Identifiable {
     case editRemote(Remote)
     case deleteRemote(Remote)
     case checkout(Branch)
+    case checkoutAndFastForward(local: Branch, remote: Branch)
+    case checkoutDetached(Commit)
     case createBranch(BranchBase)
     case renameBranch(Branch)
     case setUpstream(Branch)
@@ -62,6 +64,8 @@ enum RepoSheet: Identifiable {
         case .editRemote(let r): "editRemote:\(r.id)"
         case .deleteRemote(let r): "deleteRemote:\(r.id)"
         case .checkout(let b): "checkout:\(b.id)"
+        case .checkoutAndFastForward(let local, let remote): "checkoutFF:\(local.id):\(remote.id)"
+        case .checkoutDetached(let c): "checkoutDetached:\(c.id)"
         case .createBranch(let base): "createBranch:\(base.id)"
         case .renameBranch(let b): "renameBranch:\(b.id)"
         case .setUpstream(let b): "setUpstream:\(b.id)"
@@ -136,6 +140,10 @@ struct RepoSheetContent: View {
             DeleteRemoteSheet(model: model, remote: remote, onDismiss: dismiss)
         case .checkout(let branch):
             CheckoutSheet(model: model, branch: branch, onDismiss: dismiss)
+        case .checkoutAndFastForward(let local, let remote):
+            CheckoutAndFastForwardSheet(model: model, localBranch: local, remoteBranch: remote, onDismiss: dismiss)
+        case .checkoutDetached(let commit):
+            CheckoutDetachedSheet(model: model, commit: commit, onDismiss: dismiss)
         case .createBranch(let base):
             CreateBranchSheet(model: model, base: base, onDismiss: dismiss)
         case .renameBranch(let branch):
