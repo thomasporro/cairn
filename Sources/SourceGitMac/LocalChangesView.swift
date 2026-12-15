@@ -135,6 +135,14 @@ struct LocalChangesView: View {
         }
     }
 
+    private var signingTooltip: String {
+        let format = model.signingConfig.format.displayName
+        if model.signingConfig.signingKey.isEmpty {
+            return "Commits are signed automatically with \(format) (commit.gpgsign = true)"
+        }
+        return "Commits are signed automatically with \(format) key \(model.signingConfig.signingKey)"
+    }
+
     private var commitBox: some View {
         let subjectLen = CommitCommand.subjectLength(of: model.commitMessage)
         let overGuide = subjectLen > CommitCommand.subjectGuideLength
@@ -227,6 +235,21 @@ struct LocalChangesView: View {
                     set: { enabled in Task { await model.setAmend(enabled) } }
                 ))
                 .toggleStyle(.checkbox)
+
+                if model.signingConfig.isEnabled {
+                    HStack(spacing: Space.xs) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.caption2)
+                        Text(model.signingConfig.format.displayName)
+                            .font(.caption2.weight(.medium))
+                    }
+                    .foregroundStyle(SemanticColor.added)
+                    .padding(.horizontal, Space.xs)
+                    .padding(.vertical, 2)
+                    .background(SemanticColor.badgeFill(for: SemanticColor.added), in: Capsule())
+                    .help(signingTooltip)
+                    .accessibilityLabel("Commit signing enabled using \(model.signingConfig.format.displayName)")
+                }
 
                 Spacer()
 

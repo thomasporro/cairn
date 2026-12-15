@@ -46,6 +46,7 @@ final class RepoModel {
 
     private struct CachedCommitPayload: Sendable {
         let details: CommitDetails?
+        let signature: CommitSignature?
         let files: [FileChange]
     }
 
@@ -60,6 +61,7 @@ final class RepoModel {
     var commitGraph: CommitGraph = .empty
     var selectedCommit: Commit.ID?
     var selectedCommitDetails: CommitDetails?
+    var selectedCommitSignature: CommitSignature?
     var commitDetailTab: CommitDetailTab = .info
     var issueTrackerRules: [IssueTrackerRule] = []
     var files: [FileChange] = []
@@ -71,6 +73,7 @@ final class RepoModel {
     var inProgressState: InProgressState?
     var isLFSEnabled = false
     var gitFlow: GitFlowConfig = .empty
+    var signingConfig: CommitSigningConfig = .disabled
     var bisectState: BisectState?
     var bisectMessage: String = ""
     var isMergeInProgress: Bool { inProgressState?.operation == .merge }
@@ -238,6 +241,7 @@ final class RepoModel {
         commitGraph = .empty
         selectedCommit = nil
         selectedCommitDetails = nil
+        selectedCommitSignature = nil
         issueTrackerRules = []
         files = []
         localChanges = []
@@ -253,6 +257,7 @@ final class RepoModel {
         inProgressState = nil
         isLFSEnabled = false
         gitFlow = .empty
+        signingConfig = .disabled
         bisectState = nil
         bisectMessage = ""
         isSearchingCommits = false
@@ -351,12 +356,14 @@ final class RepoModel {
         inProgressState = snapshot.inProgress
         isLFSEnabled = snapshot.isLFSEnabled
         gitFlow = snapshot.gitFlow
+        signingConfig = snapshot.signingConfig
         bisectState = snapshot.bisectState
         if bisectState == nil { bisectMessage = "" }
         applyLocalChanges(snapshot.localChanges)
         if let selectedCommit, commitIndexByID[selectedCommit] == nil {
             self.selectedCommit = nil
             self.selectedCommitDetails = nil
+            self.selectedCommitSignature = nil
         }
     }
 
@@ -701,6 +708,7 @@ final class RepoModel {
             files = []
             selectedCommitFile = nil
             selectedCommitDetails = nil
+            selectedCommitSignature = nil
             return
         }
         let commit = commits[idx]
@@ -709,6 +717,7 @@ final class RepoModel {
             guard !Task.isCancelled, selectedCommit == selectedID else { return }
             files = cached.files
             selectedCommitDetails = cached.details
+            selectedCommitSignature = cached.signature
             if let current = selectedCommitFile, !files.contains(where: { $0.id == current }) {
                 selectedCommitFile = files.first?.id
             } else if selectedCommitFile == nil {
@@ -719,15 +728,21 @@ final class RepoModel {
         do {
             async let diffOut = Git.run(Diff.args(for: commit), in: url)
             async let detailOut = CommitDetailCommand.load(sha: commit.sha, in: url)
+            async let sigOut = CommitSignatureCommand.load(sha: commit.sha, in: url)
             let (out, details) = try await (diffOut, detailOut)
+            let signature = await sigOut
             guard !Task.isCancelled, selectedCommit == selectedID else { return }
             let parsedFiles = await Task.detached(priority: .userInitiated) {
                 Diff.parse(out)
             }.value
             guard !Task.isCancelled, selectedCommit == selectedID else { return }
-            await commitPayloadCache.set(cacheKey, value: CachedCommitPayload(details: details, files: parsedFiles))
+            await commitPayloadCache.set(
+                cacheKey,
+                value: CachedCommitPayload(details: details, signature: signature, files: parsedFiles)
+            )
             files = parsedFiles
             selectedCommitDetails = details
+            selectedCommitSignature = signature
             if let current = selectedCommitFile, !files.contains(where: { $0.id == current }) {
                 selectedCommitFile = files.first?.id
             } else if selectedCommitFile == nil {

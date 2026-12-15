@@ -46,3 +46,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Bisect | Binary search across Commit history marking commits Good, Bad, or Skip to isolate the first bad commit | binary search, bug hunt |
 | Conventional Commit | A structured Commit message following `type(scope)!: description` with optional body, breaking change, and issue footer | structured commit, semantic commit |
 | Reflog | The local log of HEAD movements (`HEAD@{n}`) used to inspect and recover lost commits or branches | reference log, undo log |
+| Signature | A cryptographic GPG, SSH, or X.509 signature on a Commit verifying the signer and key validity | GPG badge, verification tag |

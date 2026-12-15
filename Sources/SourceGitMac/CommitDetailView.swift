@@ -20,6 +20,7 @@ enum CommitDetailTab: String, CaseIterable, Identifiable {
 
 struct CommitDetailView: View {
     @Bindable var model: RepoModel
+    @State private var showSignaturePopover = false
 
     var body: some View {
         if model.selectedCommit == nil {
@@ -224,6 +225,133 @@ struct CommitDetailView: View {
                     }
                 }
             }
+
+            if let signature = model.selectedCommitSignature {
+                GridRow {
+                    Text("Signature")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    signatureBadge(signature)
+                }
+            }
+        }
+    }
+
+    private func signatureBadge(_ signature: CommitSignature) -> some View {
+        let color = signatureColor(for: signature.status)
+        let icon = signatureIcon(for: signature.status)
+        return Button {
+            showSignaturePopover.toggle()
+        } label: {
+            HStack(spacing: Space.xs) {
+                Image(systemName: icon)
+                    .font(.caption)
+                Text("\(signature.status.badgeLabel) (\(signature.format.displayName))")
+                    .font(.caption.weight(.medium))
+            }
+            .foregroundStyle(color)
+            .padding(.horizontal, Space.sm)
+            .padding(.vertical, 2)
+            .background(SemanticColor.badgeFill(for: color), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(signature.status.summary)
+        .accessibilityLabel("\(signature.status.badgeLabel) \(signature.format.displayName) signature")
+        .popover(isPresented: $showSignaturePopover, arrowEdge: .bottom) {
+            signaturePopover(signature)
+        }
+    }
+
+    private func signaturePopover(_ signature: CommitSignature) -> some View {
+        let color = signatureColor(for: signature.status)
+        let icon = signatureIcon(for: signature.status)
+        return VStack(alignment: .leading, spacing: Space.md) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: icon)
+                    .foregroundStyle(color)
+                Text(signature.status.badgeLabel)
+                    .font(.headline)
+                Text(signature.format.displayName)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, Space.xs)
+                    .padding(.vertical, 2)
+                    .background(Surface.countFill, in: Capsule())
+            }
+
+            Text(signature.status.summary)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+
+            Divider()
+
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.md, verticalSpacing: Space.xs) {
+                if signature.hasSigner {
+                    GridRow {
+                        Text("Signer")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .gridColumnAlignment(.trailing)
+                        Text(signature.signer)
+                            .font(.callout)
+                            .textSelection(.enabled)
+                    }
+                }
+                if !signature.key.isEmpty {
+                    GridRow {
+                        Text("Key")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .gridColumnAlignment(.trailing)
+                        HStack(spacing: Space.xs) {
+                            Text(signature.key)
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                            Button {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(signature.key, forType: .string)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                            }
+                            .buttonStyle(.borderless)
+                            .controlSize(.small)
+                            .help("Copy signing key fingerprint")
+                            .accessibilityLabel("Copy signing key fingerprint")
+                        }
+                    }
+                }
+                if !signature.trustLevel.isEmpty && signature.trustLevel != "undefined" {
+                    GridRow {
+                        Text("Trust")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .gridColumnAlignment(.trailing)
+                        Text(signature.trustLevel.capitalized)
+                            .font(.callout)
+                    }
+                }
+            }
+        }
+        .padding(Space.lg)
+        .frame(width: Layout.compactSheetWidth, alignment: .leading)
+    }
+
+    private func signatureColor(for status: CommitSignatureStatus) -> Color {
+        switch status {
+        case .good: SemanticColor.added
+        case .unknownValidity, .expiredSignature, .expiredKey, .revokedKey: SemanticColor.warning
+        case .bad, .cannotVerify: SemanticColor.error
+        case .unsigned: .secondary
+        }
+    }
+
+    private func signatureIcon(for status: CommitSignatureStatus) -> String {
+        switch status {
+        case .good: "checkmark.seal.fill"
+        case .unknownValidity, .expiredSignature, .expiredKey, .revokedKey: "exclamationmark.triangle.fill"
+        case .bad, .cannotVerify: "xmark.seal.fill"
+        case .unsigned: "seal"
         }
     }
 
