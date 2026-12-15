@@ -115,6 +115,11 @@ extension RepoModel {
         activeSheet = .customActions
     }
 
+    func requestStatistics() {
+        guard url != nil, activeSheet == nil else { return }
+        activeSheet = .statistics
+    }
+
     func customActions(for scope: CustomActionScope) -> [CustomAction] {
         uiState.customActions.filter { $0.scope == scope }
     }

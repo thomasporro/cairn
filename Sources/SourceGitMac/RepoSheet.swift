@@ -49,6 +49,7 @@ enum RepoSheet: Identifiable {
     case gitFlowFinish(Branch, GitFlowBranchType)
     case customActions
     case executeCustomAction(CustomAction, CustomActionContext)
+    case statistics
 
     var id: String {
         switch self {
@@ -97,6 +98,7 @@ enum RepoSheet: Identifiable {
         case .gitFlowFinish(let b, let type): "gitFlowFinish:\(type.rawValue):\(b.id)"
         case .customActions: "customActions"
         case .executeCustomAction(let action, _): "executeCustomAction:\(action.id.uuidString)"
+        case .statistics: "statistics"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
@@ -202,6 +204,8 @@ struct RepoSheetContent: View {
             CustomActionsSheet(model: model, onDismiss: dismiss)
         case .executeCustomAction(let action, let context):
             ExecuteCustomActionSheet(model: model, action: action, context: context, onDismiss: dismiss)
+        case .statistics:
+            StatisticsSheet(model: model, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .blame(let path, let revision):

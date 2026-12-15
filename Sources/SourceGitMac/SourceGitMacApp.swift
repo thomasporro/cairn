@@ -243,6 +243,8 @@ struct SourceGitMacApp: App {
                     .disabled(!canActOnRepo)
                 Button("Custom Actions…") { launcher.activeRepoForMenuCommand?.requestCustomActions() }
                     .disabled(!canActOnRepo)
+                Button("Statistics…") { launcher.activeRepoForMenuCommand?.requestStatistics() }
+                    .disabled(!canActOnRepo)
                 Button("Assume-Unchanged Files…") { launcher.activeRepoForMenuCommand?.requestAssumeUnchanged() }
                     .disabled(!canActOnRepo)
                 Button("Cleanup (GC)…") { launcher.activeRepoForMenuCommand?.requestCleanup() }
