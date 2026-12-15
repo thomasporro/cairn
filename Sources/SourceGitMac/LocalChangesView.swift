@@ -11,6 +11,8 @@ struct LocalChangesView: View {
     }
 
     @FocusState private var focusedList: FocusList?
+    @State private var isTargetingUnstaged = false
+    @State private var isTargetingStaged = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -315,6 +317,7 @@ struct LocalChangesView: View {
                 ChangeRowView(change: change, isStaged: isStaged)
                     .tag(change.id)
                     .contentShape(Rectangle())
+                    .draggable(dragPayload(for: change, isStaged: isStaged))
                     .onTapGesture(count: 2) {
                         Task {
                             if isStaged {
@@ -434,6 +437,48 @@ struct LocalChangesView: View {
                 return .ignored
             }
         }
+        .overlay {
+            if isStaged ? isTargetingStaged : isTargetingUnstaged {
+                RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
+                    .strokeBorder(Palette.accent, lineWidth: 2)
+                    .padding(2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: String.self) { items, _ in
+            handleDrop(items: items, intoStaged: isStaged)
+        } isTargeted: { targeted in
+            if isStaged {
+                isTargetingStaged = targeted
+            } else {
+                isTargetingUnstaged = targeted
+            }
+        }
+    }
+
+    private func dragPayload(for change: LocalChange, isStaged: Bool) -> String {
+        let selected = isStaged ? model.selectedStaged : model.selectedUnstaged
+        let source = isStaged ? model.staged : model.unstaged
+        let ids: [String] = selected.contains(change.id)
+            ? source.filter { selected.contains($0.id) }.map(\.id)
+            : [change.id]
+        return StagingDragPayload(fromStaged: isStaged, ids: ids).encode()
+    }
+
+    private func handleDrop(items: [String], intoStaged: Bool) -> Bool {
+        let payloads = items.compactMap(StagingDragPayload.decode).filter { $0.fromStaged != intoStaged }
+        let ids = Set(payloads.flatMap(\.ids))
+        guard !ids.isEmpty else { return false }
+        if intoStaged {
+            let targets = model.unstaged.filter { ids.contains($0.id) }
+            guard !targets.isEmpty else { return false }
+            Task { await model.stage(targets) }
+        } else {
+            let targets = model.staged.filter { ids.contains($0.id) }
+            guard !targets.isEmpty else { return false }
+            Task { await model.unstage(targets) }
+        }
+        return true
     }
 }
 

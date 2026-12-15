@@ -65,3 +65,33 @@ public enum Staging {
         return try await body(tmp.path)
     }
 }
+
+/// Encodes/decodes drag-and-drop payloads between the Unstaged and Staged lists.
+public struct StagingDragPayload: Equatable, Sendable {
+    public let fromStaged: Bool
+    public let ids: [String]
+
+    private static let unstagedPrefix = "sourcegit-unstaged\n"
+    private static let stagedPrefix = "sourcegit-staged\n"
+
+    public init(fromStaged: Bool, ids: [String]) {
+        self.fromStaged = fromStaged
+        self.ids = ids
+    }
+
+    public func encode() -> String {
+        (fromStaged ? Self.stagedPrefix : Self.unstagedPrefix) + ids.joined(separator: "\n")
+    }
+
+    public static func decode(_ raw: String) -> StagingDragPayload? {
+        if raw.hasPrefix(stagedPrefix) {
+            let ids = raw.dropFirst(stagedPrefix.count).split(separator: "\n").map(String.init)
+            return ids.isEmpty ? nil : StagingDragPayload(fromStaged: true, ids: ids)
+        }
+        if raw.hasPrefix(unstagedPrefix) {
+            let ids = raw.dropFirst(unstagedPrefix.count).split(separator: "\n").map(String.init)
+            return ids.isEmpty ? nil : StagingDragPayload(fromStaged: false, ids: ids)
+        }
+        return nil
+    }
+}

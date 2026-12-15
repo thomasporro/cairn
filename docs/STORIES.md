@@ -712,7 +712,13 @@ Ref: Views/Launcher.axaml.cs, Views/WorkingCopy.axaml.cs
 Screens: working-copy
 Acceptance:
 - [manual] Both drags work.
-Status: todo
+UX:
+- Flow: drag a folder from Finder onto the SourceGit window -> opens the Repository (or prompts Init/Trust) in a tab; drag one or more rows between Unstaged and Staged in Local Changes -> stages or unstages them immediately
+- Surface: inline drop targets on the main window and on the Unstaged / Staged lists (direct manipulation)
+- States: valid drop target highlights with an accent stroke border; dropping a non-folder onto the window is ignored; dropping onto the same list is a no-op
+- Words: no extra chrome; standard macOS drag preview of the dragged row(s)
+- Access: Space key, double-click, and Stage/Unstage buttons remain full keyboard alternatives
+Status: done
 
 ### S-050 Add to .gitignore and assume-unchanged
 As the user, I ignore a file or pattern, or mark a file assume-unchanged.

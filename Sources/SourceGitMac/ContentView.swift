@@ -5,11 +5,37 @@ import SwiftUI
 /// The main window: the active tab's page, with the tab strip under the toolbar when 2+ tabs are open.
 struct LauncherView: View {
     var launcher: LauncherModel
+    @State private var isDroppingFolder = false
 
     var body: some View {
         ContentView(model: launcher.active, launcher: launcher)
             .id(launcher.active.id)
             .background(RepoTabBarAccessory(launcher: launcher))
+            .overlay {
+                if isDroppingFolder {
+                    RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
+                        .strokeBorder(Palette.accent, lineWidth: 2)
+                        .padding(Space.xs)
+                        .allowsHitTesting(false)
+                }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                let folders = urls.filter { url in
+                    var isDir: ObjCBool = false
+                    return url.isFileURL
+                        && FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+                        && isDir.boolValue
+                }
+                guard !folders.isEmpty else { return false }
+                Task {
+                    for folder in folders {
+                        await launcher.openOrInit(folder)
+                    }
+                }
+                return true
+            } isTargeted: { targeted in
+                isDroppingFolder = targeted
+            }
             .fileImporter(isPresented: Bindable(launcher).isImportingRepository, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result {
                     Task { await launcher.openOrInit(url) }
