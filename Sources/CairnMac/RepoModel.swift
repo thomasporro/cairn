@@ -60,6 +60,7 @@ final class RepoModel {
 
     @ObservationIgnored private let commitPayloadCache = AsyncLRUCache<String, CachedCommitPayload>(capacity: 64)
     @ObservationIgnored private var commitSearchTask: Task<Void, Never>?
+    @ObservationIgnored private var navigateCommitTask: Task<Void, Never>?
     @ObservationIgnored private var loadedHistoryKey: String?
     @ObservationIgnored private var loadedCommitKey: String?
     @ObservationIgnored private var inFlightLoad: InFlightLoad?
@@ -239,6 +240,8 @@ final class RepoModel {
         stopWatcher()
         inFlightLoad?.task.cancel()
         inFlightLoad = nil
+        navigateCommitTask?.cancel()
+        navigateCommitTask = nil
         loadedHistoryKey = nil
         loadedCommitKey = nil
         sidebarFilter = ""
@@ -260,6 +263,8 @@ final class RepoModel {
         stopWatcher()
         inFlightLoad?.task.cancel()
         inFlightLoad = nil
+        navigateCommitTask?.cancel()
+        navigateCommitTask = nil
         loadedHistoryKey = nil
         loadedCommitKey = nil
         sidebarFilter = ""
@@ -753,15 +758,47 @@ final class RepoModel {
     }
 
     /// Accepts a full or abbreviated SHA (blame prints short ones).
+    /// If the commit is older than the currently loaded page, loads additional pages until found.
     func selectCommit(sha: String) {
         guard !sha.isEmpty else { return }
+        navigateCommitTask?.cancel()
+        navigateCommitTask = nil
+
+        if selectLoadedCommitIfPresent(sha: sha) {
+            return
+        }
+
+        guard hasMoreCommits else { return }
+        let keyBefore = historyKey
+        navigateCommitTask = Task { [weak self] in
+            guard let self else { return }
+            let maxPages = 15
+            for _ in 0..<maxPages {
+                guard !Task.isCancelled, self.historyKey == keyBefore, self.hasMoreCommits else { return }
+                while self.isLoadingMoreCommits && !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                guard !Task.isCancelled, self.historyKey == keyBefore else { return }
+                if self.selectLoadedCommitIfPresent(sha: sha) { return }
+                await self.loadMoreCommits()
+                guard !Task.isCancelled, self.historyKey == keyBefore else { return }
+                if self.selectLoadedCommitIfPresent(sha: sha) { return }
+            }
+        }
+    }
+
+    private func selectLoadedCommitIfPresent(sha: String) -> Bool {
         if commitIndexByID[sha] != nil {
             selectedCommit = sha
             scrollToCommitToken += 1
-        } else if let commit = commits.first(where: { $0.id.hasPrefix(sha) }) {
+            return true
+        }
+        if let commit = commits.first(where: { $0.id.hasPrefix(sha) }) {
             selectedCommit = commit.id
             scrollToCommitToken += 1
+            return true
         }
+        return false
     }
 
     /// Highlights the branch's tip commit in the full history graph without filtering it.
@@ -771,7 +808,7 @@ final class RepoModel {
         }
         if !branch.head.isEmpty {
             selectCommit(sha: branch.head)
-            if selectedCommit == branch.head { return }
+            return
         }
         if let commit = commits.first(where: { $0.refs.contains(branch.name) }) {
             selectedCommit = commit.id

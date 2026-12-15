@@ -197,6 +197,7 @@ struct HistoryView: View {
                         }
                         .task(id: model.scrollToCommitToken) {
                             guard model.scrollToCommitToken > 0, let target = model.selectedCommit else { return }
+                            await Task.yield()
                             proxy.scrollTo(target, anchor: .center)
                         }
                         .gridProbe("historyList", area: "history")
@@ -397,16 +398,14 @@ private struct CommitHistoryRow: View {
                     graph: graph,
                     rowIndex: index,
                     rowHeight: Layout.historyRowHeight,
-                    clipWidth: graphSlotWidth,
-                    isSelected: isSelected
+                    clipWidth: graphSlotWidth
                 )
                 .frame(width: graphSlotWidth, height: Layout.historyRowHeight)
 
                 ForEach(commit.refs, id: \.self) { ref in
                     RefBadgeView(
                         name: ref,
-                        kind: classifier.kind(for: ref, isCommitHead: commit.isCurrentHead),
-                        isSelected: isSelected
+                        kind: classifier.kind(for: ref, isCommitHead: commit.isCurrentHead)
                     )
                     // Long ref names (CI branches) shrink before they can push the fixed columns.
                     .layoutPriority(1)
@@ -414,7 +413,7 @@ private struct CommitHistoryRow: View {
 
                 Text(commit.subject)
                     .fontWeight(commit.isCurrentHead ? .semibold : .regular)
-                    .foregroundStyle(isSelected ? Palette.onAccent : .primary)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(commit.subject)
@@ -428,11 +427,10 @@ private struct CommitHistoryRow: View {
                 AuthorAvatarView(
                     name: commit.author,
                     email: commit.email,
-                    size: Layout.avatarSize,
-                    isSelected: isSelected
+                    size: Layout.avatarSize
                 )
                 Text(commit.author)
-                    .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -440,13 +438,13 @@ private struct CommitHistoryRow: View {
 
             Text(commit.shortSHA)
                 .font(.system(.callout, design: .monospaced))
-                .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .frame(width: Layout.shaColumnWidth, alignment: .leading)
 
             Text(commit.date, format: Self.dateStyle)
                 .font(.callout.monospacedDigit())
-                .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .frame(width: Layout.dateColumnIdeal, alignment: .trailing)
         }
@@ -456,7 +454,11 @@ private struct CommitHistoryRow: View {
         .background {
             if isSelected {
                 RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
-                    .fill(Palette.accent)
+                    .fill(Surface.selectionFill)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
+                            .strokeBorder(Surface.selectionBorder, lineWidth: 1)
+                    }
                     .padding(.horizontal, Space.xs)
             } else {
                 rowBackground
@@ -467,10 +469,7 @@ private struct CommitHistoryRow: View {
     }
 
     private var rowBackground: Color {
-        if isSelected {
-            return Palette.accent
-        }
-        return index.isMultiple(of: 2) ? .clear : Surface.diffEmptyFill
+        index.isMultiple(of: 2) ? .clear : Surface.diffEmptyFill
     }
 
     private var accessibilityDescription: String {
@@ -490,7 +489,6 @@ private struct CommitGraphRowCanvas: View {
     let rowIndex: Int
     let rowHeight: CGFloat
     let clipWidth: CGFloat
-    let isSelected: Bool
 
     var body: some View {
         Canvas { context, size in
@@ -571,7 +569,7 @@ private struct CommitGraphRowCanvas: View {
                 let dot = graph.dots[rowIndex]
                 let center = CGPoint(x: dot.center.x, y: dot.center.y * rowHeight)
                 let color = laneColor(dot.color, highlighted: dot.isHighlighted)
-                let dotFill: Color = isSelected ? Palette.accent : Surface.editor
+                let dotFill: Color = Surface.editor
 
                 switch dot.type {
                 case .head:
@@ -599,9 +597,6 @@ private struct CommitGraphRowCanvas: View {
     }
 
     private func laneColor(_ index: Int, highlighted: Bool) -> Color {
-        if isSelected {
-            return Palette.onAccent
-        }
-        return highlighted ? GraphPalette.color(at: index) : .secondary.opacity(0.4)
+        highlighted ? GraphPalette.color(at: index) : .secondary.opacity(0.4)
     }
 }
