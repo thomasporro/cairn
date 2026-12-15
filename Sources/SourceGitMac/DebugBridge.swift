@@ -314,7 +314,11 @@ enum DebugBridge {
             repo.requestStash()
         }
 
-        try? await Task.sleep(for: .milliseconds(50))
+        // Wait briefly for AppKit to attach the sheet so an immediate close_sheet doesn't race presentation.
+        for _ in 0..<8 {
+            try? await Task.sleep(for: .milliseconds(40))
+            if launcher.mainWindow?.attachedSheet != nil { break }
+        }
         let state = captureState(launcher)
         if state.activeSheet == nil {
             return (.failure("Sheet '\(sheet.rawValue)' could not be opened (preconditions not met).", state: state), false)
@@ -356,17 +360,25 @@ enum DebugBridge {
             return (.failure("Menu item '\(desc)' not found in NSApp.mainMenu.", state: captureState(launcher)), false)
         }
 
+        NSApp.mainMenu?.update()
+        match.parentMenu.delegate?.menuNeedsUpdate?(match.parentMenu)
         match.parentMenu.delegate?.menuWillOpen?(match.parentMenu)
         match.parentMenu.update()
         var item = match.parentMenu.items[match.index]
         if !item.isEnabled && launcher.isMainWindowKey {
             // SwiftUI updates NSMenuItem.isEnabled asynchronously after sheet/window transitions.
             MenuCommandBridge.shared.refresh()
-            for _ in 0..<10 {
-                try? await Task.sleep(for: .milliseconds(50))
+            for _ in 0..<15 {
+                try? await Task.sleep(for: .milliseconds(60))
+                launcher.mainWindow?.makeKeyAndOrderFront(nil)
+                launcher.updateMainWindowKeyState()
+                NSApp.mainMenu?.update()
+                match.parentMenu.delegate?.menuNeedsUpdate?(match.parentMenu)
                 match.parentMenu.delegate?.menuWillOpen?(match.parentMenu)
                 match.parentMenu.update()
-                item = match.parentMenu.items[match.index]
+                if match.index < match.parentMenu.items.count {
+                    item = match.parentMenu.items[match.index]
+                }
                 if item.isEnabled { break }
             }
         }
