@@ -28,7 +28,7 @@ public enum CommitSignatureStatus: String, Hashable, Sendable {
     public var badgeLabel: String {
         switch self {
         case .good: "Verified"
-        case .unknownValidity: "Unverified"
+        case .unknownValidity: "Valid (Unknown Trust)"
         case .expiredSignature: "Expired"
         case .expiredKey: "Expired Key"
         case .revokedKey: "Revoked Key"
@@ -162,10 +162,12 @@ public enum CommitSignatureCommand {
         let lowerKey = key.lowercased()
         if lowerKey.hasPrefix("sha256:")
             || lowerMsg.contains("good \"git\" signature")
-            || lowerMsg.contains("ssh-")
+            || lowerMsg.contains("ssh-keygen")
             || lowerMsg.contains("allowed_signers")
+            || lowerMsg.contains("gpg.ssh.allowedsignersfile")
             || lowerMsg.contains("with ed25519 key sha256:")
             || lowerMsg.contains("with rsa key sha256:")
+            || lowerMsg.contains("with ecdsa key sha256:")
         {
             return .ssh
         }
@@ -179,7 +181,12 @@ public enum CommitSignatureCommand {
     }
 
     public static func load(sha: String, in repo: URL) async -> CommitSignature? {
-        guard let output = try? await Git.run(verifyArgs(for: sha), in: repo) else {
+        // Mirror SourceGit `CommitDetail.cs`: pass a fake allowedSignersFile when none is configured
+        // so SSH-signed commits still report signature status cleanly instead of failing.
+        let allowedSigners = (try? await Git.run(["config", "--get", "gpg.ssh.allowedSignersFile"], in: repo))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let useFakeSignersFile = allowedSigners.isEmpty
+        guard let output = try? await Git.run(verifyArgs(for: sha, useFakeSignersFile: useFakeSignersFile), in: repo) else {
             return nil
         }
         return parse(output)
@@ -187,10 +194,10 @@ public enum CommitSignatureCommand {
 
     /// Probes `commit.gpgsign`, `gpg.format`, and `user.signingkey` in the repository.
     public static func loadSigningConfig(in repo: URL) async -> CommitSigningConfig {
-        let rawSign = (try? await Git.run(["config", "--get", "commit.gpgsign"], in: repo))?
+        let rawSign = (try? await Git.run(["config", "--type=bool", "--get", "commit.gpgsign"], in: repo))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
-        let isEnabled = rawSign == "true" || rawSign == "1" || rawSign == "yes" || rawSign == "on"
+        let isEnabled = rawSign == "true"
         guard isEnabled else {
             return .disabled
         }
