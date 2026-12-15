@@ -131,6 +131,10 @@ final class RepoModel {
         branches.first(where: { !$0.isRemote && $0.isCurrent })
     }
 
+    var hasLocalBranches: Bool {
+        branches.contains(where: { !$0.isRemote })
+    }
+
     var defaultRemoteName: String {
         if let upstream = currentBranch?.upstreamRemoteAndBranch?.remote,
            remotes.contains(where: { $0.name == upstream }) {
@@ -759,6 +763,63 @@ final class RepoModel {
         } catch {
             localChangesError = "\(error)"
         }
+    }
+
+    /// Menu command entry points; each checks its own preconditions.
+    func showPage(_ page: SidebarSelection) {
+        guard url != nil else { return }
+        sidebarSelection = page
+    }
+
+    func requestFocusCommitMessage() {
+        guard url != nil else { return }
+        sidebarSelection = .localChanges
+        focusCommitMessageToken += 1
+    }
+
+    func requestSearchCommits() {
+        guard url != nil else { return }
+        openCommitSearch()
+    }
+
+    func requestFetch() {
+        guard url != nil, !remotes.isEmpty else { return }
+        activeSheet = .fetch
+    }
+
+    func requestPull() {
+        guard url != nil, !remotes.isEmpty, currentBranch != nil else { return }
+        activeSheet = .pull
+    }
+
+    func requestPush() {
+        guard url != nil, !remotes.isEmpty, hasLocalBranches else { return }
+        activeSheet = .push
+    }
+
+    func requestNewBranch() {
+        guard url != nil else { return }
+        requestCreateBranchFromHead()
+    }
+
+    func requestAddRemote() {
+        guard url != nil else { return }
+        activeSheet = .addRemote
+    }
+
+    func requestStash() {
+        guard url != nil, !localChanges.isEmpty else { return }
+        activeSheet = .stash(nil)
+    }
+
+    func requestRepositorySettings() {
+        guard url != nil else { return }
+        activeSheet = .repositorySettings
+    }
+
+    func requestCommandLog() {
+        guard url != nil else { return }
+        activeSheet = .commandLog
     }
 
     /// ⌘⇧↩ commit with auto-stage and ⌘⌥↩ commit & push (C# Hotkeys.Repo.CommitWithAutoStage / CommitAndPush).

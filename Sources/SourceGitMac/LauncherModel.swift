@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import GitCore
 import Observation
@@ -26,10 +27,54 @@ final class LauncherModel {
     private let sessionStore: TabSessionStore
     /// App-level sheet over the main window (works on the welcome page too).
     var sheet: LauncherSheet?
+    /// Drives the folder picker for Open Repository… from menus, toolbar, or welcome page.
+    var isImportingRepository = false
     /// Set by the palette; runs once the palette sheet is gone so follow-up sheets can present.
     var pendingPaletteAction: (@MainActor () -> Void)?
+    /// The main repository window, registered by `RepoTabBarAccessory`.
+    weak var mainWindow: NSWindow? {
+        didSet { updateMainWindowKeyState() }
+    }
+    /// True while the main repository window (not Settings or a sheet) is key.
+    private(set) var isMainWindowKey = false
 
     var active: RepoModel { pages[activeIndex] }
+
+    func updateMainWindowKeyState() {
+        guard let mainWindow else {
+            isMainWindowKey = false
+            return
+        }
+        isMainWindowKey = NSApp.keyWindow === mainWindow
+    }
+
+    /// Active repository model for menu commands, or `nil` when Settings or another window is key.
+    var activeRepoForMenuCommand: RepoModel? {
+        guard let key = NSApp.keyWindow else { return nil }
+        if let mainWindow {
+            guard key === mainWindow else { return nil }
+        } else {
+            guard !key.isSheet,
+                  key.identifier?.rawValue.localizedCaseInsensitiveContains("settings") != true else {
+                return nil
+            }
+        }
+        return active
+    }
+
+    func requestOpenRepository() {
+        isImportingRepository = true
+    }
+
+    func requestClone() {
+        guard let repo = activeRepoForMenuCommand, repo.activeSheet == nil else { return }
+        sheet = .clone()
+    }
+
+    func requestCommandPalette() {
+        guard let repo = activeRepoForMenuCommand, repo.activeSheet == nil else { return }
+        sheet = .palette
+    }
 
     init(sessionStore: TabSessionStore? = nil, restore: Bool = true) {
         let store = sessionStore ?? Self.defaultSessionStore()
