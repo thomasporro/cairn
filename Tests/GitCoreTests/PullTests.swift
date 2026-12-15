@@ -15,7 +15,7 @@ import Testing
 
 @Test func pullWithLocalChangesStashAndDiscard() async throws {
     let root = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-pull-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("cairn-pull-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env swift
 // Checks the layout files that snapshot mode writes next to each PNG.
-// Usage: swift tools/check-layout.swift [--unit 4] /tmp/SourceGit-shots/*-layout.json
+// Usage: swift tools/check-layout.swift [--unit 4] /tmp/Cairn-shots/*-layout.json
 //
 // Rules, for views marked with .gridArea and .gridProbe (UI/Grid.swift):
 //   1. Every view starts on a whole or half point across, so edges stay sharp.

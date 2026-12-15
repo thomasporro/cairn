@@ -9,7 +9,6 @@ struct LauncherView: View {
 
     var body: some View {
         ContentView(model: launcher.active, launcher: launcher)
-            .id(launcher.active.id)
             .tint(launcher.activeWorkspaceTint)
             .background(RepoTabBarAccessory(launcher: launcher))
             .overlay {
@@ -75,8 +74,8 @@ struct ContentView: View {
                 minHeight: Layout.windowMinHeight,
                 idealHeight: Layout.windowDefaultHeight
             )
-            .task(id: model.historyKey) { await model.reload() }
-            .task(id: model.selectedCommit) { await model.loadFiles() }
+            .task(id: model.historyKey) { await model.loadIfNeeded() }
+            .task(id: model.selectedCommitKey) { await model.loadFilesIfNeeded() }
             .onAppear {
                 Snapshot.runIfRequested(launcher: launcher, openSettings: openSettings)
                 DebugBridge.startIfRequested(launcher: launcher, openSettings: openSettings)
@@ -164,7 +163,7 @@ struct ContentView: View {
                 }
             }
         }
-        .navigationTitle(model.url?.lastPathComponent ?? "SourceGit")
+        .navigationTitle(model.url?.lastPathComponent ?? "Cairn")
         .navigationSubtitle(model.currentBranch?.name ?? "")
         .noInitialFocus()
         .toolbar {

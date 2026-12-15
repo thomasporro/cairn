@@ -3,7 +3,7 @@ import Testing
 @testable import GitCore
 
 @Test func initMakesRepositoryWithEmptyHistoryAndRootProbeFindsIt() async throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-init-\(UUID().uuidString)")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-init-\(UUID().uuidString)")
     let sub = dir.appendingPathComponent("a/b")
     try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }

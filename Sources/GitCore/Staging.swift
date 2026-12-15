@@ -58,7 +58,7 @@ public enum Staging {
 
     static func withPathspecFile<T>(paths: [String], _ body: (String) async throws -> T) async throws -> T {
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("sourcegit-pathspec-\(UUID().uuidString).txt")
+            .appendingPathComponent("cairn-pathspec-\(UUID().uuidString).txt")
         let content = paths.joined(separator: "\n") + "\n"
         try Data(content.utf8).write(to: tmp, options: .atomic)
         defer { try? FileManager.default.removeItem(at: tmp) }
@@ -71,8 +71,8 @@ public struct StagingDragPayload: Equatable, Sendable {
     public let fromStaged: Bool
     public let ids: [String]
 
-    private static let unstagedPrefix = "sourcegit-unstaged\n"
-    private static let stagedPrefix = "sourcegit-staged\n"
+    private static let unstagedPrefix = "cairn-unstaged\n"
+    private static let stagedPrefix = "cairn-staged\n"
 
     public init(fromStaged: Bool, ids: [String]) {
         self.fromStaged = fromStaged

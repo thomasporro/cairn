@@ -57,7 +57,7 @@ public struct WorkspaceStore: Sendable {
         if let override = ProcessInfo.processInfo.environment["APP_STORE"], !override.isEmpty {
             return URL(fileURLWithPath: override)
                 .deletingLastPathComponent()
-                .appendingPathComponent("SourceGit-test-workspaces.json")
+                .appendingPathComponent("Cairn-test-workspaces.json")
         }
         return RecentRepositoryStore.defaultFileURL
             .deletingLastPathComponent()

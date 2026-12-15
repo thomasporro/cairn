@@ -3,7 +3,7 @@ import Testing
 @testable import GitCore
 
 @Test func openTabsRestoreAfterRestart() throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-tabs-\(UUID().uuidString)")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-tabs-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: dir) }
     let file = dir.appendingPathComponent("open-tabs.json")
 

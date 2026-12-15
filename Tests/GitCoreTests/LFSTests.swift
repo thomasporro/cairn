@@ -33,7 +33,7 @@ import Testing
 
 @Test func lfsIsEnabledDetectsHooksAndGitattributes() throws {
     let dir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("SourceGit-lfs-test-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("Cairn-lfs-test-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 

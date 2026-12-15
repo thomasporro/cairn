@@ -141,7 +141,7 @@ import Testing
 
 @Test func setAndUnsetUpstreamUpdatesBranchTrackBadge() async throws {
     let base = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-upstream-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-upstream-\(UUID().uuidString)")
     let bare = base.appendingPathComponent("origin.git")
     let repo = base.appendingPathComponent("repo")
     try FileManager.default.createDirectory(at: bare, withIntermediateDirectories: true)

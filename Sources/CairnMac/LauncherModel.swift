@@ -24,7 +24,7 @@ enum LauncherSheet: Identifiable {
     }
 }
 
-/// Bridges `@Observable` launcher/repo changes into `SourceGitMacApp.body` so SwiftUI
+/// Bridges `@Observable` launcher/repo changes into `CairnMacApp.body` so SwiftUI
 /// rebuilds `.commands` enabled states when the active repo or key window changes.
 @MainActor
 final class MenuCommandBridge: ObservableObject {
@@ -44,6 +44,8 @@ final class LauncherModel {
     private(set) var activeIndex: Int
     private let sessionStore: TabSessionStore
     private let workspaceStore: WorkspaceStore
+    @ObservationIgnored private let persistenceQueue = DispatchQueue(label: "it.thomasporro.cairn.launcher-persistence", qos: .utility)
+    @ObservationIgnored private var deferredMenuRefreshTask: Task<Void, Never>?
     private(set) var workspaces: [Workspace]
     private(set) var activeWorkspaceID: UUID
     /// App-level sheet over the main window (works on the welcome page too).
@@ -174,6 +176,20 @@ final class LauncherModel {
         pages = restored
         activeIndex = session.activeIndex
         pages.forEach { attach($0) }
+
+        if restore && !isSnapshot && restored.count > 1 {
+            let inactivePages = restored.enumerated().compactMap { idx, page in
+                idx != session.activeIndex && page.url != nil ? page : nil
+            }
+            if !inactivePages.isEmpty {
+                Task(priority: .utility) {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    for page in inactivePages {
+                        await page.loadIfNeeded()
+                    }
+                }
+            }
+        }
     }
 
     /// Lets a page open another repository (a submodule) as a tab.
@@ -186,7 +202,7 @@ final class LauncherModel {
     private static func defaultSessionStore() -> TabSessionStore {
         if let path = ProcessInfo.processInfo.environment["APP_STORE"], !path.isEmpty {
             return TabSessionStore(fileURL: URL(fileURLWithPath: path).deletingLastPathComponent()
-                .appendingPathComponent("SourceGit-test-open-tabs.json"))
+                .appendingPathComponent("Cairn-test-open-tabs.json"))
         }
         return TabSessionStore()
     }
@@ -225,13 +241,13 @@ final class LauncherModel {
         }
     }
 
-    /// Handles an incoming `sourcegit://` deep link or local file/folder URL, opening or focusing its tab.
+    /// Handles an incoming `cairn://` deep link or local file/folder URL, opening or focusing its tab.
     func openIncomingURL(_ url: URL) async {
         let localURL: URL
-        if let action = SourceGitURL.parse(url) {
+        if let action = CairnURL.parse(url) {
             switch action {
             case .open(let path):
-                localURL = SourceGitURL.resolveLocalPath(path)
+                localURL = CairnURL.resolveLocalPath(path)
             }
         } else if url.isFileURL {
             localURL = url.standardizedFileURL
@@ -240,7 +256,7 @@ final class LauncherModel {
         }
 
         guard FileManager.default.fileExists(atPath: localURL.path) else { return }
-        let folder = SourceGitURL.resolveFolder(for: localURL)
+        let folder = CairnURL.resolveFolder(for: localURL)
         await openOrInit(folder)
         NSApp.activate()
         mainWindow?.makeKeyAndOrderFront(nil)
@@ -270,6 +286,18 @@ final class LauncherModel {
 
     func closeActive() { close(at: activeIndex) }
 
+    /// Closes every tab except the one at `index`.
+    func closeOthers(keeping index: Int) {
+        guard pages.indices.contains(index), pages.count > 1 else { return }
+        let kept = pages[index]
+        for (i, page) in pages.enumerated() where i != index {
+            page.closeRepository()
+        }
+        pages = [kept]
+        activeIndex = 0
+        save()
+    }
+
     /// "Show Welcome Page": the active tab goes back to the welcome page.
     func showWelcome() {
         active.closeRepository()
@@ -277,9 +305,9 @@ final class LauncherModel {
     }
 
     func select(_ index: Int) {
-        guard pages.indices.contains(index) else { return }
+        guard pages.indices.contains(index), index != activeIndex else { return }
         activeIndex = index
-        save()
+        save(deferMenuRefresh: true)
     }
 
     func selectNext() { select((activeIndex + 1) % pages.count) }
@@ -374,13 +402,33 @@ final class LauncherModel {
     }
 
     private func saveWorkspaces() {
-        try? workspaceStore.save(WorkspaceState(workspaces: workspaces, activeWorkspaceID: activeWorkspaceID))
+        let store = workspaceStore
+        let state = WorkspaceState(workspaces: workspaces, activeWorkspaceID: activeWorkspaceID)
+        persistenceQueue.async {
+            try? store.save(state)
+        }
     }
 
-    private func save() {
+    private func save(deferMenuRefresh: Bool = false) {
         syncCurrentTabsIntoActiveWorkspace()
-        saveWorkspaces()
-        try? sessionStore.save(TabSession(paths: pages.map { $0.url?.path }, activeIndex: activeIndex))
-        MenuCommandBridge.shared.refresh()
+        let wsStore = workspaceStore
+        let wsState = WorkspaceState(workspaces: workspaces, activeWorkspaceID: activeWorkspaceID)
+        let tabStore = sessionStore
+        let tabSession = TabSession(paths: pages.map { $0.url?.path }, activeIndex: activeIndex)
+        persistenceQueue.async {
+            try? wsStore.save(wsState)
+            try? tabStore.save(tabSession)
+        }
+        if deferMenuRefresh {
+            deferredMenuRefreshTask?.cancel()
+            deferredMenuRefreshTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                MenuCommandBridge.shared.refresh()
+            }
+        } else {
+            deferredMenuRefreshTask?.cancel()
+            MenuCommandBridge.shared.refresh()
+        }
     }
 }

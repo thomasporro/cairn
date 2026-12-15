@@ -1,0 +1,251 @@
+import AppKit
+import SwiftUI
+
+/// Pill-style repository tab strip under the toolbar, shown when two or more tabs are open
+/// (C# `Views/LauncherTabBar.axaml`).
+struct RepoTabBar: View {
+    var launcher: LauncherModel
+    @State private var hoveredIndex: Int?
+    @State private var isHoveringNewTab = false
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            HStack(spacing: 0) {
+                ForEach(Array(launcher.pages.enumerated()), id: \.element.id) { index, page in
+                    RepoTabItem(
+                        title: page.url?.lastPathComponent ?? "New Tab",
+                        fullPath: page.url?.path,
+                        isWelcome: page.url == nil,
+                        localChangesCount: page.localChanges.count,
+                        isActive: index == launcher.activeIndex,
+                        isHovered: hoveredIndex == index,
+                        canCloseOthers: launcher.pages.count > 1,
+                        onSelect: { launcher.select(index) },
+                        onClose: { launcher.close(at: index) },
+                        onCloseOthers: { launcher.closeOthers(keeping: index) },
+                        onRevealInFinder: {
+                            if let url = page.url { NSWorkspace.shared.open(url) }
+                        },
+                        onHoverChanged: { hovering in
+                            if hovering {
+                                hoveredIndex = index
+                            } else if hoveredIndex == index {
+                                hoveredIndex = nil
+                            }
+                        }
+                    )
+                    if index < launcher.pages.count - 1 {
+                        let hideDivider = index == launcher.activeIndex
+                            || (index + 1) == launcher.activeIndex
+                            || hoveredIndex == index
+                            || hoveredIndex == (index + 1)
+                        Surface.hairline
+                            .frame(width: 1, height: Layout.tabDividerHeight)
+                            .opacity(hideDivider ? 0 : 0.6)
+                    }
+                }
+            }
+            .padding(2)
+            .frame(height: Layout.tabControlHeight)
+            .background(Surface.tabTrackFill, in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(Surface.hairline.opacity(0.45), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+
+            Button {
+                launcher.newTab()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(isHoveringNewTab ? .primary : .secondary)
+                    .frame(width: Layout.tabControlHeight, height: Layout.tabControlHeight)
+                    .background(isHoveringNewTab ? Surface.controlHoverFill : Color.clear, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { isHoveringNewTab = $0 }
+            .help("New Tab (⌘T)")
+            .accessibilityLabel("New Tab")
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, Space.xs)
+        .frame(height: Layout.tabBarHeight)
+        .overlay(alignment: .bottom) { Surface.hairline.opacity(0.55).frame(height: 1) }
+        .gridArea("tab-bar", inset: 0)
+    }
+}
+
+private struct RepoTabItem: View {
+    let title: String
+    let fullPath: String?
+    let isWelcome: Bool
+    let localChangesCount: Int
+    let isActive: Bool
+    let isHovered: Bool
+    let canCloseOthers: Bool
+    let onSelect: () -> Void
+    let onClose: () -> Void
+    let onCloseOthers: () -> Void
+    let onRevealInFinder: () -> Void
+    let onHoverChanged: (Bool) -> Void
+
+    @Environment(\.appearsActive) private var appearsActive
+    @State private var isHoveringClose = false
+
+    private var pillFill: Color {
+        if isActive {
+            return appearsActive ? Surface.tabActiveFill : Surface.tabActiveInactiveWindowFill
+        }
+        return isHovered ? Surface.tabHoverFill : Color.clear
+    }
+
+    private var titleForeground: Color {
+        if isActive {
+            return appearsActive ? .primary : .secondary
+        }
+        return isHovered ? .primary : .secondary
+    }
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: Space.xs) {
+                Image(systemName: isWelcome ? "house" : "folder")
+                    .font(.caption)
+                    .foregroundStyle(isActive && appearsActive ? .secondary : .tertiary)
+                Text(title)
+                    .font(.callout)
+                    .fontWeight(isActive ? .semibold : .regular)
+                    .foregroundStyle(titleForeground)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if localChangesCount > 0 {
+                    Text("\(localChangesCount)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, Space.xs)
+                        .padding(.vertical, 1)
+                        .background(Surface.countFill, in: Capsule())
+                }
+            }
+            .padding(.horizontal, Space.xxl)
+
+            HStack {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(isHoveringClose ? .primary : .secondary)
+                        .frame(width: Layout.tabCloseButtonSize, height: Layout.tabCloseButtonSize)
+                        .background(isHoveringClose ? Surface.controlHoverFill : Color.clear, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Close Tab (⌘W)")
+                .accessibilityLabel("Close Tab")
+                .opacity(isHovered ? 1 : 0)
+                .allowsHitTesting(isHovered)
+                .onHover { isHoveringClose = $0 }
+                Spacer()
+            }
+            .padding(.leading, Space.xs)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            Capsule()
+                .fill(pillFill)
+                .shadow(color: isActive ? Surface.tabShadow : .clear, radius: 1, y: 1)
+        }
+        .overlay {
+            if isActive {
+                Capsule()
+                    .strokeBorder(Surface.tabActiveBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(Capsule())
+        .onTapGesture(perform: onSelect)
+        .onHover(perform: onHoverChanged)
+        .help(fullPath ?? "New Tab")
+        .contextMenu {
+            Button("Close Tab", action: onClose)
+            Button("Close Other Tabs", action: onCloseOthers)
+                .disabled(!canCloseOthers)
+            if fullPath != nil {
+                Divider()
+                Button("Reveal in Finder", action: onRevealInFinder)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(localChangesCount > 0 ? "\(title), \(localChangesCount) local changes" : title)
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: "Close Tab", onClose)
+    }
+}
+
+/// Hosts `RepoTabBar` as a titlebar accessory below the toolbar, like native window tabs,
+/// so AppKit moves every split-view column down instead of drawing the strip over them.
+struct RepoTabBarAccessory: NSViewRepresentable {
+    var launcher: LauncherModel
+
+    func makeCoordinator() -> NSTitlebarAccessoryViewController {
+        let controller = NSTitlebarAccessoryViewController()
+        controller.layoutAttribute = .bottom
+        let host = NSHostingView(rootView: RepoTabBar(launcher: launcher))
+        host.frame.size.height = Layout.tabBarHeight
+        controller.view = host
+        controller.fullScreenMinHeight = Layout.tabBarHeight
+        return controller
+    }
+
+    func makeNSView(context: Context) -> WindowAttacher {
+        let attacher = WindowAttacher()
+        attacher.controller = context.coordinator
+        attacher.launcher = launcher
+        return attacher
+    }
+
+    func updateNSView(_ attacher: WindowAttacher, context: Context) {
+        // RepoTabBar observes the launcher itself; only visibility is driven from here.
+        attacher.launcher = launcher
+        if let window = attacher.window, launcher.mainWindow !== window {
+            attacher.attach(to: window)
+        }
+        context.coordinator.isHidden = launcher.pages.count < 2
+    }
+
+    final class WindowAttacher: NSView {
+        weak var controller: NSTitlebarAccessoryViewController?
+        weak var launcher: LauncherModel?
+        private weak var observedWindow: NSWindow?
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            attach(to: window)
+        }
+
+        func attach(to window: NSWindow?) {
+            NotificationCenter.default.removeObserver(self)
+            observedWindow = window
+            guard let window else { return }
+            if let controller, !window.titlebarAccessoryViewControllers.contains(controller) {
+                window.addTitlebarAccessoryViewController(controller)
+            }
+            launcher?.mainWindow = window
+            let nc = NotificationCenter.default
+            nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didBecomeKeyNotification, object: window)
+            nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didResignKeyNotification, object: window)
+            nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didEndSheetNotification, object: window)
+            nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSApplication.didBecomeActiveNotification, object: NSApp)
+            launcher?.updateMainWindowKeyState()
+        }
+
+        @objc private func windowKeyStateChanged() {
+            launcher?.updateMainWindowKeyState()
+        }
+    }
+}

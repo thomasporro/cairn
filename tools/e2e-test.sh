@@ -1,23 +1,23 @@
 #!/bin/zsh
-# Automated end-to-end UI test suite for SourceGit using the opt-in Unix socket debug bridge.
+# Automated end-to-end UI test suite for Cairn using the opt-in Unix socket debug bridge.
 #
 # Usage:
 #   tools/e2e-test.sh
-#   SOURCEGIT_APP_BIN=~/Applications/SourceGit.app/Contents/MacOS/SourceGit tools/e2e-test.sh
+#   CAIRN_APP_BIN=~/Applications/Cairn.app/Contents/MacOS/Cairn tools/e2e-test.sh
 set -euo pipefail
 
-APP_BIN="${SOURCEGIT_APP_BIN:-$HOME/Applications/SourceGit.app/Contents/MacOS/SourceGit}"
+APP_BIN="${CAIRN_APP_BIN:-$HOME/Applications/Cairn.app/Contents/MacOS/Cairn}"
 if [[ ! -x "$APP_BIN" ]]; then
-  if [[ -x "./build/SourceGit.app/Contents/MacOS/SourceGit" ]]; then
-    APP_BIN="./build/SourceGit.app/Contents/MacOS/SourceGit"
+  if [[ -x "./build/Cairn.app/Contents/MacOS/Cairn" ]]; then
+    APP_BIN="./build/Cairn.app/Contents/MacOS/Cairn"
   else
-    echo "FAIL: SourceGit binary not found at $APP_BIN (run ./build.sh first)" >&2
+    echo "FAIL: Cairn binary not found at $APP_BIN (run ./build.sh first)" >&2
     exit 1
   fi
 fi
 
-TMP_ROOT=$(mktemp -d /tmp/sourcegit-e2e-XXXXXX)
-SOCK_PATH="/tmp/sg-e2e-$$.sock"
+TMP_ROOT=$(mktemp -d /tmp/cairn-e2e-XXXXXX)
+SOCK_PATH="/tmp/cairn-e2e-$$.sock"
 APP_LOG="$TMP_ROOT/app.log"
 APP_PID=""
 
@@ -41,8 +41,8 @@ trap cleanup EXIT INT TERM
 GIT_CFG="$TMP_ROOT/gitconfig"
 cat > "$GIT_CFG" <<'EOF'
 [user]
-	name = SourceGit E2E
-	email = e2e@sourcegit.local
+	name = Cairn E2E
+	email = e2e@cairn.local
 [init]
 	defaultBranch = main
 [commit]
@@ -79,10 +79,10 @@ GIT_CONFIG_GLOBAL="$GIT_CFG" git -C "$REPO_B" commit -q -m "chore: init repo b"
 REPO_A_REAL=$(cd "$REPO_A" && pwd -P)
 REPO_B_REAL=$(cd "$REPO_B" && pwd -P)
 
-# 3. Launch SourceGit with the opt-in debug bridge
+# 3. Launch Cairn with the opt-in debug bridge
 APP_STORE="$APP_STORE_PATH" \
 GIT_CONFIG_GLOBAL="$GIT_CFG" \
-SOURCEGIT_DEBUG_SOCKET="$SOCK_PATH" \
+CAIRN_DEBUG_SOCKET="$SOCK_PATH" \
 "$APP_BIN" -ApplePersistenceIgnoreState YES >"$APP_LOG" 2>&1 &
 APP_PID=$!
 
@@ -155,11 +155,11 @@ check("open repo-a by path", resp["ok"] and same_path(st["activeRepoPath"], repo
 check("repo-a initial counts", st["commitCount"] == 2 and st["unstagedCount"] == 1 and st["stagedCount"] == 0 and st["branchCount"] >= 1, str(st))
 check("initial page is history", st["activePage"] == "history", str(st))
 
-# Open repo-b via sourcegit:// URL
-url_b = "sourcegit://open?path=" + urllib.parse.quote(repo_b, safe="")
+# Open repo-b via cairn:// URL
+url_b = "cairn://open?path=" + urllib.parse.quote(repo_b, safe="")
 resp = send_cmd({"cmd": "open_repo", "url": url_b})
 st = resp["state"]
-check("open repo-b via sourcegit:// URL", resp["ok"] and same_path(st["activeRepoPath"], repo_b), str(resp))
+check("open repo-b via cairn:// URL", resp["ok"] and same_path(st["activeRepoPath"], repo_b), str(resp))
 check("two tabs open", len(st["tabs"]) == 2 and st["activeTabIndex"] == 1, str(st["tabs"]))
 
 # Switch tabs by index and direction

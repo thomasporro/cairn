@@ -40,7 +40,7 @@ struct AppearanceSettings: View {
             Stepper(value: $settings.value.editorFontSize, in: 9...24, step: 1) {
                 LabeledContent("Size", value: "\(Int(settings.value.editorFontSize)) pt")
             }
-            Text("let greeting = \"Hello, SourceGit\"")
+            Text("let greeting = \"Hello, Cairn\"")
                 .font(settings.codeFont)
                 .foregroundStyle(.secondary)
         }
@@ -54,7 +54,7 @@ extension AppearanceSettings {
     }
 }
 
-/// A small sample SourceGit window in the chosen accent. It redraws as people pick a color.
+/// A small sample Cairn window in the chosen accent. It redraws as people pick a color.
 private struct AccentPreview: View {
     private let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
 

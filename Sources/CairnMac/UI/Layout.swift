@@ -9,7 +9,10 @@ enum Layout {
     static let windowDefaultHeight: CGFloat = 800
 
     // Repository tab strip (S-031)
-    static let tabBarHeight: CGFloat = 28
+    static let tabBarHeight: CGFloat = 36
+    static let tabControlHeight: CGFloat = 28
+    static let tabCloseButtonSize: CGFloat = 16
+    static let tabDividerHeight: CGFloat = 12
     static let paletteListHeight: CGFloat = 360
 
     // Blame sheet (S-033)

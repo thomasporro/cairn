@@ -5,7 +5,7 @@ import Foundation
 public struct QuickLookCache: Sendable {
     public static let shared = QuickLookCache(
         baseDirectory: FileManager.default.temporaryDirectory
-            .appendingPathComponent("SourceGit-QuickLook-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+            .appendingPathComponent("Cairn-QuickLook-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
     )
 
     public let baseDirectory: URL

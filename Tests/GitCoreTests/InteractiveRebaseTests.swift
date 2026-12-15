@@ -28,7 +28,7 @@ import Testing
 
 @Test func interactiveRebaseNormalizesOldestCommitAndExecutesRewordFixupDrop() async throws {
     let repo = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-ir-test-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-ir-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
 

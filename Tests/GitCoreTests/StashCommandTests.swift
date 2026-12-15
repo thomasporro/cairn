@@ -31,7 +31,7 @@ import Testing
 
 @Test func stashPushUntrackedAndOnlyStagedWorkInGitRepo() async throws {
     let repo = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-stash-\(UUID().uuidString)")
+        .appendingPathComponent("cairn-stash-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
 

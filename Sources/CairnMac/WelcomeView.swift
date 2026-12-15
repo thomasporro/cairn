@@ -123,7 +123,7 @@ struct WelcomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .navigationTitle("SourceGit")
+        .navigationTitle("Cairn")
         .noInitialFocus()
         .sheet(item: $prompt) { prompt in
             namePromptSheet(prompt)

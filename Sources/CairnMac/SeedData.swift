@@ -5,11 +5,11 @@ import GitCore
 /// Builds a disposable git repository + bare remote in /tmp for snapshot mode (APP_SEED=1).
 /// Never touches the user's real repositories or Application Support store.
 enum SeedData {
-    static let rootRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-repo")
-    static let remoteURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-remote.git")
-    static let secondRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-docs")
-    static let conflictRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-conflict")
-    static let imageRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-images")
+    static let rootRepoURL = URL(fileURLWithPath: "/tmp/Cairn-seed-repo")
+    static let remoteURL = URL(fileURLWithPath: "/tmp/Cairn-seed-remote.git")
+    static let secondRepoURL = URL(fileURLWithPath: "/tmp/Cairn-seed-docs")
+    static let conflictRepoURL = URL(fileURLWithPath: "/tmp/Cairn-seed-conflict")
+    static let imageRepoURL = URL(fileURLWithPath: "/tmp/Cairn-seed-images")
 
     /// A repo whose last commit changes `logo.png` (square → wider circle), for the image-diff snapshots.
     static func prepareImageRepo() async {
@@ -42,9 +42,9 @@ enum SeedData {
             print("SEED image repo failed: \(error)")
         }
     }
-    static let missingRepoPath = "/tmp/SourceGit-archived-project"
+    static let missingRepoPath = "/tmp/Cairn-archived-project"
 
-    static let submoduleRepoURL = URL(fileURLWithPath: "/tmp/SourceGit-seed-submodules")
+    static let submoduleRepoURL = URL(fileURLWithPath: "/tmp/Cairn-seed-submodules")
 
     /// A repo with three submodules: clean, modified, and not initialized.
     static func prepareSubmoduleRepo() async {
@@ -52,7 +52,7 @@ enum SeedData {
         let root = submoduleRepoURL
         try? fm.removeItem(at: root)
         if !fm.fileExists(atPath: imageRepoURL.path) { await prepareImageRepo() }
-        let id = ["-c", "user.name=Alex Rivera", "-c", "user.email=alex@sourcegit.dev"]
+        let id = ["-c", "user.name=Alex Rivera", "-c", "user.email=alex@cairn.dev"]
         do {
             try fm.createDirectory(at: root, withIntermediateDirectories: true)
             try await InitCommand.initialize(at: root)
@@ -66,7 +66,7 @@ enum SeedData {
             try "draft\n".write(to: root.appendingPathComponent("vendor/app/DRAFT.md"), atomically: true, encoding: .utf8)
             _ = try await Git.run(Submodules.deinitArgs(path: "vendor/merge-demo"), in: root)
             // A linked worktree on its own branch, made with the app's own command.
-            let worktree = root.deletingLastPathComponent().appendingPathComponent("SourceGit-seed-submodules-login")
+            let worktree = root.deletingLastPathComponent().appendingPathComponent("Cairn-seed-submodules-login")
             try? fm.removeItem(at: worktree)
             _ = try await Git.run(Worktrees.addArgs(path: worktree.path, newBranch: "feature/login"), in: root)
         } catch {
@@ -92,14 +92,14 @@ enum SeedData {
             try fm.createDirectory(at: rootRepoURL, withIntermediateDirectories: true)
             _ = try await Git.run(["init", "--initial-branch=main"], in: rootRepoURL)
             _ = try await Git.run(["config", "user.name", "Alex Rivera"], in: rootRepoURL)
-            _ = try await Git.run(["config", "user.email", "alex@sourcegit.dev"], in: rootRepoURL)
+            _ = try await Git.run(["config", "user.email", "alex@cairn.dev"], in: rootRepoURL)
             _ = try await Git.run(["remote", "add", "origin", remoteURL.path], in: rootRepoURL)
 
             try fm.createDirectory(at: rootRepoURL.appendingPathComponent("Sources"), withIntermediateDirectories: true)
             try fm.createDirectory(at: rootRepoURL.appendingPathComponent("Assets"), withIntermediateDirectories: true)
 
             let readmeV1 = """
-            # SourceGit Demo
+            # Cairn Demo
 
             Native macOS git client written in SwiftUI.
 
@@ -113,7 +113,7 @@ enum SeedData {
             import Foundation
 
             struct AppConfig {
-                let name = "SourceGit"
+                let name = "Cairn"
                 let maxCommits = 200
                 let showWhitespace = true
 
@@ -128,13 +128,13 @@ enum SeedData {
             try binV1.write(to: rootRepoURL.appendingPathComponent("Assets/icon.bin"))
 
             _ = try await Git.run(["add", "-A"], in: rootRepoURL)
-            _ = try await Git.run(["commit", "-m", "Initial scaffold for SourceGit Demo"], in: rootRepoURL)
+            _ = try await Git.run(["commit", "-m", "Initial scaffold for Cairn Demo"], in: rootRepoURL)
 
             let appV2 = """
             import Foundation
 
             struct AppConfig {
-                let name = "SourceGit"
+                let name = "Cairn"
                 let maxCommits = 500
                 let showWhitespace = true
                 let enableWatcher = true
@@ -210,7 +210,7 @@ enum SeedData {
 
             // Staged change
             let readmeV2 = """
-            # SourceGit Demo
+            # Cairn Demo
 
             Native macOS git client written in SwiftUI.
 
@@ -228,7 +228,7 @@ enum SeedData {
             import Foundation
 
             struct AppConfig {
-                let name = "SourceGit"
+                let name = "Cairn"
                 let maxCommits = 1000
                 let showWhitespace = false
                 let enableWatcher = true
@@ -253,7 +253,7 @@ enum SeedData {
             try fm.createDirectory(at: conflictRepoURL, withIntermediateDirectories: true)
             _ = try await Git.run(["init", "--initial-branch=main"], in: conflictRepoURL)
             _ = try await Git.run(["config", "user.name", "Alex Rivera"], in: conflictRepoURL)
-            _ = try await Git.run(["config", "user.email", "alex@sourcegit.dev"], in: conflictRepoURL)
+            _ = try await Git.run(["config", "user.email", "alex@cairn.dev"], in: conflictRepoURL)
             try "let theme = \"default\"\n".write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
             _ = try await Git.run(["add", "-A"], in: conflictRepoURL)
             _ = try await Git.run(["commit", "-m", "Initial theme"], in: conflictRepoURL)
@@ -270,7 +270,7 @@ enum SeedData {
             // Populate test recent store with 2 valid repos + 1 missing repo
             let store = RecentRepositoryStore(fileURL: URL(fileURLWithPath: storePath))
             try store.save([
-                RepositoryEntry(path: rootRepoURL.path, name: "SourceGit Demo"),
+                RepositoryEntry(path: rootRepoURL.path, name: "Cairn Demo"),
                 RepositoryEntry(path: secondRepoURL.path, name: "Design Docs"),
                 RepositoryEntry(path: missingRepoPath, name: "Archived Prototype"),
             ])

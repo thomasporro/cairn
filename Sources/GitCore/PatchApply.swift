@@ -186,7 +186,7 @@ public enum ApplyCommand {
 
     public static func apply(patch: String, mode: PatchApplyMode, in repo: URL) async throws {
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("sourcegit-patch-\(UUID().uuidString).patch")
+            .appendingPathComponent("cairn-patch-\(UUID().uuidString).patch")
         try patch.write(to: tmp, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: tmp) }
         _ = try await Git.run(args(patchPath: tmp.path, mode: mode), in: repo)

@@ -5,12 +5,12 @@ import Testing
 @Test func defaultRecentStoreUsesApplicationSupport() {
     let url = RecentRepositoryStore.defaultFileURL
     #expect(url.path.contains("Application Support"))
-    #expect(url.pathComponents.contains("SourceGit"))
+    #expect(url.pathComponents.contains("Cairn"))
 }
 
 @Test func openedRepoPathsSurviveRestart() throws {
     let tempDir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-recent-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("cairn-recent-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: tempDir) }
 
     let repoA = tempDir.appendingPathComponent("repo-a", isDirectory: true)
@@ -34,7 +34,7 @@ import Testing
 
 @Test func missingPathIsKeptAndReportedAsMissing() throws {
     let tempDir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-missing-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("cairn-missing-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: tempDir) }
 
     let repo = tempDir.appendingPathComponent("vanished-repo", isDirectory: true)

@@ -4,12 +4,12 @@
 #        APP_SNAPSHOT_PAGES=welcome,working-copy,settings tools/snap.sh
 #        tools/snap.sh -AppleShowScrollBars Always
 set -u
-app=~/Applications/SourceGit.app/Contents/MacOS/SourceGit
-store=/tmp/SourceGit-test-recent.json
-shots=/tmp/SourceGit-shots
+app=~/Applications/Cairn.app/Contents/MacOS/Cairn
+store=/tmp/Cairn-test-recent.json
+shots=/tmp/Cairn-shots
 pkill -f "^$app" 2>/dev/null || true
 sleep 0.3
-rm -rf ~/Library/Saved\ Application\ State/com.sourcegit.mac.savedState
-rm -f "$store" /tmp/SourceGit-test-ui-states.json /tmp/SourceGit-test-workspaces.json /tmp/SourceGit-test-open-tabs.json
-rm -rf "$shots" /tmp/SourceGit-seed-repo /tmp/SourceGit-seed-remote.git /tmp/SourceGit-seed-docs
+rm -rf ~/Library/Saved\ Application\ State/it.thomasporro.cairn.savedState
+rm -f "$store" /tmp/Cairn-test-ui-states.json /tmp/Cairn-test-workspaces.json /tmp/Cairn-test-open-tabs.json
+rm -rf "$shots" /tmp/Cairn-seed-repo /tmp/Cairn-seed-remote.git /tmp/Cairn-seed-docs
 APP_STORE="$store" APP_SEED=1 APP_SNAPSHOT="$shots" "$app" -ApplePersistenceIgnoreState YES "$@"

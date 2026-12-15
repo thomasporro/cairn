@@ -255,7 +255,7 @@ public struct RepoUIStateStore: Sendable {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
         return base
-            .appendingPathComponent("SourceGit", isDirectory: true)
+            .appendingPathComponent("Cairn", isDirectory: true)
             .appendingPathComponent("repo-ui-states.json")
     }
 

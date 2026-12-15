@@ -47,7 +47,7 @@ import Testing
 
 @Test func fetchUpdatesAheadBehindCounts() async throws {
     let root = FileManager.default.temporaryDirectory
-        .appendingPathComponent("sourcegit-fetch-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("cairn-fetch-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
 

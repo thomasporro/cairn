@@ -1,6 +1,6 @@
-# SourceGit Design System
+# Cairn Design System
 
-SourceGit keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped `Form`, system scroll bars, and system dark mode). Tokens live in `Sources/SourceGitMac/UI/` and cover only what the system does not provide.
+Cairn keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped `Form`, system scroll bars, and system dark mode). Tokens live in `Sources/CairnMac/UI/` and cover only what the system does not provide.
 
 ## Theme (`UI/Theme.swift`)
 - `ThemeStore.defaultID` stays `"system"` so the app follows the Mac's accent color.

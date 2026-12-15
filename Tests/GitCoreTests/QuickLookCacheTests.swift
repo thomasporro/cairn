@@ -3,7 +3,7 @@ import Testing
 @testable import GitCore
 
 @Test func quickLookCacheMaterializesPreservingFilenameExtensionAndCleansUp() throws {
-    let base = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-ql-test-\(UUID().uuidString)")
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-ql-test-\(UUID().uuidString)")
     let cache = QuickLookCache(baseDirectory: base)
     defer { cache.cleanup() }
 
@@ -26,8 +26,8 @@ import Testing
 }
 
 @Test func quickLookCacheMaterializesRealGitBlobAtRevision() async throws {
-    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-ql-repo-\(UUID().uuidString)")
-    let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("sourcegit-ql-cache-\(UUID().uuidString)")
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-ql-repo-\(UUID().uuidString)")
+    let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-ql-cache-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo.appendingPathComponent("Sources"), withIntermediateDirectories: true)
     let cache = QuickLookCache(baseDirectory: cacheDir)
     defer {

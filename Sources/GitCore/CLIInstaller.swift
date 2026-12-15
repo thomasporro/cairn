@@ -1,6 +1,6 @@
 import Foundation
 
-/// Installation state for the `sgit` command-line symlink in a target directory.
+/// Installation state for the `cairn` command-line symlink in a target directory.
 public enum CLIInstallStatus: Equatable, Sendable {
     case installed(symlinkURL: URL, targetURL: URL)
     case installedElsewhere(symlinkURL: URL, actualTarget: URL)
@@ -17,7 +17,7 @@ public enum CLIInstallError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .missingBundledBinary(let url):
-            "Bundled sgit binary not found at \(url.path)."
+            "Bundled cairn binary not found at \(url.path)."
         case .existingFileIsNotSymlink(let url):
             "\(url.path) already exists and is not a symbolic link."
         case .permissionDenied(let directory, _):
@@ -28,11 +28,11 @@ public enum CLIInstallError: Error, LocalizedError, Equatable, Sendable {
     }
 }
 
-/// Manages installing and uninstalling the `sgit` symlink pointing to the bundled binary inside `SourceGit.app`.
+/// Manages installing and uninstalling the `cairn` symlink pointing to the bundled binary inside `Cairn.app`.
 public enum CLIInstaller {
-    public static let binaryName = "sgit"
+    public static let binaryName = "cairn"
 
-    /// Default candidate directories scanned for an existing `sgit` installation (read-only).
+    /// Default candidate directories scanned for an existing `cairn` installation (read-only).
     public static func defaultSearchDirectories(homeDirectory: String = NSHomeDirectory()) -> [URL] {
         [
             URL(fileURLWithPath: homeDirectory, isDirectory: true).appendingPathComponent(".local/bin", isDirectory: true),
@@ -41,7 +41,7 @@ public enum CLIInstaller {
         ]
     }
 
-    /// Locates the bundled `sgit` binary next to the main app executable (`SourceGit.app/Contents/MacOS/sgit`).
+    /// Locates the bundled `cairn` binary next to the main app executable (`Cairn.app/Contents/MacOS/cairn`).
     public static func bundledBinaryURL(forMainExecutable mainExecutableURL: URL?) -> URL? {
         guard let mainExecutableURL else { return nil }
         let sibling = mainExecutableURL.deletingLastPathComponent().appendingPathComponent(binaryName)
@@ -49,7 +49,7 @@ public enum CLIInstaller {
         return sibling.standardizedFileURL
     }
 
-    /// Inspects `directory/sgit` relative to `expectedTarget`.
+    /// Inspects `directory/cairn` relative to `expectedTarget`.
     public static func status(
         in directory: URL,
         expectedTarget: URL,
@@ -81,7 +81,7 @@ public enum CLIInstaller {
         return .installedElsewhere(symlinkURL: linkURL, actualTarget: resolvedDest)
     }
 
-    /// Scans `directories` for an existing `sgit` symlink matching `expectedTarget` (or any `sgit` symlink if none matches).
+    /// Scans `directories` for an existing `cairn` symlink matching `expectedTarget` (or any `cairn` symlink if none matches).
     public static func detect(
         in directories: [URL],
         expectedTarget: URL,
@@ -102,7 +102,7 @@ public enum CLIInstaller {
         return fallback
     }
 
-    /// Creates or updates a symlink at `directory/sgit` pointing to `binaryURL`.
+    /// Creates or updates a symlink at `directory/cairn` pointing to `binaryURL`.
     @discardableResult
     public static func install(
         binaryURL: URL,
@@ -159,7 +159,7 @@ public enum CLIInstaller {
         }
     }
 
-    /// Removes the `sgit` symlink from `directory`. Refuses to delete non-symlink files.
+    /// Removes the `cairn` symlink from `directory`. Refuses to delete non-symlink files.
     public static func uninstall(
         from directory: URL,
         binaryName: String = CLIInstaller.binaryName

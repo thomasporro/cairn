@@ -18,11 +18,11 @@ import Testing
 @Test func fileChangesFilterMatchesCaseInsensitively() {
     let files = [
         FileChange(status: "M", path: "Sources/GitCore/CommitSearch.swift"),
-        FileChange(status: "A", path: "Sources/SourceGitMac/DiffView.swift"),
+        FileChange(status: "A", path: "Sources/CairnMac/DiffView.swift"),
     ]
 
     #expect(SearchFilters.filterFileChanges(files, query: "   ").count == 2)
-    #expect(SearchFilters.filterFileChanges(files, query: "diffview").map(\.path) == ["Sources/SourceGitMac/DiffView.swift"])
+    #expect(SearchFilters.filterFileChanges(files, query: "diffview").map(\.path) == ["Sources/CairnMac/DiffView.swift"])
 }
 
 @Test func sidebarSubmoduleAndWorktreeFilters() {

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.sourcegit.mac</string>
-<key>CFBundleName</key><string>SourceGit</string>
-<key>CFBundleDisplayName</key><string>SourceGit</string>
-<key>CFBundleExecutable</key><string>SourceGit</string>
+<key>CFBundleIdentifier</key><string>it.thomasporro.cairn</string>
+<key>CFBundleName</key><string>Cairn</string>
+<key>CFBundleDisplayName</key><string>Cairn</string>
+<key>CFBundleExecutable</key><string>Cairn</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -18,10 +18,10 @@
 <array>
   <dict>
     <key>CFBundleTypeRole</key><string>Editor</string>
-    <key>CFBundleURLName</key><string>com.sourcegit.mac</string>
+    <key>CFBundleURLName</key><string>it.thomasporro.cairn</string>
     <key>CFBundleURLSchemes</key>
     <array>
-      <string>sourcegit</string>
+      <string>cairn</string>
     </array>
   </dict>
 </array>
@@ -30,10 +30,10 @@
   <dict>
     <key>NSMenuItem</key>
     <dict>
-      <key>default</key><string>Open in SourceGit</string>
+      <key>default</key><string>Open in Cairn</string>
     </dict>
-    <key>NSMessage</key><string>openInSourceGit</string>
-    <key>NSPortName</key><string>SourceGit</string>
+    <key>NSMessage</key><string>openInCairn</string>
+    <key>NSPortName</key><string>Cairn</string>
     <key>NSSendFileTypes</key>
     <array>
       <string>public.folder</string>

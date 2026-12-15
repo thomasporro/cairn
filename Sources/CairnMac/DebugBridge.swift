@@ -7,7 +7,7 @@ import SwiftUI
 
 /// Opt-in Unix domain socket debug bridge for automated E2E testing.
 ///
-/// Dormant unless `SOURCEGIT_DEBUG_SOCKET` or `SOURCEGIT_DEBUG_BRIDGE=1` is set in the environment.
+/// Dormant unless `CAIRN_DEBUG_SOCKET` or `CAIRN_DEBUG_BRIDGE=1` is set in the environment.
 @MainActor
 enum DebugBridge {
     private static var server: DebugBridgeSocketServer?
@@ -80,11 +80,11 @@ enum DebugBridge {
                 return (.success(state: captureState(launcher)), false)
             }
             if let path {
-                let resolved = SourceGitURL.resolveLocalPath(path)
+                let resolved = CairnURL.resolveLocalPath(path)
                 guard FileManager.default.fileExists(atPath: resolved.path) else {
                     return (.failure("Path does not exist: \(resolved.path)", state: captureState(launcher)), false)
                 }
-                let folder = SourceGitURL.resolveFolder(for: resolved)
+                let folder = CairnURL.resolveFolder(for: resolved)
                 await launcher.openOrInit(folder)
                 await launcher.active.reload()
                 NSApp.activate()
@@ -592,7 +592,7 @@ private final class DebugBridgeSocketServer: Sendable {
 
     private let socketPath: String
     private let state = OSAllocatedUnfairLock(initialState: State())
-    private let acceptQueue = DispatchQueue(label: "com.sourcegit.debug-bridge.accept", qos: .userInitiated)
+    private let acceptQueue = DispatchQueue(label: "it.thomasporro.cairn.debug-bridge.accept", qos: .userInitiated)
     private let handler: @Sendable (Data) async -> (Data, shouldQuit: Bool)
 
     init(socketPath: String, handler: @escaping @Sendable (Data) async -> (Data, shouldQuit: Bool)) {
