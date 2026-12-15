@@ -17,15 +17,24 @@ extension CommitRefKind {
 struct RefBadgeView: View {
     let badge: CommitRefBadge
     var isSelected: Bool = false
+    var actionHint: String? = nil
 
-    init(badge: CommitRefBadge, isSelected: Bool = false) {
+    @State private var isHovered = false
+
+    init(badge: CommitRefBadge, isSelected: Bool = false, actionHint: String? = nil) {
         self.badge = badge
         self.isSelected = isSelected
+        self.actionHint = actionHint
     }
 
-    init(name: String, kind: CommitRefKind, isSelected: Bool = false) {
+    init(name: String, kind: CommitRefKind, isSelected: Bool = false, actionHint: String? = nil) {
         self.badge = CommitRefBadge(name: name, kind: kind)
         self.isSelected = isSelected
+        self.actionHint = actionHint
+    }
+
+    private var isInteractive: Bool {
+        actionHint != nil
     }
 
     private var tintColor: Color {
@@ -55,7 +64,7 @@ struct RefBadgeView: View {
         if badge.kind == .head {
             return RefBadgePalette.headFill
         }
-        return tintColor.opacity(0.14)
+        return tintColor.opacity(isInteractive && isHovered ? 0.24 : 0.14)
     }
 
     private var borderColor: Color {
@@ -65,7 +74,7 @@ struct RefBadgeView: View {
         if badge.kind == .head {
             return .clear
         }
-        return tintColor.opacity(0.42)
+        return tintColor.opacity(isInteractive && isHovered ? 0.78 : 0.42)
     }
 
     private var dividerColor: Color {
@@ -120,7 +129,12 @@ struct RefBadgeView: View {
                     .strokeBorder(borderColor, lineWidth: 1)
             }
         }
-        .help(badge.helpText)
+        .help(actionHint.map { "\(badge.helpText) — \($0)" } ?? badge.helpText)
+        .onHover { hovering in
+            if isInteractive {
+                isHovered = hovering
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(badge.helpText)
     }

@@ -71,9 +71,18 @@ public struct CommitGraphRowLayout: Equatable, Sendable {
     }
 }
 
-public enum CommitGraphHighlighting: Int, Hashable, Sendable {
+public enum CommitGraphHighlighting: Int, Hashable, Sendable, CaseIterable {
     case all = 0
     case currentBranchOnly
+    case currentBranchAndSelectedCommits
+
+    public var title: String {
+        switch self {
+        case .currentBranchAndSelectedCommits: "Current Branch & Selected"
+        case .currentBranchOnly: "Current Branch Only"
+        case .all: "All Commits"
+        }
+    }
 }
 
 /// Commit graph layout engine, ported from `../sourcegit/src/Models/CommitGraph.cs`.
@@ -132,6 +141,7 @@ public struct CommitGraph: Sendable {
         commits: [Commit],
         firstParentOnly: Bool = false,
         highlighting: CommitGraphHighlighting = .currentBranchOnly,
+        highlightExtraCommits: Set<String> = [],
         penCount: Int = CommitGraph.defaultPenCount
     ) -> CommitGraph {
         guard !commits.isEmpty else { return .empty }
@@ -141,6 +151,7 @@ public struct CommitGraph: Sendable {
         let unitHeight: Double = 1
         let halfHeight: Double = 0.5
         let defHighlighting = highlighting == .all
+        var extraCommits = highlightExtraCommits
 
         var pathBuilders: [PathBuilder] = []
         var links: [CommitGraphLink] = []
@@ -201,8 +212,22 @@ public struct CommitGraph: Sendable {
                 hasEnded = false
             }
 
-            if !isHighlighted && highlighting == .currentBranchOnly {
-                isHighlighted = commit.isMerged
+            if !isHighlighted {
+                switch highlighting {
+                case .all:
+                    break
+                case .currentBranchOnly:
+                    isHighlighted = commit.isMerged
+                case .currentBranchAndSelectedCommits:
+                    if commit.isMerged {
+                        isHighlighted = true
+                    } else if extraCommits.remove(commit.sha) != nil {
+                        isHighlighted = true
+                        if let firstParent = commit.parents.first {
+                            extraCommits.insert(firstParent)
+                        }
+                    }
+                }
             }
 
             if major == nil {

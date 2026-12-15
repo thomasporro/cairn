@@ -231,6 +231,24 @@ struct ContentView: View {
             }
             ToolbarSpacer(.fixed)
             ToolbarItemGroup {
+                Menu("Graph Highlighting", systemImage: "point.3.connected.trianglepath.dotted") {
+                    ForEach(
+                        [CommitGraphHighlighting.currentBranchAndSelectedCommits, .currentBranchOnly, .all],
+                        id: \.self
+                    ) { mode in
+                        Button {
+                            model.graphHighlighting = mode
+                        } label: {
+                            if model.graphHighlighting == mode {
+                                Label(mode.title, systemImage: "checkmark")
+                            } else {
+                                Text(mode.title)
+                            }
+                        }
+                    }
+                }
+                .disabled(model.url == nil)
+                .help("Highlight commits in graph (\(model.graphHighlighting.title))")
                 Button("Search", systemImage: "magnifyingglass") {
                     launcher.requestFind()
                 }

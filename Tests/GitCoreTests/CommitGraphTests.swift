@@ -175,3 +175,23 @@ private func makeCommit(
     )
     #expect(commits.map(\.isMerged) == [false, true, true])
 }
+
+@Test func currentBranchAndSelectedCommitsHighlightsSelectedAncestry() {
+    // Two unmerged side branches (`sideA` -> `sideA0` -> `base`, `sideB` -> `base`) plus `main` (HEAD -> `base`).
+    let commits = Log.markMerged([
+        makeCommit("sideB", parents: ["base"], refs: ["feature/b"]),
+        makeCommit("sideA", parents: ["sideA0"], refs: ["feature/a"]),
+        makeCommit("sideA0", parents: ["base"]),
+        makeCommit("main", parents: ["base"], refs: ["main"], isHead: true),
+        makeCommit("base", parents: []),
+    ])
+
+    // Selecting `sideA` highlights `sideA`, `sideA0`, `main`, and `base`, while keeping `sideB` grey.
+    let graph = CommitGraph.generate(
+        commits: commits,
+        highlighting: .currentBranchAndSelectedCommits,
+        highlightExtraCommits: ["sideA"]
+    )
+    #expect(graph.dots.map(\.isHighlighted) == [false, true, true, true, true])
+    #expect(graph.rowLayouts.map(\.isHighlighted) == [false, true, true, true, true])
+}
