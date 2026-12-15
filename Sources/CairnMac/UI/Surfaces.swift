@@ -139,6 +139,20 @@ enum Surface {
     static var selectionBorder: Color {
         Palette.accent.opacity(0.55)
     }
+
+    /// Soft warm wash behind the current HEAD commit row in commit history.
+    static let headRowFill = Color(
+        light: 0xD97706, dark: 0xE5A024,
+        highContrastLight: 0xB45309, highContrastDark: 0xFBBF24,
+        alpha: 0.12, darkAlpha: 0.15, highContrastAlpha: 0.22
+    )
+
+    /// Subtle warm hairline border framing the current HEAD commit row.
+    static let headRowBorder = Color(
+        light: 0xD97706, dark: 0xE5A024,
+        highContrastLight: 0xB45309, highContrastDark: 0xFBBF24,
+        alpha: 0.36, darkAlpha: 0.40, highContrastAlpha: 0.65
+    )
 }
 
 /// Four-mode adaptive colors for type-coded Git ref badges (HEAD, local, remote, tag, stash).

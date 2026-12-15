@@ -15,7 +15,7 @@ Cairn keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped
 
 ## Surfaces & Semantic Colors (`UI/Surfaces.swift`)
 - `Surface.editor` for code wells, diffs, and text editors; `Surface.hairline` for subtle 1 pt borders.
-- `Surface.countFill` for translucent neutral count capsules; `Surface.refFill` for accent-tinted branch/tag pills.
+- `Surface.countFill` for translucent neutral count capsules; `Surface.refFill` for accent-tinted branch/tag pills; `Surface.headRowFill` and `Surface.headRowBorder` for the warm wash and hairline frame on the current HEAD commit row.
 - `Surface.warningFill` and `Surface.errorFill` for inline banners (conflicts, git errors, push rejections).
 - `Surface.diffAddedFill`, `Surface.diffDeletedFill`, `Surface.diffIndicatorFill`, `Surface.diffEmptyFill` for diff rows.
 - `SemanticColor` (`added`, `deleted`, `modified`, `renamed`, `untracked`, `warning`, `error`) for git status badges, diff gutters, and alerts. Always pair color with a letter badge, icon, or word — never color alone.
