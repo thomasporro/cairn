@@ -30,9 +30,6 @@ struct HistoryView: View {
                         .gridProbe("historyFilters", area: "history")
                 }
 
-                columnHeader
-                    .gridProbe("historyHeader", area: "history")
-
                 if model.commits.isEmpty {
                     ContentUnavailableView("No Commits", systemImage: "clock")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -326,41 +323,6 @@ struct HistoryView: View {
         }
         .padding(.horizontal, Space.md)
         .frame(height: Layout.historyHeaderHeight + Space.xs)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
-    }
-
-    private var columnHeader: some View {
-        HStack(spacing: Space.sm) {
-            HStack(spacing: Space.xs) {
-                Text("Subject")
-                Spacer()
-                Button {
-                    if model.isSearchingCommits {
-                        model.closeCommitSearch()
-                    } else {
-                        model.openCommitSearch()
-                    }
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-                .help("Search commits (⌘⇧F)")
-                .accessibilityLabel("Search commits")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Author")
-                .frame(width: Layout.authorColumnIdeal, alignment: .leading)
-            Text("SHA")
-                .frame(width: Layout.shaColumnWidth, alignment: .leading)
-            Text("Date")
-                .frame(width: Layout.dateColumnIdeal, alignment: .trailing)
-        }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, Space.sm)
-        .frame(height: Layout.historyHeaderHeight)
         .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
     }
