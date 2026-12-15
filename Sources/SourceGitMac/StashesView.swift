@@ -136,6 +136,10 @@ struct StashesView: View {
                             Task { await model.popStash(stash) }
                         }
                         Divider()
+                        Button("Copy Message") {
+                            model.copyToPasteboard(stash.subject.isEmpty ? stash.name : stash.subject)
+                        }
+                        Divider()
                         Button("Drop…", role: .destructive) {
                             model.activeSheet = .dropStash(stash)
                         }
@@ -187,6 +191,17 @@ struct StashesView: View {
                             .help(item.file.path)
                     }
                     .tag(item.id)
+                    .contextMenu {
+                        if model.fileExistsOnDisk(item.file.path) {
+                            Button("Open File") { model.openFile(item.file.path) }
+                            Button("Show in Finder") { model.revealFile(item.file.path) }
+                            Divider()
+                        }
+                        Button("Copy Relative Path") { model.copyToPasteboard(item.file.path) }
+                        if let full = model.fileURL(for: item.file.path) {
+                            Button("Copy Full Path") { model.copyToPasteboard(full.path) }
+                        }
+                    }
                 }
                 .listStyle(.inset)
             }

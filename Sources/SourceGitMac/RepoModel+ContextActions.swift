@@ -1,0 +1,79 @@
+import AppKit
+import GitCore
+import SwiftUI
+
+extension RepoModel {
+    func copyToPasteboard(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    func copyCommitFullMessage(_ commit: Commit) async {
+        guard let url else {
+            copyToPasteboard(commit.subject)
+            return
+        }
+        let raw = try? await Git.run(CommitDetailCommand.fullMessageArgs(for: commit.id), in: url)
+        let full = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
+        copyToPasteboard((full?.isEmpty == false) ? full! : commit.subject)
+    }
+
+    func fileURL(for relativePath: String) -> URL? {
+        url?.appendingPathComponent(relativePath)
+    }
+
+    func fileExistsOnDisk(_ relativePath: String) -> Bool {
+        guard let fileURL = fileURL(for: relativePath) else { return false }
+        return FileManager.default.fileExists(atPath: fileURL.path)
+    }
+
+    func openFile(_ relativePath: String) {
+        guard let fileURL = fileURL(for: relativePath),
+              FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        NSWorkspace.shared.open(fileURL)
+    }
+
+    func revealFile(_ relativePath: String) {
+        guard let fileURL = fileURL(for: relativePath),
+              FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+    }
+
+    func checkoutDetached(_ revision: String) async {
+        guard let url else { return }
+        do {
+            try await withWatcherSuspended {
+                try await CheckoutCommand.checkoutDetached(revision, in: url)
+            }
+            await reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func checkoutFile(_ path: String, at revision: String) async {
+        guard let url else { return }
+        do {
+            try await withWatcherSuspended {
+                try await CheckoutCommand.checkoutFile(path, at: revision, in: url)
+            }
+            await loadLocalChanges()
+        } catch {
+            localChangesError = error.localizedDescription
+        }
+    }
+
+    func pullRequestURL(for branch: Branch) -> URL? {
+        if let pair = branch.remoteAndBranch,
+           let remote = remotes.first(where: { $0.name == pair.remote })
+        {
+            return remote.createPullRequestURL(branch: pair.branch)
+        }
+        if let pair = branch.upstreamRemoteAndBranch,
+           let remote = remotes.first(where: { $0.name == pair.remote })
+        {
+            return remote.createPullRequestURL(branch: pair.branch)
+        }
+        return nil
+    }
+}

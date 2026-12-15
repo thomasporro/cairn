@@ -698,7 +698,13 @@ Ref: ViewModels/Histories.cs, ViewModels/Repository.cs (CreateContextMenu… met
 Screens: commit-context-menu
 Acceptance:
 - [self] Every menu item from C# exists or is listed in Dropped.
-Status: todo
+UX:
+- Flow: right-click a Commit, Branch, Remote, Tag, Local Change, Commit Change, or Stash -> native macOS context menu opens with actions grouped by domain (navigate/mutate, compare, open/reveal, copy, destructive)
+- Surface: native SwiftUI `.contextMenu` attached directly to each list/sidebar row (changes or acts on the clicked item)
+- States: unavailable actions (e.g., Open/Show in Finder for deleted files, Open in Browser for non-HTTP remotes, Copy Message for lightweight tags) are omitted rather than broken; git errors surface in `localChangesError` or `error`
+- Words: "Checkout (Detached HEAD)", "Checkout This Revision", "Compare with HEAD", "Compare with Upstream", "Create Pull Request…", "Open in Browser", "Open File", "Show in Finder", "Copy", "Copy SHA", "Copy Short SHA", "Copy Subject", "Copy Commit Message", "Copy Author", "Copy Branch Name", "Copy URL", "Copy Relative Path", "Copy Full Path", "Copy Message"
+- Access: standard macOS context menu keyboard navigation (Control-click / VoiceOver actions)
+Status: done
 
 ### S-049 Drag and drop
 As the user, I drop a folder on the window to open it, and drag files between unstaged and staged.

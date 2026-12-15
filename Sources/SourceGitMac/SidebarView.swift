@@ -84,13 +84,27 @@ struct SidebarView: View {
                             Button("New Branch…") {
                                 model.activeSheet = .createBranch(.tag(name: tag.name, sha: tag.sha))
                             }
+                            Button("Checkout (Detached HEAD)") {
+                                Task { await model.checkoutDetached(tag.sha) }
+                            }
                             if !model.remotes.isEmpty {
                                 Button("Push…") {
                                     model.activeSheet = .pushTag(tag)
                                 }
                             }
                             Divider()
+                            Button("Compare with HEAD") {
+                                model.activeSheet = .compare(start: tag.sha, end: "HEAD")
+                            }
                             filterMenuItems(pattern: tag.name, type: .tag)
+                            Divider()
+                            Menu("Copy") {
+                                Button("Copy Name") { model.copyToPasteboard(tag.name) }
+                                Button("Copy SHA") { model.copyToPasteboard(tag.sha) }
+                                if let message = tag.message, !message.isEmpty {
+                                    Button("Copy Message") { model.copyToPasteboard(message) }
+                                }
+                            }
                             Divider()
                             Button("Delete…", role: .destructive) {
                                 model.activeSheet = .deleteTag(tag)
@@ -246,6 +260,12 @@ private struct BranchTreeNodeRow: View {
                     }
                 }
                 .contextMenu {
+                    if let visitURL = remote.visitURL {
+                        Button("Open in Browser") {
+                            NSWorkspace.shared.open(visitURL)
+                        }
+                        Divider()
+                    }
                     Button("Fetch") {
                         Task { await model.fetchRemote(remote) }
                     }
@@ -258,6 +278,9 @@ private struct BranchTreeNodeRow: View {
                     }
                     Button("Add Remote…") {
                         model.activeSheet = .addRemote
+                    }
+                    Button("Copy URL") {
+                        model.copyToPasteboard(remote.url)
                     }
                     Divider()
                     Button("Delete…", role: .destructive) {
@@ -312,7 +335,13 @@ private struct BranchTreeNodeRow: View {
         }
         .contextMenu {
             if b.isLocal {
-                if !b.isCurrent {
+                if b.isCurrent {
+                    if !model.remotes.isEmpty {
+                        Button("Pull…") { model.activeSheet = .pull }
+                        Button("Push…") { model.activeSheet = .push }
+                        Divider()
+                    }
+                } else {
                     Button(model.localChanges.isEmpty ? "Checkout" : "Checkout…") {
                         model.requestCheckout(b)
                     }
@@ -337,7 +366,26 @@ private struct BranchTreeNodeRow: View {
                     }
                 }
                 Divider()
+                if !b.isCurrent {
+                    Button("Compare with HEAD") {
+                        model.activeSheet = .compare(start: b.ref, end: "HEAD")
+                    }
+                }
+                if !b.upstream.isEmpty, !b.isUpstreamGone {
+                    Button("Compare with Upstream") {
+                        model.activeSheet = .compare(start: b.upstream, end: b.ref)
+                    }
+                }
+                if let prURL = model.pullRequestURL(for: b) {
+                    Button("Create Pull Request…") {
+                        NSWorkspace.shared.open(prURL)
+                    }
+                }
                 branchFilterMenuItems(pattern: b.ref, type: .localBranch)
+                Divider()
+                Button("Copy Branch Name") {
+                    model.copyToPasteboard(b.name)
+                }
                 Divider()
                 if !b.isCurrent {
                     Button("Delete…", role: .destructive) {
@@ -365,7 +413,19 @@ private struct BranchTreeNodeRow: View {
                     model.activeSheet = .createBranch(.branch(b))
                 }
                 Divider()
+                Button("Compare with HEAD") {
+                    model.activeSheet = .compare(start: b.ref, end: "HEAD")
+                }
+                if let prURL = model.pullRequestURL(for: b) {
+                    Button("Create Pull Request…") {
+                        NSWorkspace.shared.open(prURL)
+                    }
+                }
                 branchFilterMenuItems(pattern: b.ref, type: .remoteBranch)
+                Divider()
+                Button("Copy Branch Name") {
+                    model.copyToPasteboard(b.name)
+                }
                 Divider()
                 Button("Delete…", role: .destructive) {
                     model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))

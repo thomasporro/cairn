@@ -88,6 +88,33 @@ struct HistoryView: View {
                                                 model.activeSheet = .interactiveRebase(commit)
                                             }
                                         }
+                                        if !commit.isCurrentHead {
+                                            Divider()
+                                            Button("Checkout (Detached HEAD)") {
+                                                Task { await model.checkoutDetached(commit.id) }
+                                            }
+                                        }
+                                        Divider()
+                                        Menu("Copy") {
+                                            Button("Copy SHA") {
+                                                model.copyToPasteboard(commit.id)
+                                            }
+                                            Button("Copy Short SHA") {
+                                                model.copyToPasteboard(commit.shortSHA)
+                                            }
+                                            Button("Copy Subject") {
+                                                model.copyToPasteboard(commit.subject)
+                                            }
+                                            Button("Copy Commit Message") {
+                                                Task { await model.copyCommitFullMessage(commit) }
+                                            }
+                                            Button("Copy SHA and Subject") {
+                                                model.copyToPasteboard("\(commit.shortSHA) - \(commit.subject)")
+                                            }
+                                            Button("Copy Author") {
+                                                model.copyToPasteboard(commit.email.isEmpty ? commit.author : "\(commit.author) <\(commit.email)>")
+                                            }
+                                        }
                                     }
                                 }
                             }

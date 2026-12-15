@@ -334,9 +334,18 @@ struct LocalChangesView: View {
                         }
                     }
                     .contextMenu {
+                        if model.fileExistsOnDisk(change.path) {
+                            Button("Open File") { model.openFile(change.path) }
+                            Button("Show in Finder") { model.revealFile(change.path) }
+                            Divider()
+                        }
                         if change.index != .added && change.workTree != .untracked && change.workTree != .added {
                             Button("Blame") { model.activeSheet = .blame(path: change.path, revision: "HEAD") }
                             Button("File History") { model.activeSheet = .fileHistory(path: change.path, isDirectory: false) }
+                            let folder = (change.path as NSString).deletingLastPathComponent
+                            if !folder.isEmpty {
+                                Button("Folder History") { model.activeSheet = .fileHistory(path: folder, isDirectory: true) }
+                            }
                             Divider()
                         }
                         if isStaged {
@@ -389,6 +398,11 @@ struct LocalChangesView: View {
                                     : [change]
                                 model.activeSheet = .discard(targets)
                             }
+                        }
+                        Divider()
+                        Button("Copy Relative Path") { model.copyToPasteboard(change.path) }
+                        if let full = model.fileURL(for: change.path) {
+                            Button("Copy Full Path") { model.copyToPasteboard(full.path) }
                         }
                     }
             }
