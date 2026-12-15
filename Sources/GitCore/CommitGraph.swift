@@ -71,6 +71,11 @@ public struct CommitGraphRowLayout: Equatable, Sendable {
     }
 }
 
+public enum CommitGraphHighlighting: Int, Hashable, Sendable {
+    case all = 0
+    case currentBranchOnly
+}
+
 /// Commit graph layout engine, ported from `../sourcegit/src/Models/CommitGraph.cs`.
 public struct CommitGraph: Sendable {
     public static let defaultPenCount = 10
@@ -126,6 +131,7 @@ public struct CommitGraph: Sendable {
     public static func generate(
         commits: [Commit],
         firstParentOnly: Bool = false,
+        highlighting: CommitGraphHighlighting = .currentBranchOnly,
         penCount: Int = CommitGraph.defaultPenCount
     ) -> CommitGraph {
         guard !commits.isEmpty else { return .empty }
@@ -134,6 +140,7 @@ public struct CommitGraph: Sendable {
         let halfWidth = Self.halfWidth
         let unitHeight: Double = 1
         let halfHeight: Double = 0.5
+        let defHighlighting = highlighting == .all
 
         var pathBuilders: [PathBuilder] = []
         var links: [CommitGraphLink] = []
@@ -154,7 +161,7 @@ public struct CommitGraph: Sendable {
 
             var offsetX = 4.0 - halfWidth
             let maxOffsetOld = unsolved.last?.lastX ?? (offsetX + unitWidth)
-            var isHighlighted = true
+            var isHighlighted = defHighlighting
 
             for l in unsolved {
                 if l.next == commit.sha {
@@ -194,6 +201,10 @@ public struct CommitGraph: Sendable {
                 hasEnded = false
             }
 
+            if !isHighlighted && highlighting == .currentBranchOnly {
+                isHighlighted = commit.isMerged
+            }
+
             if major == nil {
                 offsetX += unitWidth
                 if let firstParent = commit.parents.first {
@@ -207,6 +218,9 @@ public struct CommitGraph: Sendable {
                     unsolved.append(helper)
                     pathBuilders.append(helper.path)
                 }
+            } else if let major, isHighlighted && !major.isHighlighted && !commit.parents.isEmpty {
+                major.highlight()
+                pathBuilders.append(major.path)
             }
 
             let position = GraphPoint(x: major?.lastX ?? offsetX, y: offsetY)
@@ -224,6 +238,11 @@ public struct CommitGraph: Sendable {
             if !firstParentOnly && commit.parents.count > 1 {
                 for parentHash in commit.parents.dropFirst() {
                     if let parent = unsolved.first(where: { $0.next == parentHash }) {
+                        if isHighlighted && !parent.isHighlighted {
+                            parent.goto(x: parent.lastX, y: offsetY + halfHeight, halfHeight: halfHeight)
+                            parent.highlight()
+                            pathBuilders.append(parent.path)
+                        }
                         links.append(CommitGraphLink(
                             start: position,
                             control: GraphPoint(x: parent.lastX, y: position.y),
@@ -407,6 +426,16 @@ private final class PathHelper {
         add(x: x, y: y)
         lastX = x
         lastY = y
+    }
+
+    /// Ends the current unhighlighted path at `(lastX, lastY)` and begins a new highlighted path
+    /// from the same point (mirrors SourceGit's `PathHelper.Highlight()`).
+    func highlight() {
+        let color = path.color
+        add(x: lastX, y: lastY)
+        path = PathBuilder(color: color, isHighlighted: true)
+        path.points.append(GraphPoint(x: lastX, y: lastY))
+        endY = 0
     }
 
     private func add(x: Double, y: Double) {

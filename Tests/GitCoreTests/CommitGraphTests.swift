@@ -133,3 +133,45 @@ private func makeCommit(
     #expect(graph.pathIndices(forRow: 0).count == 1)
     #expect(graph.pathIndices(forRow: 1999).count == 1)
 }
+
+@Test func currentBranchOnlyHighlightsHeadAncestorsAndDimsOtherBranches() {
+    // Side branch `other` (row 0) and `main` HEAD (row 1) share base commit `base` (row 2) -> `root` (row 3).
+    // Row 0 (`other`) is NOT an ancestor of HEAD -> unhighlighted (grey).
+    // Row 1 (`main`, HEAD) -> highlighted.
+    // Row 2 (`base`) -> highlighted, and `other`'s lane splits into a highlighted segment down to `root`.
+    // Row 3 (`root`) -> highlighted.
+    let rawCommits = [
+        makeCommit("other", parents: ["base"], refs: ["feature/other"]),
+        makeCommit("main", parents: ["base"], refs: ["main"], isHead: true),
+        makeCommit("base", parents: ["root"]),
+        makeCommit("root", parents: []),
+    ]
+    let commits = Log.markMerged(rawCommits)
+
+    #expect(commits.map(\.isMerged) == [false, true, true, true])
+
+    let graph = CommitGraph.generate(commits: commits, highlighting: .currentBranchOnly)
+    #expect(graph.dots.map(\.isHighlighted) == [false, true, true, true])
+    #expect(graph.rowLayouts.map(\.isHighlighted) == [false, true, true, true])
+
+    // Path for `other` starts unhighlighted; when `main` rejoins at `base`, the path splits into a highlighted continuation to `root`.
+    #expect(graph.paths.contains(where: { !$0.isHighlighted }))
+    #expect(graph.paths.contains(where: { $0.isHighlighted }))
+
+    // `.all` mode highlights every commit regardless of `isMerged`.
+    let allGraph = CommitGraph.generate(commits: commits, highlighting: .all)
+    #expect(allGraph.dots.allSatisfy { $0.isHighlighted })
+    #expect(allGraph.paths.allSatisfy { $0.isHighlighted })
+}
+
+@Test func markMergedSupportsOffSliceHeadFallback() {
+    let commits = Log.markMerged(
+        [
+            makeCommit("other", parents: ["base"]),
+            makeCommit("ancestor", parents: ["base"]),
+            makeCommit("base", parents: []),
+        ],
+        extraHeadAncestors: ["ancestor", "base"]
+    )
+    #expect(commits.map(\.isMerged) == [false, true, true])
+}

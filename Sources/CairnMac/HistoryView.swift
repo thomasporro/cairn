@@ -47,7 +47,12 @@ struct HistoryView: View {
                                         graph: model.commitGraph,
                                         classifier: classifier,
                                         useCompactBranchNames: settings.value.useCompactBranchNamesInGraph,
-                                        isSelected: model.selectedCommit == commit.id
+                                        isSelected: model.selectedCommit == commit.id,
+                                        onDoubleClickBadge: { badge in
+                                            model.selectedCommit = commit.id
+                                            listFocused = true
+                                            model.requestCheckout(badge: badge, on: commit)
+                                        }
                                     )
                                     .id(commit.id)
                                     .contentShape(Rectangle())
@@ -56,10 +61,15 @@ struct HistoryView: View {
                                             Task { await model.loadMoreCommits() }
                                         }
                                     }
-                                    .onTapGesture {
+                                    .onTapGesture(count: 2) {
                                         model.selectedCommit = commit.id
                                         listFocused = true
+                                        model.requestCheckout(commit: commit)
                                     }
+                                    .simultaneousGesture(TapGesture(count: 1).onEnded {
+                                        model.selectedCommit = commit.id
+                                        listFocused = true
+                                    })
                                     .contextMenu {
                                         Button("Create Branch…") {
                                             model.activeSheet = .createBranch(.commit(commit))
@@ -102,8 +112,30 @@ struct HistoryView: View {
                                         }
                                         if !commit.isCurrentHead {
                                             Divider()
-                                            Button("Checkout (Detached HEAD)") {
-                                                Task { await model.checkoutDetached(commit.id) }
+                                            let checkoutTarget = CommitCheckoutResolver.resolve(
+                                                commit: commit,
+                                                branches: model.branches,
+                                                classifier: classifier,
+                                                isBisecting: model.bisectState != nil
+                                            )
+                                            switch checkoutTarget {
+                                            case .checkoutLocal(let branch):
+                                                Button("Checkout \(branch.name)") {
+                                                    model.requestCheckout(branch)
+                                                }
+                                            case .checkoutAndFastForward(let local, let remote):
+                                                Button("Checkout & Fast-Forward \(local.name)…") {
+                                                    model.activeSheet = .checkoutAndFastForward(local: local, remote: remote)
+                                                }
+                                            case .createFromRemote(let remote):
+                                                Button("Checkout \(remote.name)…") {
+                                                    model.activeSheet = .checkout(remote)
+                                                }
+                                            case .checkoutDetached, .noAction:
+                                                EmptyView()
+                                            }
+                                            Button("Checkout (Detached HEAD)…") {
+                                                model.activeSheet = .checkoutDetached(commit)
                                             }
                                         }
                                         Divider()
@@ -346,9 +378,18 @@ private struct CommitHistoryRow: View {
     let classifier: CommitRefResolver
     let useCompactBranchNames: Bool
     let isSelected: Bool
+    let onDoubleClickBadge: (CommitRefBadge) -> Void
 
     private var rowLayout: CommitGraphRowLayout? {
         index < graph.rowLayouts.count ? graph.rowLayouts[index] : nil
+    }
+
+    private var isHighlighted: Bool {
+        rowLayout?.isHighlighted ?? commit.isMerged
+    }
+
+    private var contentOpacity: Double {
+        isHighlighted ? 1 : 0.65
     }
 
     private var graphSlotWidth: CGFloat {
@@ -376,11 +417,17 @@ private struct CommitHistoryRow: View {
                         RefBadgeView(badge: badge)
                             // Long ref names (CI branches) shrink before they can push the fixed columns.
                             .layoutPriority(1)
+                            .saturation(isHighlighted ? 1 : 0.25)
+                            .opacity(contentOpacity)
+                            .onTapGesture(count: 2) {
+                                onDoubleClickBadge(badge)
+                            }
                     }
 
                     Text(commit.subject)
                         .fontWeight(commit.isCurrentHead ? .semibold : .regular)
                         .foregroundStyle(.primary)
+                        .opacity(contentOpacity)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .help(commit.subject)
@@ -398,21 +445,27 @@ private struct CommitHistoryRow: View {
                     size: Layout.avatarSize
                 )
                 Text(commit.author)
-                    .foregroundStyle(.secondary)
+                    .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+            .opacity(contentOpacity)
             .frame(width: Layout.authorColumnIdeal, alignment: .leading)
 
             Text(commit.shortSHA)
                 .font(.system(.callout, design: .monospaced))
-                .foregroundStyle(.secondary)
+                .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                .foregroundStyle(.primary)
+                .opacity(contentOpacity)
                 .lineLimit(1)
                 .frame(width: Layout.shaColumnWidth, alignment: .leading)
 
             Text(commit.date, format: Self.dateStyle)
                 .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                .foregroundStyle(.primary)
+                .opacity(contentOpacity)
                 .lineLimit(1)
                 .frame(width: Layout.dateColumnIdeal, alignment: .trailing)
         }

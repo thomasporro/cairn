@@ -69,3 +69,200 @@ import Testing
     #expect(current?.name == "topic")
     #expect(current?.upstream == "refs/remotes/origin/topic")
 }
+
+@Test func detachedArgsIncludeForceWhenRequested() {
+    #expect(CheckoutCommand.detachedArgs(revision: "abc1234", force: false) == ["checkout", "--detach", "--progress", "abc1234"])
+    #expect(CheckoutCommand.detachedArgs(revision: "abc1234", force: true) == ["checkout", "--force", "--detach", "--progress", "abc1234"])
+}
+
+@Test func commitCheckoutResolverMatchesSourceGitRules() {
+    let remoteMain = Branch(ref: "refs/remotes/origin/main", name: "origin/main", isRemote: true, head: "sha_remote_main")
+    let localMainBehind = Branch(
+        ref: "refs/heads/main",
+        name: "main",
+        isRemote: false,
+        isCurrent: false,
+        upstream: "refs/remotes/origin/main",
+        ahead: 0,
+        behind: 2,
+        head: "sha_local_main"
+    )
+    let remoteFeature = Branch(ref: "refs/remotes/origin/feature", name: "origin/feature", isRemote: true, head: "sha_remote_feat")
+    let localFeatureDiverged = Branch(
+        ref: "refs/heads/feature",
+        name: "feature",
+        isRemote: false,
+        isCurrent: false,
+        upstream: "refs/remotes/origin/feature",
+        ahead: 1,
+        behind: 1,
+        head: "sha_local_feat"
+    )
+    let remoteSynced = Branch(ref: "refs/remotes/origin/synced", name: "origin/synced", isRemote: true, head: "sha_synced")
+    let localSynced = Branch(
+        ref: "refs/heads/synced",
+        name: "synced",
+        isRemote: false,
+        isCurrent: false,
+        upstream: "refs/remotes/origin/synced",
+        ahead: 0,
+        behind: 0,
+        head: "sha_synced"
+    )
+    let remoteUntracked = Branch(ref: "refs/remotes/origin/untracked", name: "origin/untracked", isRemote: true, head: "sha_untracked")
+    let localCurrent = Branch(ref: "refs/heads/dev", name: "dev", isRemote: false, isCurrent: true, head: "sha_dev")
+
+    let branches = [
+        localCurrent,
+        localMainBehind,
+        remoteMain,
+        localFeatureDiverged,
+        remoteFeature,
+        localSynced,
+        remoteSynced,
+        remoteUntracked,
+    ]
+    let classifier = CommitRefResolver(branches: branches, tags: [Tag(name: "v1.0", sha: "sha_plain")])
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+    // Remote branch resolution:
+    // 1) Local tracking branch behind (ahead == 0) -> checkoutAndFastForward
+    #expect(
+        CommitCheckoutResolver.resolve(remoteBranch: remoteMain, branches: branches)
+            == .checkoutAndFastForward(local: localMainBehind, remote: remoteMain)
+    )
+    // 2) Local tracking branch diverged (ahead > 0) -> createFromRemote
+    #expect(
+        CommitCheckoutResolver.resolve(remoteBranch: remoteFeature, branches: branches)
+            == .createFromRemote(remoteFeature)
+    )
+    // 3) Local tracking branch up to date and not current -> checkoutLocal
+    #expect(
+        CommitCheckoutResolver.resolve(remoteBranch: remoteSynced, branches: branches)
+            == .checkoutLocal(localSynced)
+    )
+    // 4) No local tracking branch -> createFromRemote
+    #expect(
+        CommitCheckoutResolver.resolve(remoteBranch: remoteUntracked, branches: branches)
+            == .createFromRemote(remoteUntracked)
+    )
+
+    // Commit row double-click resolution:
+    let headCommit = Commit(sha: "sha_dev", parents: [], refs: ["HEAD", "dev"], author: "A", email: "a@b", date: now, subject: "head", isCurrentHead: true)
+    #expect(CommitCheckoutResolver.resolve(commit: headCommit, branches: branches, classifier: classifier) == .noAction)
+
+    let remoteMainCommit = Commit(sha: "sha_remote_main", parents: [], refs: ["origin/main"], author: "A", email: "a@b", date: now, subject: "remote main")
+    #expect(
+        CommitCheckoutResolver.resolve(commit: remoteMainCommit, branches: branches, classifier: classifier)
+            == .checkoutAndFastForward(local: localMainBehind, remote: remoteMain)
+    )
+
+    let localAndRemoteCommit = Commit(sha: "sha_synced", parents: [], refs: ["origin/synced", "synced"], author: "A", email: "a@b", date: now, subject: "synced")
+    #expect(
+        CommitCheckoutResolver.resolve(commit: localAndRemoteCommit, branches: branches, classifier: classifier)
+            == .checkoutLocal(localSynced)
+    )
+
+    let untrackedRemoteCommit = Commit(sha: "sha_untracked", parents: [], refs: ["origin/untracked"], author: "A", email: "a@b", date: now, subject: "untracked")
+    #expect(
+        CommitCheckoutResolver.resolve(commit: untrackedRemoteCommit, branches: branches, classifier: classifier)
+            == .createFromRemote(remoteUntracked)
+    )
+
+    let plainCommit = Commit(sha: "sha_plain", parents: [], refs: ["v1.0"], author: "A", email: "a@b", date: now, subject: "plain")
+    #expect(
+        CommitCheckoutResolver.resolve(commit: plainCommit, branches: branches, classifier: classifier)
+            == .checkoutDetached(plainCommit)
+    )
+
+    // During bisect, always detached HEAD for non-HEAD commits:
+    #expect(
+        CommitCheckoutResolver.resolve(commit: remoteMainCommit, branches: branches, classifier: classifier, isBisecting: true)
+            == .checkoutDetached(remoteMainCommit)
+    )
+
+    // Ref badge double-click resolution:
+    let headBadge = CommitRefBadge(name: "dev", kind: .head)
+    #expect(CommitCheckoutResolver.resolve(badge: headBadge, on: headCommit, branches: branches) == .noAction)
+
+    let localBadge = CommitRefBadge(name: "synced", kind: .localBranch)
+    #expect(CommitCheckoutResolver.resolve(badge: localBadge, on: localAndRemoteCommit, branches: branches) == .checkoutLocal(localSynced))
+
+    let remoteBadge = CommitRefBadge(name: "origin/main", kind: .remoteBranch)
+    #expect(
+        CommitCheckoutResolver.resolve(badge: remoteBadge, on: remoteMainCommit, branches: branches)
+            == .checkoutAndFastForward(local: localMainBehind, remote: remoteMain)
+    )
+
+    let tagBadge = CommitRefBadge(name: "v1.0", kind: .tag)
+    #expect(CommitCheckoutResolver.resolve(badge: tagBadge, on: plainCommit, branches: branches) == nil)
+}
+
+@Test func checkoutAndFastForwardUpdatesLocalBranchAndPreservesUpstream() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("sg-checkout-ff-\(UUID().uuidString)")
+    let remote = base.appendingPathComponent("remote.git")
+    let repoA = base.appendingPathComponent("repoA")
+    let repoB = base.appendingPathComponent("repoB")
+    try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: repoA, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: base) }
+
+    _ = try await Git.run(["init", "--bare", "--initial-branch=main"], in: remote)
+    _ = try await Git.run(["init", "--initial-branch=main"], in: repoA)
+    _ = try await Git.run(["config", "user.name", "Tester"], in: repoA)
+    _ = try await Git.run(["config", "user.email", "t@example.com"], in: repoA)
+    _ = try await Git.run(["remote", "add", "origin", remote.path], in: repoA)
+
+    let fileA = repoA.appendingPathComponent("file.txt")
+    try "v1\n".write(to: fileA, atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "-A"], in: repoA)
+    _ = try await Git.run(["commit", "-m", "init"], in: repoA)
+    _ = try await Git.run(["push", "-u", "origin", "main"], in: repoA)
+
+    // Clone into repoB and push a newer commit to origin/main
+    _ = try await Git.run(["clone", remote.path, repoB.path], in: base)
+    _ = try await Git.run(["config", "user.name", "Other"], in: repoB)
+    _ = try await Git.run(["config", "user.email", "o@example.com"], in: repoB)
+    let fileB = repoB.appendingPathComponent("file.txt")
+    try "v2\n".write(to: fileB, atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "-A"], in: repoB)
+    _ = try await Git.run(["commit", "-m", "remote advance"], in: repoB)
+    _ = try await Git.run(["push", "origin", "main"], in: repoB)
+
+    // Create another local branch in repoA, fetch origin, and verify main is behind origin/main
+    _ = try await Git.run(["checkout", "-b", "side"], in: repoA)
+    _ = try await Git.run(["fetch", "origin"], in: repoA)
+    let beforeBranches = Branches.parse(try await Git.run(Branches.args, in: repoA))
+    let localMainBefore = try #require(beforeBranches.first(where: { $0.isLocal && $0.name == "main" }))
+    let remoteMain = try #require(beforeBranches.first(where: { $0.isRemote && $0.name == "origin/main" }))
+    #expect(localMainBefore.behind == 1)
+    #expect(localMainBefore.ahead == 0)
+
+    // Checkout and fast-forward main to origin/main with a staged change using stashAndReapply
+    let noteURL = repoA.appendingPathComponent("note.txt")
+    try "keep\n".write(to: noteURL, atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "note.txt"], in: repoA)
+
+    try await CheckoutCommand.checkoutAndFastForward(
+        localBranch: localMainBefore.name,
+        target: remoteMain.head,
+        localChangesAction: .stashAndReapply,
+        in: repoA
+    )
+
+    let afterBranches = Branches.parse(try await Git.run(Branches.args, in: repoA))
+    let localMainAfter = try #require(afterBranches.first(where: { $0.isLocal && $0.name == "main" }))
+    #expect(localMainAfter.isCurrent)
+    #expect(localMainAfter.head == remoteMain.head)
+    #expect(localMainAfter.behind == 0)
+    #expect(localMainAfter.upstream == "refs/remotes/origin/main")
+    #expect(try String(contentsOf: fileA, encoding: .utf8) == "v2\n")
+    #expect(FileManager.default.fileExists(atPath: noteURL.path))
+
+    // Checkout detached with discard clears dirty working tree and detaches HEAD
+    try "dirty\n".write(to: fileA, atomically: true, encoding: .utf8)
+    try await CheckoutCommand.checkoutDetached(localMainBefore.head, localChangesAction: .discard, in: repoA)
+    let headSHA = try await Git.run(["rev-parse", "HEAD"], in: repoA).trimmingCharacters(in: .whitespacesAndNewlines)
+    #expect(headSHA == localMainBefore.head)
+    #expect(try String(contentsOf: fileA, encoding: .utf8) == "v1\n")
+}

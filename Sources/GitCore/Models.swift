@@ -9,6 +9,7 @@ public struct Commit: Identifiable, Hashable, Sendable {
     public let date: Date
     public let subject: String
     public let isCurrentHead: Bool
+    public let isMerged: Bool
 
     public var id: String { sha }
     public var shortSHA: String { String(sha.prefix(10)) }
@@ -22,7 +23,8 @@ public struct Commit: Identifiable, Hashable, Sendable {
         email: String,
         date: Date,
         subject: String,
-        isCurrentHead: Bool = false
+        isCurrentHead: Bool = false,
+        isMerged: Bool? = nil
     ) {
         self.sha = sha
         self.parents = parents
@@ -32,6 +34,7 @@ public struct Commit: Identifiable, Hashable, Sendable {
         self.date = date
         self.subject = subject
         self.isCurrentHead = isCurrentHead
+        self.isMerged = isMerged ?? isCurrentHead
     }
 }
 
@@ -225,7 +228,60 @@ public enum Log {
             }
             lineStart = lineEnd < end ? utf8.index(after: lineEnd) : end
         }
-        return commits
+        return markMerged(commits)
+    }
+
+    /// Propagates `isMerged` from `HEAD` (or the first commit matching `extraHeadAncestors` when `HEAD`
+    /// is outside the loaded slice) down through parent commits, mirroring SourceGit's
+    /// `QueryCommits` + `Repository.cs`.
+    public static func markMerged(
+        _ commits: [Commit],
+        extraHeadAncestors: Set<String> = []
+    ) -> [Commit] {
+        guard !commits.isEmpty else { return commits }
+
+        var merged = Set<String>()
+        var foundHead = commits.contains(where: { $0.isCurrentHead || $0.isMerged })
+        var result: [Commit] = []
+        result.reserveCapacity(commits.count)
+
+        for commit in commits {
+            var isMerged = commit.isCurrentHead || commit.isMerged
+            if !foundHead && !isMerged && extraHeadAncestors.contains(commit.sha) {
+                isMerged = true
+                foundHead = true
+            }
+            if merged.remove(commit.sha) != nil {
+                isMerged = true
+            }
+            if isMerged {
+                for parent in commit.parents {
+                    merged.insert(parent)
+                }
+            }
+            if isMerged == commit.isMerged {
+                result.append(commit)
+            } else {
+                result.append(Commit(
+                    sha: commit.sha,
+                    parents: commit.parents,
+                    refs: commit.refs,
+                    author: commit.author,
+                    email: commit.email,
+                    date: commit.date,
+                    subject: commit.subject,
+                    isCurrentHead: commit.isCurrentHead,
+                    isMerged: isMerged
+                ))
+            }
+        }
+        return result
+    }
+
+    /// Args for querying commit SHAs reachable from `HEAD` since `sinceTimestamp`
+    /// (mirrors SourceGit's `Commands/QueryCurrentBranchCommitHashes.cs`).
+    public static func currentBranchHashesArgs(sinceTimestamp: Int) -> [String] {
+        ["log", "--since=@\(sinceTimestamp)", "--format=%H"]
     }
 
     static func hasHeadDecoration<S: StringProtocol>(_ decorations: S) -> Bool {
