@@ -740,7 +740,13 @@ Ref: Commands/SaveChangesAsPatch.cs, Commands/FormatPatch.cs, Commands/Apply.cs,
 Screens: apply-sheet
 Acceptance:
 - [unit] Same args as C#.
-Status: todo
+UX:
+- Flow: Repository > Apply Patch… -> Apply Patch sheet -> choose `.patch` file and whitespace option -> Return applies to working tree and opens Local Changes; right-click Commit or Local Changes > Save as Patch… -> save panel writes `.patch`; right-click Commit/Branch/Tag > Export Archive… -> Export Archive sheet writes `.zip`
+- Surface: sheets (`ApplyPatchSheet` and `ArchiveSheet`, 480 pt) routed through `RepoSheet`, plus native `NSSavePanel` for Save as Patch…
+- States: Apply disabled until patch path is set; Whitespace picker disabled when Ignore whitespace is enabled; git errors shown inline
+- Words: "Apply Patch", "Patch File", "Ignore whitespace changes", "Whitespace", "Apply", "Save as Patch…", "Export Archive…", "Export Archive"
+- Access: Return confirms, Escape cancels; standard macOS file panels
+Status: done
 
 ### S-052 Git LFS
 As the user, I track patterns, fetch, pull, push, prune and lock LFS files.

@@ -37,3 +37,5 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Hunk | One contiguous block of changed lines and surrounding context inside a Diff | chunk, block |
 | Ignore | Add a file or pattern to `.gitignore` or `.git/info/exclude` so Git stops tracking it as untracked | hide, exclude |
 | Assume Unchanged | Tell Git's index to skip checking a tracked file for local modifications until unmarked | freeze, skip worktree |
+| Patch | A `.patch` file containing formatted diff hunks that can be saved from changes or commits and applied to a repository | diff file, changeset file |
+| Archive | A `.zip` snapshot exported from a Commit, Branch, or Tag without Git metadata | export, bundle |

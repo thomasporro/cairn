@@ -96,6 +96,9 @@ struct SidebarView: View {
                             Button("Compare with HEAD") {
                                 model.activeSheet = .compare(start: tag.sha, end: "HEAD")
                             }
+                            Button("Export Archive…") {
+                                model.activeSheet = .archive(revision: tag.sha, label: tag.name)
+                            }
                             filterMenuItems(pattern: tag.name, type: .tag)
                             Divider()
                             Menu("Copy") {
@@ -386,6 +389,9 @@ private struct BranchTreeNodeRow: View {
                 Button("Copy Branch Name") {
                     model.copyToPasteboard(b.name)
                 }
+                Button("Export Archive…") {
+                    model.activeSheet = .archive(revision: b.ref, label: b.name)
+                }
                 Divider()
                 if !b.isCurrent {
                     Button("Delete…", role: .destructive) {
@@ -425,6 +431,9 @@ private struct BranchTreeNodeRow: View {
                 Divider()
                 Button("Copy Branch Name") {
                     model.copyToPasteboard(b.name)
+                }
+                Button("Export Archive…") {
+                    model.activeSheet = .archive(revision: b.ref, label: b.name)
                 }
                 Divider()
                 Button("Delete…", role: .destructive) {

@@ -175,6 +175,8 @@ struct SourceGitMacApp: App {
                 Button("Stash Changes…") { launcher.activeRepoForMenuCommand?.requestStash() }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
                     .disabled(!canActOnRepo || activeRepo.localChanges.isEmpty)
+                Button("Apply Patch…") { launcher.activeRepoForMenuCommand?.requestApplyPatch() }
+                    .disabled(!canActOnRepo)
 
                 Divider()
 
