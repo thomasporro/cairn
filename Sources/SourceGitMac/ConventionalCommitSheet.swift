@@ -91,7 +91,7 @@ struct ConventionalCommitSheet: View {
                     ).format()
                     onDismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(trimmedDescription.isEmpty)
             }

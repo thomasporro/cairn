@@ -30,11 +30,10 @@ struct RepositorySettingsSheet: View {
                 .font(.headline)
                 .gridProbe("title", area: "repoSettings")
 
-            Picker("Section", selection: $tab) {
-                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            GlassSegmentedControl(
+                options: Tab.allCases,
+                selection: $tab
+            ) { $0.rawValue }
 
             Group {
                 switch tab {

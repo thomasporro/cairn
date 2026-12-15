@@ -87,7 +87,7 @@ struct CloneSheet: View {
                 Button("Cancel", role: .cancel, action: cancel)
                     .keyboardShortcut(.cancelAction)
                 Button("Clone", action: start)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isRunning || !urlIsValid || !parentExists)
             }

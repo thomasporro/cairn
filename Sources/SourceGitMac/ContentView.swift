@@ -65,6 +65,7 @@ struct ContentView: View {
     @Bindable var model: RepoModel
     var launcher: LauncherModel
     @Environment(\.openSettings) private var openSettings
+    @AppStorage("historyVerticalSplit") private var historyVerticalSplit = true
 
     var body: some View {
         rootContent
@@ -105,42 +106,64 @@ struct ContentView: View {
     private var repositoryView: some View {
         NavigationSplitView {
             SidebarView(model: model)
-        } content: {
-            if model.sidebarSelection == .localChanges {
-                LocalChangesView(model: model)
-                    .navigationSplitViewColumnWidth(min: Layout.localChangesMin, ideal: Layout.localChangesIdeal)
-            } else if model.sidebarSelection == .stashes {
-                StashesView(model: model)
-                    .navigationSplitViewColumnWidth(min: Layout.localChangesMin, ideal: Layout.localChangesIdeal)
-            } else {
-                HistoryView(model: model)
-                    .navigationSplitViewColumnWidth(min: Layout.historyMin, ideal: Layout.historyIdeal)
-            }
         } detail: {
             if model.sidebarSelection == .localChanges {
-                if let conflict = model.activeConflictedChange {
-                    ConflictDetailView(model: model, change: conflict)
-                        .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
-                } else {
-                    DiffView(
-                        target: model.activeLocalDiffTarget,
-                        repoURL: model.url,
-                        sideBySide: $model.diffSideBySide,
-                        onWorkingCopyChanged: {
-                            Task { await model.loadLocalChanges() }
-                        }
-                    )
-                    .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
+                HSplitView {
+                    LocalChangesView(model: model)
+                        .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
+                    if let conflict = model.activeConflictedChange {
+                        ConflictDetailView(model: model, change: conflict)
+                            .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
+                    } else {
+                        DiffView(
+                            target: model.activeLocalDiffTarget,
+                            repoURL: model.url,
+                            sideBySide: $model.diffSideBySide,
+                            onWorkingCopyChanged: {
+                                Task { await model.loadLocalChanges() }
+                            }
+                        )
+                        .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
+                    }
                 }
             } else if model.sidebarSelection == .stashes {
-                DiffView(target: model.activeStashDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
-                    .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
+                HSplitView {
+                    StashesView(model: model)
+                        .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
+                    DiffView(target: model.activeStashDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
+                        .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
+                }
+            } else if historyVerticalSplit {
+                VSplitView {
+                    HistoryView(model: model)
+                        .frame(
+                            minWidth: Layout.historyMin,
+                            maxWidth: .infinity,
+                            minHeight: Layout.historySplitTopMin,
+                            idealHeight: Layout.historySplitTopIdeal,
+                            maxHeight: .infinity
+                        )
+                    CommitDetailView(model: model, isVerticalSplit: $historyVerticalSplit)
+                        .frame(
+                            minWidth: Layout.detailMin,
+                            maxWidth: .infinity,
+                            minHeight: Layout.historySplitBottomMin,
+                            idealHeight: Layout.historySplitBottomIdeal,
+                            maxHeight: .infinity
+                        )
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                CommitDetailView(model: model)
-                    .navigationSplitViewColumnWidth(min: Layout.detailMin, ideal: Layout.detailIdeal)
+                HSplitView {
+                    HistoryView(model: model)
+                        .frame(minWidth: Layout.historyMin, idealWidth: Layout.historyIdeal, maxWidth: .infinity)
+                    CommitDetailView(model: model, isVerticalSplit: $historyVerticalSplit)
+                        .frame(minWidth: Layout.detailMin, idealWidth: Layout.detailIdeal, maxWidth: .infinity)
+                }
             }
         }
         .navigationTitle(model.url?.lastPathComponent ?? "SourceGit")
+        .navigationSubtitle(model.currentBranch?.name ?? "")
         .noInitialFocus()
         .toolbar {
             ToolbarItemGroup {

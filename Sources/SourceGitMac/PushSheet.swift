@@ -122,7 +122,7 @@ struct PushSheet: View {
                 Button("Push") {
                     startPush()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || selectedLocalBranch.isEmpty || selectedRemote.isEmpty || remoteBranch.trimmingCharacters(in: .whitespaces).isEmpty)
             }

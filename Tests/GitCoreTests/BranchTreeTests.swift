@@ -51,3 +51,29 @@ import Testing
     let restored = store2.load(for: repoPath)
     #expect(restored.expandedNodes == ["refs/heads/feature", "refs/remotes/origin"])
 }
+
+@Test func branchTreeFilterKeepsMatchingBranchesAndUpdatesFolderCounts() {
+    let branches = [
+        Branch(ref: "refs/heads/main", name: "main", isRemote: false, isCurrent: true),
+        Branch(ref: "refs/heads/feature/design-tokens", name: "feature/design-tokens", isRemote: false),
+        Branch(ref: "refs/heads/feature/graph-lanes", name: "feature/graph-lanes", isRemote: false),
+        Branch(ref: "refs/remotes/origin/main", name: "origin/main", isRemote: true),
+        Branch(ref: "refs/remotes/origin/feature/design-tokens", name: "origin/feature/design-tokens", isRemote: true),
+    ]
+    let remotes = [Remote(name: "origin", url: "https://example.com/repo.git")]
+    let tree = BranchTree.build(branches: branches, remotes: remotes)
+
+    let filteredLocals = BranchTree.filter(tree.locals, query: "DESIGN")
+    #expect(filteredLocals.count == 1)
+    #expect(filteredLocals[0].name == "feature")
+    #expect(filteredLocals[0].count == 1)
+    #expect(filteredLocals[0].children.map(\.name) == ["design-tokens"])
+
+    let filteredRemotes = BranchTree.filter(tree.remotes, query: "design")
+    #expect(filteredRemotes.count == 1)
+    #expect(filteredRemotes[0].name == "origin")
+    #expect(filteredRemotes[0].count == 1)
+
+    #expect(BranchTree.filter(tree.locals, query: "   ") == tree.locals)
+    #expect(BranchTree.filter(tree.locals, query: "nonexistent").isEmpty)
+}

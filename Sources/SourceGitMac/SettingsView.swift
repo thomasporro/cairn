@@ -2,39 +2,55 @@ import AppKit
 import GitCore
 import SwiftUI
 
-/// The Settings window (Command-Comma). One tab per topic; each tab is a grouped
-/// Form sized to its content so the window fits without unnecessary scroll bars.
+/// The Settings window (Command-Comma), styled like macOS System Settings with a
+/// floating sidebar on the left and a grouped Form detail pane on the right.
 struct SettingsView: View {
     @Bindable var model: RepoModel
 
-    var body: some View {
-        TabView(selection: $model.settingsTab) {
-            ForEach(SettingsTab.allCases) { tab in
-                page(tab)
-                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
-                    .tag(tab)
-            }
-        }
-        .noInitialFocus()
+    private var selection: Binding<SettingsTab?> {
+        Binding(
+            get: { model.settingsTab },
+            set: { if let tab = $0 { model.settingsTab = tab } }
+        )
     }
 
-    @ViewBuilder
-    private func page(_ tab: SettingsTab) -> some View {
-        Form {
-            switch tab {
-            case .general:
-                GeneralSettings()
-            case .appearance:
-                AppearanceSettings()
-            case .git:
-                GitSettings()
-            case .tools:
-                ToolsSettings()
+    var body: some View {
+        NavigationSplitView {
+            List(SettingsTab.allCases, selection: selection) { tab in
+                HStack(spacing: Space.sm) {
+                    Image(systemName: tab.symbol)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: Layout.settingsIconBadgeSize, height: Layout.settingsIconBadgeSize)
+                        .background(tab.badgeColor.gradient, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                    Text(tab.title)
+                }
+                .tag(tab)
             }
+            .navigationSplitViewColumnWidth(
+                min: Layout.settingsSidebarWidth,
+                ideal: Layout.settingsSidebarWidth,
+                max: Layout.settingsSidebarWidth
+            )
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Form {
+                switch model.settingsTab {
+                case .general:
+                    GeneralSettings()
+                case .appearance:
+                    AppearanceSettings()
+                case .git:
+                    GitSettings()
+                case .tools:
+                    ToolsSettings()
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(model.settingsTab.title)
         }
-        .formStyle(.grouped)
-        .fitsContent()
-        .frame(width: Layout.settingsWidth)
+        .frame(width: Layout.settingsWindowWidth, height: Layout.settingsWindowHeight)
+        .noInitialFocus()
     }
 }
 
@@ -58,10 +74,19 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .general: "gearshape"
-        case .appearance: "paintpalette"
+        case .general: "gearshape.fill"
+        case .appearance: "paintpalette.fill"
         case .git: "point.3.connected.trianglepath.dotted"
-        case .tools: "wrench.and.screwdriver"
+        case .tools: "wrench.and.screwdriver.fill"
+        }
+    }
+
+    var badgeColor: Color {
+        switch self {
+        case .general: .gray
+        case .appearance: .indigo
+        case .git: .orange
+        case .tools: .teal
         }
     }
 }

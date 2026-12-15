@@ -70,7 +70,7 @@ struct AddToIgnoreSheet: View {
                 Button("Add") {
                     Task { await submit() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(trimmedPattern.isEmpty || selectedTarget == nil)
             }
@@ -168,7 +168,7 @@ struct AssumeUnchangedSheet: View {
             HStack {
                 Spacer()
                 Button("Done") { onDismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.cancelAction)
             }
         }

@@ -74,7 +74,7 @@ struct FetchSheet: View {
                 Button("Fetch") {
                     startFetch()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || (!fetchAllRemotes && selectedRemote.isEmpty))
             }

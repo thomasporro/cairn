@@ -50,7 +50,7 @@ struct LFSTrackSheet: View {
                 Button("Track") {
                     Task { await submit() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(trimmedPattern.isEmpty || isRunning)
             }
@@ -187,7 +187,7 @@ struct LFSLocksSheet: View {
             HStack {
                 Spacer()
                 Button("Done") { onDismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.cancelAction)
             }
             .gridProbe("lfsLocksActions", area: "lfsLocksSheet")

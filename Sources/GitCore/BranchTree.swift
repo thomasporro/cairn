@@ -177,6 +177,46 @@ public enum BranchTree {
 
         return Result(locals: sortedLocals, remotes: sortedRemotes, autoExpandedPaths: autoExpanded)
     }
+
+    /// Recursively filters a branch tree by case-insensitive branch name, keeping
+    /// only folders/remotes with matching descendants and updating their counts.
+    public static func filter(_ nodes: [BranchTreeNode], query: String) -> [BranchTreeNode] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nodes }
+        return nodes.compactMap { node in
+            switch node.kind {
+            case .branch(let branch):
+                return branch.name.localizedCaseInsensitiveContains(trimmed) ? node : nil
+            case .folder:
+                let filtered = filter(node.children, query: trimmed)
+                guard !filtered.isEmpty else { return nil }
+                return BranchTreeNode(
+                    name: node.name,
+                    path: node.path,
+                    kind: .folder(count: countBranches(in: filtered)),
+                    children: filtered
+                )
+            case .remote(let remote, _):
+                let filtered = filter(node.children, query: trimmed)
+                guard !filtered.isEmpty else { return nil }
+                return BranchTreeNode(
+                    name: node.name,
+                    path: node.path,
+                    kind: .remote(remote, count: countBranches(in: filtered)),
+                    children: filtered
+                )
+            }
+        }
+    }
+
+    private static func countBranches(in nodes: [BranchTreeNode]) -> Int {
+        nodes.reduce(0) { total, node in
+            switch node.kind {
+            case .branch: total + 1
+            case .folder(let count), .remote(_, let count): total + count
+            }
+        }
+    }
 }
 
 /// Persisted per-repository sidebar expand states and history filter preferences.

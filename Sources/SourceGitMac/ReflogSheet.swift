@@ -243,7 +243,7 @@ struct ReflogSheet: View {
             Button("Create Branch Here…") {
                 openCreateBranch()
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .disabled(selectedEntry == nil || isRecovering)
 
             Spacer()

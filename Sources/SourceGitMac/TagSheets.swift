@@ -94,7 +94,7 @@ struct CreateTagSheet: View {
                 Button("Create") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }
@@ -189,7 +189,7 @@ struct PushTagSheet: View {
                 Button("Push") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || selectedRemote.isEmpty)
             }

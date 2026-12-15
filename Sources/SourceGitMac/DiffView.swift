@@ -110,19 +110,21 @@ struct DiffView: View {
                         Button("Unstage \(count) \(noun)") {
                             applyPatch(indices: selectedLineIndices, mode: .unstage)
                         }
+                        .buttonStyle(.glass)
                         .controlSize(.small)
                         .disabled(isApplyingPatch)
                     } else {
                         Button("Stage \(count) \(noun)") {
                             applyPatch(indices: selectedLineIndices, mode: .stage)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .controlSize(.small)
                         .disabled(isApplyingPatch)
 
                         Button("Discard \(count) \(noun)", role: .destructive) {
                             applyPatch(indices: selectedLineIndices, mode: .discard)
                         }
+                        .buttonStyle(.glass)
                         .controlSize(.small)
                         .disabled(isApplyingPatch)
                     }
@@ -136,21 +138,55 @@ struct DiffView: View {
                 }
             }
 
-            Toggle(isOn: $showWhitespaceChanges) {
-                Image(systemName: "paragraphsign")
-            }
-            .toggleStyle(.button)
-            .controlSize(.small)
-            .help("Show whitespace changes")
-            .accessibilityLabel("Show whitespace changes")
+            GlassEffectContainer(spacing: Space.xs) {
+                HStack(spacing: Space.xs) {
+                    if showWhitespaceChanges {
+                        Button {
+                            showWhitespaceChanges.toggle()
+                        } label: {
+                            Image(systemName: "paragraphsign")
+                        }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.small)
+                        .help("Show whitespace changes")
+                        .accessibilityLabel("Show whitespace changes")
+                        .accessibilityAddTraits(.isSelected)
+                    } else {
+                        Button {
+                            showWhitespaceChanges.toggle()
+                        } label: {
+                            Image(systemName: "paragraphsign")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .help("Show whitespace changes")
+                        .accessibilityLabel("Show whitespace changes")
+                    }
 
-            Toggle(isOn: $sideBySide) {
-                Image(systemName: "rectangle.split.2x1")
+                    if sideBySide {
+                        Button {
+                            sideBySide.toggle()
+                        } label: {
+                            Image(systemName: "rectangle.split.2x1")
+                        }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.small)
+                        .help("Show changes side by side")
+                        .accessibilityLabel("Show changes side by side")
+                        .accessibilityAddTraits(.isSelected)
+                    } else {
+                        Button {
+                            sideBySide.toggle()
+                        } label: {
+                            Image(systemName: "rectangle.split.2x1")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .help("Show changes side by side")
+                        .accessibilityLabel("Show changes side by side")
+                    }
+                }
             }
-            .toggleStyle(.button)
-            .controlSize(.small)
-            .help("Show changes side by side")
-            .accessibilityLabel("Show changes side by side")
         }
         .padding(.horizontal, Space.md)
         .padding(.vertical, Space.sm)
@@ -441,21 +477,21 @@ private struct UnifiedDiffLineRow: View {
                         Button("Unstage Hunk") {
                             onApplyHunk(.unstage)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
                         .controlSize(.mini)
                         .disabled(isApplying)
                     } else {
                         Button("Stage Hunk") {
                             onApplyHunk(.stage)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
                         .controlSize(.mini)
                         .disabled(isApplying)
 
                         Button("Discard Hunk", role: .destructive) {
                             onApplyHunk(.discard)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
                         .controlSize(.mini)
                         .disabled(isApplying)
                     }

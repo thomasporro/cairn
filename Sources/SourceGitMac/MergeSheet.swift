@@ -70,7 +70,7 @@ struct MergeSheet: View {
                 Button("Merge") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
             }

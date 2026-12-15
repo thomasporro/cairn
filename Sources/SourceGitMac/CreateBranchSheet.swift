@@ -133,7 +133,7 @@ struct CreateBranchSheet: View {
                 Button("Create") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }

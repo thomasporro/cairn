@@ -61,7 +61,7 @@ struct WorkspaceSheet: View {
                 Button("Done") {
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
             }
             .gridProbe("workspacesFooter", area: "workspacesSheet")

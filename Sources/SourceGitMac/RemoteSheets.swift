@@ -95,7 +95,7 @@ struct AddRemoteSheet: View {
                 Button("Add Remote") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }
@@ -235,7 +235,7 @@ struct EditRemoteSheet: View {
                 Button("Save") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }
@@ -340,7 +340,7 @@ struct DeleteRemoteSheet: View {
                 Button("Delete Remote", role: .destructive) {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .tint(SemanticColor.error)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)

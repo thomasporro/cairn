@@ -120,7 +120,7 @@ struct PullSheet: View {
                 Button("Pull") {
                     startPull()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || selectedRemote.isEmpty || selectedRemoteBranch.isEmpty)
             }

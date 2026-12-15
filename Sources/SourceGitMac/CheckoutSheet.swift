@@ -72,7 +72,7 @@ struct CheckoutSheet: View {
                 Button("Checkout") {
                     performCheckout()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || (branch.isRemote && localBranchName.trimmingCharacters(in: .whitespaces).isEmpty))
             }

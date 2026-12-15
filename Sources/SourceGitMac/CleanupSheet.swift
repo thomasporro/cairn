@@ -73,7 +73,7 @@ struct CleanupSheet: View {
                     Button("Done") {
                         onDismiss()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                 } else {
                     Button("Cancel", role: .cancel) {
@@ -84,7 +84,7 @@ struct CleanupSheet: View {
                     Button("Clean Up") {
                         startCleanup()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isRunning || model.url == nil)
                 }

@@ -165,7 +165,7 @@ struct InteractiveRebaseSheet: View {
                 Button("Start Rebase") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || isLoading || items.isEmpty)
             }
