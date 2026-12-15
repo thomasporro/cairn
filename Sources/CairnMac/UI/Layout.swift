@@ -73,6 +73,7 @@ enum Layout {
     // History table columns
     static let historyRowHeight: CGFloat = 28
     static let historyHeaderHeight: CGFloat = 24
+    static let headRowIndicatorWidth: CGFloat = 3
     static let refBadgeIconSize: CGFloat = 12
     static let avatarSize: CGFloat = 16
     static let graphMinWidth: CGFloat = 24
