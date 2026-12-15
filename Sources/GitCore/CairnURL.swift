@@ -172,12 +172,12 @@ public enum CairnCLI {
     }
 
     /// Given the resolved path of the `cairn` executable, returns the enclosing `.app` bundle URL if bundled
-    /// inside `<App>.app/Contents/MacOS/cairn`.
+    /// inside `<App>.app/Contents/SharedSupport/cairn` (or `Contents/MacOS/cairn`).
     public static func enclosingAppBundle(forExecutablePath executablePath: String) -> URL? {
         let execURL = URL(fileURLWithPath: executablePath).resolvingSymlinksInPath().standardizedFileURL
-        let macOSDir = execURL.deletingLastPathComponent()
-        guard macOSDir.lastPathComponent == "MacOS" else { return nil }
-        let contentsDir = macOSDir.deletingLastPathComponent()
+        let parentDir = execURL.deletingLastPathComponent()
+        guard parentDir.lastPathComponent == "SharedSupport" || parentDir.lastPathComponent == "MacOS" else { return nil }
+        let contentsDir = parentDir.deletingLastPathComponent()
         guard contentsDir.lastPathComponent == "Contents" else { return nil }
         let appDir = contentsDir.deletingLastPathComponent()
         guard appDir.pathExtension == "app" else { return nil }

@@ -41,10 +41,23 @@ public enum CLIInstaller {
         ]
     }
 
-    /// Locates the bundled `cairn` binary next to the main app executable (`Cairn.app/Contents/MacOS/cairn`).
+    /// Locates the bundled `cairn` binary inside `Cairn.app/Contents/SharedSupport/cairn`
+    /// (falling back to a sibling `cairn` next to `CairnMac` in dev builds).
     public static func bundledBinaryURL(forMainExecutable mainExecutableURL: URL?) -> URL? {
         guard let mainExecutableURL else { return nil }
-        let sibling = mainExecutableURL.deletingLastPathComponent().appendingPathComponent(binaryName)
+        let macOSDir = mainExecutableURL.deletingLastPathComponent()
+        let sharedSupport = macOSDir
+            .deletingLastPathComponent()
+            .appendingPathComponent("SharedSupport", isDirectory: true)
+            .appendingPathComponent(binaryName)
+        if FileManager.default.isExecutableFile(atPath: sharedSupport.path) {
+            return sharedSupport.standardizedFileURL
+        }
+        // Avoid matching the GUI executable itself on case-insensitive APFS (`Cairn` vs `cairn`).
+        guard mainExecutableURL.lastPathComponent.caseInsensitiveCompare(binaryName) != .orderedSame else {
+            return nil
+        }
+        let sibling = macOSDir.appendingPathComponent(binaryName)
         guard FileManager.default.isExecutableFile(atPath: sibling.path) else { return nil }
         return sibling.standardizedFileURL
     }
