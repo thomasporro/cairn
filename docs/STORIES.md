@@ -796,7 +796,13 @@ Ref: Commands/Statistics.cs, ViewModels/Statistics.cs
 Screens: statistics
 Acceptance:
 - [snap] Chart and author table.
-Status: todo
+UX:
+- Flow: Repository > Statistics… -> Statistics sheet -> switch Week / Month / Year / All segmented control -> click an author row to highlight their commits on the bar chart -> Escape closes
+- Surface: wide sheet (`StatisticsSheet`, 640 pt) routed through `RepoSheet.statistics`
+- States: loading spinner while querying `git log`, empty period state, chart + author list with selected author filter chip
+- Words: "Repository Statistics", "Week", "Month", "Year", "All", "commits", "authors", "Done"
+- Access: Escape closes; author counts and labels readable in light and dark mode
+Status: done
 
 ### S-056 Bisect
 As the user, I start a bisect, mark commits good or bad, and see the result.

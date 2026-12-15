@@ -61,6 +61,7 @@ enum Snapshot {
         "lfs-locks-sheet",
         "gitflow-sheet",
         "custom-action-sheet",
+        "statistics-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -635,6 +636,11 @@ enum Snapshot {
                 CustomAction(name: "Inspect Commit", scope: .commit, executable: "/usr/bin/git", arguments: "show --stat ${SHA}"),
             ])
             model.activeSheet = .customActions
+
+        case "statistics-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.activeSheet = .statistics
 
         default:
             break
