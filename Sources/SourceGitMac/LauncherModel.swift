@@ -186,6 +186,27 @@ final class LauncherModel {
         }
     }
 
+    /// Handles an incoming `sourcegit://` deep link or local file/folder URL, opening or focusing its tab.
+    func openIncomingURL(_ url: URL) async {
+        let localURL: URL
+        if let action = SourceGitURL.parse(url) {
+            switch action {
+            case .open(let path):
+                localURL = SourceGitURL.resolveLocalPath(path)
+            }
+        } else if url.isFileURL {
+            localURL = url.standardizedFileURL
+        } else {
+            return
+        }
+
+        guard FileManager.default.fileExists(atPath: localURL.path) else { return }
+        let folder = SourceGitURL.resolveFolder(for: localURL)
+        await openOrInit(folder)
+        NSApp.activate()
+        mainWindow?.makeKeyAndOrderFront(nil)
+    }
+
     func newTab() {
         pages.insert(attach(RepoModel()), at: activeIndex + 1)
         activeIndex += 1

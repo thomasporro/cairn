@@ -22,6 +22,8 @@ struct SettingsView: View {
     private func page(_ tab: SettingsTab) -> some View {
         Form {
             switch tab {
+            case .general:
+                GeneralSettings()
             case .appearance:
                 AppearanceSettings()
             case .git:
@@ -38,6 +40,7 @@ struct SettingsView: View {
 
 /// The Settings tabs. Snapshot mode walks through every case.
 enum SettingsTab: String, CaseIterable, Identifiable {
+    case general
     case appearance
     case git
     case tools
@@ -46,6 +49,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .general: "General"
         case .appearance: "Appearance"
         case .git: "Git"
         case .tools: "Tools"
@@ -54,10 +58,187 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .general: "gearshape"
         case .appearance: "paintpalette"
         case .git: "point.3.connected.trianglepath.dotted"
         case .tools: "wrench.and.screwdriver"
         }
+    }
+}
+
+/// Settings > General: command line tool (`sgit`) installation and deep-link info.
+struct GeneralSettings: View {
+    @State private var bundledBinaryURL: URL?
+    @State private var installStatus: CLIInstallStatus?
+    @State private var customDirectory: URL?
+    @State private var errorMessage: String?
+    @State private var manualCommand: String?
+
+    private var installedLinkURL: URL? {
+        switch installStatus {
+        case .installed(let link, _), .installedElsewhere(let link, _):
+            return link
+        case .conflict, .notInstalled, nil:
+            return nil
+        }
+    }
+
+    var body: some View {
+        Section {
+            LabeledContent("Status") {
+                statusLabel
+            }
+
+            if let linkURL = installedLinkURL {
+                LabeledContent("Location") {
+                    Text(linkURL.path)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(linkURL.path)
+                }
+            }
+
+            LabeledContent("Action") {
+                HStack(spacing: Space.sm) {
+                    Button("Install CLI Tool…", action: installCLI)
+                        .disabled(bundledBinaryURL == nil)
+                        .help("Choose a folder on your PATH to create the sgit symlink")
+
+                    if installedLinkURL != nil {
+                        Button("Uninstall", role: .destructive, action: uninstallCLI)
+                            .help("Remove the installed sgit symlink")
+                    }
+                }
+            }
+
+            if let errorMessage {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundStyle(SemanticColor.error)
+                    if let manualCommand {
+                        HStack(spacing: Space.sm) {
+                            Text(manualCommand)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(manualCommand)
+                            Button("Copy Command") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(manualCommand, forType: .string)
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Command Line Tool (sgit)")
+        } footer: {
+            Text("Run sgit [path] in Terminal to open a repository in SourceGit, or open sourcegit://open?path=… links.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onAppear(perform: refreshStatus)
+    }
+
+    @ViewBuilder
+    private var statusLabel: some View {
+        if bundledBinaryURL == nil {
+            Text("Unavailable (launch SourceGit.app)")
+                .foregroundStyle(.secondary)
+        } else {
+            switch installStatus {
+            case .installed:
+                Label("Installed", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(SemanticColor.added)
+            case .installedElsewhere:
+                Label("Installed (Other Copy)", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(SemanticColor.warning)
+            case .conflict(let existing):
+                Label("Conflict at \(existing.lastPathComponent)", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(SemanticColor.warning)
+            case .notInstalled, nil:
+                Text("Not installed")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func refreshStatus() {
+        bundledBinaryURL = CLIInstaller.bundledBinaryURL(forMainExecutable: Bundle.main.executableURL)
+        guard let binary = bundledBinaryURL else {
+            installStatus = nil
+            return
+        }
+        var searchDirs = CLIInstaller.defaultSearchDirectories()
+        if let customDirectory, !searchDirs.contains(customDirectory) {
+            searchDirs.insert(customDirectory, at: 0)
+        }
+        installStatus = CLIInstaller.detect(in: searchDirs, expectedTarget: binary)
+            ?? .notInstalled(expectedURL: searchDirs[0].appendingPathComponent(CLIInstaller.binaryName))
+    }
+
+    private func installCLI() {
+        guard let binary = bundledBinaryURL else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.showsHiddenFiles = true
+        panel.prompt = "Install"
+        panel.message = "Choose a folder on your PATH (such as ~/.local/bin or /usr/local/bin) for the sgit command."
+        panel.directoryURL = preferredInstallDirectory()
+
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        do {
+            _ = try CLIInstaller.install(binaryURL: binary, into: directory)
+            customDirectory = directory
+            errorMessage = nil
+            manualCommand = nil
+            refreshStatus()
+        } catch let error as CLIInstallError {
+            errorMessage = error.localizedDescription
+            if case .permissionDenied(_, let command) = error {
+                manualCommand = command
+            } else {
+                manualCommand = nil
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            manualCommand = nil
+        }
+    }
+
+    private func uninstallCLI() {
+        guard let linkURL = installedLinkURL else { return }
+        let directory = linkURL.deletingLastPathComponent()
+        do {
+            try CLIInstaller.uninstall(from: directory)
+            errorMessage = nil
+            manualCommand = nil
+            refreshStatus()
+        } catch let error as CLIInstallError {
+            errorMessage = error.localizedDescription
+            if case .permissionDenied(_, let command) = error {
+                manualCommand = command
+            } else {
+                manualCommand = nil
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            manualCommand = nil
+        }
+    }
+
+    private func preferredInstallDirectory() -> URL {
+        let fm = FileManager.default
+        for dir in CLIInstaller.defaultSearchDirectories() where fm.fileExists(atPath: dir.path) {
+            return dir
+        }
+        return fm.homeDirectoryForCurrentUser
     }
 }
 
