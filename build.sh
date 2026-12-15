@@ -39,9 +39,9 @@ fi
 app="$HOME/Applications/$name.app"
 mkdir -p "$HOME/Applications"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/SharedSupport"
 cp "$bin" "$app/Contents/MacOS/$name"
-cp "$cli_bin" "$app/Contents/MacOS/cairn"
+cp "$cli_bin" "$app/Contents/SharedSupport/cairn"
 sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" "$here/Info.plist.in" > "$app/Contents/Info.plist"
 if [[ -d "$here/Icon/AppIcon.icon" && -x "$here/tools/make_icon.sh" ]]; then
   car="$here/Resources/Assets.car"
@@ -51,7 +51,7 @@ if [[ -d "$here/Icon/AppIcon.icon" && -x "$here/tools/make_icon.sh" ]]; then
   cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
 fi
 xattr -cr "$app"
-codesign --force --sign "$identity" "$app/Contents/MacOS/cairn" 2>&1 | grep -v "replacing existing signature" || true
+codesign --force --sign "$identity" "$app/Contents/SharedSupport/cairn" 2>&1 | grep -v "replacing existing signature" || true
 codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
 echo "installed $app (signed: ${identity})"
 
