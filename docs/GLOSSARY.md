@@ -41,3 +41,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Archive | A `.zip` snapshot exported from a Commit, Branch, or Tag without Git metadata | export, bundle |
 | Git LFS | Git Large File Storage for tracking, transferring, and locking large binary assets | LFS storage, large files |
 | Git Flow | A branching workflow using production, development, feature, release, and hotfix branches | flow, branching model |
+| Custom Action | A user-defined shell command with placeholders (`${REPO}`, `${BRANCH}`, `${SHA}`, etc.) run on a Repository, Commit, Branch, Tag, Remote, or file | script, hook, macro |

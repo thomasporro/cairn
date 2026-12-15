@@ -397,6 +397,16 @@ private struct BranchTreeNodeRow: View {
                 Button("Export Archive…") {
                     model.activeSheet = .archive(revision: b.ref, label: b.name)
                 }
+                let branchActions = model.customActions(for: .branch)
+                if !branchActions.isEmpty {
+                    Menu("Custom Actions") {
+                        ForEach(branchActions) { action in
+                            Button(action.name) {
+                                model.runCustomAction(action, context: model.customActionContext(branch: b))
+                            }
+                        }
+                    }
+                }
                 Divider()
                 if !b.isCurrent {
                     Button("Delete…", role: .destructive) {
@@ -444,6 +454,16 @@ private struct BranchTreeNodeRow: View {
                 }
                 Button("Export Archive…") {
                     model.activeSheet = .archive(revision: b.ref, label: b.name)
+                }
+                let branchActions = model.customActions(for: .branch)
+                if !branchActions.isEmpty {
+                    Menu("Custom Actions") {
+                        ForEach(branchActions) { action in
+                            Button(action.name) {
+                                model.runCustomAction(action, context: model.customActionContext(branch: b))
+                            }
+                        }
+                    }
                 }
                 Divider()
                 Button("Delete…", role: .destructive) {

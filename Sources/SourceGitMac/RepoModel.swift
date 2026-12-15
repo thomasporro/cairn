@@ -18,7 +18,7 @@ struct SelectedChangeTarget: Equatable {
 @MainActor @Observable
 final class RepoModel {
     let recentStore: RecentRepositoryStore
-    private let uiStateStore: RepoUIStateStore
+    let uiStateStore: RepoUIStateStore
     private var watcher: RepoWatcher?
 
     var recentRepositories: [RepositoryEntry] = []

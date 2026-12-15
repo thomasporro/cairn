@@ -47,6 +47,8 @@ enum RepoSheet: Identifiable {
     case gitFlowInit
     case gitFlowStart(GitFlowBranchType)
     case gitFlowFinish(Branch, GitFlowBranchType)
+    case customActions
+    case executeCustomAction(CustomAction, CustomActionContext)
 
     var id: String {
         switch self {
@@ -93,6 +95,8 @@ enum RepoSheet: Identifiable {
         case .gitFlowInit: "gitFlowInit"
         case .gitFlowStart(let type): "gitFlowStart:\(type.rawValue)"
         case .gitFlowFinish(let b, let type): "gitFlowFinish:\(type.rawValue):\(b.id)"
+        case .customActions: "customActions"
+        case .executeCustomAction(let action, _): "executeCustomAction:\(action.id.uuidString)"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
@@ -194,6 +198,10 @@ struct RepoSheetContent: View {
             GitFlowStartSheet(model: model, type: type, onDismiss: dismiss)
         case .gitFlowFinish(let branch, let type):
             GitFlowFinishSheet(model: model, branch: branch, type: type, onDismiss: dismiss)
+        case .customActions:
+            CustomActionsSheet(model: model, onDismiss: dismiss)
+        case .executeCustomAction(let action, let context):
+            ExecuteCustomActionSheet(model: model, action: action, context: context, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .blame(let path, let revision):

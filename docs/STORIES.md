@@ -782,7 +782,13 @@ Ref: Models/CustomAction.cs, ViewModels/ExecuteCustomAction.cs, ViewModels/Confi
 Screens: custom-action-sheet
 Acceptance:
 - [unit] Placeholder expansion (`${REPO}`, `${SHA}`, `${BRANCH}`…) matches C#.
-Status: todo
+UX:
+- Flow: Repository > Custom Actions… opens Custom Actions sheet to add, run, or delete per-repository shell commands; scoped actions also appear in a Custom Actions submenu on matching commits, branches, tags, remotes, and files -> Execute sheet previews the expanded command and shows stdout/stderr and exit code
+- Surface: sheets (`CustomActionsSheet` 640 pt, `ExecuteCustomActionSheet` 480 pt) routed through `RepoSheet`
+- States: empty state explains placeholders; Run button disabled while executing; exit code badge distinguishes success vs non-zero exit with text + color
+- Words: "Custom Actions", "Custom Actions…", "New Action…", "Add Action", "Run", "Wait for command to finish"
+- Access: Escape closes, Return runs; command preview and output are selectable
+Status: done
 
 ### S-055 Statistics
 As the user, I see commit counts per author by week, month and year.
