@@ -24,7 +24,7 @@ struct HistoryView: View {
                         .gridProbe("commitSearch", area: "history")
                 }
 
-                if model.sidebarSelection == .allBranches && !model.uiState.historyFilters.isEmpty {
+                if !model.uiState.historyFilters.isEmpty {
                     activeFiltersBar
                         .gridProbe("historyFilters", area: "history")
                 }
@@ -194,6 +194,10 @@ struct HistoryView: View {
                         .onKeyPress(.upArrow) {
                             moveSelection(by: -1, proxy: proxy)
                             return .handled
+                        }
+                        .task(id: model.scrollToCommitToken) {
+                            guard model.scrollToCommitToken > 0, let target = model.selectedCommit else { return }
+                            proxy.scrollTo(target, anchor: .center)
                         }
                         .gridProbe("historyList", area: "history")
                     }
