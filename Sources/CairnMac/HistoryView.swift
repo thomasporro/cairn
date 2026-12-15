@@ -20,59 +20,113 @@ struct HistoryView: View {
                     localChangesBar
                 }
 
-                if model.isSearchingCommits {
-                    CommitSearchBar(model: model)
-                        .gridProbe("commitSearch", area: "history")
-                }
-
                 if !model.uiState.historyFilters.isEmpty {
                     activeFiltersBar
                         .gridProbe("historyFilters", area: "history")
                 }
 
-                if model.commits.isEmpty {
-                    ContentUnavailableView("No Commits", systemImage: "clock")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .gridProbe("historyList", area: "history")
-                } else {
-                    let classifier = model.refClassifier
-                    ScrollViewReader { proxy in
-                        ScrollView(.vertical) {
-                            LazyVStack(spacing: 0) {
-                                ForEach(model.commits) { commit in
-                                    let index = model.commitIndexByID[commit.id] ?? 0
-                                    CommitHistoryRow(
-                                        commit: commit,
-                                        index: index,
-                                        graph: model.commitGraph,
-                                        classifier: classifier,
-                                        useCompactBranchNames: settings.value.useCompactBranchNamesInGraph,
-                                        isSelected: model.selectedCommit == commit.id,
-                                        badgeActionHint: { badge in
-                                            badgeHint(for: badge, on: commit)
-                                        },
-                                        onDoubleClickBadge: { badge in
-                                            model.selectedCommit = commit.id
-                                            listFocused = true
-                                            model.requestCheckout(badge: badge, on: commit)
-                                        }
-                                    )
-                                    .id(commit.id)
-                                    .contentShape(Rectangle())
-                                    .onAppear {
-                                        if model.hasMoreCommits && index >= model.commits.count - 50 {
-                                            Task { await model.loadMoreCommits() }
-                                        }
-                                    }
-                                    .onTapGesture(count: 2) {
-                                        model.selectedCommit = commit.id
-                                        listFocused = true
-                                        model.requestCheckout(commit: commit)
-                                    }
-                                    .simultaneousGesture(TapGesture(count: 1).onEnded {
-                                        model.selectedCommit = commit.id
-                                        listFocused = true
-                                    })
+                historyBody
+                    .overlay(alignment: .topTrailing) {
+                        if model.isSearchingCommits {
+                            CommitSearchBar(model: model)
+                                .padding(.top, Space.sm)
+                                .padding(.trailing, Space.md)
+                        }
+                    }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .gridArea("history", inset: 0)
+        }
+    }
+
+    private var isCommitSearchActive: Bool {
+        model.isSearchingCommits && model.hasRunCommitSearch && model.searchError == nil
+    }
+
+    private var activeSearchHighlight: CommitSearchHighlight? {
+        guard isCommitSearchActive else { return nil }
+        let trimmed = model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return CommitSearchHighlight(
+            query: trimmed,
+            mode: model.searchMode,
+            caseSensitive: model.searchCaseSensitive,
+            useRegex: model.searchUseRegex
+        )
+    }
+
+    private var displayedCommits: [Commit] {
+        if isCommitSearchActive && model.searchFilterGraph {
+            return model.searchResults
+        }
+        return model.commits
+    }
+
+    @ViewBuilder
+    private var historyBody: some View {
+        let rows = displayedCommits
+        if rows.isEmpty {
+            if isCommitSearchActive && model.searchFilterGraph {
+                ContentUnavailableView(
+                    "No Matching Commits",
+                    systemImage: "magnifyingglass",
+                    description: Text("Try a different query or search all branches.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .gridProbe("historyList", area: "history")
+            } else {
+                ContentUnavailableView("No Commits", systemImage: "clock")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .gridProbe("historyList", area: "history")
+            }
+        } else {
+            let classifier = model.refClassifier
+            let searchActive = isCommitSearchActive
+            let matchIDs = model.searchMatchIDs
+            let highlight = activeSearchHighlight
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(rows) { commit in
+                            let index = model.commitIndexByID[commit.id] ?? 0
+                            CommitHistoryRow(
+                                commit: commit,
+                                index: index,
+                                graph: model.commitGraph,
+                                classifier: classifier,
+                                useCompactBranchNames: settings.value.useCompactBranchNamesInGraph,
+                                isSelected: model.selectedCommit == commit.id,
+                                isSearchActive: searchActive,
+                                isSearchMatch: searchActive && matchIDs.contains(commit.id),
+                                searchHighlight: highlight,
+                                badgeActionHint: { badge in
+                                    badgeHint(for: badge, on: commit)
+                                },
+                                onDoubleClickBadge: { badge in
+                                    model.selectedCommit = commit.id
+                                    listFocused = true
+                                    model.requestCheckout(badge: badge, on: commit)
+                                }
+                            )
+                            .id(commit.id)
+                            .contentShape(Rectangle())
+                            .onAppear {
+                                if !model.searchFilterGraph && model.hasMoreCommits && index >= model.commits.count - 50 {
+                                    Task { await model.loadMoreCommits() }
+                                }
+                            }
+                            .onTapGesture(count: 2) {
+                                model.selectedCommit = commit.id
+                                listFocused = true
+                                model.requestCheckout(commit: commit)
+                            }
+                            .simultaneousGesture(TapGesture(count: 1).onEnded {
+                                model.selectedCommit = commit.id
+                                listFocused = true
+                                if searchActive, let idx = model.searchResults.firstIndex(where: { $0.id == commit.id }) {
+                                    model.searchMatchIndex = idx
+                                }
+                            })
                                     .contextMenu {
                                         Button("Create Branch…") {
                                             model.activeSheet = .createBranch(.commit(commit))
@@ -196,7 +250,7 @@ struct HistoryView: View {
                                     }
                                 }
 
-                                if model.hasMoreCommits {
+                                if !model.searchFilterGraph && model.hasMoreCommits {
                                     HStack(spacing: Space.sm) {
                                         if model.isLoadingMoreCommits {
                                             ProgressView().controlSize(.small)
@@ -237,10 +291,6 @@ struct HistoryView: View {
                         .gridProbe("historyList", area: "history")
                     }
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .gridArea("history", inset: 0)
-        }
     }
 
     private func bisectBanner(_ bisect: BisectState) -> some View {
@@ -395,6 +445,44 @@ struct HistoryView: View {
     }
 }
 
+private struct CommitSearchHighlight {
+    let query: String
+    let mode: CommitSearchMode
+    let caseSensitive: Bool
+    let useRegex: Bool
+
+    func highlighted(_ text: String, for targetMode: CommitSearchMode) -> AttributedString {
+        var attributed = AttributedString(text)
+        guard mode == targetMode, !query.isEmpty else { return attributed }
+
+        let terms: [String]
+        if mode == .message && !useRegex {
+            terms = query.split(whereSeparator: \.isWhitespace).map(String.init).filter { !$0.isEmpty }
+        } else {
+            terms = [query]
+        }
+
+        let options: String.CompareOptions = {
+            var opts: String.CompareOptions = []
+            if !caseSensitive { opts.insert(.caseInsensitive) }
+            if useRegex && mode != .sha { opts.insert(.regularExpression) }
+            return opts
+        }()
+
+        for term in terms {
+            var searchRange = text.startIndex..<text.endIndex
+            while let range = text.range(of: term, options: options, range: searchRange) {
+                guard !range.isEmpty else { break }
+                if let attrRange = Range(range, in: attributed) {
+                    attributed[attrRange].backgroundColor = Surface.searchHighlightFill
+                }
+                searchRange = range.upperBound..<text.endIndex
+            }
+        }
+        return attributed
+    }
+}
+
 private struct CommitHistoryRow: View {
     private static let dateStyle: Date.FormatStyle = .dateTime.year().month().day().hour().minute()
 
@@ -404,6 +492,9 @@ private struct CommitHistoryRow: View {
     let classifier: CommitRefResolver
     let useCompactBranchNames: Bool
     let isSelected: Bool
+    let isSearchActive: Bool
+    let isSearchMatch: Bool
+    let searchHighlight: CommitSearchHighlight?
     let badgeActionHint: (CommitRefBadge) -> String?
     let onDoubleClickBadge: (CommitRefBadge) -> Void
 
@@ -420,11 +511,19 @@ private struct CommitHistoryRow: View {
     }
 
     private var contentOpacity: Double {
-        isProminent ? 1 : 0.55
+        let base: Double = isProminent ? 1 : 0.55
+        if isSearchActive && !isSearchMatch && !isSelected {
+            return min(base, 0.42)
+        }
+        return base
     }
 
     private var badgeOpacity: Double {
-        isProminent ? 1 : 0.82
+        let base: Double = isProminent ? 1 : 0.82
+        if isSearchActive && !isSearchMatch && !isSelected {
+            return min(base, 0.65)
+        }
+        return base
     }
 
     private var graphSlotWidth: CGFloat {
@@ -459,13 +558,23 @@ private struct CommitHistoryRow: View {
                             }
                     }
 
-                    Text(commit.subject)
-                        .fontWeight(commit.isCurrentHead ? .semibold : .regular)
-                        .foregroundStyle(.primary)
-                        .opacity(contentOpacity)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(commit.subject)
+                    if let searchHighlight, isSearchMatch, searchHighlight.mode == .message {
+                        Text(searchHighlight.highlighted(commit.subject, for: .message))
+                            .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                            .foregroundStyle(.primary)
+                            .opacity(contentOpacity)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(commit.subject)
+                    } else {
+                        Text(commit.subject)
+                            .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                            .foregroundStyle(.primary)
+                            .opacity(contentOpacity)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(commit.subject)
+                    }
 
                     Spacer(minLength: 0)
                 }
@@ -479,22 +588,40 @@ private struct CommitHistoryRow: View {
                     email: commit.email,
                     size: Layout.avatarSize
                 )
-                Text(commit.author)
-                    .fontWeight(commit.isCurrentHead ? .semibold : .regular)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                if let searchHighlight, isSearchMatch, searchHighlight.mode == .author {
+                    Text(searchHighlight.highlighted(commit.author, for: .author))
+                        .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                } else {
+                    Text(commit.author)
+                        .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
             .opacity(contentOpacity)
             .frame(width: Layout.authorColumnIdeal, alignment: .leading)
 
-            Text(commit.shortSHA)
-                .font(.system(.callout, design: .monospaced))
-                .fontWeight(commit.isCurrentHead ? .semibold : .regular)
-                .foregroundStyle(.primary)
-                .opacity(contentOpacity)
-                .lineLimit(1)
-                .frame(width: Layout.shaColumnWidth, alignment: .leading)
+            if let searchHighlight, isSearchMatch, searchHighlight.mode == .sha {
+                Text(searchHighlight.highlighted(commit.shortSHA, for: .sha))
+                    .font(.system(.callout, design: .monospaced))
+                    .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                    .foregroundStyle(.primary)
+                    .opacity(contentOpacity)
+                    .lineLimit(1)
+                    .frame(width: Layout.shaColumnWidth, alignment: .leading)
+            } else {
+                Text(commit.shortSHA)
+                    .font(.system(.callout, design: .monospaced))
+                    .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                    .foregroundStyle(.primary)
+                    .opacity(contentOpacity)
+                    .lineLimit(1)
+                    .frame(width: Layout.shaColumnWidth, alignment: .leading)
+            }
 
             Text(commit.date, format: Self.dateStyle)
                 .font(.callout.monospacedDigit())
@@ -515,6 +642,10 @@ private struct CommitHistoryRow: View {
                         RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
                             .strokeBorder(Surface.selectionBorder, lineWidth: 1)
                     }
+                    .padding(.horizontal, Space.xs)
+            } else if isSearchMatch {
+                RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
+                    .fill(Surface.searchMatchFill)
                     .padding(.horizontal, Space.xs)
             } else {
                 rowBackground

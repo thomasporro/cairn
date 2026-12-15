@@ -131,14 +131,32 @@ final class RepoModel {
     var bisectState: BisectState?
     var bisectMessage: String = ""
     var isMergeInProgress: Bool { inProgressState?.operation == .merge }
-    var isSearchingCommits = false
+    var isSearchingCommits = false {
+        didSet {
+            if isSearchingCommits != oldValue {
+                MenuCommandBridge.shared.refresh()
+            }
+        }
+    }
     var searchMode: CommitSearchMode = .message
     var searchQuery = ""
     var searchOnlyCurrentBranch = false
     var searchCaseSensitive = false
     var searchUseRegex = false
+    var searchFilterGraph = false
     var recentCommitSearches: [String] = []
-    var searchResults: [Commit] = []
+    var searchResults: [Commit] = [] {
+        didSet {
+            searchMatchIDs = Set(searchResults.map(\.id))
+            if searchResults.isEmpty != oldValue.isEmpty {
+                MenuCommandBridge.shared.refresh()
+            }
+        }
+    }
+    var searchMatchIDs: Set<String> = []
+    var searchMatchIndex: Int?
+    var searchError: String?
+    var lastExecutedSearchKey = ""
     var isSearchingCommitResults = false
     var hasRunCommitSearch = false
     var focusSearchToken = 0
@@ -681,6 +699,14 @@ final class RepoModel {
         focusSearchToken += 1
     }
 
+    func toggleCommitSearch() {
+        if isSearchingCommits {
+            closeCommitSearch()
+        } else {
+            openCommitSearch()
+        }
+    }
+
     func closeCommitSearch() {
         commitSearchTask?.cancel()
         commitSearchTask = nil
@@ -688,15 +714,40 @@ final class RepoModel {
         isSearchingCommitResults = false
         searchQuery = ""
         searchResults = []
+        searchMatchIndex = nil
+        searchError = nil
+        lastExecutedSearchKey = ""
+        searchFilterGraph = false
         hasRunCommitSearch = false
     }
 
-    func runCommitSearch() async {
+    var currentSearchKey: String {
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(searchMode.rawValue)|\(searchOnlyCurrentBranch)|\(searchCaseSensitive)|\(searchUseRegex)|\(trimmed)"
+    }
+
+    func stepCommitSearch(delta: Int) {
+        let count = searchResults.count
+        guard count > 0 else { return }
+        let next: Int
+        if let current = searchMatchIndex, searchResults.indices.contains(current) {
+            next = (current + delta + count) % count
+        } else {
+            next = delta >= 0 ? 0 : count - 1
+        }
+        searchMatchIndex = next
+        selectCommit(sha: searchResults[next].sha)
+    }
+
+    func runCommitSearch(selectFirstMatch: Bool = true) async {
         commitSearchTask?.cancel()
         guard let url else { return }
         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             searchResults = []
+            searchMatchIndex = nil
+            searchError = nil
+            lastExecutedSearchKey = ""
             hasRunCommitSearch = false
             isSearchingCommitResults = false
             return
@@ -706,7 +757,9 @@ final class RepoModel {
         let onlyCurrent = searchOnlyCurrentBranch
         let caseSensitive = searchCaseSensitive
         let useRegex = searchUseRegex
+        let executedKey = "\(mode.rawValue)|\(onlyCurrent)|\(caseSensitive)|\(useRegex)|\(trimmed)"
         isSearchingCommitResults = true
+        searchError = nil
 
         let task = Task { [weak self] in
             guard let self else { return }
@@ -721,19 +774,46 @@ final class RepoModel {
                 )
                 guard !Task.isCancelled else { return }
                 self.searchResults = results
+                self.searchError = nil
+                self.lastExecutedSearchKey = executedKey
                 self.hasRunCommitSearch = true
                 self.isSearchingCommitResults = false
+                if results.isEmpty {
+                    self.searchMatchIndex = nil
+                } else if let selected = self.selectedCommit,
+                          let existingIdx = results.firstIndex(where: { $0.id == selected }) {
+                    self.searchMatchIndex = existingIdx
+                } else {
+                    self.searchMatchIndex = 0
+                    if selectFirstMatch {
+                        self.selectCommit(sha: results[0].sha)
+                    }
+                }
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
                 self.searchResults = []
+                self.searchMatchIndex = nil
+                self.searchError = Self.friendlySearchError(error, useRegex: useRegex)
+                self.lastExecutedSearchKey = executedKey
                 self.hasRunCommitSearch = true
                 self.isSearchingCommitResults = false
             }
         }
         commitSearchTask = task
         await task.value
+    }
+
+    private static func friendlySearchError(_ error: Error, useRegex: Bool) -> String {
+        let raw = "\(error)"
+        if useRegex && (raw.localizedCaseInsensitiveContains("regex")
+            || raw.localizedCaseInsensitiveContains("invalid")
+            || raw.localizedCaseInsensitiveContains("parenthes")
+            || raw.localizedCaseInsensitiveContains("bracket")) {
+            return "Invalid regular expression"
+        }
+        return "Unable to search commits"
     }
 
     func abortMerge() async {
@@ -1237,13 +1317,19 @@ final class RepoModel {
     }
 
     func requestFindNext() {
-        guard isFindingInDiff else { return }
-        diffFindNextToken += 1
+        if isFindingInDiff {
+            diffFindNextToken += 1
+        } else if isSearchingCommits {
+            stepCommitSearch(delta: 1)
+        }
     }
 
     func requestFindPrevious() {
-        guard isFindingInDiff else { return }
-        diffFindPreviousToken += 1
+        if isFindingInDiff {
+            diffFindPreviousToken += 1
+        } else if isSearchingCommits {
+            stepCommitSearch(delta: -1)
+        }
     }
 
     func requestFocusSidebarFilter() {

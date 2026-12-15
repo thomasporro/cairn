@@ -245,10 +245,10 @@ private struct AppMenuCommands: Commands {
                 .disabled(!isMainWindowKey)
             Button("Find Next") { launcher.activeRepoForMenuCommand?.requestFindNext() }
                 .keyboardShortcut("g", modifiers: [.command])
-                .disabled(!canActOnRepo || !activeRepo.isFindingInDiff)
+                .disabled(!canActOnRepo || !(activeRepo.isFindingInDiff || (activeRepo.isSearchingCommits && !activeRepo.searchResults.isEmpty)))
             Button("Find Previous") { launcher.activeRepoForMenuCommand?.requestFindPrevious() }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
-                .disabled(!canActOnRepo || !activeRepo.isFindingInDiff)
+                .disabled(!canActOnRepo || !(activeRepo.isFindingInDiff || (activeRepo.isSearchingCommits && !activeRepo.searchResults.isEmpty)))
             Button("Find in Diff…") { launcher.activeRepoForMenuCommand?.requestFindInDiff() }
                 .keyboardShortcut("f", modifiers: [.command, .option, .shift])
                 .disabled(!canActOnRepo)
