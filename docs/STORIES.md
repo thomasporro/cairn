@@ -810,7 +810,13 @@ Ref: Commands/Bisect.cs, ViewModels/InProgressContexts.cs
 Screens: bisect-banner
 Acceptance:
 - [self] Banner shows good/bad/skip/reset.
-Status: todo
+UX:
+- Flow: Repository > Bisect > Start Bisect (or Commit context menu > Start Bisect) -> inline Bisect banner appears at top of History showing current status/result with Good, Bad, Skip, and Reset buttons -> Reset exits bisect and restores the original branch
+- Surface: inline banner at top of History (`HistoryView.bisectBanner`) plus Repository > Bisect submenu and Commit context menu actions
+- States: inactive hides banner; active shows status line (remaining steps or `"<sha> is the first bad commit"`) with Good / Bad / Skip / Reset controls
+- Words: "Bisect", "Start Bisect", "Bisect in progress", "Good", "Bad", "Skip", "Reset"
+- Access: icon + text labels on banner and buttons (never color alone); tooltips explain each action
+Status: done
 
 ### S-057 Conventional commit builder
 As the user, I build a commit message from type, scope and description fields.

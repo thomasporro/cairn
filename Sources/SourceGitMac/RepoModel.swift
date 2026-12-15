@@ -57,6 +57,8 @@ final class RepoModel {
     var inProgressState: InProgressState?
     var isLFSEnabled = false
     var gitFlow: GitFlowConfig = .empty
+    var bisectState: BisectState?
+    var bisectMessage: String = ""
     var isMergeInProgress: Bool { inProgressState?.operation == .merge }
     var isSearchingCommits = false
     var searchMode: CommitSearchMode = .message
@@ -234,6 +236,8 @@ final class RepoModel {
         inProgressState = nil
         isLFSEnabled = false
         gitFlow = .empty
+        bisectState = nil
+        bisectMessage = ""
         isSearchingCommits = false
         searchQuery = ""
         searchResults = []
@@ -281,6 +285,8 @@ final class RepoModel {
         inProgressState = snapshot.inProgress
         isLFSEnabled = snapshot.isLFSEnabled
         gitFlow = snapshot.gitFlow
+        bisectState = snapshot.bisectState
+        if bisectState == nil { bisectMessage = "" }
         applyLocalChanges(snapshot.localChanges)
         if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
             self.selectedCommit = nil

@@ -62,6 +62,7 @@ enum Snapshot {
         "gitflow-sheet",
         "custom-action-sheet",
         "statistics-sheet",
+        "bisect-banner",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -287,6 +288,8 @@ enum Snapshot {
         launcherForSnapshot?.sheet = nil
         model.clearHistoryFilters()
         model.closeCommitSearch()
+        model.bisectState = nil
+        model.bisectMessage = ""
     }
 
     private static func ensureRepoOpen(model: RepoModel, seedRepoURL: URL?) async {
@@ -641,6 +644,17 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             model.activeSheet = .statistics
+
+        case "bisect-banner":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            model.bisectState = BisectState(startRef: "main")
+            model.bisectMessage = "Bisecting: 2 revisions left to test after this (roughly 1 step)"
+            if let firstCommit = model.commits.first {
+                model.selectedCommit = firstCommit.id
+                await model.loadFiles()
+            }
 
         default:
             break

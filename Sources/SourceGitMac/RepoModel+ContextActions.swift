@@ -154,6 +154,71 @@ extension RepoModel {
         activeSheet = .executeCustomAction(action, context)
     }
 
+    func startBisect() async {
+        guard let url else { return }
+        do {
+            let out = try await withWatcherSuspended {
+                try await BisectCommand.start(in: url)
+            }
+            bisectMessage = out.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            await reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func bisectGood(_ revision: String? = nil) async {
+        guard let url else { return }
+        do {
+            let out = try await withWatcherSuspended {
+                try await BisectCommand.markGood(revision, in: url)
+            }
+            bisectMessage = out.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            await reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func bisectBad(_ revision: String? = nil) async {
+        guard let url else { return }
+        do {
+            let out = try await withWatcherSuspended {
+                try await BisectCommand.markBad(revision, in: url)
+            }
+            bisectMessage = out.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            await reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func bisectSkip(_ revision: String? = nil) async {
+        guard let url else { return }
+        do {
+            let out = try await withWatcherSuspended {
+                try await BisectCommand.skip(revision, in: url)
+            }
+            bisectMessage = out.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            await reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func bisectReset() async {
+        guard let url else { return }
+        do {
+            _ = try await withWatcherSuspended {
+                try await BisectCommand.reset(in: url)
+            }
+            bisectMessage = ""
+            await reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     func runLFSAction(_ work: @escaping (URL, String) async throws -> Void) async {
         guard let url else { return }
         let remote = defaultRemoteName
