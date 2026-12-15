@@ -245,6 +245,8 @@ struct SourceGitMacApp: App {
                     .disabled(!canActOnRepo)
                 Button("Statistics…") { launcher.activeRepoForMenuCommand?.requestStatistics() }
                     .disabled(!canActOnRepo)
+                Button("Reflog…") { launcher.activeRepoForMenuCommand?.requestReflog() }
+                    .disabled(!canActOnRepo)
 
                 Menu("Bisect") {
                     if activeRepo.bisectState == nil {

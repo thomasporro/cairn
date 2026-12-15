@@ -183,6 +183,8 @@ struct CommandPaletteView: View {
                         icon: "magnifyingglass") { model.openCommitSearch() },
             PaletteItem(id: "act:cleanup", section: "Actions", title: "Cleanup (GC)…", subtitle: "gc prune",
                         icon: "sparkles") { model.requestCleanup() },
+            PaletteItem(id: "act:reflog", section: "Actions", title: "Reflog…", subtitle: "reflog recover",
+                        icon: "clock.arrow.circlepath") { model.requestReflog() },
         ]
         if let head = model.commits.first {
             list.append(PaletteItem(id: "act:tag", section: "Actions", title: "New Tag…", subtitle: "create tag",
