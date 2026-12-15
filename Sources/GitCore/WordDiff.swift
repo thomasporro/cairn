@@ -14,20 +14,26 @@ public struct InlineChangeSpan: Hashable, Sendable {
 }
 
 /// Computes inline token/word-level changed spans for paired deleted and added diff lines.
-/// Uses common-prefix/suffix trimming + bounded LCS DP so huge or minified lines stay O(1).
+/// Aligned with SourceGit's `Models/TextInlineChange.cs` and `Commands/Diff.cs`:
+/// - Only pairs delete/add blocks of equal length (`deleted.count == added.count`).
+/// - Tokenizes Unicode letter/digit runs (splitting on `_`, punctuation, and whitespace).
+/// - Uses Myers' linear-space `O((M+N)D)` divide-and-conquer diff algorithm.
+/// - Merges adjacent changed spans separated by a single unchanged scalar.
+/// - Drops highlights on heavily rewritten lines (`> maxInlineChunksPerLine` spans).
 public enum WordDiff {
     /// Lines longer than this (in UTF-8 bytes) skip inline diffing to stay O(1) on minified files.
     public static let maxLineUTF8Bytes = 1024
-    /// Maximum tokens per line fed into the LCS table (keeps DP <= ~65k cells).
-    public static let maxTokensPerLine = 256
+    /// Maximum inline highlight chunks per line (mirrors SourceGit `Diff.MAX_INLINE_CHUNKS_PER_LINE`).
+    public static let maxInlineChunksPerLine = 16
 
     private struct Token {
         let start: Int
         let end: Int
+        let hash: Int
         let isWhitespace: Bool
     }
 
-    /// Computes inline changed spans for all paired delete/add blocks in a `TextDiff`.
+    /// Computes inline changed spans for all equal-length delete/add blocks in a `TextDiff`.
     /// Returns a map from `TextDiffLine.id` to its changed UTF-8 byte spans.
     public static func computeSpans(for diff: TextDiff) -> [Int: [InlineChangeSpan]] {
         var result: [Int: [InlineChangeSpan]] = [:]
@@ -44,8 +50,11 @@ public enum WordDiff {
 
                 let delCount = delEnd - delStart
                 let addCount = addEnd - addStart
-                let pairCount = min(delCount, addCount)
-                for p in 0..<pairCount {
+                // Mirror SourceGit `Commands/Diff.cs`: only pair blocks of equal size
+                // so unrelated lines are not spuriously diffed against each other.
+                guard delCount == addCount else { continue }
+
+                for p in 0..<delCount {
                     let oldLine = lines[delStart + p]
                     let newLine = lines[addStart + p]
                     let (oldSpans, newSpans) = diffLines(old: oldLine.content, new: newLine.content)
@@ -73,8 +82,8 @@ public enum WordDiff {
             return ([], [])
         }
 
-        let oldTokens = tokenize(oldBytes)
-        let newTokens = tokenize(newBytes)
+        let oldTokens = tokenize(old)
+        let newTokens = tokenize(new)
         if oldTokens.isEmpty || newTokens.isEmpty { return ([], []) }
 
         // Trim common prefix
@@ -100,14 +109,6 @@ public enum WordDiff {
         let newMidStart = prefix
         let newMidEnd = newTokens.count - suffix
 
-        let m = oldMidEnd - oldMidStart
-        let n = newMidEnd - newMidStart
-
-        // Guard DP table size
-        if m > maxTokensPerLine || n > maxTokensPerLine {
-            return ([], [])
-        }
-
         var oldMatched = [Bool](repeating: false, count: oldTokens.count)
         var newMatched = [Bool](repeating: false, count: newTokens.count)
 
@@ -120,41 +121,27 @@ public enum WordDiff {
             newMatched[newTokens.count - 1 - offset] = true
         }
 
+        let m = oldMidEnd - oldMidStart
+        let n = newMidEnd - newMidStart
         if m > 0 && n > 0 {
-            // LCS DP table stored flat: (m + 1) x (n + 1)
-            let cols = n + 1
-            var dp = [Int](repeating: 0, count: (m + 1) * cols)
-            for r in stride(from: m - 1, through: 0, by: -1) {
-                let ot = oldTokens[oldMidStart + r]
-                let rowBase = r * cols
-                let nextRowBase = (r + 1) * cols
-                for c in stride(from: n - 1, through: 0, by: -1) {
-                    let nt = newTokens[newMidStart + c]
-                    if tokensEqual(oldBytes, ot, newBytes, nt) {
-                        dp[rowBase + c] = dp[nextRowBase + c + 1] + 1
-                    } else {
-                        dp[rowBase + c] = max(dp[nextRowBase + c], dp[rowBase + c + 1])
-                    }
-                }
-            }
-
-            // Backtrack to mark matched tokens
-            var r = 0
-            var c = 0
-            while r < m && c < n {
-                let ot = oldTokens[oldMidStart + r]
-                let nt = newTokens[newMidStart + c]
-                if tokensEqual(oldBytes, ot, newBytes, nt) {
-                    oldMatched[oldMidStart + r] = true
-                    newMatched[newMidStart + c] = true
-                    r += 1
-                    c += 1
-                } else if dp[(r + 1) * cols + c] >= dp[r * cols + c + 1] {
-                    r += 1
-                } else {
-                    c += 1
-                }
-            }
+            let maxD = m + n + 1
+            var vForward = [Int](repeating: 0, count: 2 * maxD + 1)
+            var vBackward = [Int](repeating: 0, count: 2 * maxD + 1)
+            myersLCS(
+                oldBytes: oldBytes,
+                oldTokens: oldTokens,
+                oldStart: oldMidStart,
+                oldEnd: oldMidEnd,
+                newBytes: newBytes,
+                newTokens: newTokens,
+                newStart: newMidStart,
+                newEnd: newMidEnd,
+                offset: maxD,
+                vForward: &vForward,
+                vBackward: &vBackward,
+                oldMatched: &oldMatched,
+                newMatched: &newMatched
+            )
         }
 
         // If no non-whitespace token was shared at all, the lines are unrelated;
@@ -164,60 +151,260 @@ public enum WordDiff {
             return ([], [])
         }
 
-        return (
+        let oldSpans = mergeSingleCharGaps(
             collectSpans(tokens: oldTokens, matched: oldMatched),
-            collectSpans(tokens: newTokens, matched: newMatched)
+            in: oldBytes
         )
+        let newSpans = mergeSingleCharGaps(
+            collectSpans(tokens: newTokens, matched: newMatched),
+            in: newBytes
+        )
+
+        // Mirror SourceGit `Diff.MAX_INLINE_CHUNKS_PER_LINE`: avoid noisy confetti highlights.
+        if oldSpans.count > maxInlineChunksPerLine || newSpans.count > maxInlineChunksPerLine {
+            return ([], [])
+        }
+
+        return (oldSpans, newSpans)
     }
 
-    private static func tokenize(_ bytes: [UInt8]) -> [Token] {
-        var tokens: [Token] = []
-        tokens.reserveCapacity(min(bytes.count, 64))
-        let count = bytes.count
-        var i = 0
-        while i < count {
-            let b = bytes[i]
-            if isWordByte(b) {
-                let start = i
-                i += 1
-                while i < count && isWordByte(bytes[i]) { i += 1 }
-                tokens.append(Token(start: start, end: i, isWhitespace: false))
-            } else if b == 0x20 || b == 0x09 {
-                let start = i
-                i += 1
-                while i < count && (bytes[i] == 0x20 || bytes[i] == 0x09) { i += 1 }
-                tokens.append(Token(start: start, end: i, isWhitespace: true))
-            } else if b >= 0x80 {
-                // Keep multi-byte UTF-8 sequence intact as one token
-                let start = i
-                i += utf8CharLength(b)
-                if i > count { i = count }
-                tokens.append(Token(start: start, end: i, isWhitespace: false))
-            } else {
-                // Single ASCII punctuation/operator
-                tokens.append(Token(start: i, end: i + 1, isWhitespace: false))
-                i += 1
+    // MARK: - Myers Linear-Space LCS (`O((M+N)D)`, mirrors `TextInlineChange.cs`)
+
+    private static func myersLCS(
+        oldBytes: [UInt8],
+        oldTokens: [Token],
+        oldStart: Int,
+        oldEnd: Int,
+        newBytes: [UInt8],
+        newTokens: [Token],
+        newStart: Int,
+        newEnd: Int,
+        offset: Int,
+        vForward: inout [Int],
+        vBackward: inout [Int],
+        oldMatched: inout [Bool],
+        newMatched: inout [Bool]
+    ) {
+        var aStart = oldStart
+        var aEnd = oldEnd
+        var bStart = newStart
+        var bEnd = newEnd
+
+        // Shrink common prefix/suffix inside subproblem
+        while aStart < aEnd && bStart < bEnd
+            && tokensEqual(oldBytes, oldTokens[aStart], newBytes, newTokens[bStart])
+        {
+            oldMatched[aStart] = true
+            newMatched[bStart] = true
+            aStart += 1
+            bStart += 1
+        }
+        while aStart < aEnd && bStart < bEnd
+            && tokensEqual(oldBytes, oldTokens[aEnd - 1], newBytes, newTokens[bEnd - 1])
+        {
+            oldMatched[aEnd - 1] = true
+            newMatched[bEnd - 1] = true
+            aEnd -= 1
+            bEnd -= 1
+        }
+
+        let n = aEnd - aStart
+        let m = bEnd - bStart
+        if n <= 0 || m <= 0 { return }
+
+        let maxD = (n + m + 1) / 2
+        let delta = n - m
+        let odd = (delta & 1) != 0
+
+        vForward[offset + 1] = 0
+        vBackward[offset + 1] = 0
+
+        for d in 0...maxD {
+            // Forward search
+            var k = -d
+            while k <= d {
+                var x: Int
+                if k == -d || (k != d && vForward[offset + k - 1] < vForward[offset + k + 1]) {
+                    x = vForward[offset + k + 1]
+                } else {
+                    x = vForward[offset + k - 1] + 1
+                }
+                var y = x - k
+                let snakeStartX = x
+                let snakeStartY = y
+                while x < n && y < m
+                    && tokensEqual(oldBytes, oldTokens[aStart + x], newBytes, newTokens[bStart + y])
+                {
+                    x += 1
+                    y += 1
+                }
+                vForward[offset + k] = x
+
+                if odd && k >= (delta - (d - 1)) && k <= (delta + (d - 1)) {
+                    let revK = delta - k
+                    if x + vBackward[offset + revK] >= n {
+                        // Found middle snake: [aStart + snakeStartX ..< aStart + x]
+                        for s in 0..<(x - snakeStartX) {
+                            oldMatched[aStart + snakeStartX + s] = true
+                            newMatched[bStart + snakeStartY + s] = true
+                        }
+                        myersLCS(
+                            oldBytes: oldBytes, oldTokens: oldTokens,
+                            oldStart: aStart, oldEnd: aStart + snakeStartX,
+                            newBytes: newBytes, newTokens: newTokens,
+                            newStart: bStart, newEnd: bStart + snakeStartY,
+                            offset: offset, vForward: &vForward, vBackward: &vBackward,
+                            oldMatched: &oldMatched, newMatched: &newMatched
+                        )
+                        myersLCS(
+                            oldBytes: oldBytes, oldTokens: oldTokens,
+                            oldStart: aStart + x, oldEnd: aEnd,
+                            newBytes: newBytes, newTokens: newTokens,
+                            newStart: bStart + y, newEnd: bEnd,
+                            offset: offset, vForward: &vForward, vBackward: &vBackward,
+                            oldMatched: &oldMatched, newMatched: &newMatched
+                        )
+                        return
+                    }
+                }
+                k += 2
+            }
+
+            // Backward search
+            k = -d
+            while k <= d {
+                var u: Int
+                if k == -d || (k != d && vBackward[offset + k - 1] < vBackward[offset + k + 1]) {
+                    u = vBackward[offset + k + 1]
+                } else {
+                    u = vBackward[offset + k - 1] + 1
+                }
+                var v = u - k
+                let snakeStartU = u
+                let snakeStartV = v
+                while u < n && v < m
+                    && tokensEqual(oldBytes, oldTokens[aEnd - 1 - u], newBytes, newTokens[bEnd - 1 - v])
+                {
+                    u += 1
+                    v += 1
+                }
+                vBackward[offset + k] = u
+
+                if !odd && k >= (delta - d) && k <= (delta + d) {
+                    let fwdK = delta - k
+                    if vForward[offset + fwdK] + u >= n {
+                        let midXStart = n - u
+                        let midYStart = m - v
+                        let midXEnd = n - snakeStartU
+                        let midYEnd = m - snakeStartV
+                        for s in 0..<(midXEnd - midXStart) {
+                            oldMatched[aStart + midXStart + s] = true
+                            newMatched[bStart + midYStart + s] = true
+                        }
+                        myersLCS(
+                            oldBytes: oldBytes, oldTokens: oldTokens,
+                            oldStart: aStart, oldEnd: aStart + midXStart,
+                            newBytes: newBytes, newTokens: newTokens,
+                            newStart: bStart, newEnd: bStart + midYStart,
+                            offset: offset, vForward: &vForward, vBackward: &vBackward,
+                            oldMatched: &oldMatched, newMatched: &newMatched
+                        )
+                        myersLCS(
+                            oldBytes: oldBytes, oldTokens: oldTokens,
+                            oldStart: aStart + midXEnd, oldEnd: aEnd,
+                            newBytes: newBytes, newTokens: newTokens,
+                            newStart: bStart + midYEnd, newEnd: bEnd,
+                            offset: offset, vForward: &vForward, vBackward: &vBackward,
+                            oldMatched: &oldMatched, newMatched: &newMatched
+                        )
+                        return
+                    }
+                }
+                k += 2
             }
         }
+    }
+
+    // MARK: - Tokenization (mirrors `TextInlineChange.cs` CharCategory)
+
+    private enum ScalarCategory {
+        case word       // Unicode letters & digits (not `_`)
+        case whitespace // spaces / tabs
+        case other      // punctuation, `_`, symbols (each scalar is its own token)
+    }
+
+    private static func category(of scalar: Unicode.Scalar) -> ScalarCategory {
+        if scalar == " " || scalar == "\t" {
+            return .whitespace
+        }
+        if scalar.properties.isAlphabetic || scalar.properties.numericType != nil {
+            return .word
+        }
+        return .other
+    }
+
+    private static func tokenize(_ string: String) -> [Token] {
+        var tokens: [Token] = []
+        tokens.reserveCapacity(min(string.utf8.count, 64))
+        let bytes = Array(string.utf8)
+
+        var byteOffset = 0
+        var wordStart: Int?
+
+        func flushWord(at endOffset: Int) {
+            if let start = wordStart {
+                tokens.append(Token(
+                    start: start,
+                    end: endOffset,
+                    hash: fnv1a(bytes, start: start, end: endOffset),
+                    isWhitespace: false
+                ))
+                wordStart = nil
+            }
+        }
+
+        for scalar in string.unicodeScalars {
+            let scalarLen = scalar.utf8.count
+            let cat = category(of: scalar)
+            switch cat {
+            case .word:
+                if wordStart == nil {
+                    wordStart = byteOffset
+                }
+            case .whitespace:
+                flushWord(at: byteOffset)
+                tokens.append(Token(
+                    start: byteOffset,
+                    end: byteOffset + scalarLen,
+                    hash: fnv1a(bytes, start: byteOffset, end: byteOffset + scalarLen),
+                    isWhitespace: true
+                ))
+            case .other:
+                flushWord(at: byteOffset)
+                tokens.append(Token(
+                    start: byteOffset,
+                    end: byteOffset + scalarLen,
+                    hash: fnv1a(bytes, start: byteOffset, end: byteOffset + scalarLen),
+                    isWhitespace: false
+                ))
+            }
+            byteOffset += scalarLen
+        }
+        flushWord(at: byteOffset)
         return tokens
     }
 
-    private static func isWordByte(_ b: UInt8) -> Bool {
-        (b >= 0x30 && b <= 0x39) // 0-9
-            || (b >= 0x41 && b <= 0x5A) // A-Z
-            || (b >= 0x61 && b <= 0x7A) // a-z
-            || b == 0x5F // _
-    }
-
-    private static func utf8CharLength(_ lead: UInt8) -> Int {
-        if lead < 0x80 { return 1 }
-        if (lead & 0xE0) == 0xC0 { return 2 }
-        if (lead & 0xF0) == 0xE0 { return 3 }
-        if (lead & 0xF8) == 0xF0 { return 4 }
-        return 1
+    private static func fnv1a(_ bytes: [UInt8], start: Int, end: Int) -> Int {
+        var hash: UInt64 = 14695981039346656037
+        for i in start..<end {
+            hash ^= UInt64(bytes[i])
+            hash = hash &* 1099511628211
+        }
+        return Int(truncatingIfNeeded: hash)
     }
 
     private static func tokensEqual(_ a: [UInt8], _ ta: Token, _ b: [UInt8], _ tb: Token) -> Bool {
+        if ta.hash != tb.hash { return false }
         let lenA = ta.end - ta.start
         let lenB = tb.end - tb.start
         if lenA != lenB { return false }
@@ -247,5 +434,33 @@ public enum WordDiff {
             spans.append(InlineChangeSpan(start: start, end: currentEnd))
         }
         return spans
+    }
+
+    /// Merges adjacent changed spans separated by a single unchanged Unicode scalar
+    /// (mirrors SourceGit `TextInlineChange.Compare` post-processing).
+    private static func mergeSingleCharGaps(_ spans: [InlineChangeSpan], in bytes: [UInt8]) -> [InlineChangeSpan] {
+        guard spans.count > 1 else { return spans }
+        var merged: [InlineChangeSpan] = [spans[0]]
+        for next in spans.dropFirst() {
+            let prev = merged[merged.count - 1]
+            let gapLen = next.start - prev.end
+            if gapLen > 0 && isSingleUTF8Scalar(bytes, start: prev.end, end: next.start) {
+                merged[merged.count - 1] = InlineChangeSpan(start: prev.start, end: next.end)
+            } else {
+                merged.append(next)
+            }
+        }
+        return merged
+    }
+
+    private static func isSingleUTF8Scalar(_ bytes: [UInt8], start: Int, end: Int) -> Bool {
+        let len = end - start
+        guard len >= 1 && len <= 4, start >= 0, end <= bytes.count else { return false }
+        let lead = bytes[start]
+        if lead < 0x80 { return len == 1 }
+        if (lead & 0xE0) == 0xC0 { return len == 2 }
+        if (lead & 0xF0) == 0xE0 { return len == 3 }
+        if (lead & 0xF8) == 0xF0 { return len == 4 }
+        return false
     }
 }

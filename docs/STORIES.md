@@ -851,6 +851,57 @@ UX:
 - Access: full keyboard flow (`⌘K`, `⌘F`, `⌘⇧F`, `⌘⌥F`, `⌘G`, `⌘⇧G`, `↑`/`↓`, `Return`, `Esc`); every icon-only button has `.help(...)` and `.accessibilityLabel(...)`
 Status: done
 
+## SourceGit Parity Follow-ups
+
+Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.
+
+### S-059 Commit graph highlighting modes
+As the user, I can highlight only the current branch, selected commits, or first-parent chains in the commit graph instead of rendering every lane at full emphasis.
+Ref: Models/CommitGraph.cs (`CommitGraphHighlighting`, `PathHelper.Highlight`)
+Swift: `Sources/GitCore/CommitGraph.swift`, `Sources/CairnMac/HistoryView.swift`
+Acceptance:
+- [unit] Support all 5 SourceGit highlighting modes (`All`, `CurrentBranchOnly`, `SelectedCommitsOnly`, `CurrentBranchAndSelectedCommits`, `SelectedCommitsOnlyFirstParent`) + `highlightExtraCommits`.
+- [unit] Split unhighlighted paths into highlighted segments at `(lastX, lastY)` when merging into a highlighted branch.
+Status: todo
+
+### S-060 Diff amend-mode, file-history targets, CRLF raw bytes & LFS diff view
+As the user, I can inspect amend-mode staged diffs, single/two-version file-history diffs, stage CRLF hunks without stripping `\r`, and read formatted Git LFS pointer diffs in the diff pane.
+Ref: Commands/Diff.cs, Models/DiffOption.cs, Models/Change.cs (`ChangeDataForAmend`), Views/TextDiffView.axaml
+Swift: `Sources/GitCore/TextDiff.swift`, `Sources/GitCore/LocalChanges.swift`, `Sources/CairnMac/DiffView.swift`
+Acceptance:
+- [unit] Add amend-mode staged diff target (`--cached <parentSHA>`) and `FileHistory` `<sha>:<path>` diff target.
+- [unit] Preserve raw line bytes / CRLF endings on `TextDiffLine` for exact hunk/line patch generation.
+- [snap] Render `DiffResult.lfsDiff` (old/new OID and size) in `DiffView` instead of an empty diff placeholder.
+Status: todo
+
+### S-061 Commit search `IsMerged` status & autocomplete suggestions
+As the user, I see whether searched commits are merged into the current branch and get live author and file-path autocomplete suggestions in the search bar.
+Ref: ViewModels/SearchCommitContext.cs, Commands/QueryAuthors.cs, Commands/IsAncestor.cs, Commands/QueryCurrentBranchCommitHashes.cs
+Swift: `Sources/GitCore/CommitSearch.swift`, `Sources/CairnMac/CommitSearchBar.swift`
+Acceptance:
+- [unit] Populate `isMerged` on commit search results (via `is-ancestor` for SHA, `true` for current-branch-only, and current-branch commit hash set for all-branches).
+- [unit] Provide author (`>= 2` chars) and revision file-path (`>= 3` chars) autocomplete suggestions.
+Status: todo
+
+### S-062 History filter single-mode enforcement, ref validation & Focus-on-Current-Branch
+As the user, my history filters stay consistent when refs change and I can toggle Focus-on-Current-Branch (`HEAD <upstream>`) mode.
+Ref: Models/HistoryFilter.cs, Models/RepositoryUIStates.cs (`UpdateHistoryFilters`, `BuildHistoryParams_FocusOnCurrentBranchMode`), ViewModels/Repository.cs
+Swift: `Sources/GitCore/HistoryFilter.swift`, `Sources/CairnMac/RepoModel.swift`
+Acceptance:
+- [unit] Enforce single `HistoryFilterMode` across active filters, validate filters against live refs (`isValid`), and support folder coverage / branch rename / prefix removal helpers.
+- [unit] Support Focus-on-Current-Branch log arguments (`HEAD <upstream>`) and history flags (`--topo-order`/`--date-order`, `--reflog`, `--first-parent`, `--simplify-by-decoration`).
+Status: todo
+
+### S-063 UI wiring for SourceGit parity fields (Workspaces, Avatars, File Tree)
+As the user, I can configure per-workspace startup restore and default clone directory, force-refetch or set a local override for an author avatar, and toggle folder compaction in file trees.
+Ref: ViewModels/Workspace.cs, ViewModels/ConfigureWorkspace.cs, Models/AvatarManager.cs (`SetFromLocal`), ViewModels/ChangeTreeNode.cs
+Swift: `Sources/CairnMac/WorkspaceSheet.swift`, `Sources/CairnMac/LauncherModel.swift`, `Sources/CairnMac/AvatarStore.swift`, `Sources/CairnMac/CommitDetailView.swift`, `Sources/CairnMac/LocalChangesView.swift`
+Acceptance:
+- [self] `Workspace.restoreOnStartup` controls tab restoration on launch and `Workspace.defaultCloneDir` pre-fills Clone Sheet.
+- [self] Author avatar context menu exposes "Reload Avatar" (`AvatarStore.forceRefetch`) and "Set Local Avatar…" (`SetFromLocal`); bundled offline defaults for `noreply@github.com` and `unrealbot@epicgames.com`.
+- [self] File tree views expose a `compactFolders` toggle backed by preferences.
+Status: todo
+
 ## Later
 
 - Workspaces (ConfigureWorkspace): separate sets of open tabs.

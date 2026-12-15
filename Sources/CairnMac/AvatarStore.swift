@@ -15,10 +15,15 @@ final class AvatarStore {
         case missing(checkedContexts: Set<String>)
     }
 
+    private struct InFlightEntry {
+        let id: UUID
+        let task: Task<CGImage?, Never>
+    }
+
     private let maxMemoryEntries = 512
     private var cache: [String: Entry] = [:]
     private var cacheOrder: [String] = []
-    private var inFlight: [String: Task<CGImage?, Never>] = [:]
+    private var inFlight: [String: InFlightEntry] = [:]
     private let fetcher: AvatarFetcher
     private let isDisabled: Bool
 
@@ -45,7 +50,23 @@ final class AvatarStore {
     func cachedImage(for email: String) -> NSImage? {
         let key = AvatarResolver.normalizeEmail(email)
         guard !key.isEmpty, case .image(let image) = cache[key] else { return nil }
+        promoteLRU(key)
         return image
+    }
+
+    /// Forces a fresh avatar download for `email`, clearing both memory and disk cache
+    /// (mirrors SourceGit `AvatarManager.Request(email, forceRefetch: true)`).
+    func forceRefetch(
+        for email: String,
+        hostingContext: GitHostingContext? = nil,
+        repoDirectory: URL? = nil
+    ) async -> NSImage? {
+        let key = AvatarResolver.normalizeEmail(email)
+        guard !key.isEmpty else { return nil }
+        cache.removeValue(forKey: key)
+        cacheOrder.removeAll { $0 == key }
+        await fetcher.removeCachedFile(forNormalizedEmail: key)
+        return await loadImage(for: email, hostingContext: hostingContext, repoDirectory: repoDirectory)
     }
 
     /// Returns the avatar image for `email`, loading from disk cache, Gravatar/GitHub,
@@ -63,6 +84,7 @@ final class AvatarStore {
         if let entry = cache[key] {
             switch entry {
             case .image(let image):
+                promoteLRU(key)
                 return image
             case .missing(let checkedContexts):
                 if checkedContexts.contains(contextKey) {
@@ -74,24 +96,29 @@ final class AvatarStore {
         guard !isDisabled else { return nil }
 
         let flightKey = "\(key)|\(contextKey)"
-        let task: Task<CGImage?, Never>
+        let entry: InFlightEntry
         if let existing = inFlight[flightKey] {
-            task = existing
+            entry = existing
         } else {
             let fetcher = self.fetcher
-            let created = Task {
-                await fetcher.fetchAvatar(
-                    forNormalizedEmail: key,
-                    hostingContext: hostingContext,
-                    repoDirectory: repoDirectory
-                )
-            }
+            let created = InFlightEntry(
+                id: UUID(),
+                task: Task {
+                    await fetcher.fetchAvatar(
+                        forNormalizedEmail: key,
+                        hostingContext: hostingContext,
+                        repoDirectory: repoDirectory
+                    )
+                }
+            )
             inFlight[flightKey] = created
-            task = created
+            entry = created
         }
 
-        let cgImage = await task.value
-        inFlight[flightKey] = nil
+        let cgImage = await entry.task.value
+        if inFlight[flightKey]?.id == entry.id {
+            inFlight[flightKey] = nil
+        }
 
         if let cgImage {
             let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
@@ -107,15 +134,23 @@ final class AvatarStore {
         }
     }
 
-    private func store(_ entry: Entry, forKey key: String) {
-        if cache[key] == nil {
+    private func promoteLRU(_ key: String) {
+        if let idx = cacheOrder.firstIndex(of: key) {
+            cacheOrder.remove(at: idx)
             cacheOrder.append(key)
-            if cacheOrder.count > maxMemoryEntries {
-                let evicted = cacheOrder.removeFirst()
-                cache.removeValue(forKey: evicted)
-            }
         }
+    }
+
+    private func store(_ entry: Entry, forKey key: String) {
+        if let idx = cacheOrder.firstIndex(of: key) {
+            cacheOrder.remove(at: idx)
+        }
+        cacheOrder.append(key)
         cache[key] = entry
+        if cacheOrder.count > maxMemoryEntries {
+            let evicted = cacheOrder.removeFirst()
+            cache.removeValue(forKey: evicted)
+        }
     }
 }
 
@@ -146,6 +181,14 @@ private actor AvatarFetcher {
 
     func clearCredentialCache() {
         credentialCache.removeAll()
+    }
+
+    func removeCachedFile(forNormalizedEmail email: String) {
+        guard let filename = AvatarResolver.cacheFilename(for: email),
+              let fileURL = cacheDirectory?.appendingPathComponent(filename) else {
+            return
+        }
+        try? FileManager.default.removeItem(at: fileURL)
     }
 
     func fetchAvatar(
@@ -209,6 +252,7 @@ private actor AvatarFetcher {
         switch context.provider {
         case .azureDevOps:
             return await fetchAzureDevOpsAvatar(
+                email: email,
                 lookupURL: lookupURL,
                 context: context,
                 repoDirectory: repoDirectory,
@@ -243,6 +287,7 @@ private actor AvatarFetcher {
     }
 
     private func fetchAzureDevOpsAvatar(
+        email: String,
         lookupURL: URL,
         context: GitHostingContext,
         repoDirectory: URL?,
@@ -281,14 +326,7 @@ private actor AvatarFetcher {
         }
 
         // 2. Fallback: Git Commits API (`includeUserImageUrl=true`) resolves alias emails too
-        if let org = context.organization, let project = context.project, let repo = context.repository,
-           let encodedProject = project.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-           let encodedRepo = repo.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-           let emailParam = lookupURL.query?
-            .split(separator: "&")
-            .first(where: { $0.hasPrefix("filterValue=") })?
-            .dropFirst("filterValue=".count),
-           let commitsURL = URL(string: "https://dev.azure.com/\(org)/\(encodedProject)/_apis/git/repositories/\(encodedRepo)/commits?searchCriteria.includeUserImageUrl=true&searchCriteria.author=\(emailParam)&searchCriteria.$top=1&api-version=7.1"),
+        if let commitsURL = AvatarResolver.azureDevOpsCommitsURL(email: email, context: context),
            let data = await fetchJSONData(from: commitsURL, headers: headers) {
             struct CommitsResponse: Decodable {
                 struct CommitItem: Decodable {

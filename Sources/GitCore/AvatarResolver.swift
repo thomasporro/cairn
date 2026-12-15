@@ -110,6 +110,26 @@ public enum AvatarResolver: Sendable {
         return URL(string: "https://dev.azure.com/\(org)/_api/_common/IdentityImage?id=\(encoded)")
     }
 
+    /// Azure DevOps Git Commits API fallback URL (`includeUserImageUrl=true`) supporting both
+    /// `dev.azure.com` and legacy `*.visualstudio.com` hosts.
+    public static func azureDevOpsCommitsURL(email: String, context: GitHostingContext) -> URL? {
+        guard context.provider == .azureDevOps,
+              let org = context.organization, !org.isEmpty,
+              let project = context.project, !project.isEmpty,
+              let repo = context.repository, !repo.isEmpty,
+              let encodedProject = project.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let encodedRepo = repo.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            return nil
+        }
+        let normalized = normalizeEmail(email)
+        guard !normalized.isEmpty else { return nil }
+        let encodedEmail = encodeQueryValue(normalized)
+        let base = context.webHost.hasSuffix(".visualstudio.com")
+            ? "https://\(org).visualstudio.com"
+            : "https://dev.azure.com/\(org)"
+        return URL(string: "\(base)/\(encodedProject)/_apis/git/repositories/\(encodedRepo)/commits?searchCriteria.includeUserImageUrl=true&searchCriteria.author=\(encodedEmail)&searchCriteria.$top=1&api-version=7.1")
+    }
+
     private static func encodeQueryValue(_ value: String) -> String {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&+=?#")
@@ -117,6 +137,11 @@ public enum AvatarResolver: Sendable {
     }
 
     private static func gitHubAvatarURL(forNormalizedEmail email: String, size: Int) -> URL? {
+        // Mirror SourceGit `AvatarManager.cs`: `noreply@github.com` resolves to GitHub's own avatar.
+        if email == "noreply@github.com" {
+            return URL(string: "https://avatars.githubusercontent.com/github?s=\(size)")
+        }
+
         let parts = email.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
         guard parts.count == 2 else { return nil }
         let localPart = String(parts[0])
