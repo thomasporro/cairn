@@ -12,6 +12,20 @@ public struct BranchTreeNode: Identifiable, Hashable, Sendable {
     public let path: String
     public let kind: Kind
     public let children: [BranchTreeNode]
+    /// Precomputed O(1) flag: true if this node is the checked-out local branch or a folder containing it.
+    public let containsCurrentBranch: Bool
+
+    public init(name: String, path: String, kind: Kind, children: [BranchTreeNode]) {
+        self.name = name
+        self.path = path
+        self.kind = kind
+        self.children = children
+        switch kind {
+        case .branch(let b): self.containsCurrentBranch = b.isCurrent
+        case .folder: self.containsCurrentBranch = children.contains(where: \.containsCurrentBranch)
+        case .remote: self.containsCurrentBranch = false
+        }
+    }
 
     public var id: String { path }
 
@@ -222,17 +236,20 @@ public enum BranchTree {
 /// Persisted per-repository sidebar expand states and history filter preferences.
 public struct RepoUIState: Codable, Equatable, Sendable {
     public var expandedNodes: Set<String>
+    public var collapsedSections: Set<String>
     public var historyFilters: [HistoryFilter]
     public var commitTemplates: [CommitTemplate]
     public var customActions: [CustomAction]
 
     public init(
         expandedNodes: Set<String> = [],
+        collapsedSections: Set<String> = ["tags"],
         historyFilters: [HistoryFilter] = [],
         commitTemplates: [CommitTemplate] = [],
         customActions: [CustomAction] = []
     ) {
         self.expandedNodes = expandedNodes
+        self.collapsedSections = collapsedSections
         self.historyFilters = historyFilters
         self.commitTemplates = commitTemplates
         self.customActions = customActions
@@ -242,6 +259,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         expandedNodes = try c.decodeIfPresent(Set<String>.self, forKey: .expandedNodes) ?? []
+        collapsedSections = try c.decodeIfPresent(Set<String>.self, forKey: .collapsedSections) ?? ["tags"]
         historyFilters = try c.decodeIfPresent([HistoryFilter].self, forKey: .historyFilters) ?? []
         commitTemplates = try c.decodeIfPresent([CommitTemplate].self, forKey: .commitTemplates) ?? []
         customActions = try c.decodeIfPresent([CustomAction].self, forKey: .customActions) ?? []

@@ -35,6 +35,9 @@ final class RepoModel {
     var localBranchTree: [BranchTreeNode] = []
     var remoteBranchTree: [BranchTreeNode] = []
     var uiState = RepoUIState()
+    /// Stored separately from `uiState` so expanding a folder does not invalidate unrelated sidebar views.
+    var expandedNodes: Set<String> = []
+    var collapsedSections: Set<String> = ["tags"]
     var remotes: [Remote] = []
     var tags: [Tag] = []
     var stashes: [Stash] = []
@@ -253,6 +256,8 @@ final class RepoModel {
         sidebarSelection = .allBranches
         url = normalized
         uiState = uiStateStore.load(for: normalized.path)
+        expandedNodes = uiState.expandedNodes
+        collapsedSections = uiState.collapsedSections
         if let updated = try? recentStore.recordOpen(normalized) {
             recentRepositories = updated
         } else {
@@ -274,6 +279,8 @@ final class RepoModel {
         localBranchTree = []
         remoteBranchTree = []
         uiState = RepoUIState()
+        expandedNodes = []
+        collapsedSections = ["tags"]
         remotes = []
         tags = []
         stashes = []
@@ -501,16 +508,42 @@ final class RepoModel {
 
     func expandedBinding(for nodePath: String) -> Binding<Bool> {
         Binding(
-            get: { self.uiState.expandedNodes.contains(nodePath) },
+            get: { self.expandedNodes.contains(nodePath) },
             set: { isExpanded in
                 if isExpanded {
-                    self.uiState.expandedNodes.insert(nodePath)
+                    self.expandedNodes.insert(nodePath)
                 } else {
-                    self.uiState.expandedNodes.remove(nodePath)
+                    self.expandedNodes.remove(nodePath)
                 }
                 self.persistUIState()
             }
         )
+    }
+
+    func sectionExpandedBinding(for sectionID: String) -> Binding<Bool> {
+        Binding(
+            get: { !self.collapsedSections.contains(sectionID) },
+            set: { isExpanded in
+                if isExpanded {
+                    self.collapsedSections.remove(sectionID)
+                } else {
+                    self.collapsedSections.insert(sectionID)
+                }
+                self.persistUIState()
+            }
+        )
+    }
+
+    func hasExpandedFolders(prefix: String) -> Bool {
+        expandedNodes.contains { $0.hasPrefix(prefix) }
+    }
+
+    func collapseAllFolders(prefix: String) {
+        let before = expandedNodes.count
+        expandedNodes = expandedNodes.filter { !$0.hasPrefix(prefix) }
+        if expandedNodes.count != before {
+            persistUIState()
+        }
     }
 
     func filterMode(for pattern: String, type: HistoryFilterType) -> HistoryFilterMode {
@@ -544,22 +577,29 @@ final class RepoModel {
 
     func persistUIState() {
         guard let url else { return }
-        try? uiStateStore.save(uiState, for: url.path)
+        var state = uiState
+        state.expandedNodes = expandedNodes
+        state.collapsedSections = collapsedSections
+        let store = uiStateStore
+        let path = url.path
+        Task.detached(priority: .utility) {
+            try? store.save(state, for: path)
+        }
     }
 
     private func applyBranchTree(_ built: BranchTree.Result) {
         localBranchTree = built.locals
         remoteBranchTree = built.remotes
         if !built.autoExpandedPaths.isEmpty {
-            uiState.expandedNodes.formUnion(built.autoExpandedPaths)
+            expandedNodes.formUnion(built.autoExpandedPaths)
         }
         // Auto-expand first remote root on initial open when nothing is saved yet
-        if uiState.expandedNodes.isEmpty {
+        if expandedNodes.isEmpty {
             for r in built.remotes {
-                uiState.expandedNodes.insert(r.path)
+                expandedNodes.insert(r.path)
             }
             for l in built.locals where l.isFolderLike {
-                uiState.expandedNodes.insert(l.path)
+                expandedNodes.insert(l.path)
             }
         }
     }

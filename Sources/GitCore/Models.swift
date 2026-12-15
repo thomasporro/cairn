@@ -46,6 +46,8 @@ public struct Branch: Identifiable, Hashable, Sendable {
     public let isUpstreamGone: Bool
     public var id: String { ref }
     public var isLocal: Bool { !isRemote }
+    /// True when this is a local branch with no configured upstream tracking branch.
+    public var isUnpushed: Bool { isLocal && upstream.isEmpty && !isUpstreamGone }
 
     /// For remote branches like `origin/main`, returns `("origin", "main")`.
     public var remoteAndBranch: (remote: String, branch: String)? {
