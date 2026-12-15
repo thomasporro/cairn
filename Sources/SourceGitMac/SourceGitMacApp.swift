@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Repositories open as in-window tabs (LauncherModel), not native window tabs.
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.setActivationPolicy(.regular)
+        NSApp.servicesProvider = self
         AppSettings.shared.applyTheme()
         _ = CommandLogFeed.shared
         NSApp.activate()
@@ -66,6 +67,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 await launcher.openIncomingURL(url)
             }
         }
+    }
+
+    @objc func openInSourceGit(
+        _ pboard: NSPasteboard,
+        userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        let urls = Self.fileURLs(from: pboard)
+        guard !urls.isEmpty else {
+            error.pointee = "No files or folders were provided." as NSString
+            return
+        }
+        var seen: Set<String> = []
+        for url in urls {
+            let folder = SourceGitURL.resolveFolder(for: url)
+            if seen.insert(folder.path).inserted {
+                handleOpenURL(folder)
+            }
+        }
+    }
+
+    private static func fileURLs(from pboard: NSPasteboard) -> [URL] {
+        if let urls = pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !urls.isEmpty {
+            return urls
+        }
+        if let paths = pboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String] {
+            return paths.map { URL(fileURLWithPath: $0) }
+        }
+        return []
     }
 
     func applicationWillTerminate(_ notification: Notification) {
