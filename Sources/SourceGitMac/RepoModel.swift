@@ -249,45 +249,36 @@ final class RepoModel {
         guard let url else { return }
         let ref = selectedBranchRef
         do {
-            async let branchesOut = Git.run(Branches.args, in: url)
-            async let remotesOut = Git.run(Remotes.args, in: url)
-            async let tagsOut = TagCommand.list(in: url)
-            async let stashesOut = StashList.load(in: url)
-            let detectedInProgress = InProgressCommand.detect(in: url)
-            async let logOut = Git.run(Log.args(ref: ref, filters: uiState.historyFilters, isInProgress: detectedInProgress != nil), in: url)
-            async let statusOut = Git.run(LocalChanges.args(), in: url)
-            async let rulesOut = IssueTracker.loadRules(in: url)
-            async let submodulesOut = Submodules.load(in: url)
-            async let worktreesOut = Worktrees.load(in: url)
-            let (branchText, remoteText, loadedTags, loadedStashes, log, status, rules) = try await (branchesOut, remotesOut, tagsOut, stashesOut, logOut, statusOut, rulesOut)
-            let loadedSubmodules = await submodulesOut
-            let loadedWorktrees = await worktreesOut
+            let snapshot = try await RepositorySnapshot.load(in: url, ref: ref, filters: uiState.historyFilters)
             guard !Task.isCancelled else { return }
-            branches = Branches.parse(branchText)
-            remotes = Remotes.parse(remoteText)
-            tags = loadedTags
-            stashes = loadedStashes
-            if let currentStash = selectedStash, !stashes.contains(where: { $0.id == currentStash }) {
-                selectedStash = stashes.first?.id
-            } else if selectedStash == nil {
-                selectedStash = stashes.first?.id
-            }
-            rebuildBranchTree()
-            commits = Log.parse(log)
-            commitGraph = CommitGraph.generate(commits: commits)
-            issueTrackerRules = rules
-            submodules = loadedSubmodules
-            let here = (url.path as NSString).resolvingSymlinksInPath
-            worktrees = loadedWorktrees.filter { !$0.isBare && ($0.path as NSString).resolvingSymlinksInPath != here }
-            inProgressState = InProgressCommand.detect(in: url)
-            applyLocalChanges(LocalChanges.parse(status))
-            if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
-                self.selectedCommit = nil
-                self.selectedCommitDetails = nil
-            }
+            apply(snapshot)
             error = nil
         } catch {
             self.error = "\(error)"
+        }
+    }
+
+    private func apply(_ snapshot: RepositorySnapshot) {
+        branches = snapshot.branches
+        remotes = snapshot.remotes
+        tags = snapshot.tags
+        stashes = snapshot.stashes
+        if let currentStash = selectedStash, !stashes.contains(where: { $0.id == currentStash }) {
+            selectedStash = stashes.first?.id
+        } else if selectedStash == nil {
+            selectedStash = stashes.first?.id
+        }
+        rebuildBranchTree()
+        commits = snapshot.commits
+        commitGraph = snapshot.commitGraph
+        issueTrackerRules = snapshot.issueTrackerRules
+        submodules = snapshot.submodules
+        worktrees = snapshot.worktrees
+        inProgressState = snapshot.inProgress
+        applyLocalChanges(snapshot.localChanges)
+        if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
+            self.selectedCommit = nil
+            self.selectedCommitDetails = nil
         }
     }
 
