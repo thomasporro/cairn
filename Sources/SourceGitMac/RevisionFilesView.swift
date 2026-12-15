@@ -3,89 +3,310 @@ import GitCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// "Files" tab of commit details: the commit's file tree and a preview of the selected file as it was
+/// "Files" tab of commit details: lazy per-folder file tree and a preview of the selected file as it was
 /// (C# `Views/RevisionFiles.axaml`).
 struct RevisionFilesView: View {
     @Bindable var model: RepoModel
     let revision: String
 
-    @State private var tree: [RevisionTreeNode]?
+    private struct TreeRow: Identifiable {
+        let node: RevisionTreeNode
+        let depth: Int
+        var id: String { node.path }
+    }
+
+    @State private var rootNodes: [RevisionTreeNode]?
+    @State private var childrenByFolder: [String: [RevisionTreeNode]] = [:]
+    @State private var expandedFolders: Set<String> = []
+    @State private var loadingFolders: Set<String> = []
     @State private var errorMessage: String?
 
+    @State private var searchQuery = ""
+    @State private var cachedAllPaths: [String]?
+    @State private var isLoadingSearch = false
+    @State private var filteredNodes: [RevisionTreeNode] = []
+
+    private var isFiltering: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var visibleRows: [TreeRow] {
+        if isFiltering {
+            return filteredNodes.map { TreeRow(node: $0, depth: 0) }
+        }
+        guard let rootNodes else { return [] }
+        var rows: [TreeRow] = []
+        func append(_ nodes: [RevisionTreeNode], depth: Int) {
+            for node in nodes {
+                rows.append(TreeRow(node: node, depth: depth))
+                if node.kind == .tree && expandedFolders.contains(node.path),
+                   let children = childrenByFolder[node.path] {
+                    append(children, depth: depth + 1)
+                }
+            }
+        }
+        append(rootNodes, depth: 0)
+        return rows
+    }
+
     private var selectedNode: RevisionTreeNode? {
-        guard let selectedPath = model.selectedRevisionFile, let tree else { return nil }
-        return Self.find(selectedPath, in: tree)
+        guard let selectedPath = model.selectedRevisionFile else { return nil }
+        if isFiltering, let hit = filteredNodes.first(where: { $0.path == selectedPath }) {
+            return hit
+        }
+        if let rootNodes, let hit = rootNodes.first(where: { $0.path == selectedPath }) {
+            return hit
+        }
+        let parent = parentDirectory(of: selectedPath)
+        if let siblings = childrenByFolder[parent], let hit = siblings.first(where: { $0.path == selectedPath }) {
+            return hit
+        }
+        return nil
     }
 
     var body: some View {
         VSplitView {
-            treeList
-                .frame(minHeight: Layout.commitFilesMinHeight, idealHeight: Layout.commitFilesIdealHeight)
+            VStack(spacing: 0) {
+                filterBar
+                Divider()
+                treeList
+            }
+            .frame(minHeight: Layout.commitFilesMinHeight, idealHeight: Layout.commitFilesIdealHeight)
             Group {
                 if let node = selectedNode, node.kind != .tree {
                     RevisionFilePreview(model: model, revision: revision, node: node)
-                        .id(node.path)
+                        .id("\(revision):\(node.path)")
                 } else {
                     ContentUnavailableView("No File Selected", systemImage: "doc")
                 }
             }
             .frame(minHeight: Layout.commitDiffMinHeight, maxHeight: .infinity)
         }
-        .task(id: revision) { await load() }
+        .task(id: revision) { await loadRoot() }
+        .task(id: "\(revision)|\(searchQuery)") { await updateFilter() }
+        .onChange(of: model.selectedRevisionFile) { _, newPath in
+            guard let newPath else { return }
+            Task { await revealAncestors(of: newPath) }
+        }
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("Filter files…", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(.callout)
+            if isLoadingSearch {
+                ProgressView()
+                    .controlSize(.mini)
+            } else if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear file filter")
+                .accessibilityLabel("Clear file filter")
+            }
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, Space.xs)
+        .background(.bar)
     }
 
     @ViewBuilder
     private var treeList: some View {
         if let errorMessage {
             ContentUnavailableView("Files Unavailable", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
-        } else if let tree {
-            List(tree, children: \.children, selection: $model.selectedRevisionFile) { node in
-                Label(node.name, systemImage: icon(for: node))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(node.path)
-                    .tag(node.id)
-                    .contextMenu {
-                        if node.kind == .blob {
-                            Button("Save As…") { RevisionFilePreview.saveAs(model: model, revision: revision, path: node.path) }
-                            Button("File History") { model.activeSheet = .fileHistory(path: node.path, isDirectory: false) }
-                            Button("Blame") { model.activeSheet = .blame(path: node.path, revision: revision) }
-                        } else if node.kind == .tree {
-                            Button("Folder History") { model.activeSheet = .fileHistory(path: node.path, isDirectory: true) }
+        } else if rootNodes != nil {
+            if isFiltering && !isLoadingSearch && filteredNodes.isEmpty {
+                ContentUnavailableView("No Matching Files", systemImage: "magnifyingglass")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(visibleRows, selection: $model.selectedRevisionFile) { row in
+                    rowView(row)
+                        .tag(row.id)
+                        .contextMenu {
+                            if row.node.kind == .blob {
+                                Button("Save As…") { RevisionFilePreview.saveAs(model: model, revision: revision, path: row.node.path) }
+                                Button("File History") { model.activeSheet = .fileHistory(path: row.node.path, isDirectory: false) }
+                                Button("Blame") { model.activeSheet = .blame(path: row.node.path, revision: revision) }
+                            } else if row.node.kind == .tree {
+                                Button("Folder History") { model.activeSheet = .fileHistory(path: row.node.path, isDirectory: true) }
+                            }
                         }
-                    }
+                }
+                .listStyle(.inset)
             }
-            .listStyle(.inset)
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func icon(for node: RevisionTreeNode) -> String {
+    private func rowView(_ row: TreeRow) -> some View {
+        let node = row.node
+        let isExpanded = expandedFolders.contains(node.path)
+        let isLoading = loadingFolders.contains(node.path)
+
+        return HStack(spacing: Space.xs) {
+            if !isFiltering {
+                if node.kind == .tree {
+                    Button {
+                        toggleFolder(node.path)
+                    } label: {
+                        Group {
+                            if isLoading {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            } else {
+                                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(width: Space.md, height: Space.md)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isExpanded ? "Collapse \(node.name)" : "Expand \(node.name)")
+                } else {
+                    Color.clear
+                        .frame(width: Space.md, height: Space.md)
+                }
+            }
+
+            Image(systemName: icon(for: node, isExpanded: isExpanded))
+                .foregroundStyle(node.kind == .tree ? .secondary : .primary)
+                .frame(width: Space.lg)
+
+            Text(isFiltering ? node.path : node.name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(node.path)
+        }
+        .padding(.leading, CGFloat(row.depth) * Space.lg)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) {
+            if node.kind == .tree {
+                toggleFolder(node.path)
+            }
+        }
+    }
+
+    private func icon(for node: RevisionTreeNode, isExpanded: Bool) -> String {
         switch node.kind {
-        case .tree: "folder"
+        case .tree: isExpanded ? "folder.fill" : "folder"
         case .commit: "shippingbox"
         case .blob: RevisionFilePreview.isImage(node.path) ? "photo" : "doc.text"
         }
     }
 
-    private func load() async {
+    private func parentDirectory(of path: String) -> String {
+        guard let slash = path.lastIndex(of: "/") else { return "" }
+        return String(path[..<slash])
+    }
+
+    private func toggleFolder(_ path: String) {
+        if expandedFolders.contains(path) {
+            expandedFolders.remove(path)
+            return
+        }
+        expandedFolders.insert(path)
+        if childrenByFolder[path] == nil {
+            Task { await loadFolder(path) }
+        }
+    }
+
+    private func loadRoot() async {
         guard let url = model.url else { return }
+        rootNodes = nil
+        childrenByFolder = [:]
+        expandedFolders = []
+        loadingFolders = []
+        cachedAllPaths = nil
+        filteredNodes = []
+        errorMessage = nil
+
         do {
-            tree = try await RevisionFiles.tree(revision: revision, in: url)
-            errorMessage = nil
+            let loaded = try await RevisionFiles.directory(revision: revision, path: "", in: url)
+            guard !Task.isCancelled else { return }
+            rootNodes = loaded
+            if let selectedPath = model.selectedRevisionFile {
+                await revealAncestors(of: selectedPath)
+            }
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = "\(error)"
         }
     }
 
-    static func find(_ path: String, in nodes: [RevisionTreeNode]) -> RevisionTreeNode? {
-        for node in nodes {
-            if node.path == path { return node }
-            if let children = node.children, path.hasPrefix(node.path + "/"),
-               let hit = find(path, in: children) { return hit }
+    private func loadFolder(_ path: String) async {
+        guard let url = model.url, childrenByFolder[path] == nil, !loadingFolders.contains(path) else { return }
+        let targetRevision = revision
+        loadingFolders.insert(path)
+        defer { loadingFolders.remove(path) }
+        do {
+            let children = try await RevisionFiles.directory(revision: targetRevision, path: path, in: url)
+            guard !Task.isCancelled, targetRevision == revision else { return }
+            childrenByFolder[path] = children
+        } catch {
+            guard !Task.isCancelled, targetRevision == revision else { return }
+            expandedFolders.remove(path)
         }
-        return nil
+    }
+
+    private func revealAncestors(of path: String) async {
+        let ancestors = RevisionFiles.ancestorDirectories(of: path)
+        for dir in ancestors {
+            expandedFolders.insert(dir)
+            if childrenByFolder[dir] == nil {
+                await loadFolder(dir)
+            }
+        }
+    }
+
+    private func updateFilter() async {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            filteredNodes = []
+            isLoadingSearch = false
+            return
+        }
+        guard let url = model.url else { return }
+        let targetRevision = revision
+
+        // Debounce slightly while typing before scanning all paths.
+        if cachedAllPaths == nil {
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled, targetRevision == revision else { return }
+        }
+
+        if cachedAllPaths == nil {
+            isLoadingSearch = true
+            do {
+                let paths = try await RevisionFiles.allFilePaths(revision: targetRevision, in: url)
+                guard !Task.isCancelled, targetRevision == revision else { return }
+                cachedAllPaths = paths
+            } catch {
+                guard !Task.isCancelled, targetRevision == revision else { return }
+                isLoadingSearch = false
+                filteredNodes = []
+                return
+            }
+            isLoadingSearch = false
+        }
+
+        guard let allPaths = cachedAllPaths else { return }
+        let matches = await Task.detached(priority: .userInitiated) {
+            RevisionFiles.filterPaths(allPaths, query: query)
+        }.value
+        guard !Task.isCancelled, targetRevision == revision else { return }
+        filteredNodes = matches
     }
 }
 
@@ -169,6 +390,7 @@ struct RevisionFilePreview: View {
         }
         do {
             let data = try await RevisionFiles.data(revision: revision, path: node.path, in: url)
+            guard !Task.isCancelled else { return }
             if Self.isImage(node.path), let image = NSImage(data: data) {
                 content = .image(image, bytes: data.count)
             } else if RevisionFiles.isBinary(data) {
@@ -178,11 +400,12 @@ struct RevisionFilePreview: View {
                 content = .text(SyntaxHighlighter.highlight(String(decoding: data, as: UTF8.self), fileExtension: ext))
             }
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = "\(error)"
         }
     }
 
-    static func isImage(_ path: String) -> Bool {
+    nonisolated static func isImage(_ path: String) -> Bool {
         let ext = (path as NSString).pathExtension
         return UTType(filenameExtension: ext)?.conforms(to: .image) ?? false
     }
