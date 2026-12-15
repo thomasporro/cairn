@@ -181,6 +181,8 @@ struct CommandPaletteView: View {
                         icon: "network") { model.activeSheet = .addRemote },
             PaletteItem(id: "act:search", section: "Actions", title: "Search Commits…", subtitle: "find",
                         icon: "magnifyingglass") { model.openCommitSearch() },
+            PaletteItem(id: "act:cleanup", section: "Actions", title: "Cleanup (GC)…", subtitle: "gc prune",
+                        icon: "sparkles") { model.requestCleanup() },
         ]
         if let head = model.commits.first {
             list.append(PaletteItem(id: "act:tag", section: "Actions", title: "New Tag…", subtitle: "create tag",
