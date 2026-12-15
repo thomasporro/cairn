@@ -38,6 +38,8 @@ enum RepoSheet: Identifiable {
     case commandLog
     case cleanup
     case removeWorktree(Worktree)
+    case addToIgnore(pattern: String)
+    case assumeUnchanged
 
     var id: String {
         switch self {
@@ -75,6 +77,8 @@ enum RepoSheet: Identifiable {
         case .commandLog: "commandLog"
         case .cleanup: "cleanup"
         case .removeWorktree(let worktree): "removeWorktree:\(worktree.path)"
+        case .addToIgnore(let pattern): "addToIgnore:\(pattern)"
+        case .assumeUnchanged: "assumeUnchanged"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
@@ -158,6 +162,10 @@ struct RepoSheetContent: View {
             CleanupSheet(model: model, onDismiss: dismiss)
         case .removeWorktree(let worktree):
             RemoveWorktreeSheet(model: model, worktree: worktree, onDismiss: dismiss)
+        case .addToIgnore(let pattern):
+            AddToIgnoreSheet(model: model, initialPattern: pattern, onDismiss: dismiss)
+        case .assumeUnchanged:
+            AssumeUnchangedSheet(model: model, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .blame(let path, let revision):

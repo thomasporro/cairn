@@ -180,6 +180,8 @@ struct SourceGitMacApp: App {
 
                 Button("Repository Settings…") { launcher.activeRepoForMenuCommand?.requestRepositorySettings() }
                     .disabled(!canActOnRepo)
+                Button("Assume-Unchanged Files…") { launcher.activeRepoForMenuCommand?.requestAssumeUnchanged() }
+                    .disabled(!canActOnRepo)
                 Button("Cleanup (GC)…") { launcher.activeRepoForMenuCommand?.requestCleanup() }
                     .disabled(!canActOnRepo)
                 Button("Command Log") { launcher.activeRepoForMenuCommand?.requestCommandLog() }

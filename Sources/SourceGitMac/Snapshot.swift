@@ -56,6 +56,7 @@ enum Snapshot {
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
+        "add-to-ignore-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -597,6 +598,12 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             model.activeSheet = .push
+
+        case "add-to-ignore-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            await model.loadLocalChanges()
+            model.activeSheet = .addToIgnore(pattern: "Sources/Generated/output.log")
 
         default:
             break

@@ -63,6 +63,23 @@ extension RepoModel {
         }
     }
 
+    func assumeUnchanged(_ path: String) async {
+        guard let url else { return }
+        do {
+            try await withWatcherSuspended {
+                try await AssumeUnchangedCommand.setAssumeUnchanged(path, enabled: true, in: url)
+            }
+            await loadLocalChanges()
+        } catch {
+            localChangesError = error.localizedDescription
+        }
+    }
+
+    func requestAssumeUnchanged() {
+        guard url != nil, activeSheet == nil else { return }
+        activeSheet = .assumeUnchanged
+    }
+
     func pullRequestURL(for branch: Branch) -> URL? {
         if let pair = branch.remoteAndBranch,
            let remote = remotes.first(where: { $0.name == pair.remote })
