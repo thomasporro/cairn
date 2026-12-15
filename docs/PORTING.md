@@ -52,5 +52,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-045: Submodules: list with status, add, update, open as tab, remove (`GitCore/Submodules.swift`, `SubmoduleSheets.swift`, `SidebarView.swift`).
 - S-046: Worktrees: list, add, open as tab, lock, remove, prune (`GitCore/Worktrees.swift`, `WorktreeSheets.swift`, `RepoModel+Modules.swift`).
 - S-047: Command log of every git process with args, duration, exit code and output (`GitCore/CommandLog.swift`, `CommandLogSheet.swift`).
+- S-047a–S-047b: Repository cleanup (`GCCommand.swift`, `CleanupSheet.swift`) and Trust repository (`SafeDirectoryCommand.swift`, `TrustRepositorySheet.swift`).
+- M6 (S-048–S-057): Context menus everywhere, folder & staging drag-and-drop, `.gitignore` & assume-unchanged (`IgnoreAndAssumeUnchanged.swift`, `IgnoreSheets.swift`), patches & archives (`PatchArchiveCommand.swift`, `PatchArchiveSheets.swift`), Git LFS (`LFSCommand.swift`, `LFSSheets.swift`), Git Flow (`GitFlowCommand.swift`, `GitFlowSheets.swift`), Custom Actions (`CustomActions.swift`, `CustomActionSheets.swift`), Statistics (`StatisticsCommand.swift`, `StatisticsSheet.swift`), Bisect (`BisectCommand.swift`, `HistoryView.swift`), Conventional commit builder (`ConventionalCommit.swift`, `ConventionalCommitSheet.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6). Terms: `docs/GLOSSARY.md`.
