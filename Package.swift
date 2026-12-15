@@ -7,6 +7,7 @@ let package = Package(
     targets: [
         .target(name: "GitCore"),
         .executableTarget(name: "SourceGitMac", dependencies: ["GitCore"]),
+        .executableTarget(name: "sgit", dependencies: ["GitCore"]),
         .testTarget(name: "GitCoreTests", dependencies: ["GitCore"]),
     ]
 )

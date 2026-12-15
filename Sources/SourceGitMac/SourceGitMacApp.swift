@@ -16,7 +16,17 @@ enum SourceGitLauncher {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private weak var launcher: LauncherModel?
+    private var pendingURLs: [URL] = []
+    private var lastHandledURL: (value: String, at: Date)?
+
+    func attach(launcher: LauncherModel) {
+        self.launcher = launcher
+        drainPendingURLs()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Repositories open as in-window tabs (LauncherModel), not native window tabs.
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -24,6 +34,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppSettings.shared.applyTheme()
         _ = CommandLogFeed.shared
         NSApp.activate()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            handleOpenURL(url)
+        }
+    }
+
+    func handleOpenURL(_ url: URL) {
+        let now = Date()
+        let key = url.absoluteString
+        if let last = lastHandledURL, last.value == key, now.timeIntervalSince(last.at) < 0.25 {
+            return
+        }
+        lastHandledURL = (key, now)
+
+        guard let launcher else {
+            pendingURLs.append(url)
+            return
+        }
+        Task { await launcher.openIncomingURL(url) }
+    }
+
+    private func drainPendingURLs() {
+        guard let launcher, !pendingURLs.isEmpty else { return }
+        let urls = pendingURLs
+        pendingURLs = []
+        Task {
+            for url in urls {
+                await launcher.openIncomingURL(url)
+            }
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -40,6 +82,12 @@ struct SourceGitMacApp: App {
         Window("SourceGit", id: "main") {
             LauncherView(launcher: launcher)
                 .themed()
+                .onAppear {
+                    delegate.attach(launcher: launcher)
+                }
+                .onOpenURL { url in
+                    delegate.handleOpenURL(url)
+                }
                 .overlay {
                     if GridOverlay.enabled {
                         GridOverlay()

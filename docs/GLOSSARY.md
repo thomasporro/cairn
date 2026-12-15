@@ -48,3 +48,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Reflog | The local log of HEAD movements (`HEAD@{n}`) used to inspect and recover lost commits or branches | reference log, undo log |
 | Signature | A cryptographic GPG, SSH, or X.509 signature on a Commit verifying the signer and key validity | GPG badge, verification tag |
 | Workspace | A named set of open Repository tabs with its own accent color that can be switched and restored as a group | tab group, session, profile |
+| Command Line Tool | The bundled `sgit` executable that opens a Repository or folder in SourceGit from Terminal via `sourcegit://` | shell helper, launcher script |
