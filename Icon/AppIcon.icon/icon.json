@@ -1,20 +1,32 @@
 {
   "fill": {
-    "automatic-gradient": "srgb:0.90000,0.31000,0.17000,1.00000"
+    "automatic-gradient": "srgb:0.12000,0.44000,0.35000,1.00000"
   },
   "groups": [
     {
       "layers": [
         {
           "glass": true,
-          "image-name": "front.svg",
-          "name": "trunk"
+          "image-name": "beacon.svg",
+          "name": "milestone-tag"
         },
         {
           "glass": true,
-          "image-name": "back.svg",
-          "name": "branch",
-          "opacity": 0.78
+          "image-name": "mid.svg",
+          "name": "upper-slab",
+          "opacity": 0.86
+        },
+        {
+          "glass": true,
+          "image-name": "base.svg",
+          "name": "base-slab",
+          "opacity": 0.7
+        },
+        {
+          "glass": true,
+          "image-name": "spine.svg",
+          "name": "commit-spine",
+          "opacity": 0.55
         }
       ],
       "shadow": {
