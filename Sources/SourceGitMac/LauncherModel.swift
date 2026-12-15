@@ -24,6 +24,18 @@ enum LauncherSheet: Identifiable {
     }
 }
 
+/// Bridges `@Observable` launcher/repo changes into `SourceGitMacApp.body` so SwiftUI
+/// rebuilds `.commands` enabled states when the active repo or key window changes.
+@MainActor
+final class MenuCommandBridge: ObservableObject {
+    static let shared = MenuCommandBridge()
+    @Published private(set) var revision = 0
+
+    func refresh() {
+        revision &+= 1
+    }
+}
+
 /// App-level state: the open repository tabs of the main window (C# `ViewModels/Launcher.cs`).
 /// Each tab is its own `RepoModel`; a tab with `url == nil` shows the welcome page.
 @MainActor @Observable
@@ -67,11 +79,16 @@ final class LauncherModel {
     }
 
     func updateMainWindowKeyState() {
-        guard let mainWindow else {
-            isMainWindowKey = false
-            return
+        let nextKey: Bool
+        if let mainWindow {
+            nextKey = NSApp.keyWindow === mainWindow
+        } else {
+            nextKey = false
         }
-        isMainWindowKey = NSApp.keyWindow === mainWindow
+        if isMainWindowKey != nextKey {
+            isMainWindowKey = nextKey
+            MenuCommandBridge.shared.refresh()
+        }
     }
 
     /// Active repository model for menu commands, or `nil` when Settings or another window is key.
@@ -342,5 +359,6 @@ final class LauncherModel {
         syncCurrentTabsIntoActiveWorkspace()
         saveWorkspaces()
         try? sessionStore.save(TabSession(paths: pages.map { $0.url?.path }, activeIndex: activeIndex))
+        MenuCommandBridge.shared.refresh()
     }
 }

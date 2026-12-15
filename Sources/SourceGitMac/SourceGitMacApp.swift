@@ -100,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        DebugBridge.stop()
         QuickLookController.shared.cleanup()
     }
 
@@ -109,11 +110,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct SourceGitMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var launcher = LauncherModel()
-
-    private var activeRepo: RepoModel { launcher.active }
-    private var canActOnRepo: Bool { launcher.isMainWindowKey && activeRepo.url != nil }
+    @ObservedObject private var menuBridge = MenuCommandBridge.shared
 
     var body: some Scene {
+        let revision = menuBridge.revision
+        let isMainKey = launcher.isMainWindowKey
+        let canAct = isMainKey && launcher.active.url != nil
+
         Window("SourceGit", id: "main") {
             LauncherView(launcher: launcher)
                 .themed()
@@ -132,297 +135,12 @@ struct SourceGitMacApp: App {
         .defaultSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight)
         .windowToolbarStyle(.unified)
         .commands {
-            SidebarCommands()
-            ToolbarCommands()
-            CommandGroup(after: .newItem) {
-                Button("Open Repository…") {
-                    if launcher.activeRepoForMenuCommand != nil {
-                        launcher.requestOpenRepository()
-                    }
-                }
-                .keyboardShortcut("l", modifiers: [.command])
-                .disabled(!launcher.isMainWindowKey)
-                Button("Clone Repository…") {
-                    launcher.requestClone()
-                }
-                .keyboardShortcut("r", modifiers: [.command])
-                .disabled(!launcher.isMainWindowKey)
-            }
-            CommandGroup(before: .newItem) {
-                Button("New Tab") {
-                    if launcher.activeRepoForMenuCommand != nil {
-                        launcher.newTab()
-                    }
-                }
-                .keyboardShortcut("t", modifiers: [.command])
-                .disabled(!launcher.isMainWindowKey)
-            }
-            CommandGroup(replacing: .saveItem) {
-                Button("Close Tab") {
-                    if launcher.activeRepoForMenuCommand != nil {
-                        launcher.closeActive()
-                    } else {
-                        NSApp.keyWindow?.performClose(nil)
-                    }
-                }
-                .keyboardShortcut("w", modifiers: [.command])
-            }
-            CommandGroup(after: .windowArrangement) {
-                Button("Show Previous Tab") {
-                    if launcher.activeRepoForMenuCommand != nil {
-                        launcher.selectPrevious()
-                    }
-                }
-                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-                .disabled(!launcher.isMainWindowKey)
-                Button("Show Next Tab") {
-                    if launcher.activeRepoForMenuCommand != nil {
-                        launcher.selectNext()
-                    }
-                }
-                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-                .disabled(!launcher.isMainWindowKey)
-
-                Divider()
-
-                Menu("Workspaces") {
-                    ForEach(launcher.workspaces) { workspace in
-                        Button {
-                            launcher.switchWorkspace(to: workspace.id)
-                        } label: {
-                            if workspace.id == launcher.activeWorkspaceID {
-                                Label(workspace.name, systemImage: "checkmark")
-                            } else {
-                                Text(workspace.name)
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Configure Workspaces…") {
-                        launcher.requestConfigureWorkspaces()
-                    }
-                }
-                .disabled(!launcher.isMainWindowKey)
-
-                Button("Configure Workspaces…") {
-                    launcher.requestConfigureWorkspaces()
-                }
-                .keyboardShortcut("p", modifiers: [.command, .option])
-                .disabled(!launcher.isMainWindowKey)
-            }
-            CommandMenu("View") {
-                Button("Command Palette…") { launcher.requestCommandPalette() }
-                    .keyboardShortcut("k", modifiers: [.command])
-                    .disabled(!launcher.isMainWindowKey)
-                Button("Repository Commands…") { launcher.requestCommandPalette() }
-                    .keyboardShortcut("p", modifiers: [.command, .shift])
-                    .disabled(!launcher.isMainWindowKey)
-                Button("Switch Tab…") { launcher.requestCommandPalette() }
-                    .keyboardShortcut("p", modifiers: [.command])
-                    .disabled(!launcher.isMainWindowKey)
-
-                Divider()
-
-                Button("History") { launcher.activeRepoForMenuCommand?.showPage(.allBranches) }
-                    .keyboardShortcut("1", modifiers: [.command])
-                    .disabled(!canActOnRepo)
-                Button("Local Changes") { launcher.activeRepoForMenuCommand?.showPage(.localChanges) }
-                    .keyboardShortcut("2", modifiers: [.command])
-                    .disabled(!canActOnRepo)
-                Button("Stashes") { launcher.activeRepoForMenuCommand?.showPage(.stashes) }
-                    .keyboardShortcut("3", modifiers: [.command])
-                    .disabled(!canActOnRepo)
-
-                Divider()
-
-                Button("Focus Commit Message") { launcher.activeRepoForMenuCommand?.requestFocusCommitMessage() }
-                    .disabled(!canActOnRepo)
-                Button("Search Commits…") { launcher.activeRepoForMenuCommand?.requestSearchCommits() }
-                    .keyboardShortcut("f", modifiers: [.command, .shift])
-                    .disabled(!canActOnRepo)
-                Button("Go to Parent Commit") { launcher.activeRepoForMenuCommand?.selectParentCommit() }
-                    .keyboardShortcut(.downArrow, modifiers: [.option])
-                    .disabled(!canActOnRepo)
-                Button("Go to Child Commit") { launcher.activeRepoForMenuCommand?.selectChildCommit() }
-                    .keyboardShortcut(.upArrow, modifiers: [.option])
-                    .disabled(!canActOnRepo)
-            }
-            CommandMenu("Repository") {
-                Button("Fetch…") { launcher.activeRepoForMenuCommand?.requestFetch() }
-                    .keyboardShortcut(.downArrow, modifiers: [.command])
-                    .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
-                Button("Pull…") { launcher.activeRepoForMenuCommand?.requestPull() }
-                    .keyboardShortcut(.downArrow, modifiers: [.command, .shift])
-                    .disabled(!canActOnRepo || activeRepo.remotes.isEmpty || activeRepo.currentBranch == nil)
-                Button("Push…") { launcher.activeRepoForMenuCommand?.requestPush() }
-                    .keyboardShortcut(.upArrow, modifiers: [.command, .shift])
-                    .disabled(!canActOnRepo || activeRepo.remotes.isEmpty || !activeRepo.hasLocalBranches)
-
-                Divider()
-
-                Button("Commit with Auto-Stage") {
-                    if let repo = launcher.activeRepoForMenuCommand {
-                        Task { await repo.commitFromShortcut(autoStage: true, push: false) }
-                    }
-                }
-                .keyboardShortcut(.return, modifiers: [.command, .shift])
-                .disabled(!canActOnRepo)
-                Button("Commit and Push") {
-                    if let repo = launcher.activeRepoForMenuCommand {
-                        Task { await repo.commitFromShortcut(autoStage: false, push: true) }
-                    }
-                }
-                .keyboardShortcut(.return, modifiers: [.command, .option])
-                .disabled(!canActOnRepo)
-
-                Divider()
-
-                Button("New Branch…") { launcher.activeRepoForMenuCommand?.requestNewBranch() }
-                    .keyboardShortcut("b", modifiers: [.command])
-                    .disabled(!canActOnRepo)
-                Button("Add Remote…") { launcher.activeRepoForMenuCommand?.requestAddRemote() }
-                    .disabled(!canActOnRepo)
-                Button("Stash Changes…") { launcher.activeRepoForMenuCommand?.requestStash() }
-                    .keyboardShortcut("s", modifiers: [.command, .shift])
-                    .disabled(!canActOnRepo || activeRepo.localChanges.isEmpty)
-                Button("Apply Patch…") { launcher.activeRepoForMenuCommand?.requestApplyPatch() }
-                    .disabled(!canActOnRepo)
-
-                Menu("Git Flow") {
-                    if !activeRepo.gitFlow.isValid {
-                        Button("Initialize Git Flow…") { launcher.activeRepoForMenuCommand?.requestGitFlowInit() }
-                            .disabled(!canActOnRepo)
-                    } else {
-                        Button("Start Feature…") { launcher.activeRepoForMenuCommand?.requestGitFlowStart(.feature) }
-                            .disabled(!canActOnRepo)
-                        Button("Start Release…") { launcher.activeRepoForMenuCommand?.requestGitFlowStart(.release) }
-                            .disabled(!canActOnRepo)
-                        Button("Start Hotfix…") { launcher.activeRepoForMenuCommand?.requestGitFlowStart(.hotfix) }
-                            .disabled(!canActOnRepo)
-                        if let current = activeRepo.currentBranch,
-                           let flowType = activeRepo.gitFlow.branchType(for: current.name)
-                        {
-                            Divider()
-                            Button("Finish \(flowType.title) \"\(current.name)\"…") {
-                                launcher.activeRepoForMenuCommand?.requestGitFlowFinish(current, type: flowType)
-                            }
-                            .disabled(!canActOnRepo)
-                        }
-                    }
-                }
-                .disabled(!canActOnRepo)
-
-                if activeRepo.isLFSEnabled {
-                    Menu("Git LFS") {
-                        Button("Track Pattern…") { launcher.activeRepoForMenuCommand?.requestLFSTrack() }
-                            .disabled(!canActOnRepo)
-                        Button("Locks…") { launcher.activeRepoForMenuCommand?.requestLFSLocks() }
-                            .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
-                        Divider()
-                        Button("Fetch") {
-                            if let repo = launcher.activeRepoForMenuCommand {
-                                Task { await repo.runLFSAction { url, remote in try await LFSCommand.fetch(remote: remote, in: url) } }
-                            }
-                        }
-                        .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
-                        Button("Pull") {
-                            if let repo = launcher.activeRepoForMenuCommand {
-                                Task { await repo.runLFSAction { url, remote in try await LFSCommand.pull(remote: remote, in: url) } }
-                            }
-                        }
-                        .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
-                        Button("Push") {
-                            if let repo = launcher.activeRepoForMenuCommand {
-                                Task { await repo.runLFSAction { url, remote in try await LFSCommand.push(remote: remote, in: url) } }
-                            }
-                        }
-                        .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
-                        Divider()
-                        Button("Prune") {
-                            if let repo = launcher.activeRepoForMenuCommand {
-                                Task { await repo.runLFSAction { url, _ in try await LFSCommand.prune(in: url) } }
-                            }
-                        }
-                        .disabled(!canActOnRepo)
-                    }
-                }
-
-                Divider()
-
-                Button("Repository Settings…") { launcher.activeRepoForMenuCommand?.requestRepositorySettings() }
-                    .disabled(!canActOnRepo)
-                Button("Custom Actions…") { launcher.activeRepoForMenuCommand?.requestCustomActions() }
-                    .disabled(!canActOnRepo)
-                Button("Statistics…") { launcher.activeRepoForMenuCommand?.requestStatistics() }
-                    .disabled(!canActOnRepo)
-                Button("Reflog…") { launcher.activeRepoForMenuCommand?.requestReflog() }
-                    .disabled(!canActOnRepo)
-
-                Menu("Bisect") {
-                    if activeRepo.bisectState == nil {
-                        Button("Start Bisect") {
-                            if let repo = launcher.activeRepoForMenuCommand {
-                                Task { await repo.startBisect() }
-                            }
-                        }
-                        .disabled(!canActOnRepo)
-                    } else {
-                        Button("Mark Good") {
-                            if let repo = launcher.activeRepoForMenuCommand {
-                                Task { await repo.bisectGood() }
-                            }
-                        }
-                        .disabled(!canActOnRepo)
-                        Button("Mark Bad") {
-                            if let repo = launcher.activeRepoForMenuCommand {
-                                Task { await repo.bisectBad() }
-                            }
-                        }
-                        .disabled(!canActOnRepo)
-                        Button("Skip") {
-                            if let repo = launcher.activeRepoForMenuCommand {
-                                Task { await repo.bisectSkip() }
-                            }
-                        }
-                        .disabled(!canActOnRepo)
-                        Divider()
-                        Button("Reset Bisect") {
-                            if let repo = launcher.activeRepoForMenuCommand {
-                                Task { await repo.bisectReset() }
-                            }
-                        }
-                        .disabled(!canActOnRepo)
-                    }
-                }
-                .disabled(!canActOnRepo)
-                Button("Assume-Unchanged Files…") { launcher.activeRepoForMenuCommand?.requestAssumeUnchanged() }
-                    .disabled(!canActOnRepo)
-                Button("Cleanup (GC)…") { launcher.activeRepoForMenuCommand?.requestCleanup() }
-                    .disabled(!canActOnRepo)
-                Button("Command Log") { launcher.activeRepoForMenuCommand?.requestCommandLog() }
-                    .disabled(!canActOnRepo)
-                Button("Reveal in Finder") {
-                    if let url = launcher.activeRepoForMenuCommand?.url { NSWorkspace.shared.open(url) }
-                }
-                .keyboardShortcut("e", modifiers: [.command])
-                .disabled(!canActOnRepo)
-                Button("Open in Terminal") {
-                    if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInTerminal(url) }
-                }
-                .keyboardShortcut(KeyboardShortcut("`", modifiers: [.control], localization: .custom))
-                .disabled(!canActOnRepo)
-                Button(AppSettings.shared.value.editor.isEmpty ? "Open in Editor" : "Open in \(AppSettings.shared.value.editor)") {
-                    if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInEditor(url) }
-                }
-                .disabled(!canActOnRepo || AppSettings.shared.value.editor.isEmpty)
-                Button("Reload") {
-                    if let repo = launcher.activeRepoForMenuCommand {
-                        Task { await repo.reload() }
-                    }
-                }
-                .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), modifiers: [])
-                .disabled(!canActOnRepo)
-            }
+            AppMenuCommands(
+                launcher: launcher,
+                isMainWindowKey: isMainKey,
+                canActOnRepo: canAct,
+                revision: revision
+            )
         }
 
         Settings {
@@ -430,5 +148,308 @@ struct SourceGitMacApp: App {
                 .themed()
         }
         .windowResizability(.contentSize)
+    }
+}
+
+private struct AppMenuCommands: Commands {
+    let launcher: LauncherModel
+    let isMainWindowKey: Bool
+    let canActOnRepo: Bool
+    let revision: Int
+
+    private var activeRepo: RepoModel { launcher.active }
+
+    var body: some Commands {
+        SidebarCommands()
+        ToolbarCommands()
+        CommandGroup(after: .newItem) {
+            Button("Open Repository…") {
+                if launcher.activeRepoForMenuCommand != nil {
+                    launcher.requestOpenRepository()
+                }
+            }
+            .keyboardShortcut("l", modifiers: [.command])
+            .disabled(!isMainWindowKey)
+            Button("Clone Repository…") {
+                launcher.requestClone()
+            }
+            .keyboardShortcut("r", modifiers: [.command])
+            .disabled(!isMainWindowKey)
+        }
+        CommandGroup(before: .newItem) {
+            Button("New Tab") {
+                if launcher.activeRepoForMenuCommand != nil {
+                    launcher.newTab()
+                }
+            }
+            .keyboardShortcut("t", modifiers: [.command])
+            .disabled(!isMainWindowKey)
+        }
+        CommandGroup(replacing: .saveItem) {
+            Button("Close Tab") {
+                if launcher.activeRepoForMenuCommand != nil {
+                    launcher.closeActive()
+                } else {
+                    NSApp.keyWindow?.performClose(nil)
+                }
+            }
+            .keyboardShortcut("w", modifiers: [.command])
+        }
+        CommandGroup(after: .windowArrangement) {
+            Button("Show Previous Tab") {
+                if launcher.activeRepoForMenuCommand != nil {
+                    launcher.selectPrevious()
+                }
+            }
+            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            .disabled(!isMainWindowKey)
+            Button("Show Next Tab") {
+                if launcher.activeRepoForMenuCommand != nil {
+                    launcher.selectNext()
+                }
+            }
+            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            .disabled(!isMainWindowKey)
+
+            Divider()
+
+            Menu("Workspaces") {
+                ForEach(launcher.workspaces) { workspace in
+                    Button {
+                        launcher.switchWorkspace(to: workspace.id)
+                    } label: {
+                        if workspace.id == launcher.activeWorkspaceID {
+                            Label(workspace.name, systemImage: "checkmark")
+                        } else {
+                            Text(workspace.name)
+                        }
+                    }
+                }
+                Divider()
+                Button("Configure Workspaces…") {
+                    launcher.requestConfigureWorkspaces()
+                }
+            }
+            .disabled(!isMainWindowKey)
+
+            Button("Configure Workspaces…") {
+                launcher.requestConfigureWorkspaces()
+            }
+            .keyboardShortcut("p", modifiers: [.command, .option])
+            .disabled(!isMainWindowKey)
+        }
+        CommandMenu("View") {
+            Button("Command Palette…") { launcher.requestCommandPalette() }
+                .keyboardShortcut("k", modifiers: [.command])
+                .disabled(!isMainWindowKey)
+            Button("Repository Commands…") { launcher.requestCommandPalette() }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(!isMainWindowKey)
+            Button("Switch Tab…") { launcher.requestCommandPalette() }
+                .keyboardShortcut("p", modifiers: [.command])
+                .disabled(!isMainWindowKey)
+
+            Divider()
+
+            Button("History") { launcher.activeRepoForMenuCommand?.showPage(.allBranches) }
+                .keyboardShortcut("1", modifiers: [.command])
+                .disabled(!canActOnRepo)
+            Button("Local Changes") { launcher.activeRepoForMenuCommand?.showPage(.localChanges) }
+                .keyboardShortcut("2", modifiers: [.command])
+                .disabled(!canActOnRepo)
+            Button("Stashes") { launcher.activeRepoForMenuCommand?.showPage(.stashes) }
+                .keyboardShortcut("3", modifiers: [.command])
+                .disabled(!canActOnRepo)
+
+            Divider()
+
+            Button("Focus Commit Message") { launcher.activeRepoForMenuCommand?.requestFocusCommitMessage() }
+                .disabled(!canActOnRepo)
+            Button("Search Commits…") { launcher.activeRepoForMenuCommand?.requestSearchCommits() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(!canActOnRepo)
+            Button("Go to Parent Commit") { launcher.activeRepoForMenuCommand?.selectParentCommit() }
+                .keyboardShortcut(.downArrow, modifiers: [.option])
+                .disabled(!canActOnRepo)
+            Button("Go to Child Commit") { launcher.activeRepoForMenuCommand?.selectChildCommit() }
+                .keyboardShortcut(.upArrow, modifiers: [.option])
+                .disabled(!canActOnRepo)
+        }
+        CommandMenu("Repository") {
+            Button("Fetch…") { launcher.activeRepoForMenuCommand?.requestFetch() }
+                .keyboardShortcut(.downArrow, modifiers: [.command])
+                .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+            Button("Pull…") { launcher.activeRepoForMenuCommand?.requestPull() }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .shift])
+                .disabled(!canActOnRepo || activeRepo.remotes.isEmpty || activeRepo.currentBranch == nil)
+            Button("Push…") { launcher.activeRepoForMenuCommand?.requestPush() }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .shift])
+                .disabled(!canActOnRepo || activeRepo.remotes.isEmpty || !activeRepo.hasLocalBranches)
+
+            Divider()
+
+            Button("Commit with Auto-Stage") {
+                if let repo = launcher.activeRepoForMenuCommand {
+                    Task { await repo.commitFromShortcut(autoStage: true, push: false) }
+                }
+            }
+            .keyboardShortcut(.return, modifiers: [.command, .shift])
+            .disabled(!canActOnRepo)
+            Button("Commit and Push") {
+                if let repo = launcher.activeRepoForMenuCommand {
+                    Task { await repo.commitFromShortcut(autoStage: false, push: true) }
+                }
+            }
+            .keyboardShortcut(.return, modifiers: [.command, .option])
+            .disabled(!canActOnRepo)
+
+            Divider()
+
+            Button("New Branch…") { launcher.activeRepoForMenuCommand?.requestNewBranch() }
+                .keyboardShortcut("b", modifiers: [.command])
+                .disabled(!canActOnRepo)
+            Button("Add Remote…") { launcher.activeRepoForMenuCommand?.requestAddRemote() }
+                .disabled(!canActOnRepo)
+            Button("Stash Changes…") { launcher.activeRepoForMenuCommand?.requestStash() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(!canActOnRepo || activeRepo.localChanges.isEmpty)
+            Button("Apply Patch…") { launcher.activeRepoForMenuCommand?.requestApplyPatch() }
+                .disabled(!canActOnRepo)
+
+            Menu("Git Flow") {
+                if !activeRepo.gitFlow.isValid {
+                    Button("Initialize Git Flow…") { launcher.activeRepoForMenuCommand?.requestGitFlowInit() }
+                        .disabled(!canActOnRepo)
+                } else {
+                    Button("Start Feature…") { launcher.activeRepoForMenuCommand?.requestGitFlowStart(.feature) }
+                        .disabled(!canActOnRepo)
+                    Button("Start Release…") { launcher.activeRepoForMenuCommand?.requestGitFlowStart(.release) }
+                        .disabled(!canActOnRepo)
+                    Button("Start Hotfix…") { launcher.activeRepoForMenuCommand?.requestGitFlowStart(.hotfix) }
+                        .disabled(!canActOnRepo)
+                    if let current = activeRepo.currentBranch,
+                       let flowType = activeRepo.gitFlow.branchType(for: current.name)
+                    {
+                        Divider()
+                        Button("Finish \(flowType.title) \"\(current.name)\"…") {
+                            launcher.activeRepoForMenuCommand?.requestGitFlowFinish(current, type: flowType)
+                        }
+                        .disabled(!canActOnRepo)
+                    }
+                }
+            }
+            .disabled(!canActOnRepo)
+
+            if activeRepo.isLFSEnabled {
+                Menu("Git LFS") {
+                    Button("Track Pattern…") { launcher.activeRepoForMenuCommand?.requestLFSTrack() }
+                        .disabled(!canActOnRepo)
+                    Button("Locks…") { launcher.activeRepoForMenuCommand?.requestLFSLocks() }
+                        .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+                    Divider()
+                    Button("Fetch") {
+                        if let repo = launcher.activeRepoForMenuCommand {
+                            Task { await repo.runLFSAction { url, remote in try await LFSCommand.fetch(remote: remote, in: url) } }
+                        }
+                    }
+                    .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+                    Button("Pull") {
+                        if let repo = launcher.activeRepoForMenuCommand {
+                            Task { await repo.runLFSAction { url, remote in try await LFSCommand.pull(remote: remote, in: url) } }
+                        }
+                    }
+                    .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+                    Button("Push") {
+                        if let repo = launcher.activeRepoForMenuCommand {
+                            Task { await repo.runLFSAction { url, remote in try await LFSCommand.push(remote: remote, in: url) } }
+                        }
+                    }
+                    .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+                    Divider()
+                    Button("Prune") {
+                        if let repo = launcher.activeRepoForMenuCommand {
+                            Task { await repo.runLFSAction { url, _ in try await LFSCommand.prune(in: url) } }
+                        }
+                    }
+                    .disabled(!canActOnRepo)
+                }
+            }
+
+            Divider()
+
+            Button("Repository Settings…") { launcher.activeRepoForMenuCommand?.requestRepositorySettings() }
+                .disabled(!canActOnRepo)
+            Button("Custom Actions…") { launcher.activeRepoForMenuCommand?.requestCustomActions() }
+                .disabled(!canActOnRepo)
+            Button("Statistics…") { launcher.activeRepoForMenuCommand?.requestStatistics() }
+                .disabled(!canActOnRepo)
+            Button("Reflog…") { launcher.activeRepoForMenuCommand?.requestReflog() }
+                .disabled(!canActOnRepo)
+
+            Menu("Bisect") {
+                if activeRepo.bisectState == nil {
+                    Button("Start Bisect") {
+                        if let repo = launcher.activeRepoForMenuCommand {
+                            Task { await repo.startBisect() }
+                        }
+                    }
+                    .disabled(!canActOnRepo)
+                } else {
+                    Button("Mark Good") {
+                        if let repo = launcher.activeRepoForMenuCommand {
+                            Task { await repo.bisectGood() }
+                        }
+                    }
+                    .disabled(!canActOnRepo)
+                    Button("Mark Bad") {
+                        if let repo = launcher.activeRepoForMenuCommand {
+                            Task { await repo.bisectBad() }
+                        }
+                    }
+                    .disabled(!canActOnRepo)
+                    Button("Skip") {
+                        if let repo = launcher.activeRepoForMenuCommand {
+                            Task { await repo.bisectSkip() }
+                        }
+                    }
+                    .disabled(!canActOnRepo)
+                    Divider()
+                    Button("Reset Bisect") {
+                        if let repo = launcher.activeRepoForMenuCommand {
+                            Task { await repo.bisectReset() }
+                        }
+                    }
+                    .disabled(!canActOnRepo)
+                }
+            }
+            .disabled(!canActOnRepo)
+            Button("Assume-Unchanged Files…") { launcher.activeRepoForMenuCommand?.requestAssumeUnchanged() }
+                .disabled(!canActOnRepo)
+            Button("Cleanup (GC)…") { launcher.activeRepoForMenuCommand?.requestCleanup() }
+                .disabled(!canActOnRepo)
+            Button("Command Log") { launcher.activeRepoForMenuCommand?.requestCommandLog() }
+                .disabled(!canActOnRepo)
+            Button("Reveal in Finder") {
+                if let url = launcher.activeRepoForMenuCommand?.url { NSWorkspace.shared.open(url) }
+            }
+            .keyboardShortcut("e", modifiers: [.command])
+            .disabled(!canActOnRepo)
+            Button("Open in Terminal") {
+                if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInTerminal(url) }
+            }
+            .keyboardShortcut(KeyboardShortcut("`", modifiers: [.control], localization: .custom))
+            .disabled(!canActOnRepo)
+            Button(AppSettings.shared.value.editor.isEmpty ? "Open in Editor" : "Open in \(AppSettings.shared.value.editor)") {
+                if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInEditor(url) }
+            }
+            .disabled(!canActOnRepo || AppSettings.shared.value.editor.isEmpty)
+            Button("Reload") {
+                if let repo = launcher.activeRepoForMenuCommand {
+                    Task { await repo.reload() }
+                }
+            }
+            .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), modifiers: [])
+            .disabled(!canActOnRepo)
+        }
     }
 }

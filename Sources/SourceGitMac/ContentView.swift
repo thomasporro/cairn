@@ -78,6 +78,7 @@ struct ContentView: View {
             .task(id: model.selectedCommit) { await model.loadFiles() }
             .onAppear {
                 Snapshot.runIfRequested(launcher: launcher, openSettings: openSettings)
+                DebugBridge.startIfRequested(launcher: launcher, openSettings: openSettings)
             }
     }
 
