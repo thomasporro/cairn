@@ -39,9 +39,19 @@ enum Surface {
         highContrastLight: 0xC8EDD6, highContrastDark: 0x1C4D30
     )
 
+    static let diffAddedWordFill = Color(
+        light: 0xB8EBC9, dark: 0x225E3B,
+        highContrastLight: 0x92DEA9, highContrastDark: 0x2E7D4F
+    )
+
     static let diffDeletedFill = Color(
         light: 0xFCE8E8, dark: 0x3D171A,
         highContrastLight: 0xF8CACA, highContrastDark: 0x591F24
+    )
+
+    static let diffDeletedWordFill = Color(
+        light: 0xF7BEBE, dark: 0x6E262B,
+        highContrastLight: 0xF09B9B, highContrastDark: 0x8C3138
     )
 
     static let diffIndicatorFill = Color(
@@ -133,6 +143,14 @@ enum CodeColor {
     static let number = Color(
         light: 0x1C00CF, dark: 0xD9C97C,
         highContrastLight: 0x14009A, highContrastDark: 0xEADF9F
+    )
+    static let type = Color(
+        light: 0x0B4F79, dark: 0x6BDFFF,
+        highContrastLight: 0x073756, highContrastDark: 0x9CEBFF
+    )
+    static let attribute = Color(
+        light: 0x643820, dark: 0xFFA14F,
+        highContrastLight: 0x4A2613, highContrastDark: 0xFFC085
     )
 }
 
