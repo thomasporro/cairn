@@ -1,60 +1,35 @@
 import GitCore
 import SwiftUI
 
-/// Visual classification for a Git ref badge in history rows and commit details.
-enum RefBadgeKind: Equatable {
-    case head
-    case localBranch
-    case remoteBranch
-    case tag
-    case stash
-
+extension CommitRefKind {
     var iconName: String {
         switch self {
-        case .head, .localBranch, .remoteBranch: "arrow.triangle.branch"
+        case .head, .localBranch: "arrow.triangle.branch"
+        case .remoteBranch: "cloud"
         case .tag: "tag"
         case .stash: "tray"
         }
     }
 }
 
-/// Classifies raw ref names against the repository's known branches and tags.
-struct RefClassifier {
-    let currentBranchName: String?
-    let tagNames: Set<String>
-    let remoteBranchNames: Set<String>
-
-    init(branches: [Branch], tags: [Tag]) {
-        currentBranchName = branches.first(where: \.isCurrent)?.name
-        tagNames = Set(tags.map(\.name))
-        remoteBranchNames = Set(branches.filter(\.isRemote).map(\.name))
-    }
-
-    func kind(for ref: String, isCommitHead: Bool) -> RefBadgeKind {
-        if ref == "HEAD" || (isCommitHead && ref == currentBranchName) {
-            return .head
-        }
-        if ref.hasPrefix("stash@") || ref == "refs/stash" {
-            return .stash
-        }
-        if tagNames.contains(ref) {
-            return .tag
-        }
-        if remoteBranchNames.contains(ref) {
-            return .remoteBranch
-        }
-        return .localBranch
-    }
-}
-
-/// Compact, type-coded ref badge with subtle 1 pt border and leading icon.
+/// Compact, type-coded ref badge with subtle 1 pt border, leading icon, and optional
+/// aggregated remote-tracking segments (mirroring SourceGit's `CommitRefsPresenter`).
 struct RefBadgeView: View {
-    let name: String
-    let kind: RefBadgeKind
+    let badge: CommitRefBadge
     var isSelected: Bool = false
 
+    init(badge: CommitRefBadge, isSelected: Bool = false) {
+        self.badge = badge
+        self.isSelected = isSelected
+    }
+
+    init(name: String, kind: CommitRefKind, isSelected: Bool = false) {
+        self.badge = CommitRefBadge(name: name, kind: kind)
+        self.isSelected = isSelected
+    }
+
     private var tintColor: Color {
-        switch kind {
+        switch badge.kind {
         case .head: RefBadgePalette.headFill
         case .localBranch: RefBadgePalette.localTint
         case .remoteBranch: RefBadgePalette.remoteTint
@@ -67,7 +42,7 @@ struct RefBadgeView: View {
         if isSelected {
             return Palette.onAccent
         }
-        if kind == .head {
+        if badge.kind == .head {
             return RefBadgePalette.headForeground
         }
         return tintColor
@@ -75,9 +50,9 @@ struct RefBadgeView: View {
 
     private var backgroundColor: Color {
         if isSelected {
-            return Palette.onAccent.opacity(kind == .head ? 0.28 : 0.16)
+            return Palette.onAccent.opacity(badge.kind == .head ? 0.28 : 0.16)
         }
-        if kind == .head {
+        if badge.kind == .head {
             return RefBadgePalette.headFill
         }
         return tintColor.opacity(0.14)
@@ -87,23 +62,56 @@ struct RefBadgeView: View {
         if isSelected {
             return Palette.onAccent.opacity(0.45)
         }
-        if kind == .head {
+        if badge.kind == .head {
             return .clear
         }
         return tintColor.opacity(0.42)
     }
 
+    private var dividerColor: Color {
+        if isSelected {
+            return Palette.onAccent.opacity(0.45)
+        }
+        if badge.kind == .head {
+            return RefBadgePalette.headForeground.opacity(0.35)
+        }
+        return tintColor.opacity(0.42)
+    }
+
     var body: some View {
-        HStack(spacing: 2) {
-            Image(systemName: kind.iconName)
-                .font(.system(size: 9, weight: .semibold))
-            Text(name)
-                .font(.caption.weight(kind == .head ? .semibold : .medium))
-                .lineLimit(1)
-                .truncationMode(.middle)
+        HStack(spacing: 0) {
+            HStack(spacing: 2) {
+                if badge.kind == .remoteBranch {
+                    RemoteProviderIcon(provider: badge.remoteProvider)
+                } else {
+                    Image(systemName: badge.kind.iconName)
+                        .font(.system(size: 9, weight: .semibold))
+                }
+                Text(badge.name)
+                    .font(.caption.weight(badge.kind == .head ? .semibold : .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .padding(.horizontal, Space.xs)
+
+            ForEach(badge.remotes, id: \.fullName) { remote in
+                Rectangle()
+                    .fill(dividerColor)
+                    .frame(width: 1, height: 12)
+
+                HStack(spacing: 2) {
+                    RemoteProviderIcon(provider: remote.provider)
+                    if !badge.hasSingleRemote || remote.differsFromLocalName {
+                        Text(remote.displayLabel)
+                            .font(.caption.italic().weight(.semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .padding(.horizontal, Space.xs)
+            }
         }
         .foregroundStyle(foregroundColor)
-        .padding(.horizontal, Space.xs)
         .padding(.vertical, 1)
         .background(backgroundColor, in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
         .overlay {
@@ -112,6 +120,8 @@ struct RefBadgeView: View {
                     .strokeBorder(borderColor, lineWidth: 1)
             }
         }
-        .help(name)
+        .help(badge.helpText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(badge.helpText)
     }
 }

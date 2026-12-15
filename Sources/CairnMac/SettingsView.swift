@@ -130,6 +130,19 @@ struct GeneralSettings: View {
         }
 
         Section {
+            Toggle(
+                "Use compact branch names in commit graph",
+                isOn: $settings.value.useCompactBranchNamesInGraph
+            )
+        } header: {
+            Text("Commit Graph")
+        } footer: {
+            Text("Combines a local branch and its matching remote branches on the same commit into a single badge.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Section {
             LabeledContent("Status") {
                 statusLabel
             }

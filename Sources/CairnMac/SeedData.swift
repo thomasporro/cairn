@@ -155,6 +155,9 @@ enum SeedData {
             try tokensV1.write(to: rootRepoURL.appendingPathComponent("Sources/Tokens.swift"), atomically: true, encoding: .utf8)
             _ = try await Git.run(["add", "-A"], in: rootRepoURL)
             _ = try await Git.run(["commit", "-m", "Add spacing scale tokens"], in: rootRepoURL)
+            _ = try await Git.run(["push", "-u", "origin", "feature/design-tokens"], in: rootRepoURL)
+            // Point origin at a GitHub URL after local pushes so snapshots show provider-specific remote icons.
+            _ = try await Git.run(["remote", "set-url", "origin", "https://github.com/sourcegit-org/cairn-demo.git"], in: rootRepoURL)
 
             _ = try await Git.run(["checkout", "main"], in: rootRepoURL)
             let helperV1 = """

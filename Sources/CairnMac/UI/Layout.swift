@@ -34,6 +34,7 @@ enum Layout {
     // Split view columns
     static let sidebarMin: CGFloat = 180
     static let sidebarIdeal: CGFloat = 208
+    static let sidebarRemoteIconSize: CGFloat = 16
     static let localChangesMin: CGFloat = 260
     static let localChangesIdeal: CGFloat = 320
     static let historyMin: CGFloat = 460
@@ -72,6 +73,7 @@ enum Layout {
     // History table columns
     static let historyRowHeight: CGFloat = 24
     static let historyHeaderHeight: CGFloat = 24
+    static let refBadgeIconSize: CGFloat = 10
     static let avatarSize: CGFloat = 16
     static let graphMinWidth: CGFloat = 24
     static let graphMaxWidth: CGFloat = 140
