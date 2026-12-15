@@ -178,6 +178,30 @@ struct SourceGitMacApp: App {
                 Button("Apply Patch…") { launcher.activeRepoForMenuCommand?.requestApplyPatch() }
                     .disabled(!canActOnRepo)
 
+                Menu("Git Flow") {
+                    if !activeRepo.gitFlow.isValid {
+                        Button("Initialize Git Flow…") { launcher.activeRepoForMenuCommand?.requestGitFlowInit() }
+                            .disabled(!canActOnRepo)
+                    } else {
+                        Button("Start Feature…") { launcher.activeRepoForMenuCommand?.requestGitFlowStart(.feature) }
+                            .disabled(!canActOnRepo)
+                        Button("Start Release…") { launcher.activeRepoForMenuCommand?.requestGitFlowStart(.release) }
+                            .disabled(!canActOnRepo)
+                        Button("Start Hotfix…") { launcher.activeRepoForMenuCommand?.requestGitFlowStart(.hotfix) }
+                            .disabled(!canActOnRepo)
+                        if let current = activeRepo.currentBranch,
+                           let flowType = activeRepo.gitFlow.branchType(for: current.name)
+                        {
+                            Divider()
+                            Button("Finish \(flowType.title) \"\(current.name)\"…") {
+                                launcher.activeRepoForMenuCommand?.requestGitFlowFinish(current, type: flowType)
+                            }
+                            .disabled(!canActOnRepo)
+                        }
+                    }
+                }
+                .disabled(!canActOnRepo)
+
                 if activeRepo.isLFSEnabled {
                     Menu("Git LFS") {
                         Button("Track Pattern…") { launcher.activeRepoForMenuCommand?.requestLFSTrack() }

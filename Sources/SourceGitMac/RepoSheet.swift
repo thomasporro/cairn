@@ -44,6 +44,9 @@ enum RepoSheet: Identifiable {
     case archive(revision: String, label: String)
     case lfsTrack(pattern: String)
     case lfsLocks(previewLocks: [LFSLock]?)
+    case gitFlowInit
+    case gitFlowStart(GitFlowBranchType)
+    case gitFlowFinish(Branch, GitFlowBranchType)
 
     var id: String {
         switch self {
@@ -87,6 +90,9 @@ enum RepoSheet: Identifiable {
         case .archive(let rev, _): "archive:\(rev)"
         case .lfsTrack(let p): "lfsTrack:\(p)"
         case .lfsLocks: "lfsLocks"
+        case .gitFlowInit: "gitFlowInit"
+        case .gitFlowStart(let type): "gitFlowStart:\(type.rawValue)"
+        case .gitFlowFinish(let b, let type): "gitFlowFinish:\(type.rawValue):\(b.id)"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
@@ -182,6 +188,12 @@ struct RepoSheetContent: View {
             LFSTrackSheet(model: model, initialPattern: pattern, onDismiss: dismiss)
         case .lfsLocks(let previewLocks):
             LFSLocksSheet(model: model, previewLocks: previewLocks, onDismiss: dismiss)
+        case .gitFlowInit:
+            GitFlowInitSheet(model: model, onDismiss: dismiss)
+        case .gitFlowStart(let type):
+            GitFlowStartSheet(model: model, type: type, onDismiss: dismiss)
+        case .gitFlowFinish(let branch, let type):
+            GitFlowFinishSheet(model: model, branch: branch, type: type, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .blame(let path, let revision):

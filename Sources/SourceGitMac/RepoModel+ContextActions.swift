@@ -95,6 +95,21 @@ extension RepoModel {
         activeSheet = .lfsLocks(previewLocks: nil)
     }
 
+    func requestGitFlowInit() {
+        guard url != nil, activeSheet == nil else { return }
+        activeSheet = .gitFlowInit
+    }
+
+    func requestGitFlowStart(_ type: GitFlowBranchType) {
+        guard url != nil, activeSheet == nil else { return }
+        activeSheet = .gitFlowStart(type)
+    }
+
+    func requestGitFlowFinish(_ branch: Branch, type: GitFlowBranchType) {
+        guard url != nil, activeSheet == nil else { return }
+        activeSheet = .gitFlowFinish(branch, type)
+    }
+
     func runLFSAction(_ work: @escaping (URL, String) async throws -> Void) async {
         guard let url else { return }
         let remote = defaultRemoteName

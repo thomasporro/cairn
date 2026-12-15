@@ -360,6 +360,11 @@ private struct BranchTreeNodeRow: View {
                 Button("New Branch…") {
                     model.activeSheet = .createBranch(.branch(b))
                 }
+                if let flowType = model.gitFlow.branchType(for: b.name) {
+                    Button("Finish \(flowType.title)…") {
+                        model.activeSheet = .gitFlowFinish(b, flowType)
+                    }
+                }
                 Button("Rename…") {
                     model.activeSheet = .renameBranch(b)
                 }
@@ -417,6 +422,11 @@ private struct BranchTreeNodeRow: View {
                 }
                 Button("New Branch…") {
                     model.activeSheet = .createBranch(.branch(b))
+                }
+                if let flowType = model.gitFlow.branchType(for: b.name) {
+                    Button("Finish \(flowType.title)…") {
+                        model.activeSheet = .gitFlowFinish(b, flowType)
+                    }
                 }
                 Divider()
                 Button("Compare with HEAD") {
