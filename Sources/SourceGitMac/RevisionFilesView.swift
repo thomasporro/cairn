@@ -87,6 +87,10 @@ struct RevisionFilesView: View {
         .onChange(of: model.selectedRevisionFile) { _, newPath in
             guard let newPath else { return }
             Task { await revealAncestors(of: newPath) }
+            if QuickLookController.shared.isVisible,
+               let node = selectedNode, node.kind == .blob, let repoURL = model.url {
+                QuickLookController.shared.updateRevisionFileIfVisible(revision: revision, path: node.path, in: repoURL)
+            }
         }
     }
 
@@ -133,6 +137,12 @@ struct RevisionFilesView: View {
                         .tag(row.id)
                         .contextMenu {
                             if row.node.kind == .blob {
+                                Button("Quick Look") {
+                                    if let repoURL = model.url {
+                                        QuickLookController.shared.previewRevisionFile(revision: revision, path: row.node.path, in: repoURL)
+                                    }
+                                }
+                                Divider()
                                 Button("Save As…") { RevisionFilePreview.saveAs(model: model, revision: revision, path: row.node.path) }
                                 Button("File History") { model.activeSheet = .fileHistory(path: row.node.path, isDirectory: false) }
                                 Button("Blame") { model.activeSheet = .blame(path: row.node.path, revision: revision) }
@@ -142,6 +152,14 @@ struct RevisionFilesView: View {
                         }
                 }
                 .listStyle(.inset)
+                .onKeyPress(.space) {
+                    guard !QuickLookController.isTextInputFocused() else { return .ignored }
+                    guard let node = selectedNode, node.kind == .blob, let repoURL = model.url else {
+                        return .ignored
+                    }
+                    QuickLookController.shared.toggleRevisionFile(revision: revision, path: node.path, in: repoURL)
+                    return .handled
+                }
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
