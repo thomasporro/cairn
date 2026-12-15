@@ -99,6 +99,33 @@ struct SourceGitMacApp: App {
                 }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 .disabled(!launcher.isMainWindowKey)
+
+                Divider()
+
+                Menu("Workspaces") {
+                    ForEach(launcher.workspaces) { workspace in
+                        Button {
+                            launcher.switchWorkspace(to: workspace.id)
+                        } label: {
+                            if workspace.id == launcher.activeWorkspaceID {
+                                Label(workspace.name, systemImage: "checkmark")
+                            } else {
+                                Text(workspace.name)
+                            }
+                        }
+                    }
+                    Divider()
+                    Button("Configure Workspaces…") {
+                        launcher.requestConfigureWorkspaces()
+                    }
+                }
+                .disabled(!launcher.isMainWindowKey)
+
+                Button("Configure Workspaces…") {
+                    launcher.requestConfigureWorkspaces()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .option])
+                .disabled(!launcher.isMainWindowKey)
             }
             CommandMenu("View") {
                 Button("Command Palette…") { launcher.requestCommandPalette() }
