@@ -833,6 +833,24 @@ UX:
 - Access: Return applies, Escape cancels; button in Local Changes header has tooltip and VoiceOver label
 Status: done
 
+### S-058 Comprehensive search and filtering
+As the user, I can reliably open the Command Palette with `⌘K`, trigger context-aware search with `⌘F` or the toolbar Search button, filter files in Local Changes, Commit Detail, and Compare, find text inside diffs, navigate Commit Search results with the keyboard and toggles, and filter Submodules and Worktrees in the sidebar.
+Ref: Views/WorkingCopy.axaml, Views/CommitChanges.axaml, Views/RevisionCompare.axaml, Views/CommitSearchView.axaml, Views/Repository.axaml
+Depends: S-002, S-003, S-014, S-032
+Screens: history, changes, stashes
+Acceptance:
+- [e2e] `⌘K` opens Command Palette reliably from the unified View menu without duplicate View menus or stale key-window disabling.
+- [e2e] Toolbar Search button and `⌘F` route to the active view's search/filter (History -> Commit Search, Local Changes -> file filter, Stashes -> stash filter).
+- [unit] Local Changes filter, Commit/Compare changed-files filter, Find in Diff matcher, Commit Search regex/case-sensitive flags & history, and Sidebar Submodules/Worktrees filter all pass unit tests.
+- [snap] Light and dark snapshots show toolbar Search button, Local Changes filter bar, Commit Detail changes filter, and Diff Find bar cleanly on grid.
+UX:
+- Flow: `⌘K` opens Command Palette (Escape closes); toolbar Search button or `⌘F` focuses the active view's search/filter (Escape clears/closes); `⌘⇧F` opens Commit Search from any page; `⌘⌥F` focuses Sidebar filter; `⌘F` in Diff opens Find in Diff with `⌘G`/`⌘⇧G` next/previous match
+- Surface: toolbar button + inline filter/find bars inside History, Local Changes, Commit Detail, Compare, Diff, and Sidebar (changes one value / filters on screen)
+- States: empty filter shows all items; no matches shows inline "No matching files" / "No matching commits" / "0 of 0" with Clear action; Commit Search shows match count, recent queries menu, and regex/case-sensitive toggles
+- Words: "Search", "Command Palette…", "Find…", "Find Next", "Find Previous", "Filter files…", "Filter changed files…", "Find in diff…", "Filter sidebar…", "Case Sensitive", "Regular Expression", "Recent Searches"
+- Access: full keyboard flow (`⌘K`, `⌘F`, `⌘⇧F`, `⌘⌥F`, `⌘G`, `⌘⇧G`, `↑`/`↓`, `Return`, `Esc`); every icon-only button has `.help(...)` and `.accessibilityLabel(...)`
+Status: done
+
 ## Later
 
 - Workspaces (ConfigureWorkspace): separate sets of open tabs.

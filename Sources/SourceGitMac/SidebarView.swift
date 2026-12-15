@@ -5,6 +5,7 @@ import SwiftUI
 struct SidebarView: View {
     @Bindable var model: RepoModel
     @State private var filterText = ""
+    @FocusState private var filterFocused: Bool
 
     private var trimmedFilter: String {
         filterText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -21,6 +22,14 @@ struct SidebarView: View {
     private var filteredTags: [Tag] {
         guard !trimmedFilter.isEmpty else { return model.tags }
         return model.tags.filter { $0.name.localizedCaseInsensitiveContains(trimmedFilter) }
+    }
+
+    private var filteredSubmodules: [Submodule] {
+        SearchFilters.filterSubmodules(model.submodules, query: trimmedFilter)
+    }
+
+    private var filteredWorktrees: [Worktree] {
+        SearchFilters.filterWorktrees(model.worktrees, query: trimmedFilter)
     }
 
     var body: some View {
@@ -130,12 +139,12 @@ struct SidebarView: View {
             }
 
             Section {
-                ForEach(model.submodules) { submodule in
+                ForEach(filteredSubmodules) { submodule in
                     SubmoduleRow(submodule: submodule, model: model)
                 }
             } header: {
                 HStack(spacing: Space.xs) {
-                    Text(model.submodules.isEmpty ? "Submodules" : "Submodules (\(model.submodules.count))")
+                    Text(filteredSubmodules.isEmpty ? "Submodules" : "Submodules (\(filteredSubmodules.count))")
                     Spacer()
                     if model.submodules.contains(where: { !$0.isInitialized || $0.status == .revisionChanged }) {
                         SidebarHeaderButton(
@@ -153,12 +162,12 @@ struct SidebarView: View {
             }
 
             Section {
-                ForEach(model.worktrees) { worktree in
+                ForEach(filteredWorktrees) { worktree in
                     WorktreeRow(worktree: worktree, model: model)
                 }
             } header: {
                 HStack(spacing: Space.xs) {
-                    Text(model.worktrees.isEmpty ? "Worktrees" : "Worktrees (\(model.worktrees.count))")
+                    Text(filteredWorktrees.isEmpty ? "Worktrees" : "Worktrees (\(filteredWorktrees.count))")
                     Spacer()
                     SidebarHeaderButton(
                         systemImage: "scissors",
@@ -186,10 +195,22 @@ struct SidebarView: View {
                 Image(systemName: "line.3.horizontal.decrease")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextField("Filter branches & tags", text: $filterText)
+                TextField("Filter sidebar…", text: $filterText)
                     .textFieldStyle(.plain)
                     .font(.callout)
-                    .accessibilityLabel("Filter branches and tags")
+                    .focused($filterFocused)
+                    .help("Filter branches, tags, submodules, and worktrees (⌘⌥F)")
+                    .accessibilityLabel("Filter sidebar")
+                    .onChange(of: model.focusSidebarFilterToken) { _, _ in
+                        filterFocused = true
+                    }
+                    .onExitCommand {
+                        if !filterText.isEmpty {
+                            filterText = ""
+                        } else {
+                            filterFocused = false
+                        }
+                    }
                 if !filterText.isEmpty {
                     Button {
                         filterText = ""

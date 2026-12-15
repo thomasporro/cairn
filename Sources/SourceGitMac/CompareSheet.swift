@@ -12,6 +12,11 @@ struct CompareSheet: View {
     @State private var files: [FileChange]?
     @State private var selectedFile: FileChange.ID?
     @State private var errorMessage: String?
+    @State private var filterText = ""
+
+    private var filteredFiles: [FileChange] {
+        SearchFilters.filterFileChanges(files ?? [], query: filterText)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,21 +71,55 @@ struct CompareSheet: View {
         if let errorMessage {
             ContentUnavailableView("Compare Failed", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
         } else if let files {
-            List(files, selection: $selectedFile) { f in
-                HStack(spacing: Space.sm) {
-                    Text(f.status)
-                        .font(.caption.monospaced().bold())
-                        .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
-                        .background(SemanticColor.badgeFill(for: SemanticColor.forStatus(f.status)),
-                                    in: RoundedRectangle(cornerRadius: Radius.badge))
-                        .foregroundStyle(SemanticColor.forStatus(f.status))
-                    Text(f.path).lineLimit(1).truncationMode(.middle).help(f.path)
+            let visible = filteredFiles
+            VStack(spacing: 0) {
+                HStack(spacing: Space.xs) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("Filter changed files…", text: $filterText)
+                        .textFieldStyle(.plain)
+                        .font(.callout)
+                        .accessibilityLabel("Filter changed files")
+                        .onExitCommand { filterText = "" }
+                    if !filterText.isEmpty {
+                        Button {
+                            filterText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Clear file filter")
+                        .accessibilityLabel("Clear file filter")
+                    }
                 }
-                .tag(f.id)
-            }
-            .listStyle(.inset)
-            .overlay {
-                if files.isEmpty { ContentUnavailableView("No Changes", systemImage: "equal") }
+                .padding(.horizontal, Space.sm)
+                .padding(.vertical, Space.xs)
+                .background(.bar)
+                Divider()
+
+                List(visible, selection: $selectedFile) { f in
+                    HStack(spacing: Space.sm) {
+                        Text(f.status)
+                            .font(.caption.monospaced().bold())
+                            .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
+                            .background(SemanticColor.badgeFill(for: SemanticColor.forStatus(f.status)),
+                                        in: RoundedRectangle(cornerRadius: Radius.badge))
+                            .foregroundStyle(SemanticColor.forStatus(f.status))
+                        Text(f.path).lineLimit(1).truncationMode(.middle).help(f.path)
+                    }
+                    .tag(f.id)
+                }
+                .listStyle(.inset)
+                .overlay {
+                    if files.isEmpty {
+                        ContentUnavailableView("No Changes", systemImage: "equal")
+                    } else if visible.isEmpty {
+                        ContentUnavailableView.search(text: filterText)
+                    }
+                }
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

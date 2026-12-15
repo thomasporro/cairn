@@ -81,10 +81,34 @@ final class RepoModel {
     var searchMode: CommitSearchMode = .message
     var searchQuery = ""
     var searchOnlyCurrentBranch = false
+    var searchCaseSensitive = false
+    var searchUseRegex = false
+    var recentCommitSearches: [String] = []
     var searchResults: [Commit] = []
     var isSearchingCommitResults = false
     var hasRunCommitSearch = false
     var focusSearchToken = 0
+
+    var localChangesFilter = ""
+    var focusLocalChangesFilterToken = 0
+    var focusStashesFilterToken = 0
+    var focusSidebarFilterToken = 0
+    var commitFilesFilter = ""
+    var focusCommitFilesFilterToken = 0
+
+    var isFindingInDiff = false {
+        didSet {
+            if isFindingInDiff != oldValue {
+                MenuCommandBridge.shared.refresh()
+            }
+        }
+    }
+    var diffFindQuery = ""
+    var diffFindCaseSensitive = false
+    var focusDiffFindToken = 0
+    var diffFindNextToken = 0
+    var diffFindPreviousToken = 0
+
     var isQuickFetching = false
     var diffSideBySide = false
     var settingsTab: SettingsTab = .appearance
@@ -264,6 +288,10 @@ final class RepoModel {
         searchQuery = ""
         searchResults = []
         hasRunCommitSearch = false
+        localChangesFilter = ""
+        commitFilesFilter = ""
+        isFindingInDiff = false
+        diffFindQuery = ""
         localChangesError = nil
         error = nil
         recentRepositories = recentStore.load()
@@ -488,7 +516,7 @@ final class RepoModel {
     }
 
     func openCommitSearch() {
-        if sidebarSelection == .localChanges {
+        if sidebarSelection == .localChanges || sidebarSelection == .stashes {
             sidebarSelection = .allBranches
         }
         isSearchingCommits = true
@@ -515,8 +543,11 @@ final class RepoModel {
             isSearchingCommitResults = false
             return
         }
+        recentCommitSearches = SearchFilters.recordRecentQuery(trimmed, into: recentCommitSearches)
         let mode = searchMode
         let onlyCurrent = searchOnlyCurrentBranch
+        let caseSensitive = searchCaseSensitive
+        let useRegex = searchUseRegex
         isSearchingCommitResults = true
 
         let task = Task { [weak self] in
@@ -526,6 +557,8 @@ final class RepoModel {
                     query: trimmed,
                     mode: mode,
                     onlyCurrentBranch: onlyCurrent,
+                    caseSensitive: caseSensitive,
+                    useRegex: useRegex,
                     in: url
                 )
                 guard !Task.isCancelled else { return }
@@ -906,6 +939,49 @@ final class RepoModel {
     func requestSearchCommits() {
         guard url != nil else { return }
         openCommitSearch()
+    }
+
+    /// Context-aware ⌘F: routes to the active page's primary search/filter (or re-focuses Find in Diff if open).
+    func requestFind() {
+        guard url != nil else { return }
+        if isFindingInDiff {
+            focusDiffFindToken += 1
+            return
+        }
+        switch sidebarSelection {
+        case .localChanges:
+            focusLocalChangesFilterToken += 1
+        case .stashes:
+            focusStashesFilterToken += 1
+        default:
+            openCommitSearch()
+        }
+    }
+
+    func requestFindInDiff() {
+        guard url != nil else { return }
+        isFindingInDiff = true
+        focusDiffFindToken += 1
+    }
+
+    func closeFindInDiff() {
+        isFindingInDiff = false
+        diffFindQuery = ""
+    }
+
+    func requestFindNext() {
+        guard isFindingInDiff else { return }
+        diffFindNextToken += 1
+    }
+
+    func requestFindPrevious() {
+        guard isFindingInDiff else { return }
+        diffFindPreviousToken += 1
+    }
+
+    func requestFocusSidebarFilter() {
+        guard url != nil else { return }
+        focusSidebarFilterToken += 1
     }
 
     func requestFetch() {

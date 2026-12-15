@@ -455,7 +455,7 @@ struct CommitDetailView: View {
                         maxHeight: .infinity
                     )
 
-                DiffView(target: model.activeCommitDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
+                DiffView(target: model.activeCommitDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide, findModel: model)
                     .frame(minWidth: Layout.diffMinWidth, maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -468,18 +468,57 @@ struct CommitDetailView: View {
                         maxHeight: Layout.commitFilesMaxHeight
                     )
 
-                DiffView(target: model.activeCommitDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
+                DiffView(target: model.activeCommitDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide, findModel: model)
                     .frame(minHeight: Layout.commitDiffMinHeight, maxHeight: .infinity)
             }
         }
     }
 
+    private var filteredCommitFiles: [FileChange] {
+        SearchFilters.filterFileChanges(model.files, query: model.commitFilesFilter)
+    }
+
+    private var isFilteringCommitFiles: Bool {
+        !model.commitFilesFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     @ViewBuilder
     private var changesFileList: some View {
-        if changesViewMode == .tree {
-            let tree = FileChangeTree.build(from: model.files, id: \.id, path: \.path)
-            let rows = FileChangeTree.flatten(tree, collapsedFolders: collapsedFolders)
-            List(rows, selection: $model.selectedCommitFile) { row in
+        VStack(spacing: 0) {
+            HStack(spacing: Space.xs) {
+                Image(systemName: "magnifyingglass")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Filter changed files…", text: $model.commitFilesFilter)
+                    .textFieldStyle(.plain)
+                    .font(.callout)
+                    .accessibilityLabel("Filter changed files")
+                    .onExitCommand {
+                        model.commitFilesFilter = ""
+                    }
+                if !model.commitFilesFilter.isEmpty {
+                    Button {
+                        model.commitFilesFilter = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear file filter")
+                    .accessibilityLabel("Clear file filter")
+                }
+            }
+            .padding(.horizontal, Space.sm)
+            .padding(.vertical, Space.xs)
+            .background(.bar)
+            Divider()
+
+            let visibleFiles = filteredCommitFiles
+            if changesViewMode == .tree {
+                let tree = FileChangeTree.build(from: visibleFiles, id: \.id, path: \.path)
+                let rows = FileChangeTree.flatten(tree, collapsedFolders: isFilteringCommitFiles ? [] : collapsedFolders)
+                List(rows, selection: $model.selectedCommitFile) { row in
                 switch row.node.kind {
                 case .folder(let fileCount):
                     let isExpanded = !collapsedFolders.contains(row.node.path)
@@ -540,8 +579,13 @@ struct CommitDetailView: View {
             .onChange(of: model.selectedCommit) { _, _ in
                 collapsedFolders = []
             }
+            .overlay {
+                if isFilteringCommitFiles && visibleFiles.isEmpty {
+                    ContentUnavailableView.search(text: model.commitFilesFilter)
+                }
+            }
         } else {
-            List(model.files, selection: $model.selectedCommitFile) { f in
+            List(visibleFiles, selection: $model.selectedCommitFile) { f in
                 HStack(spacing: Space.sm) {
                     statusBadge(f.status)
                     Text(f.path).lineLimit(1).truncationMode(.middle)
@@ -550,6 +594,12 @@ struct CommitDetailView: View {
                 .tag(f.id)
                 .contextMenu { fileChangeContextMenu(f) }
             }
+            .overlay {
+                if isFilteringCommitFiles && visibleFiles.isEmpty {
+                    ContentUnavailableView.search(text: model.commitFilesFilter)
+                }
+            }
+        }
         }
     }
 
