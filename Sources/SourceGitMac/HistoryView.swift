@@ -95,6 +95,13 @@ struct HistoryView: View {
                                             }
                                         }
                                         Divider()
+                                        Button("Save as Patch…") {
+                                            model.saveCommitAsPatch(commit)
+                                        }
+                                        Button("Export Archive…") {
+                                            model.activeSheet = .archive(revision: commit.id, label: commit.shortSHA)
+                                        }
+                                        Divider()
                                         Menu("Copy") {
                                             Button("Copy SHA") {
                                                 model.copyToPasteboard(commit.id)

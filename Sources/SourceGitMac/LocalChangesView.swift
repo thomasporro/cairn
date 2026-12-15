@@ -358,6 +358,12 @@ struct LocalChangesView: View {
                                     : [change]
                                 Task { await model.unstage(targets) }
                             }
+                            Button("Save as Patch…") {
+                                let targets = model.selectedStaged.contains(change.id)
+                                    ? model.staged.filter { model.selectedStaged.contains($0.id) }
+                                    : [change]
+                                model.saveLocalChangesAsPatch(targets, isStaged: true)
+                            }
                         } else if change.isConflicted {
                             let targets = model.selectedUnstaged.contains(change.id)
                                 ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) && $0.isConflicted }
@@ -393,6 +399,12 @@ struct LocalChangesView: View {
                                     ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
                                     : [change]
                                 model.activeSheet = .stash(targets)
+                            }
+                            Button("Save as Patch…") {
+                                let targets = model.selectedUnstaged.contains(change.id)
+                                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                                    : [change]
+                                model.saveLocalChangesAsPatch(targets, isStaged: false)
                             }
                             if change.workTree != .untracked && change.index != .added {
                                 Button("Assume Unchanged") {

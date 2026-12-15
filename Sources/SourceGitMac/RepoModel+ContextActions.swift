@@ -80,6 +80,39 @@ extension RepoModel {
         activeSheet = .assumeUnchanged
     }
 
+    func requestApplyPatch() {
+        guard url != nil, activeSheet == nil else { return }
+        activeSheet = .applyPatch
+    }
+
+    func saveCommitAsPatch(_ commit: Commit) {
+        guard let repo = url else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(commit.shortSHA).patch"
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        Task {
+            do {
+                try await PatchArchiveCommand.formatPatch(commit: commit.id, saveTo: dest, in: repo)
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    func saveLocalChangesAsPatch(_ changes: [LocalChange], isStaged: Bool) {
+        guard let repo = url, !changes.isEmpty else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "changes.patch"
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        Task {
+            do {
+                try await PatchArchiveCommand.saveLocalChangesAsPatch(changes, isStaged: isStaged, saveTo: dest, in: repo)
+            } catch {
+                localChangesError = error.localizedDescription
+            }
+        }
+    }
+
     func pullRequestURL(for branch: Branch) -> URL? {
         if let pair = branch.remoteAndBranch,
            let remote = remotes.first(where: { $0.name == pair.remote })
