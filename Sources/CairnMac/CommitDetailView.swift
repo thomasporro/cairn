@@ -283,19 +283,16 @@ struct CommitDetailView: View {
             }
 
             if !details.refs.isEmpty {
-                let classifier = RefClassifier(branches: model.branches, tags: model.tags)
                 let isHead = selectedCommitItem?.isCurrentHead ?? false
+                let badges = model.refClassifier.badges(for: details.refs, isCommitHead: isHead, compact: false)
                 GridRow {
                     Text("Refs")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
                     HStack(spacing: Space.xs) {
-                        ForEach(details.refs, id: \.self) { ref in
-                            RefBadgeView(
-                                name: ref,
-                                kind: classifier.kind(for: ref, isCommitHead: isHead)
-                            )
+                        ForEach(badges) { badge in
+                            RefBadgeView(badge: badge)
                         }
                     }
                 }

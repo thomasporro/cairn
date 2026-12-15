@@ -18,6 +18,8 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var imageDiffMode = ""
     /// Keeps the checked-out local branch visible in place when its parent folder is collapsed.
     public var keepCurrentBranchVisibleInCollapsedFolders = true
+    /// Combines a local branch and its matching remote branches on the same commit into one badge.
+    public var useCompactBranchNamesInGraph = true
 
     public static let terminals = ["Terminal", "iTerm", "Warp", "Ghostty", "kitty", "Alacritty", "WezTerm"]
     public static let editors = ["Visual Studio Code", "Cursor", "Zed", "Sublime Text", "Nova", "BBEdit", "Xcode"]
@@ -37,6 +39,7 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         editor = v(.editor, d.editor)
         imageDiffMode = v(.imageDiffMode, d.imageDiffMode)
         keepCurrentBranchVisibleInCollapsedFolders = v(.keepCurrentBranchVisibleInCollapsedFolders, d.keepCurrentBranchVisibleInCollapsedFolders)
+        useCompactBranchNamesInGraph = v(.useCompactBranchNamesInGraph, d.useCompactBranchNamesInGraph)
     }
 }
 

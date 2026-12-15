@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HistoryView: View {
     @Bindable var model: RepoModel
+    @Bindable private var settings = AppSettings.shared
     @FocusState private var listFocused: Bool
 
     var body: some View {
@@ -48,6 +49,7 @@ struct HistoryView: View {
                                         index: index,
                                         graph: model.commitGraph,
                                         classifier: classifier,
+                                        useCompactBranchNames: settings.value.useCompactBranchNamesInGraph,
                                         isSelected: model.selectedCommit == commit.id
                                     )
                                     .id(commit.id)
@@ -379,7 +381,8 @@ private struct CommitHistoryRow: View {
     let commit: Commit
     let index: Int
     let graph: CommitGraph
-    let classifier: RefClassifier
+    let classifier: CommitRefResolver
+    let useCompactBranchNames: Bool
     let isSelected: Bool
 
     private var rowLayout: CommitGraphRowLayout? {
@@ -402,13 +405,14 @@ private struct CommitHistoryRow: View {
                 )
                 .frame(width: graphSlotWidth, height: Layout.historyRowHeight)
 
-                ForEach(commit.refs, id: \.self) { ref in
-                    RefBadgeView(
-                        name: ref,
-                        kind: classifier.kind(for: ref, isCommitHead: commit.isCurrentHead)
-                    )
-                    // Long ref names (CI branches) shrink before they can push the fixed columns.
-                    .layoutPriority(1)
+                ForEach(classifier.badges(
+                    for: commit.refs,
+                    isCommitHead: commit.isCurrentHead,
+                    compact: useCompactBranchNames
+                )) { badge in
+                    RefBadgeView(badge: badge)
+                        // Long ref names (CI branches) shrink before they can push the fixed columns.
+                        .layoutPriority(1)
                 }
 
                 Text(commit.subject)

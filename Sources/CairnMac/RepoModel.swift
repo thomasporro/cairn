@@ -64,7 +64,7 @@ final class RepoModel {
     @ObservationIgnored private var loadedHistoryKey: String?
     @ObservationIgnored private var loadedCommitKey: String?
     @ObservationIgnored private var inFlightLoad: InFlightLoad?
-    private(set) var refClassifier = RefClassifier(branches: [], tags: [])
+    private(set) var refClassifier = CommitRefResolver(branches: [], tags: [], remotesCount: 0)
 
     var commits: [Commit] = []
     @ObservationIgnored var commitIndexByID: [String: Int] = [:]
@@ -268,7 +268,7 @@ final class RepoModel {
         loadedHistoryKey = nil
         loadedCommitKey = nil
         sidebarFilter = ""
-        refClassifier = RefClassifier(branches: [], tags: [])
+        refClassifier = CommitRefResolver(branches: [], tags: [], remotesCount: 0)
         url = nil
         branches = []
         localBranchTree = []
@@ -418,7 +418,7 @@ final class RepoModel {
         branches = snapshot.branches
         remotes = snapshot.remotes
         tags = snapshot.tags
-        refClassifier = RefClassifier(branches: snapshot.branches, tags: snapshot.tags)
+        refClassifier = CommitRefResolver(branches: snapshot.branches, tags: snapshot.tags, remotes: snapshot.remotes)
         stashes = snapshot.stashes
         if let currentStash = selectedStash, !stashes.contains(where: { $0.id == currentStash }) {
             selectedStash = stashes.first?.id

@@ -739,8 +739,13 @@ private struct BranchTreeNodeRow: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     } icon: {
-                        Image(systemName: "network")
-                            .foregroundStyle(.secondary)
+                        RemoteProviderIcon(
+                            provider: remote.hostingContext?.provider,
+                            size: Layout.sidebarRemoteIconSize,
+                            fallbackSystemImage: "network",
+                            useSystemFontForFallback: true
+                        )
+                        .foregroundStyle(.secondary)
                     }
                     .help(remote.url)
                     Spacer()
