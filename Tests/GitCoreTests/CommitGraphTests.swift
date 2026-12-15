@@ -34,26 +34,26 @@ private func makeCommit(
     #expect(graph.dots[1].type == .default)
     #expect(graph.dots[2].type == .default)
 
-    // Matches C# CommitGraph: unitWidth = 12, halfWidth = 6, first lane x = (4 - 6) + 12 = 10
-    #expect(graph.dots[0].center == GraphPoint(x: 10, y: 0.5))
-    #expect(graph.dots[1].center == GraphPoint(x: 10, y: 1.5))
-    #expect(graph.dots[2].center == GraphPoint(x: 10, y: 2.5))
+    // unitWidth = 16, halfWidth = 8, first lane x = (4 - 8) + 16 = 12
+    #expect(graph.dots[0].center == GraphPoint(x: 12, y: 0.5))
+    #expect(graph.dots[1].center == GraphPoint(x: 12, y: 1.5))
+    #expect(graph.dots[2].center == GraphPoint(x: 12, y: 2.5))
 
     #expect(graph.paths.count == 1)
     #expect(graph.paths[0].color == 0)
     #expect(graph.paths[0].points == [
-        GraphPoint(x: 10, y: 0.5),
-        GraphPoint(x: 10, y: 2.5),
+        GraphPoint(x: 12, y: 0.5),
+        GraphPoint(x: 12, y: 2.5),
     ])
     #expect(graph.links.isEmpty)
 }
 
 @Test func mergeAndBranchOutMatchCSharpLayout() {
     // Merge commit m1 merges feature f1 into main c2, both descending from base c1:
-    // Row 0: m1 (HEAD, parents: c2, f1) -> lane 0 (x=10), forks second parent f1 to lane 1 (x=22)
-    // Row 1: f1 (parents: c1)           -> lane 1 (x=22), passes c2 on lane 0 (x=10)
-    // Row 2: c2 (parents: c1)           -> lane 0 (x=10), f1 still passes on lane 1 (x=22)
-    // Row 3: c1 (parents: [])           -> lane 0 (x=10), second lane ends into x=10
+    // Row 0: m1 (HEAD, parents: c2, f1) -> lane 0 (x=12), forks second parent f1 to lane 1 (x=28)
+    // Row 1: f1 (parents: c1)           -> lane 1 (x=28), passes c2 on lane 0 (x=12)
+    // Row 2: c2 (parents: c1)           -> lane 0 (x=12), f1 still passes on lane 1 (x=28)
+    // Row 3: c1 (parents: [])           -> lane 0 (x=12), second lane ends into x=12
     let commits = [
         makeCommit("m1", parents: ["c2", "f1"], refs: ["main"], isHead: true),
         makeCommit("f1", parents: ["c1"], refs: ["feature"]),
@@ -65,24 +65,24 @@ private func makeCommit(
 
     #expect(graph.dots.count == 4)
     #expect(graph.dots[0].type == .head)
-    #expect(graph.dots[0].center == GraphPoint(x: 10, y: 0.5))
-    #expect(graph.dots[1].center == GraphPoint(x: 22, y: 1.5))
-    #expect(graph.dots[2].center == GraphPoint(x: 10, y: 2.5))
-    #expect(graph.dots[3].center == GraphPoint(x: 10, y: 3.5))
+    #expect(graph.dots[0].center == GraphPoint(x: 12, y: 0.5))
+    #expect(graph.dots[1].center == GraphPoint(x: 28, y: 1.5))
+    #expect(graph.dots[2].center == GraphPoint(x: 12, y: 2.5))
+    #expect(graph.dots[3].center == GraphPoint(x: 12, y: 3.5))
 
     // Two paths: lane 0 (color 0) and lane 1 (color 1)
     #expect(graph.paths.count == 2)
     #expect(graph.paths[0].color == 0)
     #expect(graph.paths[1].color == 1)
 
-    // Lane 1 starts at merge commit (10, 0.5), moves to (22, 1.0), and rejoins lane 0 at c1 (10, 3.5)
-    #expect(graph.paths[1].points.first == GraphPoint(x: 10, y: 0.5))
-    #expect(graph.paths[1].points[1] == GraphPoint(x: 22, y: 1.0))
-    #expect(graph.paths[1].points.last == GraphPoint(x: 10, y: 3.5))
+    // Lane 1 starts at merge commit (12, 0.5), moves to (28, 1.0), and rejoins lane 0 at c1 (12, 3.5)
+    #expect(graph.paths[1].points.first == GraphPoint(x: 12, y: 0.5))
+    #expect(graph.paths[1].points[1] == GraphPoint(x: 28, y: 1.0))
+    #expect(graph.paths[1].points.last == GraphPoint(x: 12, y: 3.5))
 
-    // Left margins match C#: max(offsetX, maxOffsetOld) + halfWidth(6) + 2
-    #expect(graph.rowLayouts[0].leftMargin == 30)
-    #expect(graph.rowLayouts[3].leftMargin == 30)
+    // Left margins: max(offsetX, maxOffsetOld) + halfWidth(8) + 4
+    #expect(graph.rowLayouts[0].leftMargin == 40)
+    #expect(graph.rowLayouts[3].leftMargin == 40)
 }
 
 @Test func nonHeadMergeGetsMergeDotTypeAndLinkWhenParentAlreadyActive() {
@@ -103,9 +103,9 @@ private func makeCommit(
 
     #expect(graph.dots[2].type == .merge)
     #expect(graph.links.count == 1)
-    #expect(graph.links[0].start == GraphPoint(x: 10, y: 2.5))
-    #expect(graph.links[0].end == GraphPoint(x: 22, y: 3.0))
-    #expect(graph.links[0].control == GraphPoint(x: 22, y: 2.5))
+    #expect(graph.links[0].start == GraphPoint(x: 12, y: 2.5))
+    #expect(graph.links[0].end == GraphPoint(x: 28, y: 3.0))
+    #expect(graph.links[0].control == GraphPoint(x: 28, y: 2.5))
 }
 
 @Test func logParserMarksCurrentHeadCommit() {

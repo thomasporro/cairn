@@ -396,7 +396,7 @@ private struct CommitHistoryRow: View {
 
     var body: some View {
         HStack(spacing: Space.sm) {
-            HStack(spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
                 CommitGraphRowCanvas(
                     graph: graph,
                     rowIndex: index,
@@ -405,24 +405,26 @@ private struct CommitHistoryRow: View {
                 )
                 .frame(width: graphSlotWidth, height: Layout.historyRowHeight)
 
-                ForEach(classifier.badges(
-                    for: commit.refs,
-                    isCommitHead: commit.isCurrentHead,
-                    compact: useCompactBranchNames
-                )) { badge in
-                    RefBadgeView(badge: badge)
-                        // Long ref names (CI branches) shrink before they can push the fixed columns.
-                        .layoutPriority(1)
+                HStack(spacing: Space.xs) {
+                    ForEach(classifier.badges(
+                        for: commit.refs,
+                        isCommitHead: commit.isCurrentHead,
+                        compact: useCompactBranchNames
+                    )) { badge in
+                        RefBadgeView(badge: badge)
+                            // Long ref names (CI branches) shrink before they can push the fixed columns.
+                            .layoutPriority(1)
+                    }
+
+                    Text(commit.subject)
+                        .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(commit.subject)
+
+                    Spacer(minLength: 0)
                 }
-
-                Text(commit.subject)
-                    .fontWeight(commit.isCurrentHead ? .semibold : .regular)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(commit.subject)
-
-                Spacer(minLength: 0)
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
@@ -452,7 +454,7 @@ private struct CommitHistoryRow: View {
                 .lineLimit(1)
                 .frame(width: Layout.dateColumnIdeal, alignment: .trailing)
         }
-        .font(.callout)
+        .font(.body)
         .padding(.horizontal, Space.sm)
         .frame(height: Layout.historyRowHeight)
         .background {
@@ -499,24 +501,15 @@ private struct CommitGraphRowCanvas: View {
             let top = CGFloat(rowIndex) * rowHeight
             let bottom = top + rowHeight
             let stroke = StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+            let bridgeStroke = StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
 
             context.clip(to: Path(CGRect(origin: .zero, size: size)))
             context.translateBy(x: 0, y: -top)
 
-            // 1. Merge links touching this row
-            for idx in graph.linkIndices(forRow: rowIndex) {
-                let link = graph.links[idx]
-                let start = CGPoint(x: link.start.x, y: link.start.y * rowHeight)
-                let control = CGPoint(x: link.control.x, y: link.control.y * rowHeight)
-                let end = CGPoint(x: link.end.x, y: link.end.y * rowHeight)
+            var punch = context
+            punch.blendMode = .destinationOut
 
-                var path = Path()
-                path.move(to: start)
-                path.addQuadCurve(to: end, control: control)
-                context.stroke(path, with: .color(laneColor(link.color, highlighted: link.isHighlighted)), style: stroke)
-            }
-
-            // 2. Lane paths touching this row (exact curve geometry from C# Views/CommitGraph.cs)
+            // 1. Lane paths touching this row
             // Binary search skips straight to the first point near this row in O(log P).
             let minRowY = Double(rowIndex - 1)
             for idx in graph.pathIndices(forRow: rowIndex) {
@@ -551,8 +544,8 @@ private struct CommitGraphRowCanvas: View {
                             let midY = (last.y + cur.y) / 2
                             path.addCurve(
                                 to: cur,
-                                control1: CGPoint(x: last.x, y: midY + 4),
-                                control2: CGPoint(x: cur.x, y: midY - 4)
+                                control1: CGPoint(x: last.x, y: midY),
+                                control2: CGPoint(x: cur.x, y: midY)
                             )
                         } else {
                             path.addQuadCurve(to: cur, control: CGPoint(x: last.x, y: cur.y))
@@ -568,32 +561,49 @@ private struct CommitGraphRowCanvas: View {
                 }
             }
 
-            // 3. Commit dot for this row
+            // 2. Merge links touching this row, bridged cleanly over vertical rails
+            for idx in graph.linkIndices(forRow: rowIndex) {
+                let link = graph.links[idx]
+                let start = CGPoint(x: link.start.x, y: link.start.y * rowHeight)
+                let control = CGPoint(x: link.control.x, y: link.control.y * rowHeight)
+                let end = CGPoint(x: link.end.x, y: link.end.y * rowHeight)
+
+                var path = Path()
+                path.move(to: start)
+                path.addQuadCurve(to: end, control: control)
+                punch.stroke(path, with: .color(.black), style: bridgeStroke)
+                context.stroke(path, with: .color(laneColor(link.color, highlighted: link.isHighlighted)), style: stroke)
+            }
+
+            // 3. Commit dot for this row, punched cleanly so the true row background shows through
             if rowIndex < graph.dots.count {
                 let dot = graph.dots[rowIndex]
                 let center = CGPoint(x: dot.center.x, y: dot.center.y * rowHeight)
                 let color = laneColor(dot.color, highlighted: dot.isHighlighted)
-                let dotFill: Color = Surface.editor
 
                 switch dot.type {
                 case .head:
+                    let halo = Path(ellipseIn: CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16))
                     let outer = Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12))
                     let inner = Path(ellipseIn: CGRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6)) // grid: ok graph dot
-                    context.fill(outer, with: .color(dotFill))
+                    punch.fill(halo, with: .color(.black))
                     context.stroke(outer, with: .color(color), lineWidth: 2)
                     context.fill(inner, with: .color(color))
                 case .merge:
+                    let halo = Path(ellipseIn: CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16))
                     let outer = Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12))
+                    punch.fill(halo, with: .color(.black))
                     context.fill(outer, with: .color(color))
                     var plus = Path()
                     plus.move(to: CGPoint(x: center.x, y: center.y - 3))
                     plus.addLine(to: CGPoint(x: center.x, y: center.y + 3))
                     plus.move(to: CGPoint(x: center.x - 3, y: center.y))
                     plus.addLine(to: CGPoint(x: center.x + 3, y: center.y))
-                    context.stroke(plus, with: .color(dotFill), lineWidth: 2)
+                    punch.stroke(plus, with: .color(.black), lineWidth: 2)
                 case .default:
+                    let halo = Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12))
                     let circle = Path(ellipseIn: CGRect(x: center.x - 3.5, y: center.y - 3.5, width: 7, height: 7)) // grid: ok graph dot
-                    context.fill(circle, with: .color(dotFill))
+                    punch.fill(halo, with: .color(.black))
                     context.stroke(circle, with: .color(color), lineWidth: 2)
                 }
             }

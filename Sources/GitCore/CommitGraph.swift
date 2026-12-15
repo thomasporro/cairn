@@ -74,8 +74,8 @@ public struct CommitGraphRowLayout: Equatable, Sendable {
 /// Commit graph layout engine, ported from `../sourcegit/src/Models/CommitGraph.cs`.
 public struct CommitGraph: Sendable {
     public static let defaultPenCount = 10
-    public static let unitWidth: Double = 12
-    public static let halfWidth: Double = 6
+    public static let unitWidth: Double = 16
+    public static let halfWidth: Double = 8
 
     public let paths: [CommitGraphPath]
     public let links: [CommitGraphLink]
@@ -246,7 +246,7 @@ public struct CommitGraph: Sendable {
                 }
             }
 
-            let leftMargin = max(offsetX, maxOffsetOld) + halfWidth + 2
+            let leftMargin = max(offsetX, maxOffsetOld) + halfWidth + 4
             if leftMargin > maxWidth {
                 maxWidth = leftMargin
             }

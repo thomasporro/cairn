@@ -71,12 +71,12 @@ enum Layout {
     static let previewSidebarWidth: CGFloat = 156
 
     // History table columns
-    static let historyRowHeight: CGFloat = 24
+    static let historyRowHeight: CGFloat = 28
     static let historyHeaderHeight: CGFloat = 24
-    static let refBadgeIconSize: CGFloat = 10
+    static let refBadgeIconSize: CGFloat = 12
     static let avatarSize: CGFloat = 16
     static let graphMinWidth: CGFloat = 24
-    static let graphMaxWidth: CGFloat = 140
+    static let graphMaxWidth: CGFloat = 220
     static let subjectColumnMin: CGFloat = 180
     static let subjectColumnIdeal: CGFloat = 240
     static let authorColumnMin: CGFloat = 112
