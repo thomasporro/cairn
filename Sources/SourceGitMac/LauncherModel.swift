@@ -9,11 +9,14 @@ enum LauncherSheet: Identifiable {
     case clone(url: String = "", start: Bool = false)
     /// The folder is not inside a repository; offer `git init` (C# `ViewModels/Init.cs`).
     case initRepo(URL, reason: String)
+    /// Git refused the repository due to dubious ownership; offer `safe.directory` (C# `ViewModels/TrustRepository.cs`).
+    case trustRepo(URL, safeDirectory: String, reason: String)
     var id: String {
         switch self {
         case .palette: "palette"
         case .clone: "clone"
         case .initRepo(let url, _): "init:\(url.path)"
+        case .trustRepo(let url, _, _): "trust:\(url.path)"
         }
     }
 }
@@ -126,11 +129,20 @@ final class LauncherModel {
         save()
     }
 
-    /// Opens a folder the user picked: its repository root, or the init sheet when it is not a repository.
+    /// Opens a folder the user picked: its repository root, a trust prompt on dubious ownership,
+    /// or the init sheet when it is not a repository.
     func openOrInit(_ url: URL) async {
         switch await InitCommand.repositoryRoot(of: url) {
-        case .success(let root): open(root)
-        case .failure(let error): sheet = .initRepo(url, reason: error.message)
+        case .success(let root):
+            open(root)
+        case .failure(let error):
+            if SafeDirectoryCommand.isDubiousOwnership(error.message) {
+                let safeDir = SafeDirectoryCommand.suggestedDirectory(for: url.path, from: error.message)
+                let reason = SafeDirectoryCommand.firstErrorLine(error.message)
+                sheet = .trustRepo(url, safeDirectory: safeDir, reason: reason)
+            } else {
+                sheet = .initRepo(url, reason: error.message)
+            }
         }
     }
 

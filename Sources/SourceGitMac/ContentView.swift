@@ -24,6 +24,8 @@ struct LauncherView: View {
             case .palette: CommandPaletteView(launcher: launcher)
             case .clone(let url, let start): CloneSheet(launcher: launcher, url: url, startImmediately: start)
             case .initRepo(let url, let reason): InitSheet(launcher: launcher, folder: url, reason: reason)
+            case .trustRepo(let url, let safeDirectory, let reason):
+                TrustRepositorySheet(launcher: launcher, folder: url, safeDirectory: safeDirectory, reason: reason)
             }
         }
     }
