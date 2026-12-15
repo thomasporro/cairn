@@ -44,6 +44,14 @@ final class RepoModel {
     var stashSearchFilter = ""
     static let commitPageSize = 2000
 
+    private struct CachedCommitPayload: Sendable {
+        let details: CommitDetails?
+        let files: [FileChange]
+    }
+
+    @ObservationIgnored private let commitPayloadCache = AsyncLRUCache<String, CachedCommitPayload>(capacity: 64)
+    @ObservationIgnored private var commitSearchTask: Task<Void, Never>?
+
     var commits: [Commit] = []
     @ObservationIgnored var commitIndexByID: [String: Int] = [:]
     var headCommitID: String?
@@ -275,6 +283,7 @@ final class RepoModel {
             )
             guard !Task.isCancelled else { return }
             apply(snapshot, requestedLimit: limit)
+            await CommitSearch.clearCache()
             error = nil
         } catch {
             self.error = "\(error)"
@@ -480,34 +489,53 @@ final class RepoModel {
     }
 
     func closeCommitSearch() {
+        commitSearchTask?.cancel()
+        commitSearchTask = nil
         isSearchingCommits = false
+        isSearchingCommitResults = false
         searchQuery = ""
         searchResults = []
         hasRunCommitSearch = false
     }
 
     func runCommitSearch() async {
+        commitSearchTask?.cancel()
         guard let url else { return }
         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             searchResults = []
             hasRunCommitSearch = false
+            isSearchingCommitResults = false
             return
         }
+        let mode = searchMode
+        let onlyCurrent = searchOnlyCurrentBranch
         isSearchingCommitResults = true
-        defer { isSearchingCommitResults = false }
-        do {
-            searchResults = try await CommitSearch.search(
-                query: trimmed,
-                mode: searchMode,
-                onlyCurrentBranch: searchOnlyCurrentBranch,
-                in: url
-            )
-            hasRunCommitSearch = true
-        } catch {
-            searchResults = []
-            hasRunCommitSearch = true
+
+        let task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let results = try await CommitSearch.search(
+                    query: trimmed,
+                    mode: mode,
+                    onlyCurrentBranch: onlyCurrent,
+                    in: url
+                )
+                guard !Task.isCancelled else { return }
+                self.searchResults = results
+                self.hasRunCommitSearch = true
+                self.isSearchingCommitResults = false
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.searchResults = []
+                self.hasRunCommitSearch = true
+                self.isSearchingCommitResults = false
+            }
         }
+        commitSearchTask = task
+        await task.value
     }
 
     func abortMerge() async {
@@ -666,25 +694,49 @@ final class RepoModel {
     }
 
     func loadFiles() async {
-        guard let url, let commit = commits.first(where: { $0.id == selectedCommit }) else {
+        guard let url,
+              let selectedID = selectedCommit,
+              let idx = commitIndexByID[selectedID],
+              idx < commits.count else {
             files = []
             selectedCommitFile = nil
             selectedCommitDetails = nil
+            return
+        }
+        let commit = commits[idx]
+        let cacheKey = "\(url.path)|\(commit.sha)"
+        if let cached = await commitPayloadCache.get(cacheKey) {
+            guard !Task.isCancelled, selectedCommit == selectedID else { return }
+            files = cached.files
+            selectedCommitDetails = cached.details
+            if let current = selectedCommitFile, !files.contains(where: { $0.id == current }) {
+                selectedCommitFile = files.first?.id
+            } else if selectedCommitFile == nil {
+                selectedCommitFile = files.first?.id
+            }
             return
         }
         do {
             async let diffOut = Git.run(Diff.args(for: commit), in: url)
             async let detailOut = CommitDetailCommand.load(sha: commit.sha, in: url)
             let (out, details) = try await (diffOut, detailOut)
-            guard !Task.isCancelled else { return }
-            files = Diff.parse(out)
+            guard !Task.isCancelled, selectedCommit == selectedID else { return }
+            let parsedFiles = await Task.detached(priority: .userInitiated) {
+                Diff.parse(out)
+            }.value
+            guard !Task.isCancelled, selectedCommit == selectedID else { return }
+            await commitPayloadCache.set(cacheKey, value: CachedCommitPayload(details: details, files: parsedFiles))
+            files = parsedFiles
             selectedCommitDetails = details
             if let current = selectedCommitFile, !files.contains(where: { $0.id == current }) {
                 selectedCommitFile = files.first?.id
             } else if selectedCommitFile == nil {
                 selectedCommitFile = files.first?.id
             }
+        } catch is CancellationError {
+            return
         } catch {
+            guard !Task.isCancelled else { return }
             self.error = "\(error)"
         }
     }

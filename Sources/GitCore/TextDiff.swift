@@ -420,6 +420,30 @@ public enum TextDiffCommand {
         return result
     }
 
+    private static let immutableCache = AsyncLRUCache<String, DiffResult>(capacity: 64)
+
+    public static func clearCache() async {
+        await immutableCache.removeAll()
+    }
+
+    private static func cacheKey(
+        for target: DiffTarget,
+        in repo: URL,
+        contextLines: Int,
+        ignoreWhitespace: Bool,
+        allowLarge: Bool
+    ) -> String? {
+        switch target {
+        case .local:
+            return nil
+        case .commit(let commit, let file):
+            return "\(repo.path)|commit|\(commit.sha)|\(file.path)|\(contextLines)|\(ignoreWhitespace)|\(allowLarge)"
+        case .revisions(let base, let end, let file):
+            guard !base.isEmpty && !end.isEmpty else { return nil }
+            return "\(repo.path)|rev|\(base)|\(end)|\(file.path)|\(contextLines)|\(ignoreWhitespace)|\(allowLarge)"
+        }
+    }
+
     public static func load(
         for target: DiffTarget,
         in repo: URL,
@@ -427,15 +451,35 @@ public enum TextDiffCommand {
         ignoreWhitespace: Bool = false,
         allowLarge: Bool = false
     ) async -> DiffResult {
+        let key = cacheKey(
+            for: target,
+            in: repo,
+            contextLines: contextLines,
+            ignoreWhitespace: ignoreWhitespace,
+            allowLarge: allowLarge
+        )
+        if let key, let cached = await immutableCache.get(key) {
+            return cached
+        }
+
         let cmdArgs = args(for: target, contextLines: contextLines, ignoreWhitespace: ignoreWhitespace)
         guard let output = try? await Git.runCapture(cmdArgs, in: repo) else {
             return DiffResult()
         }
+        guard !Task.isCancelled else { return DiffResult() }
 
-        var result = parse(output.stdout, maxBytes: allowLarge ? nil : defaultMaxBytes)
+        let maxBytes: Int? = allowLarge ? nil : defaultMaxBytes
+        var result = await Task.detached(priority: .userInitiated) {
+            parse(output.stdout, maxBytes: maxBytes)
+        }.value
+        guard !Task.isCancelled else { return DiffResult() }
+
         if result.isBinary {
             let sizes = await queryBinarySizes(for: target, in: repo)
             result.binaryInfo = sizes
+        }
+        if let key, !Task.isCancelled {
+            await immutableCache.set(key, value: result)
         }
         return result
     }

@@ -382,10 +382,18 @@ struct RevisionFilePreview: View {
         }
     }
 
+    private static let textPreviewCache = AsyncLRUCache<String, AttributedString>(capacity: 48)
+
     private func load() async {
         guard let url = model.url else { return }
         if node.kind == .commit {
             content = .submodule
+            return
+        }
+        let cacheKey = "\(url.path)|\(revision)|\(node.path)"
+        if let cached = await Self.textPreviewCache.get(cacheKey) {
+            guard !Task.isCancelled else { return }
+            content = .text(cached)
             return
         }
         do {
@@ -397,7 +405,12 @@ struct RevisionFilePreview: View {
                 content = .binary(bytes: data.count)
             } else {
                 let ext = (node.path as NSString).pathExtension
-                content = .text(SyntaxHighlighter.highlight(String(decoding: data, as: UTF8.self), fileExtension: ext))
+                let highlighted = await Task.detached(priority: .userInitiated) {
+                    SyntaxHighlighter.highlight(String(decoding: data, as: UTF8.self), fileExtension: ext)
+                }.value
+                guard !Task.isCancelled else { return }
+                await Self.textPreviewCache.set(cacheKey, value: highlighted)
+                content = .text(highlighted)
             }
         } catch {
             guard !Task.isCancelled else { return }

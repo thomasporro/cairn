@@ -62,8 +62,27 @@ public enum Blame {
         return data
     }
 
+    private static let cache = AsyncLRUCache<String, BlameData>(capacity: 32)
+
+    public static func clearCache() async {
+        await cache.removeAll()
+    }
+
     public static func load(file: String, revision: String = "HEAD", ignoreWhitespace: Bool = false,
                             in repo: URL) async throws -> BlameData {
-        parse(try await Git.run(args(file: file, revision: revision, ignoreWhitespace: ignoreWhitespace), in: repo))
+        let key = "\(repo.path)|\(revision)|\(file)|\(ignoreWhitespace)"
+        if revision != "HEAD", let cached = await cache.get(key) {
+            return cached
+        }
+        let raw = try await Git.run(args(file: file, revision: revision, ignoreWhitespace: ignoreWhitespace), in: repo)
+        try Task.checkCancellation()
+        let parsed = await Task.detached(priority: .userInitiated) {
+            parse(raw)
+        }.value
+        try Task.checkCancellation()
+        if revision != "HEAD" {
+            await cache.set(key, value: parsed)
+        }
+        return parsed
     }
 }
