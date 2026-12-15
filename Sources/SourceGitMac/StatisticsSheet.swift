@@ -22,13 +22,10 @@ struct StatisticsSheet: View {
                 Text("Repository Statistics")
                     .font(.headline)
                 Spacer()
-                Picker("Period", selection: $period) {
-                    ForEach(StatisticsPeriod.allCases) { p in
-                        Text(p.title).tag(p)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
+                GlassSegmentedControl(
+                    options: StatisticsPeriod.allCases,
+                    selection: $period
+                ) { $0.title }
                 .frame(width: 240)
             }
             .gridProbe("statsHeader", area: "statisticsSheet")
@@ -85,7 +82,7 @@ struct StatisticsSheet: View {
             HStack {
                 Spacer()
                 Button("Done") { onDismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.cancelAction)
             }
             .gridProbe("statsFooter", area: "statisticsSheet")

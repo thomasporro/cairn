@@ -74,7 +74,7 @@ struct ApplyPatchSheet: View {
                 Button("Apply") {
                     Task { await runApply() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(trimmedPath.isEmpty || isRunning)
             }
@@ -187,7 +187,7 @@ struct ArchiveSheet: View {
                 Button("Export Archive") {
                     Task { await runArchive() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(trimmedPath.isEmpty || isRunning)
             }

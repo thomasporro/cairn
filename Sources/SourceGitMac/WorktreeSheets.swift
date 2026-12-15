@@ -75,7 +75,7 @@ struct AddWorktreeSheet: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(isRunning)
                 Button("Add Worktree") { Task { await submit() } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSubmit)
             }
@@ -162,7 +162,7 @@ struct RemoveWorktreeSheet: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(isRunning)
                 Button("Remove Worktree", role: .destructive) { Task { await submit() } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(SemanticColor.error)
                     .disabled(isRunning)
             }

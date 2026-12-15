@@ -91,7 +91,7 @@ struct SetUpstreamSheet: View {
                 Button("Save") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }

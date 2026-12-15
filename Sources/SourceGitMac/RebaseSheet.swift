@@ -104,7 +104,7 @@ struct RebaseSheet: View {
                 Button("Rebase") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
             }

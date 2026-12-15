@@ -4,6 +4,24 @@ import SwiftUI
 
 struct SidebarView: View {
     @Bindable var model: RepoModel
+    @State private var filterText = ""
+
+    private var trimmedFilter: String {
+        filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredLocalTree: [BranchTreeNode] {
+        BranchTree.filter(model.localBranchTree, query: trimmedFilter)
+    }
+
+    private var filteredRemoteTree: [BranchTreeNode] {
+        BranchTree.filter(model.remoteBranchTree, query: trimmedFilter)
+    }
+
+    private var filteredTags: [Tag] {
+        guard !trimmedFilter.isEmpty else { return model.tags }
+        return model.tags.filter { $0.name.localizedCaseInsensitiveContains(trimmedFilter) }
+    }
 
     var body: some View {
         List(selection: $model.sidebarSelection) {
@@ -19,10 +37,10 @@ struct SidebarView: View {
                             .background(Surface.countFill, in: Capsule())
                     }
                 }
-                .tag(SidebarSelection.localChanges as SidebarSelection?)
+                .tag(SidebarSelection.localChanges)
 
                 Label("History", systemImage: "square.stack.3d.up")
-                    .tag(SidebarSelection.allBranches as SidebarSelection?)
+                    .tag(SidebarSelection.allBranches)
 
                 HStack(spacing: Space.sm) {
                     Label("Stashes", systemImage: "tray")
@@ -35,18 +53,18 @@ struct SidebarView: View {
                             .background(Surface.countFill, in: Capsule())
                     }
                 }
-                .tag(SidebarSelection.stashes as SidebarSelection?)
+                .tag(SidebarSelection.stashes)
             }
 
             Section("Local") {
-                ForEach(model.localBranchTree) { node in
-                    BranchTreeNodeRow(node: node, model: model)
+                ForEach(filteredLocalTree) { node in
+                    BranchTreeNodeRow(node: node, model: model, forceExpand: !trimmedFilter.isEmpty)
                 }
             }
 
             Section {
-                ForEach(model.remoteBranchTree) { node in
-                    BranchTreeNodeRow(node: node, model: model)
+                ForEach(filteredRemoteTree) { node in
+                    BranchTreeNodeRow(node: node, model: model, forceExpand: !trimmedFilter.isEmpty)
                 }
             } header: {
                 HStack(spacing: Space.xs) {
@@ -58,9 +76,9 @@ struct SidebarView: View {
                 }
             }
 
-            if !model.tags.isEmpty {
-                Section("Tags (\(model.tags.count))") {
-                    ForEach(model.tags) { tag in
+            if !filteredTags.isEmpty {
+                Section("Tags (\(filteredTags.count))") {
+                    ForEach(filteredTags) { tag in
                         HStack(spacing: Space.xs) {
                             Label(tag.name, systemImage: "tag")
                                 .lineLimit(1)
@@ -155,7 +173,42 @@ struct SidebarView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            sidebarFilterBar
+        }
         .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal)
+    }
+
+    private var sidebarFilterBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: Space.xs) {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Filter branches & tags", text: $filterText)
+                    .textFieldStyle(.plain)
+                    .font(.callout)
+                    .accessibilityLabel("Filter branches and tags")
+                if !filterText.isEmpty {
+                    Button {
+                        filterText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear sidebar filter")
+                    .accessibilityLabel("Clear sidebar filter")
+                }
+            }
+            .padding(.horizontal, Space.sm)
+            .padding(.vertical, Space.xs)
+            .background(Surface.countFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+            .padding(Space.sm)
+        }
+        .background(.bar)
     }
 
     @ViewBuilder
@@ -237,13 +290,21 @@ private struct SidebarHeaderButtonStyle: ButtonStyle {
 private struct BranchTreeNodeRow: View {
     let node: BranchTreeNode
     @Bindable var model: RepoModel
+    var forceExpand: Bool = false
+
+    private var expansionBinding: Binding<Bool> {
+        if forceExpand {
+            return .constant(true)
+        }
+        return model.expandedBinding(for: node.path)
+    }
 
     var body: some View {
         switch node.kind {
         case .folder(let count):
-            DisclosureGroup(isExpanded: model.expandedBinding(for: node.path)) {
+            DisclosureGroup(isExpanded: expansionBinding) {
                 ForEach(node.children) { child in
-                    BranchTreeNodeRow(node: child, model: model)
+                    BranchTreeNodeRow(node: child, model: model, forceExpand: forceExpand)
                 }
             } label: {
                 HStack(spacing: Space.xs) {
@@ -264,9 +325,9 @@ private struct BranchTreeNodeRow: View {
             }
 
         case .remote(let remote, let count):
-            DisclosureGroup(isExpanded: model.expandedBinding(for: node.path)) {
+            DisclosureGroup(isExpanded: expansionBinding) {
                 ForEach(node.children) { child in
-                    BranchTreeNodeRow(node: child, model: model)
+                    BranchTreeNodeRow(node: child, model: model, forceExpand: forceExpand)
                 }
             } label: {
                 HStack(spacing: Space.xs) {
@@ -352,9 +413,9 @@ private struct BranchTreeNodeRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
             model.requestCheckout(b)
-        }
+        })
         .contextMenu {
             if b.isLocal {
                 if b.isCurrent {
@@ -495,7 +556,7 @@ private struct BranchTreeNodeRow: View {
                 }
             }
         }
-        .tag(SidebarSelection.branch(b.id) as SidebarSelection?)
+        .tag(SidebarSelection.branch(b.id))
     }
 
     private func trackTooltip(ahead: Int, behind: Int) -> String {
@@ -576,7 +637,7 @@ private struct SubmoduleRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { model.openSubmodule(submodule) }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.openSubmodule(submodule) })
         .contextMenu {
             Button("Open Submodule") { model.openSubmodule(submodule) }
                 .disabled(!submodule.isInitialized)
@@ -630,7 +691,7 @@ private struct WorktreeRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { model.openInTab?(URL(fileURLWithPath: worktree.path)) }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.openInTab?(URL(fileURLWithPath: worktree.path)) })
         .contextMenu {
             Button("Open Worktree") { model.openInTab?(URL(fileURLWithPath: worktree.path)) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: worktree.path)]) }

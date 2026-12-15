@@ -39,11 +39,10 @@ struct ImageDiffView: View {
 
     var body: some View {
         VStack(spacing: Space.md) {
-            Picker("Mode", selection: Binding(get: { mode }, set: { mode = $0 })) {
-                ForEach(ImageDiffMode.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            GlassSegmentedControl(
+                options: ImageDiffMode.allCases,
+                selection: Binding(get: { mode }, set: { mode = $0 })
+            ) { $0.title }
             .fixedSize()
 
             if !loaded {

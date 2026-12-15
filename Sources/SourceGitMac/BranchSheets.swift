@@ -68,7 +68,7 @@ struct RenameBranchSheet: View {
                 Button("Rename") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }

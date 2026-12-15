@@ -37,6 +37,7 @@ struct HistoryView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .gridProbe("historyList", area: "history")
                 } else {
+                    let classifier = RefClassifier(branches: model.branches, tags: model.tags)
                     ScrollViewReader { proxy in
                         ScrollView(.vertical) {
                             LazyVStack(spacing: 0) {
@@ -46,6 +47,7 @@ struct HistoryView: View {
                                         commit: commit,
                                         index: index,
                                         graph: model.commitGraph,
+                                        classifier: classifier,
                                         isSelected: model.selectedCommit == commit.id
                                     )
                                     .id(commit.id)
@@ -181,6 +183,7 @@ struct HistoryView: View {
                             }
                         }
                         .background(Surface.editor)
+                        .clipped()
                         .focusable()
                         .focusEffectDisabled()
                         .focused($listFocused)
@@ -196,6 +199,7 @@ struct HistoryView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .gridArea("history", inset: 0)
         }
     }
@@ -215,16 +219,19 @@ struct HistoryView: View {
             }
             Spacer()
             Button("Good") { Task { await model.bisectGood() } }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .controlSize(.small)
                 .help("Mark current commit as good")
             Button("Bad") { Task { await model.bisectBad() } }
+                .buttonStyle(.glass)
                 .controlSize(.small)
                 .help("Mark current commit as bad")
             Button("Skip") { Task { await model.bisectSkip() } }
+                .buttonStyle(.glass)
                 .controlSize(.small)
                 .help("Skip current commit")
             Button("Reset", role: .destructive) { Task { await model.bisectReset() } }
+                .buttonStyle(.glass)
                 .controlSize(.small)
                 .help("Stop bisect and return to original branch")
         }
@@ -266,8 +273,8 @@ struct HistoryView: View {
     }
 
     private var activeFiltersBar: some View {
-        HStack(spacing: Space.xs) {
-            Image(systemName: "line.3.horizontal.decrease.circle")
+        HStack(spacing: Space.sm) {
+            Text("Filtered by:")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -278,7 +285,7 @@ struct HistoryView: View {
                             Image(systemName: filter.mode == .included ? "eye.fill" : "eye.slash")
                                 .font(.caption2)
                             Text(filter.displayName)
-                                .font(.caption)
+                                .font(.caption.weight(.medium))
                                 .lineLimit(1)
                             Button {
                                 model.removeHistoryFilter(filter)
@@ -290,12 +297,12 @@ struct HistoryView: View {
                             .help("Remove filter")
                             .accessibilityLabel("Remove \(filter.displayName) filter")
                         }
-                        .padding(.horizontal, Space.sm)
-                        .padding(.vertical, Space.xs)
+                        .padding(.horizontal, Space.xs)
+                        .padding(.vertical, 2)
                         .foregroundStyle(filter.mode == .included ? Palette.accentText : SemanticColor.warning)
                         .background(
                             filter.mode == .included ? Surface.refFill : Surface.warningFill,
-                            in: Capsule()
+                            in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
                         )
                     }
                 }
@@ -304,15 +311,14 @@ struct HistoryView: View {
 
             Spacer(minLength: Space.xs)
 
-            Button("Clear All") {
+            Button("Clear filter") {
                 model.clearHistoryFilters()
             }
             .buttonStyle(.borderless)
             .controlSize(.small)
         }
         .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.xs)
-        .frame(height: 32)
+        .frame(height: Layout.historyHeaderHeight + Space.xs)
         .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
     }
@@ -339,10 +345,10 @@ struct HistoryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Text("Author")
                 .frame(width: Layout.authorColumnIdeal, alignment: .leading)
-            Text("Date")
-                .frame(width: Layout.dateColumnIdeal, alignment: .leading)
             Text("SHA")
                 .frame(width: Layout.shaColumnWidth, alignment: .leading)
+            Text("Date")
+                .frame(width: Layout.dateColumnIdeal, alignment: .trailing)
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(.secondary)
@@ -366,6 +372,7 @@ private struct CommitHistoryRow: View {
     let commit: Commit
     let index: Int
     let graph: CommitGraph
+    let classifier: RefClassifier
     let isSelected: Bool
 
     private var rowLayout: CommitGraphRowLayout? {
@@ -390,17 +397,13 @@ private struct CommitHistoryRow: View {
                 .frame(width: graphSlotWidth, height: Layout.historyRowHeight)
 
                 ForEach(commit.refs, id: \.self) { ref in
-                    Text(ref)
-                        .font(.caption.weight(commit.isCurrentHead ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? Palette.onAccent : Palette.accentText)
-                        .padding(.horizontal, Space.sm)
-                        .padding(.vertical, 1)
-                        .background(isSelected ? Palette.onAccent.opacity(0.2) : Surface.refFill, in: Capsule())
-                        // Long ref names (CI branches) shrink before they can push the fixed columns.
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(ref)
-                        .layoutPriority(1)
+                    RefBadgeView(
+                        name: ref,
+                        kind: classifier.kind(for: ref, isCommitHead: commit.isCurrentHead),
+                        isSelected: isSelected
+                    )
+                    // Long ref names (CI branches) shrink before they can push the fixed columns.
+                    .layoutPriority(1)
                 }
 
                 Text(commit.subject)
@@ -415,28 +418,44 @@ private struct CommitHistoryRow: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
 
-            Text(commit.author)
-                .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(width: Layout.authorColumnIdeal, alignment: .leading)
-
-            Text(commit.date, format: .dateTime.year().month().day().hour().minute())
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
-                .lineLimit(1)
-                .frame(width: Layout.dateColumnIdeal, alignment: .leading)
+            HStack(spacing: Space.xs) {
+                AuthorAvatarView(
+                    name: commit.author,
+                    email: commit.email,
+                    size: Layout.avatarSize,
+                    isSelected: isSelected
+                )
+                Text(commit.author)
+                    .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .frame(width: Layout.authorColumnIdeal, alignment: .leading)
 
             Text(commit.shortSHA)
                 .font(.system(.callout, design: .monospaced))
                 .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
                 .lineLimit(1)
                 .frame(width: Layout.shaColumnWidth, alignment: .leading)
+
+            Text(commit.date, format: .dateTime.year().month().day().hour().minute())
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(isSelected ? Palette.onAccent.opacity(0.9) : .secondary)
+                .lineLimit(1)
+                .frame(width: Layout.dateColumnIdeal, alignment: .trailing)
         }
         .font(.callout)
         .padding(.horizontal, Space.sm)
         .frame(height: Layout.historyRowHeight)
-        .background(rowBackground)
+        .background {
+            if isSelected {
+                RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
+                    .fill(Palette.accent)
+                    .padding(.horizontal, Space.xs)
+            } else {
+                rowBackground
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityDescription)
     }

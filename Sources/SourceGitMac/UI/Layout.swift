@@ -39,10 +39,17 @@ enum Layout {
     static let detailIdeal: CGFloat = 512
 
     // Detail split heights
+    static let historySplitTopMin: CGFloat = 180
+    static let historySplitTopIdeal: CGFloat = 400
+    static let historySplitBottomMin: CGFloat = 260
+    static let historySplitBottomIdeal: CGFloat = 400
     static let sectionListMinHeight: CGFloat = 100
     static let commitFilesMinHeight: CGFloat = 120
     static let commitFilesIdealHeight: CGFloat = 180
     static let commitFilesMaxHeight: CGFloat = 280
+    static let commitFilesMinWidth: CGFloat = 220
+    static let commitFilesIdealWidth: CGFloat = 280
+    static let commitFilesMaxWidth: CGFloat = 400
     static let commitDiffMinHeight: CGFloat = 240
     static let commitEditorMinHeight: CGFloat = 72
     static let commitEditorMaxHeight: CGFloat = 120
@@ -52,21 +59,26 @@ enum Layout {
     static let sheetWidth: CGFloat = 480
     static let wideSheetWidth: CGFloat = 640
     static let settingsWidth: CGFloat = 520
+    static let settingsWindowWidth: CGFloat = 720
+    static let settingsWindowHeight: CGFloat = 520
+    static let settingsSidebarWidth: CGFloat = 200
+    static let settingsIconBadgeSize: CGFloat = 20
     static let welcomeMaxWidth: CGFloat = 720
     static let previewSidebarWidth: CGFloat = 156
 
     // History table columns
-    static let historyRowHeight: CGFloat = 28
-    static let historyHeaderHeight: CGFloat = 28
+    static let historyRowHeight: CGFloat = 24
+    static let historyHeaderHeight: CGFloat = 24
+    static let avatarSize: CGFloat = 16
     static let graphMinWidth: CGFloat = 24
     static let graphMaxWidth: CGFloat = 140
     static let subjectColumnMin: CGFloat = 180
     static let subjectColumnIdeal: CGFloat = 240
-    static let authorColumnMin: CGFloat = 80
-    static let authorColumnIdeal: CGFloat = 100
-    static let dateColumnMin: CGFloat = 96
-    static let dateColumnIdeal: CGFloat = 120
-    static let shaColumnWidth: CGFloat = 84
+    static let authorColumnMin: CGFloat = 112
+    static let authorColumnIdeal: CGFloat = 148
+    static let dateColumnMin: CGFloat = 112
+    static let dateColumnIdeal: CGFloat = 132
+    static let shaColumnWidth: CGFloat = 80
 
     // Diff & list metrics
     static let diffMinWidth: CGFloat = 480

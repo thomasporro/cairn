@@ -20,14 +20,28 @@ enum CommitDetailTab: String, CaseIterable, Identifiable {
 
 struct CommitDetailView: View {
     @Bindable var model: RepoModel
+    @Binding var isVerticalSplit: Bool
     @State private var showSignaturePopover = false
+    @AppStorage("commitChangesViewMode") private var changesViewMode: FileChangeViewMode = .tree
+    @State private var collapsedFolders: Set<String> = []
+
+    private var selectedCommitItem: Commit? {
+        guard let sha = model.selectedCommit,
+              let idx = model.commitIndexByID[sha],
+              idx < model.commits.count else { return nil }
+        return model.commits[idx]
+    }
 
     var body: some View {
         if model.selectedCommit == nil {
             ContentUnavailableView("No Commit Selected", systemImage: "doc.text")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
                 tabHeader
+                if let commit = selectedCommitItem {
+                    commitSummaryBar(commit)
+                }
                 switch model.commitDetailTab {
                 case .info:
                     infoTab
@@ -44,14 +58,30 @@ struct CommitDetailView: View {
 
     private var tabHeader: some View {
         HStack(spacing: Space.sm) {
-            Picker("Commit Detail", selection: $model.commitDetailTab) {
+            HStack(spacing: Space.xs) {
                 ForEach(CommitDetailTab.allCases) { tab in
-                    Text(tab.title).tag(tab)
+                    let selected = model.commitDetailTab == tab
+                    Button {
+                        model.commitDetailTab = tab
+                    } label: {
+                        Text(tab.title)
+                            .font(.callout.weight(selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? .primary : .secondary)
+                            .padding(.horizontal, Space.sm)
+                            .padding(.vertical, Space.xs)
+                            .overlay(alignment: .bottom) {
+                                if selected {
+                                    Rectangle()
+                                        .fill(Palette.accent)
+                                        .frame(height: 2)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(maxWidth: Layout.commitDetailTabsWidth)
 
             Spacer()
 
@@ -60,10 +90,58 @@ struct CommitDetailView: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
+
+            if model.commitDetailTab == .changes {
+                FileChangeViewModeToggle(mode: $changesViewMode)
+            }
+
+            Button {
+                isVerticalSplit.toggle()
+            } label: {
+                Image(systemName: isVerticalSplit ? "rectangle.split.2x1" : "rectangle.split.1x2")
+                    .font(.callout)
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .help(isVerticalSplit ? "Switch to side-by-side layout" : "Switch to top/bottom layout")
+            .accessibilityLabel(isVerticalSplit ? "Switch to side-by-side layout" : "Switch to top/bottom layout")
         }
         .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.sm)
+        .frame(height: Layout.historyHeaderHeight + Space.xs)
         .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func commitSummaryBar(_ commit: Commit) -> some View {
+        HStack(spacing: Space.sm) {
+            AuthorAvatarView(name: commit.author, email: commit.email, size: Layout.avatarSize)
+
+            Text(commit.author)
+                .font(.callout.weight(.medium))
+                .lineLimit(1)
+
+            Text(commit.shortSHA)
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .lineLimit(1)
+
+            Text(commit.date, format: .dateTime.year().month().day().hour().minute())
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Text(commit.subject)
+                .font(.callout.weight(.medium))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(commit.subject)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.md)
+        .frame(height: Layout.historyHeaderHeight + Space.xs)
+        .background(Surface.editor)
         .overlay(alignment: .bottom) { Divider() }
     }
 
@@ -121,12 +199,7 @@ struct CommitDetailView: View {
 
     private func personCard(role: String, name: String, email: String, date: Date) -> some View {
         HStack(alignment: .top, spacing: Space.md) {
-            Text(initials(for: name))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.accentText)
-                .frame(width: Space.section, height: Space.section)
-                .background(Surface.refFill, in: Circle())
-                .accessibilityHidden(true)
+            AuthorAvatarView(name: name, email: email, size: Space.section)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(role)
@@ -208,6 +281,8 @@ struct CommitDetailView: View {
             }
 
             if !details.refs.isEmpty {
+                let classifier = RefClassifier(branches: model.branches, tags: model.tags)
+                let isHead = selectedCommitItem?.isCurrentHead ?? false
                 GridRow {
                     Text("Refs")
                         .font(.caption.weight(.semibold))
@@ -215,12 +290,10 @@ struct CommitDetailView: View {
 
                     HStack(spacing: Space.xs) {
                         ForEach(details.refs, id: \.self) { ref in
-                            Text(ref)
-                                .font(.caption)
-                                .foregroundStyle(Palette.accentText)
-                                .padding(.horizontal, Space.sm)
-                                .padding(.vertical, 2)
-                                .background(Surface.refFill, in: Capsule())
+                            RefBadgeView(
+                                name: ref,
+                                kind: classifier.kind(for: ref, isCommitHead: isHead)
+                            )
                         }
                     }
                 }
@@ -368,55 +441,156 @@ struct CommitDetailView: View {
         }
     }
 
+    @ViewBuilder
     private var changesTab: some View {
-        VSplitView {
+        if isVerticalSplit {
+            HSplitView {
+                changesFileList
+                    .frame(
+                        minWidth: Layout.commitFilesMinWidth,
+                        idealWidth: Layout.commitFilesIdealWidth,
+                        maxWidth: Layout.commitFilesMaxWidth
+                    )
+
+                DiffView(target: model.activeCommitDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
+                    .frame(minWidth: Layout.diffMinWidth, maxWidth: .infinity)
+            }
+        } else {
+            VSplitView {
+                changesFileList
+                    .frame(
+                        minHeight: Layout.commitFilesMinHeight,
+                        idealHeight: Layout.commitFilesIdealHeight,
+                        maxHeight: Layout.commitFilesMaxHeight
+                    )
+
+                DiffView(target: model.activeCommitDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
+                    .frame(minHeight: Layout.commitDiffMinHeight, maxHeight: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var changesFileList: some View {
+        if changesViewMode == .tree {
+            let tree = FileChangeTree.build(from: model.files, id: \.id, path: \.path)
+            let rows = FileChangeTree.flatten(tree, collapsedFolders: collapsedFolders)
+            List(rows, selection: $model.selectedCommitFile) { row in
+                switch row.node.kind {
+                case .folder(let fileCount):
+                    let isExpanded = !collapsedFolders.contains(row.node.path)
+                    HStack(spacing: Space.xs) {
+                        Button {
+                            toggleFolder(row.node.path)
+                        } label: {
+                            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .frame(width: Space.md, height: Space.md)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isExpanded ? "Collapse \(row.node.name)" : "Expand \(row.node.name)")
+
+                        Image(systemName: isExpanded ? "folder.fill" : "folder")
+                            .foregroundStyle(.secondary)
+                            .frame(width: Space.lg)
+
+                        Text(row.node.name)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(row.node.path)
+
+                        Spacer()
+
+                        Text("\(fileCount)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, CGFloat(row.depth) * Space.lg)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        toggleFolder(row.node.path)
+                    }
+                    .contextMenu {
+                        Button("Folder History") {
+                            model.activeSheet = .fileHistory(path: row.node.path, isDirectory: true)
+                        }
+                    }
+
+                case .file(let f):
+                    HStack(spacing: Space.xs) {
+                        Color.clear
+                            .frame(width: Space.md, height: Space.md)
+                        statusBadge(f.status)
+                        Text(row.node.name)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(f.path)
+                    }
+                    .padding(.leading, CGFloat(row.depth) * Space.lg)
+                    .tag(f.id)
+                    .contextMenu { fileChangeContextMenu(f) }
+                }
+            }
+            .onChange(of: model.selectedCommit) { _, _ in
+                collapsedFolders = []
+            }
+        } else {
             List(model.files, selection: $model.selectedCommitFile) { f in
                 HStack(spacing: Space.sm) {
-                    Text(f.status)
-                        .font(.caption.monospaced().bold())
-                        .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
-                        .background(SemanticColor.badgeFill(for: SemanticColor.forStatus(f.status)),
-                                    in: RoundedRectangle(cornerRadius: Radius.badge))
-                        .foregroundStyle(SemanticColor.forStatus(f.status))
+                    statusBadge(f.status)
                     Text(f.path).lineLimit(1).truncationMode(.middle)
                         .help(f.path)
                 }
                 .tag(f.id)
-                .contextMenu {
-                    if model.fileExistsOnDisk(f.path) {
-                        Button("Open File") { model.openFile(f.path) }
-                        Button("Show in Finder") { model.revealFile(f.path) }
-                        Divider()
-                    }
-                    if f.status != "D", let sha = model.selectedCommit {
-                        Button("Blame") { model.activeSheet = .blame(path: f.path, revision: sha) }
-                    }
-                    Button("File History") { model.activeSheet = .fileHistory(path: f.path, isDirectory: false) }
-                    let folder = (f.path as NSString).deletingLastPathComponent
-                    if !folder.isEmpty {
-                        Button("Folder History") { model.activeSheet = .fileHistory(path: folder, isDirectory: true) }
-                    }
-                    if f.status != "D", let sha = model.selectedCommit {
-                        Divider()
-                        Button("Checkout This Revision") {
-                            Task { await model.checkoutFile(f.path, at: sha) }
-                        }
-                    }
-                    Divider()
-                    Button("Copy Relative Path") { model.copyToPasteboard(f.path) }
-                    if let full = model.fileURL(for: f.path) {
-                        Button("Copy Full Path") { model.copyToPasteboard(full.path) }
-                    }
-                }
+                .contextMenu { fileChangeContextMenu(f) }
             }
-            .frame(
-                minHeight: Layout.commitFilesMinHeight,
-                idealHeight: Layout.commitFilesIdealHeight,
-                maxHeight: Layout.commitFilesMaxHeight
-            )
+        }
+    }
 
-            DiffView(target: model.activeCommitDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
-                .frame(minHeight: Layout.commitDiffMinHeight, maxHeight: .infinity)
+    private func toggleFolder(_ path: String) {
+        if collapsedFolders.contains(path) {
+            collapsedFolders.remove(path)
+        } else {
+            collapsedFolders.insert(path)
+        }
+    }
+
+    private func statusBadge(_ status: String) -> some View {
+        Text(status)
+            .font(.caption.monospaced().bold())
+            .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
+            .background(SemanticColor.badgeFill(for: SemanticColor.forStatus(status)),
+                        in: RoundedRectangle(cornerRadius: Radius.badge))
+            .foregroundStyle(SemanticColor.forStatus(status))
+    }
+
+    @ViewBuilder
+    private func fileChangeContextMenu(_ f: FileChange) -> some View {
+        if model.fileExistsOnDisk(f.path) {
+            Button("Open File") { model.openFile(f.path) }
+            Button("Show in Finder") { model.revealFile(f.path) }
+            Divider()
+        }
+        if f.status != "D", let sha = model.selectedCommit {
+            Button("Blame") { model.activeSheet = .blame(path: f.path, revision: sha) }
+        }
+        Button("File History") { model.activeSheet = .fileHistory(path: f.path, isDirectory: false) }
+        let folder = (f.path as NSString).deletingLastPathComponent
+        if !folder.isEmpty {
+            Button("Folder History") { model.activeSheet = .fileHistory(path: folder, isDirectory: true) }
+        }
+        if f.status != "D", let sha = model.selectedCommit {
+            Divider()
+            Button("Checkout This Revision") {
+                Task { await model.checkoutFile(f.path, at: sha) }
+            }
+        }
+        Divider()
+        Button("Copy Relative Path") { model.copyToPasteboard(f.path) }
+        if let full = model.fileURL(for: f.path) {
+            Button("Copy Full Path") { model.copyToPasteboard(full.path) }
         }
     }
 

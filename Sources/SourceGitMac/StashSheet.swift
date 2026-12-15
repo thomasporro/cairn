@@ -98,7 +98,7 @@ struct StashSheet: View {
                 Button("Stash") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }
@@ -209,7 +209,7 @@ struct ApplyStashSheet: View {
                 Button("Apply") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
             }
@@ -301,7 +301,7 @@ struct DropStashSheet: View {
                 Button("Drop", role: .destructive) {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .tint(SemanticColor.error)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
@@ -378,7 +378,7 @@ struct ClearStashesSheet: View {
                 Button("Cancel", role: .cancel) {
                     onDismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             }

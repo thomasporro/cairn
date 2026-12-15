@@ -88,7 +88,7 @@ struct ResetSheet: View {
                     Button("Reset", role: .destructive) {
                         submit()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(SemanticColor.error)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isRunning)
@@ -96,7 +96,7 @@ struct ResetSheet: View {
                     Button("Reset") {
                         submit()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isRunning)
                 }

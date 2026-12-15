@@ -87,6 +87,58 @@ enum Surface {
     }
 }
 
+/// Four-mode adaptive colors for type-coded Git ref badges (HEAD, local, remote, tag, stash).
+enum RefBadgePalette {
+    static let headFill = Color(
+        light: 0xD97706, dark: 0xE5A024,
+        highContrastLight: 0xB45309, highContrastDark: 0xFBBF24
+    )
+    static let headForeground = Color(
+        light: 0xFFFFFF, dark: 0x1A1A1A,
+        highContrastLight: 0xFFFFFF, highContrastDark: 0x000000
+    )
+
+    static let localTint = Color(
+        light: 0x0369A1, dark: 0x38BDF8,
+        highContrastLight: 0x074D75, highContrastDark: 0x7DD3FC
+    )
+    static let remoteTint = Color(
+        light: 0xB45309, dark: 0xF59E0B,
+        highContrastLight: 0x92400E, highContrastDark: 0xFCD34D
+    )
+    static let tagTint = Color(
+        light: 0x6D28D9, dark: 0xA78BFA,
+        highContrastLight: 0x5B21B6, highContrastDark: 0xC4B5FD
+    )
+    static let stashTint = Color(
+        light: 0x52525B, dark: 0xA1A1AA,
+        highContrastLight: 0x3F3F46, highContrastDark: 0xD4D4D8
+    )
+}
+
+/// Deterministic four-mode adaptive colors for author monogram avatars.
+enum AvatarPalette {
+    static let tones: [Color] = [
+        Color(light: 0x2563EB, dark: 0x60A5FA, highContrastLight: 0x1D4ED8, highContrastDark: 0x93C5FD),
+        Color(light: 0x0891B2, dark: 0x22D3EE, highContrastLight: 0x0E7490, highContrastDark: 0x67E8F9),
+        Color(light: 0x059669, dark: 0x34D399, highContrastLight: 0x047857, highContrastDark: 0x6EE7B7),
+        Color(light: 0xD97706, dark: 0xFBBF24, highContrastLight: 0xB45309, highContrastDark: 0xFDE68A),
+        Color(light: 0xDC2626, dark: 0xF87171, highContrastLight: 0xB91C1C, highContrastDark: 0xFCA5A5),
+        Color(light: 0x7C3AED, dark: 0xA78BFA, highContrastLight: 0x5B21B6, highContrastDark: 0xC4B5FD),
+        Color(light: 0xC026D3, dark: 0xE879F9, highContrastLight: 0xA21CAF, highContrastDark: 0xF0ABFC),
+        Color(light: 0x0D9488, dark: 0x2DD4BF, highContrastLight: 0x0F766E, highContrastDark: 0x5EEAD4),
+    ]
+
+    static func color(for key: String) -> Color {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in key.lowercased().utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1_099_511_628_211
+        }
+        return tones[Int(hash % UInt64(tones.count))]
+    }
+}
+
 /// Semantic git status and feedback colors with four-mode contrast support.
 /// Always pair with a letter badge, icon, or word — never color alone.
 enum SemanticColor {

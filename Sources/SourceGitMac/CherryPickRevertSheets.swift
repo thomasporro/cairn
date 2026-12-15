@@ -97,7 +97,7 @@ struct CherryPickSheet: View {
                 Button("Cherry-Pick") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || commits.isEmpty)
             }
@@ -228,7 +228,7 @@ struct RevertSheet: View {
                 Button("Revert") {
                     submit()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
             }

@@ -58,9 +58,11 @@ struct WelcomeView: View {
                 } actions: {
                     HStack(spacing: Space.md) {
                         Button("Open Repository…", action: onPickRepository)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                         Button("Clone Repository…", action: onClone)
+                            .buttonStyle(.glass)
                         Button("Scan Folder…", action: scanFolder)
+                            .buttonStyle(.glass)
                     }
                 }
             } else {
@@ -77,8 +79,9 @@ struct WelcomeView: View {
                         .fixedSize()
                         .help("Add a group or find repositories in a folder")
                         Button("Clone Repository…", action: onClone)
+                            .buttonStyle(.glass)
                         Button("Open Repository…", action: onPickRepository)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                     }
                     .gridProbe("toolbar", area: "welcome")
 

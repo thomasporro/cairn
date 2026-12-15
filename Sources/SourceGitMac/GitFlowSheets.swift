@@ -63,7 +63,7 @@ struct GitFlowInitSheet: View {
                 Button("Initialize") {
                     Task { await submit() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }
@@ -160,7 +160,7 @@ struct GitFlowStartSheet: View {
                 Button("Start") {
                     Task { await submit() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(trimmedName.isEmpty || isRunning)
             }
@@ -240,7 +240,7 @@ struct GitFlowFinishSheet: View {
                 Button("Finish") {
                     Task { await submit() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
             }

@@ -78,7 +78,7 @@ struct CustomActionsSheet: View {
                         model.saveCustomActions(actions)
                         isAdding = false
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.small)
                     .disabled(!canAddDraft)
                 }
@@ -141,7 +141,7 @@ struct CustomActionsSheet: View {
                     .opacity(isAdding ? 0 : 1)
                 Spacer()
                 Button("Done") { onDismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.cancelAction)
             }
             .gridProbe("customActionsFooter", area: "customActionSheet")
@@ -236,7 +236,7 @@ struct ExecuteCustomActionSheet: View {
                 Button("Run") {
                     Task { await execute() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
             }

@@ -43,7 +43,7 @@ struct AddSubmoduleSheet: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(isRunning)
                 Button("Add Submodule") { Task { await submit() } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isRunning || !RemoteCommand.isValidURL(remoteURL.trimmingCharacters(in: .whitespaces)) || targetPath.isEmpty)
             }
@@ -110,7 +110,7 @@ struct RemoveSubmoduleSheet: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(isRunning)
                 Button("Remove Submodule", role: .destructive) { Task { await submit() } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(SemanticColor.error)
                     .disabled(isRunning)
             }

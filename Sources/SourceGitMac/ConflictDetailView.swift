@@ -60,7 +60,7 @@ struct ConflictDetailView: View {
                     Button("Stage Resolved File") {
                         Task { await model.stage([change]) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(isResolving)
                 } else {
                     HStack(spacing: Space.sm) {
@@ -80,7 +80,7 @@ struct ConflictDetailView: View {
                             Button("Open Merge Tool") {
                                 openMergeTool()
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                             .disabled(isResolving)
                             .help("Open configured external merge tool")
                         }
