@@ -63,6 +63,7 @@ enum Snapshot {
         "custom-action-sheet",
         "statistics-sheet",
         "bisect-banner",
+        "conventional-commit-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -655,6 +656,12 @@ enum Snapshot {
                 model.selectedCommit = firstCommit.id
                 await model.loadFiles()
             }
+
+        case "conventional-commit-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            await model.loadLocalChanges()
+            model.activeSheet = .conventionalCommit
 
         default:
             break

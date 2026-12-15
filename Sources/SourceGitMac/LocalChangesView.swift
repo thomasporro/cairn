@@ -145,6 +145,15 @@ struct LocalChangesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
+                Button {
+                    model.activeSheet = .conventionalCommit
+                } label: {
+                    Image(systemName: "text.badge.checkmark")
+                        .font(.caption)
+                }
+                .buttonStyle(.borderless)
+                .help("Build conventional commit message")
+                .accessibilityLabel("Conventional Commit Builder")
                 if !model.uiState.commitTemplates.isEmpty {
                     Menu("Templates") {
                         ForEach(model.uiState.commitTemplates) { template in
