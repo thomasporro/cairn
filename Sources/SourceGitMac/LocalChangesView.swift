@@ -394,6 +394,35 @@ struct LocalChangesView: View {
                                     : [change]
                                 model.activeSheet = .stash(targets)
                             }
+                            if change.workTree != .untracked && change.index != .added {
+                                Button("Assume Unchanged") {
+                                    Task { await model.assumeUnchanged(change.path) }
+                                }
+                            }
+                            if change.workTree == .untracked {
+                                Menu("Add to .gitignore") {
+                                    Button("Ignore \"\(change.path)\"…") {
+                                        model.activeSheet = .addToIgnore(pattern: change.path)
+                                    }
+                                    let ext = (change.path as NSString).pathExtension
+                                    let dir = (change.path as NSString).deletingLastPathComponent
+                                    if !ext.isEmpty {
+                                        Button("Ignore all *.\(ext)…") {
+                                            model.activeSheet = .addToIgnore(pattern: "*.\(ext)")
+                                        }
+                                        if !dir.isEmpty {
+                                            Button("Ignore *.\(ext) in \(dir)…") {
+                                                model.activeSheet = .addToIgnore(pattern: "\(dir)/*.\(ext)")
+                                            }
+                                        }
+                                    }
+                                    if !dir.isEmpty {
+                                        Button("Ignore folder \(dir)/…") {
+                                            model.activeSheet = .addToIgnore(pattern: "\(dir)/")
+                                        }
+                                    }
+                                }
+                            }
                             Divider()
                             Button("Discard Changes…", role: .destructive) {
                                 let targets = model.selectedUnstaged.contains(change.id)

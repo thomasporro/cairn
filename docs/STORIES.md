@@ -726,7 +726,13 @@ Ref: ViewModels/AddToIgnore.cs, Commands/AssumeUnchanged.cs, ViewModels/AssumeUn
 Screens: add-to-ignore-sheet
 Acceptance:
 - [unit] Pattern written to the right .gitignore.
-Status: todo
+UX:
+- Flow: right-click an untracked file in Local Changes > Add to .gitignore > pick file/extension/folder -> Add to .gitignore sheet -> pick target (`.gitignore`, subfolder `.gitignore`, or `.git/info/exclude`) -> Return adds pattern and refreshes; right-click a tracked file > Assume Unchanged hides local edits, and Repository > Assume-Unchanged Files… lists and unmarks them
+- Surface: sheet (`AddToIgnoreSheet` and `AssumeUnchangedSheet`, 480 pt) routed through `RepoSheet`
+- States: switching target updates relative pattern; `.git/info/exclude` shows local-only caption; empty Assume-Unchanged list shows empty state
+- Words: "Add to .gitignore", "Ignore File", "Pattern", "Add", "Assume Unchanged", "Assume-Unchanged Files…", "Track Again"
+- Access: Return confirms, Escape cancels; long paths truncated in the middle with full path tooltip
+Status: done
 
 ### S-051 Patches and archives
 As the user, I save changes as a patch, apply a patch, and export an archive of a revision.

@@ -35,3 +35,5 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Reset | Move the current Branch pointer to another Commit, optionally changing staged and working files | rollback, rewind |
 | Rebase | Reapply commits from the current Branch on top of another Branch or Commit | replay, graft |
 | Hunk | One contiguous block of changed lines and surrounding context inside a Diff | chunk, block |
+| Ignore | Add a file or pattern to `.gitignore` or `.git/info/exclude` so Git stops tracking it as untracked | hide, exclude |
+| Assume Unchanged | Tell Git's index to skip checking a tracked file for local modifications until unmarked | freeze, skip worktree |
