@@ -132,44 +132,60 @@ public enum Git {
     }
 
     /// Runs `git <args>` in `repo` and returns stdout, stderr and exit code without throwing on non-zero exit.
+    /// Terminates the child git process immediately if the calling Swift `Task` is cancelled.
     public static func runCapture(_ args: [String], in repo: URL, extraEnv: [String: String] = [:]) async throws -> GitOutput {
-        try await withCheckedThrowingContinuation { cont in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let start = Date()
-                let proc = Process()
-                proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-                proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
-                proc.currentDirectoryURL = repo
-                var env = environment()
-                for (k, v) in extraEnv { env[k] = v }
-                proc.environment = env
-                let out = Pipe(), err = Pipe()
-                proc.standardOutput = out
-                proc.standardError = err
-                do { try proc.run() } catch { cont.resume(throwing: error); return }
+        let procBox = ProcessBox()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { cont in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    if procBox.isCancelled {
+                        cont.resume(throwing: CancellationError())
+                        return
+                    }
+                    let start = Date()
+                    let proc = Process()
+                    proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                    proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
+                    proc.currentDirectoryURL = repo
+                    var env = environment()
+                    for (k, v) in extraEnv { env[k] = v }
+                    proc.environment = env
+                    let out = Pipe(), err = Pipe()
+                    proc.standardOutput = out
+                    proc.standardError = err
+                    do { try proc.run() } catch { cont.resume(throwing: error); return }
+                    procBox.set(proc)
 
-                // Drain stderr on another thread so neither pipe can fill up and block git.
-                let errBox = DataBox()
-                let group = DispatchGroup()
-                group.enter()
-                DispatchQueue.global().async {
-                    errBox.data = err.fileHandleForReading.readDataToEndOfFile()
-                    group.leave()
+                    // Drain stderr on another thread so neither pipe can fill up and block git.
+                    let errBox = DataBox()
+                    let group = DispatchGroup()
+                    group.enter()
+                    DispatchQueue.global().async {
+                        errBox.data = err.fileHandleForReading.readDataToEndOfFile()
+                        group.leave()
+                    }
+                    let data = out.fileHandleForReading.readDataToEndOfFile()
+                    group.wait()
+                    proc.waitUntilExit()
+
+                    if procBox.isCancelled {
+                        cont.resume(throwing: CancellationError())
+                        return
+                    }
+
+                    let output = GitOutput(
+                        stdout: String(decoding: data, as: UTF8.self),
+                        stderr: String(decoding: errBox.data, as: UTF8.self),
+                        exitCode: proc.terminationStatus,
+                        stdoutData: data
+                    )
+                    CommandLog.shared.record(args: args, directory: repo, start: start, exitCode: output.exitCode,
+                                             stdout: output.stdout, stderr: output.stderr)
+                    cont.resume(returning: output)
                 }
-                let data = out.fileHandleForReading.readDataToEndOfFile()
-                group.wait()
-                proc.waitUntilExit()
-
-                let output = GitOutput(
-                    stdout: String(decoding: data, as: UTF8.self),
-                    stderr: String(decoding: errBox.data, as: UTF8.self),
-                    exitCode: proc.terminationStatus,
-                    stdoutData: data
-                )
-                CommandLog.shared.record(args: args, directory: repo, start: start, exitCode: output.exitCode,
-                                         stdout: output.stdout, stderr: output.stderr)
-                cont.resume(returning: output)
             }
+        } onCancel: {
+            procBox.cancel()
         }
     }
 

@@ -25,7 +25,7 @@ enum SyntaxHighlighter {
     nonisolated(unsafe) private static let hashTokens =
         /(#[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_]\w*\b)/
 
-    static func highlight(_ text: String, fileExtension: String) -> AttributedString {
+    nonisolated static func highlight(_ text: String, fileExtension: String) -> AttributedString {
         var result = AttributedString(text)
         guard text.utf8.count <= maxHighlightedBytes else { return result }
         let hash = hashCommentExtensions.contains(fileExtension.lowercased())
@@ -41,7 +41,7 @@ enum SyntaxHighlighter {
         return result
     }
 
-    private static func color(_ comment: Substring?, _ string: Substring?, _ number: Substring?, _ word: Substring?) -> Color? {
+    nonisolated private static func color(_ comment: Substring?, _ string: Substring?, _ number: Substring?, _ word: Substring?) -> Color? {
         if comment != nil { return CodeColor.comment }
         if string != nil { return CodeColor.string }
         if number != nil { return CodeColor.number }

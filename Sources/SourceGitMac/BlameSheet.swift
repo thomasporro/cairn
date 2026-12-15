@@ -98,9 +98,14 @@ struct BlameSheet: View {
     private func load() async {
         guard let url = model.url else { return }
         do {
-            data = try await Blame.load(file: path, revision: revision, ignoreWhitespace: ignoreWhitespace, in: url)
+            let loaded = try await Blame.load(file: path, revision: revision, ignoreWhitespace: ignoreWhitespace, in: url)
+            guard !Task.isCancelled else { return }
+            data = loaded
             errorMessage = nil
+        } catch is CancellationError {
+            return
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = "\(error)"
         }
     }

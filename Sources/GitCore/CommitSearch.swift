@@ -59,6 +59,12 @@ public enum CommitSearch {
         return args
     }
 
+    private static let cache = AsyncLRUCache<String, [Commit]>(capacity: 32)
+
+    public static func clearCache() async {
+        await cache.removeAll()
+    }
+
     public static func search(
         query: String,
         mode: CommitSearchMode,
@@ -68,11 +74,16 @@ public enum CommitSearch {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
 
+        let key = "\(repo.path)|\(mode.rawValue)|\(onlyCurrentBranch)|\(trimmed)"
+        if let cached = await cache.get(key) {
+            return cached
+        }
+
         if mode == .sha {
             guard let details = try? await CommitDetailCommand.load(sha: trimmed, in: repo) else {
                 return []
             }
-            return [Commit(
+            let result = [Commit(
                 sha: details.sha,
                 parents: details.parents,
                 refs: details.refs,
@@ -82,9 +93,17 @@ public enum CommitSearch {
                 subject: details.subject,
                 isCurrentHead: false
             )]
+            await cache.set(key, value: result)
+            return result
         }
 
         let out = try await Git.run(args(query: trimmed, mode: mode, onlyCurrentBranch: onlyCurrentBranch), in: repo)
-        return Log.parse(out)
+        try Task.checkCancellation()
+        let parsed = await Task.detached(priority: .userInitiated) {
+            Log.parse(out)
+        }.value
+        try Task.checkCancellation()
+        await cache.set(key, value: parsed)
+        return parsed
     }
 }

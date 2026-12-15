@@ -9,6 +9,7 @@ struct DiffView: View {
     var onWorkingCopyChanged: (() -> Void)? = nil
 
     @State private var result: DiffResult?
+    @State private var sideBySideRows: [SideBySideRow] = []
     @State private var showLoading = false
     @State private var showWhitespaceChanges = true
     @State private var allowLarge = false
@@ -179,7 +180,7 @@ struct DiffView: View {
                 ContentUnavailableView("Submodule Changed", systemImage: "shippingbox")
             } else if let textDiff = result.textDiff {
                 if sideBySide {
-                    SideBySideDiffBody(diff: textDiff)
+                    SideBySideDiffBody(diff: textDiff, rows: sideBySideRows)
                 } else {
                     UnifiedDiffBody(
                         diff: textDiff,
@@ -226,8 +227,18 @@ struct DiffView: View {
 
         loadingTask.cancel()
         guard !Task.isCancelled else { return }
+        let computedRows: [SideBySideRow]
+        if let textDiff = loaded.textDiff {
+            computedRows = await Task.detached(priority: .userInitiated) {
+                textDiff.sideBySideRows()
+            }.value
+        } else {
+            computedRows = []
+        }
+        guard !Task.isCancelled else { return }
         showLoading = false
         result = loaded
+        sideBySideRows = computedRows
         selectedLineIndices = []
         lastClickedIndex = nil
     }
@@ -463,10 +474,7 @@ private struct UnifiedDiffLineRow: View {
 
 private struct SideBySideDiffBody: View {
     let diff: TextDiff
-
-    private var rows: [SideBySideRow] {
-        diff.sideBySideRows()
-    }
+    let rows: [SideBySideRow]
 
     private var lineNumberWidth: CGFloat {
         let digits = max(3, String(diff.maxLineNumber).count)
