@@ -203,6 +203,13 @@ struct CommandPaletteView: View {
                         icon: "sparkles") { model.requestCleanup() },
             PaletteItem(id: "act:reflog", section: "Actions", title: "Reflog…", subtitle: "reflog recover",
                         icon: "clock.arrow.circlepath") { model.requestReflog() },
+            PaletteItem(
+                id: "act:graphHighlight",
+                section: "Actions",
+                title: model.isGraphHighlightingActive ? "Highlight All Commits in Graph" : "Highlight Current Branch in Graph",
+                subtitle: "graph highlight dim branch",
+                icon: "point.3.connected.trianglepath.dotted"
+            ) { model.toggleGraphHighlighting() },
         ]
         if let head = model.commits.first {
             list.append(PaletteItem(id: "act:tag", section: "Actions", title: "New Tag…", subtitle: "create tag",
