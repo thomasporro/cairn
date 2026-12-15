@@ -59,6 +59,7 @@ enum Snapshot {
         "add-to-ignore-sheet",
         "apply-sheet",
         "lfs-locks-sheet",
+        "gitflow-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -619,6 +620,11 @@ enum Snapshot {
                 LFSLock(id: "401", path: "Assets/Branding/AppIcon.psd", owner: .init(name: "Alex Rivera")),
                 LFSLock(id: "402", path: "Media/DemoRecording.mov", owner: .init(name: "Sam Chen")),
             ])
+
+        case "gitflow-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.activeSheet = .gitFlowInit
 
         default:
             break

@@ -768,7 +768,13 @@ Ref: Commands/GitFlow.cs, ViewModels/InitGitFlow.cs, ViewModels/GitFlowStart.cs,
 Screens: gitflow-sheet
 Acceptance:
 - [unit] Same args as C#.
-Status: todo
+UX:
+- Flow: Repository > Git Flow > Initialize Git Flow… configures branch names and prefixes; once initialized, Repository > Git Flow offers Start Feature/Release/Hotfix…, and right-clicking a git-flow branch offers Finish Feature/Release/Hotfix…
+- Surface: sheets (`GitFlowInitSheet`, `GitFlowStartSheet`, `GitFlowFinishSheet`, 480 pt) routed through `RepoSheet`
+- States: Initialize disabled until required branch/prefix fields are non-empty; Finish shows Rebase option for features plus Squash and Keep Branch toggles; git errors shown inline
+- Words: "Git Flow", "Initialize Git Flow…", "Start Feature…", "Start Release…", "Start Hotfix…", "Finish Feature", "Finish Release", "Finish Hotfix"
+- Access: Return confirms, Escape cancels; grouped Form labels
+Status: done
 
 ### S-054 Custom actions
 As the user, I define shell commands with placeholders and run them on the repo, a branch or a commit.

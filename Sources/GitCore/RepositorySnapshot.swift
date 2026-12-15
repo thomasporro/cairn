@@ -15,6 +15,7 @@ public struct RepositorySnapshot: Sendable {
     public var worktrees: [Worktree]
     public var inProgress: InProgressState?
     public var isLFSEnabled: Bool
+    public var gitFlow: GitFlowConfig
 
     public init(
         branches: [Branch] = [],
@@ -28,7 +29,8 @@ public struct RepositorySnapshot: Sendable {
         submodules: [Submodule] = [],
         worktrees: [Worktree] = [],
         inProgress: InProgressState? = nil,
-        isLFSEnabled: Bool = false
+        isLFSEnabled: Bool = false,
+        gitFlow: GitFlowConfig = .empty
     ) {
         self.branches = branches
         self.remotes = remotes
@@ -42,6 +44,7 @@ public struct RepositorySnapshot: Sendable {
         self.worktrees = worktrees
         self.inProgress = inProgress
         self.isLFSEnabled = isLFSEnabled
+        self.gitFlow = gitFlow
     }
 
     /// Loads all repository sections concurrently and parses them into one value.
@@ -63,6 +66,7 @@ public struct RepositorySnapshot: Sendable {
         async let rulesOut = IssueTracker.loadRules(in: repo)
         async let submodulesOut = Submodules.load(in: repo)
         async let worktreesOut = Worktrees.load(in: repo)
+        async let gitFlowOut = GitFlowCommand.loadConfig(in: repo)
 
         let (branchText, remoteText, loadedTags, loadedStashes, logText, statusText) = try await (
             branchesOut,
@@ -75,6 +79,7 @@ public struct RepositorySnapshot: Sendable {
         let loadedRules = await rulesOut
         let loadedSubmodules = await submodulesOut
         let loadedWorktrees = await worktreesOut
+        let loadedGitFlow = await gitFlowOut
 
         let commits = Log.parse(logText)
         let commitGraph = CommitGraph.generate(commits: commits)
@@ -95,7 +100,8 @@ public struct RepositorySnapshot: Sendable {
             submodules: loadedSubmodules,
             worktrees: linkedWorktrees,
             inProgress: InProgressCommand.detect(in: repo),
-            isLFSEnabled: LFSCommand.isEnabled(in: repo)
+            isLFSEnabled: LFSCommand.isEnabled(in: repo),
+            gitFlow: loadedGitFlow
         )
     }
 }
