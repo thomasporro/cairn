@@ -647,8 +647,25 @@ private struct CommitHistoryRow: View {
                 RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
                     .fill(Surface.searchMatchFill)
                     .padding(.horizontal, Space.xs)
+            } else if commit.isCurrentHead {
+                RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
+                    .fill(Surface.headRowFill)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
+                            .strokeBorder(Surface.headRowBorder, lineWidth: 1)
+                    }
+                    .padding(.horizontal, Space.xs)
             } else {
                 rowBackground
+            }
+        }
+        .overlay(alignment: .leading) {
+            if commit.isCurrentHead {
+                Capsule()
+                    .fill(RefBadgePalette.headFill)
+                    .frame(width: Layout.headRowIndicatorWidth)
+                    .padding(.vertical, Space.xs)
+                    .padding(.leading, Space.xs)
             }
         }
         .accessibilityElement(children: .combine)
