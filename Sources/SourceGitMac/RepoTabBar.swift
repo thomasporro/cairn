@@ -96,12 +96,16 @@ struct RepoTabBarAccessory: NSViewRepresentable {
     func updateNSView(_ attacher: WindowAttacher, context: Context) {
         // RepoTabBar observes the launcher itself; only visibility is driven from here.
         attacher.launcher = launcher
+        if let window = attacher.window, launcher.mainWindow !== window {
+            attacher.attach(to: window)
+        }
         context.coordinator.isHidden = launcher.pages.count < 2
     }
 
     final class WindowAttacher: NSView {
         weak var controller: NSTitlebarAccessoryViewController?
         weak var launcher: LauncherModel?
+        private weak var observedWindow: NSWindow?
 
         deinit {
             NotificationCenter.default.removeObserver(self)
@@ -109,24 +113,23 @@ struct RepoTabBarAccessory: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            attach(to: window)
+        }
+
+        func attach(to window: NSWindow?) {
             NotificationCenter.default.removeObserver(self)
+            observedWindow = window
             guard let window else { return }
             if let controller, !window.titlebarAccessoryViewControllers.contains(controller) {
                 window.addTitlebarAccessoryViewController(controller)
             }
             launcher?.mainWindow = window
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(windowKeyStateChanged),
-                name: NSWindow.didBecomeKeyNotification,
-                object: window
-            )
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(windowKeyStateChanged),
-                name: NSWindow.didResignKeyNotification,
-                object: window
-            )
+            let nc = NotificationCenter.default
+            nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didBecomeKeyNotification, object: window)
+            nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didResignKeyNotification, object: window)
+            nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didEndSheetNotification, object: window)
+            nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSApplication.didBecomeActiveNotification, object: NSApp)
+            launcher?.updateMainWindowKeyState()
         }
 
         @objc private func windowKeyStateChanged() {

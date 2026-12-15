@@ -22,7 +22,13 @@ public enum CommitSearchMode: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum CommitSearch {
-    public static func args(query: String, mode: CommitSearchMode, onlyCurrentBranch: Bool) -> [String] {
+    public static func args(
+        query: String,
+        mode: CommitSearchMode,
+        onlyCurrentBranch: Bool,
+        caseSensitive: Bool = false,
+        useRegex: Bool = false
+    ) -> [String] {
         var args = [
             "log",
             "-1000",
@@ -38,19 +44,30 @@ public enum CommitSearch {
 
         switch mode {
         case .author:
-            args.append("-i")
+            if !caseSensitive { args.append("-i") }
+            if useRegex { args.append("--extended-regexp") } else { args.append("--fixed-strings") }
             args.append("--author=\(query)")
         case .message:
-            let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-            for word in words where !word.isEmpty {
-                args.append("--grep=\(word)")
+            if useRegex {
+                args.append("--extended-regexp")
+                args.append("--grep=\(query)")
+            } else {
+                args.append("--fixed-strings")
+                let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+                for word in words where !word.isEmpty {
+                    args.append("--grep=\(word)")
+                }
+                args.append("--all-match")
             }
-            args.append("--all-match")
-            args.append("-i")
+            if !caseSensitive { args.append("-i") }
         case .path:
             args.append("--")
             args.append(query)
         case .content:
+            if !caseSensitive { args.append("-i") }
+            if useRegex {
+                args.append("--extended-regexp")
+            }
             args.append("-G\(query)")
         case .sha:
             return CommitDetailCommand.singleCommitArgs(for: query)
@@ -69,12 +86,14 @@ public enum CommitSearch {
         query: String,
         mode: CommitSearchMode,
         onlyCurrentBranch: Bool,
+        caseSensitive: Bool = false,
+        useRegex: Bool = false,
         in repo: URL
     ) async throws -> [Commit] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
 
-        let key = "\(repo.path)|\(mode.rawValue)|\(onlyCurrentBranch)|\(trimmed)"
+        let key = "\(repo.path)|\(mode.rawValue)|\(onlyCurrentBranch)|\(caseSensitive)|\(useRegex)|\(trimmed)"
         if let cached = await cache.get(key) {
             return cached
         }
@@ -97,7 +116,16 @@ public enum CommitSearch {
             return result
         }
 
-        let out = try await Git.run(args(query: trimmed, mode: mode, onlyCurrentBranch: onlyCurrentBranch), in: repo)
+        let out = try await Git.run(
+            args(
+                query: trimmed,
+                mode: mode,
+                onlyCurrentBranch: onlyCurrentBranch,
+                caseSensitive: caseSensitive,
+                useRegex: useRegex
+            ),
+            in: repo
+        )
         try Task.checkCancellation()
         let parsed = await Task.detached(priority: .userInitiated) {
             Log.parse(out)

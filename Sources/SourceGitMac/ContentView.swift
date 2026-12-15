@@ -88,6 +88,7 @@ struct ContentView: View {
         if model.url == nil {
             WelcomeView(
                 model: model,
+                focusFilterToken: launcher.focusWelcomeFilterToken,
                 onOpenRepository: { entry in
                     launcher.open(entry.url)
                 },
@@ -119,6 +120,7 @@ struct ContentView: View {
                             target: model.activeLocalDiffTarget,
                             repoURL: model.url,
                             sideBySide: $model.diffSideBySide,
+                            findModel: model,
                             onWorkingCopyChanged: {
                                 Task { await model.loadLocalChanges() }
                             }
@@ -130,7 +132,7 @@ struct ContentView: View {
                 HSplitView {
                     StashesView(model: model)
                         .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
-                    DiffView(target: model.activeStashDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide)
+                    DiffView(target: model.activeStashDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide, findModel: model)
                         .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
                 }
             } else if historyVerticalSplit {
@@ -225,6 +227,18 @@ struct ContentView: View {
                 }
                 .disabled(model.url == nil || model.localChanges.isEmpty)
                 .help("Stash local changes (⌘⇧S)")
+            }
+            ToolbarSpacer(.fixed)
+            ToolbarItemGroup {
+                Button("Search", systemImage: "magnifyingglass") {
+                    launcher.requestFind()
+                }
+                .disabled(model.url == nil)
+                .help("Search in the current view (⌘F)")
+                Button("Command Palette", systemImage: "command") {
+                    launcher.requestCommandPalette()
+                }
+                .help("Open Command Palette (⌘K)")
             }
             ToolbarSpacer(.fixed)
             ToolbarItemGroup {

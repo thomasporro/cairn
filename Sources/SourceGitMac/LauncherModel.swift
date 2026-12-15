@@ -58,6 +58,8 @@ final class LauncherModel {
     }
     /// True while the main repository window (not Settings or a sheet) is key.
     private(set) var isMainWindowKey = false
+    /// Bumped when ⌘F is pressed on the Welcome page so its repository filter takes focus.
+    var focusWelcomeFilterToken = 0
 
     var active: RepoModel { pages[activeIndex] }
 
@@ -82,6 +84,7 @@ final class LauncherModel {
         let nextKey: Bool
         if let mainWindow {
             nextKey = NSApp.keyWindow === mainWindow
+                || (NSApp.keyWindow == nil && mainWindow.isVisible && mainWindow.attachedSheet == nil)
         } else {
             nextKey = false
         }
@@ -93,16 +96,21 @@ final class LauncherModel {
 
     /// Active repository model for menu commands, or `nil` when Settings or another window is key.
     var activeRepoForMenuCommand: RepoModel? {
-        guard let key = NSApp.keyWindow else { return nil }
-        if let mainWindow {
-            guard key === mainWindow else { return nil }
-        } else {
-            guard !key.isSheet,
-                  key.identifier?.rawValue.localizedCaseInsensitiveContains("settings") != true else {
-                return nil
+        if let key = NSApp.keyWindow {
+            if let mainWindow {
+                guard key === mainWindow else { return nil }
+            } else {
+                guard !key.isSheet,
+                      key.identifier?.rawValue.localizedCaseInsensitiveContains("settings") != true else {
+                    return nil
+                }
             }
+            return active
         }
-        return active
+        if let mainWindow, mainWindow.isVisible, mainWindow.attachedSheet == nil {
+            return active
+        }
+        return nil
     }
 
     func requestOpenRepository() {
@@ -115,8 +123,22 @@ final class LauncherModel {
     }
 
     func requestCommandPalette() {
+        if case .palette = sheet {
+            sheet = nil
+            return
+        }
         guard let repo = activeRepoForMenuCommand, repo.activeSheet == nil else { return }
         sheet = .palette
+    }
+
+    /// Routes ⌘F / toolbar Search to the active view's search or filter bar.
+    func requestFind() {
+        guard let repo = activeRepoForMenuCommand, repo.activeSheet == nil else { return }
+        if repo.url == nil {
+            focusWelcomeFilterToken += 1
+        } else {
+            repo.requestFind()
+        }
     }
 
     func requestConfigureWorkspaces() {

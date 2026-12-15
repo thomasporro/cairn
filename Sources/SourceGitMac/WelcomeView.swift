@@ -4,12 +4,14 @@ import SwiftUI
 
 struct WelcomeView: View {
     let model: RepoModel
+    var focusFilterToken: Int = 0
     let onOpenRepository: (RepositoryEntry) -> Void
     let onPickRepository: () -> Void
     let onClone: () -> Void
 
     @State private var selectedID: String?
     @State private var searchText = ""
+    @FocusState private var filterFocused: Bool
     @State private var collapsed: Set<String> = []
     @State private var prompt: NamePrompt?
     @State private var promptText = ""
@@ -70,6 +72,17 @@ struct WelcomeView: View {
                     HStack(spacing: Space.sm) {
                         TextField("Filter repositories…", text: $searchText)
                             .textFieldStyle(.roundedBorder)
+                            .focused($filterFocused)
+                            .onChange(of: focusFilterToken) { _, _ in
+                                filterFocused = true
+                            }
+                            .onExitCommand {
+                                if !searchText.isEmpty {
+                                    searchText = ""
+                                } else {
+                                    filterFocused = false
+                                }
+                            }
                         Menu {
                             Button("New Group…") { ask(.newGroup(parent: nil)) }
                             Button("Scan Folder for Repositories…", action: scanFolder)

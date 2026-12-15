@@ -5,12 +5,25 @@ struct LocalChangesView: View {
     @Bindable var model: RepoModel
 
     private enum FocusList {
+        case filter
         case unstaged
         case staged
         case commitMessage
     }
 
     @FocusState private var focusedList: FocusList?
+
+    private var isFiltering: Bool {
+        !model.localChangesFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var filteredUnstaged: [LocalChange] {
+        SearchFilters.filterLocalChanges(model.unstaged, query: model.localChangesFilter)
+    }
+
+    private var filteredStaged: [LocalChange] {
+        SearchFilters.filterLocalChanges(model.staged, query: model.localChangesFilter)
+    }
     @State private var isTargetingUnstaged = false
     @State private var isTargetingStaged = false
     @AppStorage("localChangesViewMode") private var changesViewMode: FileChangeViewMode = .list
@@ -95,10 +108,14 @@ struct LocalChangesView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                localChangesFilterBar
+                Divider()
                 VSplitView {
                     sectionList(
-                        title: "Unstaged (\(model.unstaged.count))",
-                        changes: model.unstaged,
+                        title: isFiltering
+                            ? "Unstaged (\(filteredUnstaged.count)/\(model.unstaged.count))"
+                            : "Unstaged (\(model.unstaged.count))",
+                        changes: filteredUnstaged,
                         isStaged: false,
                         selection: Binding(
                             get: { model.selectedUnstaged },
@@ -110,8 +127,10 @@ struct LocalChangesView: View {
                     .frame(minHeight: Layout.sectionListMinHeight)
 
                     sectionList(
-                        title: "Staged (\(model.staged.count))",
-                        changes: model.staged,
+                        title: isFiltering
+                            ? "Staged (\(filteredStaged.count)/\(model.staged.count))"
+                            : "Staged (\(model.staged.count))",
+                        changes: filteredStaged,
                         isStaged: true,
                         selection: Binding(
                             get: { model.selectedStaged },
@@ -130,6 +149,9 @@ struct LocalChangesView: View {
         .onChange(of: model.focusCommitMessageToken) { _, _ in
             focusedList = .commitMessage
         }
+        .onChange(of: model.focusLocalChangesFilterToken) { _, _ in
+            focusedList = .filter
+        }
         .confirmationDialog("No Staged Changes", isPresented: $model.showConfirmEmptyCommit) {
             Button("Stage All and Commit") {
                 Task { await model.performCommit(stageAllFirst: true) }
@@ -138,6 +160,41 @@ struct LocalChangesView: View {
         } message: {
             Text("There are no staged changes to commit.")
         }
+    }
+
+    private var localChangesFilterBar: some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("Filter files…", text: $model.localChangesFilter)
+                .textFieldStyle(.plain)
+                .font(.callout)
+                .focused($focusedList, equals: .filter)
+                .accessibilityLabel("Filter local changes")
+                .onExitCommand {
+                    if !model.localChangesFilter.isEmpty {
+                        model.localChangesFilter = ""
+                    } else {
+                        focusedList = nil
+                    }
+                }
+            if !model.localChangesFilter.isEmpty {
+                Button {
+                    model.localChangesFilter = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear file filter")
+                .accessibilityLabel("Clear file filter")
+            }
+        }
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, Space.xs)
+        .background(.bar)
     }
 
     private var signingTooltip: String {

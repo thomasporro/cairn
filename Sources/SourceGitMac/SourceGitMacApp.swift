@@ -238,7 +238,22 @@ private struct AppMenuCommands: Commands {
             .keyboardShortcut("p", modifiers: [.command, .option])
             .disabled(!isMainWindowKey)
         }
-        CommandMenu("View") {
+        CommandGroup(after: .textEditing) {
+            Divider()
+            Button("Find…") { launcher.requestFind() }
+                .keyboardShortcut("f", modifiers: [.command])
+                .disabled(!isMainWindowKey)
+            Button("Find Next") { launcher.activeRepoForMenuCommand?.requestFindNext() }
+                .keyboardShortcut("g", modifiers: [.command])
+                .disabled(!canActOnRepo || !activeRepo.isFindingInDiff)
+            Button("Find Previous") { launcher.activeRepoForMenuCommand?.requestFindPrevious() }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .disabled(!canActOnRepo || !activeRepo.isFindingInDiff)
+            Button("Find in Diff…") { launcher.activeRepoForMenuCommand?.requestFindInDiff() }
+                .keyboardShortcut("f", modifiers: [.command, .option, .shift])
+                .disabled(!canActOnRepo)
+        }
+        CommandGroup(before: .sidebar) {
             Button("Command Palette…") { launcher.requestCommandPalette() }
                 .keyboardShortcut("k", modifiers: [.command])
                 .disabled(!isMainWindowKey)
@@ -268,12 +283,17 @@ private struct AppMenuCommands: Commands {
             Button("Search Commits…") { launcher.activeRepoForMenuCommand?.requestSearchCommits() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(!canActOnRepo)
+            Button("Filter Sidebar…") { launcher.activeRepoForMenuCommand?.requestFocusSidebarFilter() }
+                .keyboardShortcut("f", modifiers: [.command, .option])
+                .disabled(!canActOnRepo)
             Button("Go to Parent Commit") { launcher.activeRepoForMenuCommand?.selectParentCommit() }
                 .keyboardShortcut(.downArrow, modifiers: [.option])
                 .disabled(!canActOnRepo)
             Button("Go to Child Commit") { launcher.activeRepoForMenuCommand?.selectChildCommit() }
                 .keyboardShortcut(.upArrow, modifiers: [.option])
                 .disabled(!canActOnRepo)
+
+            Divider()
         }
         CommandMenu("Repository") {
             Button("Fetch…") { launcher.activeRepoForMenuCommand?.requestFetch() }

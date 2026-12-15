@@ -51,3 +51,5 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Command Line Tool | The bundled `sgit` executable that opens a Repository or folder in SourceGit from Terminal via `sourcegit://` | shell helper, launcher script |
 | Quick Look | macOS preview panel (`Space`) for inspecting a working-tree file in Local Changes or a historical blob in Commit Files | file viewer, pop-out preview |
 | Open in SourceGit | Finder Services menu action that opens a selected folder (or a file's parent folder) as a Repository tab in SourceGit | send to SourceGit, open folder |
+| Command Palette | Quick-jump sheet (`⌘K`) for running actions, switching tabs or workspaces, checking out branches, and opening files or repositories | quick open, launcher modal |
+| Find in Diff | Inline search bar inside the Diff viewer (`⌘F` / `⌘G` / `⌘⇧G`) that highlights and steps through matching lines | diff search, grep diff |

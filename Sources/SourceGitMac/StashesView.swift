@@ -3,6 +3,7 @@ import SwiftUI
 
 struct StashesView: View {
     @Bindable var model: RepoModel
+    @FocusState private var filterFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,6 +44,17 @@ struct StashesView: View {
                 TextField("Filter stashes", text: $model.stashSearchFilter)
                     .textFieldStyle(.plain)
                     .font(.callout)
+                    .focused($filterFocused)
+                    .onChange(of: model.focusStashesFilterToken) { _, _ in
+                        filterFocused = true
+                    }
+                    .onExitCommand {
+                        if !model.stashSearchFilter.isEmpty {
+                            model.stashSearchFilter = ""
+                        } else {
+                            filterFocused = false
+                        }
+                    }
                 if !model.stashSearchFilter.isEmpty {
                     Button {
                         model.stashSearchFilter = ""
