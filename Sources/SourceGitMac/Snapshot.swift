@@ -64,6 +64,7 @@ enum Snapshot {
         "statistics-sheet",
         "bisect-banner",
         "conventional-commit-sheet",
+        "reflog-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -662,6 +663,11 @@ enum Snapshot {
             model.sidebarSelection = .localChanges
             await model.loadLocalChanges()
             model.activeSheet = .conventionalCommit
+
+        case "reflog-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.activeSheet = .reflog
 
         default:
             break

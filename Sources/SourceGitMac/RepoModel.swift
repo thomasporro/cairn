@@ -933,6 +933,11 @@ final class RepoModel {
         activeSheet = .commandLog
     }
 
+    func requestReflog() {
+        guard url != nil else { return }
+        activeSheet = .reflog
+    }
+
     func requestCleanup() {
         guard url != nil else { return }
         activeSheet = .cleanup

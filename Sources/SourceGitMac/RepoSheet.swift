@@ -51,6 +51,7 @@ enum RepoSheet: Identifiable {
     case executeCustomAction(CustomAction, CustomActionContext)
     case statistics
     case conventionalCommit
+    case reflog
 
     var id: String {
         switch self {
@@ -101,6 +102,7 @@ enum RepoSheet: Identifiable {
         case .executeCustomAction(let action, _): "executeCustomAction:\(action.id.uuidString)"
         case .statistics: "statistics"
         case .conventionalCommit: "conventionalCommit"
+        case .reflog: "reflog"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
@@ -210,6 +212,8 @@ struct RepoSheetContent: View {
             StatisticsSheet(model: model, onDismiss: dismiss)
         case .conventionalCommit:
             ConventionalCommitSheet(model: model, onDismiss: dismiss)
+        case .reflog:
+            ReflogSheet(model: model, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .blame(let path, let revision):

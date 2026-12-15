@@ -5,12 +5,14 @@ enum BranchBase: Identifiable, Hashable {
     case branch(Branch)
     case commit(Commit)
     case tag(name: String, sha: String)
+    case revision(label: String, sha: String)
 
     var id: String {
         switch self {
         case .branch(let b): "branch:\(b.ref)"
         case .commit(let c): "commit:\(c.sha)"
         case .tag(let name, _): "tag:\(name)"
+        case .revision(_, let sha): "revision:\(sha)"
         }
     }
 
@@ -19,6 +21,7 @@ enum BranchBase: Identifiable, Hashable {
         case .branch(let b): b.ref
         case .commit(let c): c.sha
         case .tag(_, let sha): sha
+        case .revision(_, let sha): sha
         }
     }
 
@@ -27,6 +30,7 @@ enum BranchBase: Identifiable, Hashable {
         case .branch: "arrow.triangle.branch"
         case .commit: "circle.fill"
         case .tag: "tag"
+        case .revision: "clock.arrow.circlepath"
         }
     }
 
@@ -35,6 +39,7 @@ enum BranchBase: Identifiable, Hashable {
         case .branch(let b): b.name
         case .commit(let c): "\(c.shortSHA) \(c.subject)"
         case .tag(let name, _): name
+        case .revision(let label, _): label
         }
     }
 }
