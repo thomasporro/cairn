@@ -141,6 +141,24 @@ struct CommandPaletteView: View {
             }
         }
 
+        for workspace in launcher.workspaces where workspace.id != launcher.activeWorkspaceID {
+            let subtitle = "\(workspace.repos.count) \(workspace.repos.count == 1 ? "tab" : "tabs")"
+            if PaletteFilter.matches(filter, workspace.name, "workspace") {
+                items.append(PaletteItem(id: "ws:\(workspace.id.uuidString)", section: "Workspaces",
+                                         title: "Switch to \(workspace.name)", subtitle: subtitle,
+                                         icon: "squares.leading.rectangle") {
+                    launcher.switchWorkspace(to: workspace.id)
+                })
+            }
+        }
+        if PaletteFilter.matches(filter, "Configure Workspaces…", "workspace tabs") {
+            items.append(PaletteItem(id: "ws:configure", section: "Workspaces",
+                                     title: "Configure Workspaces…", subtitle: "workspace",
+                                     icon: "slider.horizontal.3") {
+                launcher.requestConfigureWorkspaces()
+            })
+        }
+
         let openPaths = Set(launcher.pages.compactMap { $0.url?.path })
         for entry in model.recentRepositories where !openPaths.contains(entry.path) && entry.exists {
             if PaletteFilter.matches(filter, entry.name, entry.path) {

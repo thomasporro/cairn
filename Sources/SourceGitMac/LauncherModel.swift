@@ -2,9 +2,11 @@ import AppKit
 import Foundation
 import GitCore
 import Observation
+import SwiftUI
 
 enum LauncherSheet: Identifiable {
     case palette
+    case workspaces
     /// `start` begins cloning right away (snapshot mode shows live output).
     case clone(url: String = "", start: Bool = false)
     /// The folder is not inside a repository; offer `git init` (C# `ViewModels/Init.cs`).
@@ -14,6 +16,7 @@ enum LauncherSheet: Identifiable {
     var id: String {
         switch self {
         case .palette: "palette"
+        case .workspaces: "workspaces"
         case .clone: "clone"
         case .initRepo(let url, _): "init:\(url.path)"
         case .trustRepo(let url, _, _): "trust:\(url.path)"
@@ -28,6 +31,9 @@ final class LauncherModel {
     private(set) var pages: [RepoModel]
     private(set) var activeIndex: Int
     private let sessionStore: TabSessionStore
+    private let workspaceStore: WorkspaceStore
+    private(set) var workspaces: [Workspace]
+    private(set) var activeWorkspaceID: UUID
     /// App-level sheet over the main window (works on the welcome page too).
     var sheet: LauncherSheet?
     /// Drives the folder picker for Open Repository… from menus, toolbar, or welcome page.
@@ -42,6 +48,23 @@ final class LauncherModel {
     private(set) var isMainWindowKey = false
 
     var active: RepoModel { pages[activeIndex] }
+
+    var activeWorkspace: Workspace {
+        workspaces.first { $0.id == activeWorkspaceID } ?? workspaces[0]
+    }
+
+    var activeWorkspaceTint: Color? {
+        let colorID = activeWorkspace.color
+        guard colorID != "system" else { return nil }
+        return Theme.all.first { $0.id == colorID }?.tint
+    }
+
+    func accentColor(for workspace: Workspace) -> Color {
+        if let theme = Theme.all.first(where: { $0.id == workspace.color }), theme.id != "system" {
+            return theme.accent
+        }
+        return Palette.accent
+    }
 
     func updateMainWindowKeyState() {
         guard let mainWindow else {
@@ -79,11 +102,28 @@ final class LauncherModel {
         sheet = .palette
     }
 
-    init(sessionStore: TabSessionStore? = nil, restore: Bool = true) {
+    func requestConfigureWorkspaces() {
+        guard let repo = activeRepoForMenuCommand, repo.activeSheet == nil else { return }
+        sheet = .workspaces
+    }
+
+    init(
+        sessionStore: TabSessionStore? = nil,
+        workspaceStore: WorkspaceStore? = nil,
+        restore: Bool = true
+    ) {
         let store = sessionStore ?? Self.defaultSessionStore()
+        let wsStore = workspaceStore ?? WorkspaceStore()
         self.sessionStore = store
+        self.workspaceStore = wsStore
+
+        let isSnapshot = ProcessInfo.processInfo.environment["APP_SNAPSHOT"] != nil
+        let wsState = restore && !isSnapshot ? wsStore.load() : WorkspaceState()
+        self.workspaces = wsState.workspaces
+        self.activeWorkspaceID = wsState.activeWorkspaceID
+
         // Snapshot runs start from one clean tab so captures are deterministic.
-        let session = restore && ProcessInfo.processInfo.environment["APP_SNAPSHOT"] == nil ? store.load() : TabSession()
+        let session = restore && !isSnapshot ? store.load() : TabSession()
         var restored: [RepoModel] = []
         for path in session.paths {
             let page = RepoModel()
@@ -185,7 +225,101 @@ final class LauncherModel {
     func selectNext() { select((activeIndex + 1) % pages.count) }
     func selectPrevious() { select((activeIndex - 1 + pages.count) % pages.count) }
 
+    // MARK: - Workspaces
+
+    /// Saves the current workspace's tabs, switches to `id`, and restores its saved tabs.
+    func switchWorkspace(to id: UUID) {
+        guard id != activeWorkspaceID,
+              let targetIndex = workspaces.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        syncCurrentTabsIntoActiveWorkspace()
+
+        for page in pages {
+            page.closeRepository()
+        }
+
+        activeWorkspaceID = id
+        let target = workspaces[targetIndex]
+        let validPaths = target.repos.filter { RepositoryEntry(path: $0).exists }
+
+        if validPaths.isEmpty {
+            pages = [attach(RepoModel())]
+            activeIndex = 0
+        } else {
+            var restored: [RepoModel] = []
+            for path in validPaths {
+                let page = attach(RepoModel())
+                page.openRepository(URL(fileURLWithPath: path))
+                restored.append(page)
+            }
+            pages = restored
+            if let activeRepo = target.activeRepo,
+               let idx = validPaths.firstIndex(of: activeRepo) {
+                activeIndex = idx
+            } else {
+                activeIndex = 0
+            }
+        }
+        save()
+    }
+
+    @discardableResult
+    func createWorkspace(name: String? = nil, color: String = "blue") -> Workspace {
+        let baseName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = (baseName?.isEmpty == false) ? baseName! : "Workspace \(workspaces.count + 1)"
+        let workspace = Workspace(name: resolvedName, color: color)
+        workspaces.append(workspace)
+        saveWorkspaces()
+        return workspace
+    }
+
+    func renameWorkspace(id: UUID, name: String) {
+        guard let idx = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        workspaces[idx].name = name
+        saveWorkspaces()
+    }
+
+    func recolorWorkspace(id: UUID, color: String) {
+        guard let idx = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        workspaces[idx].color = color
+        saveWorkspaces()
+    }
+
+    func moveWorkspace(id: UUID, delta: Int) {
+        guard let idx = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        let dest = idx + delta
+        guard workspaces.indices.contains(dest) else { return }
+        let item = workspaces.remove(at: idx)
+        workspaces.insert(item, at: dest)
+        saveWorkspaces()
+    }
+
+    func deleteWorkspace(id: UUID) {
+        guard id != activeWorkspaceID, workspaces.count > 1 else { return }
+        workspaces.removeAll { $0.id == id }
+        saveWorkspaces()
+    }
+
+    func replaceWorkspacesForSnapshot(_ items: [Workspace], activeID: UUID) {
+        guard !items.isEmpty else { return }
+        workspaces = items
+        activeWorkspaceID = items.contains(where: { $0.id == activeID }) ? activeID : items[0].id
+    }
+
+    private func syncCurrentTabsIntoActiveWorkspace() {
+        guard let idx = workspaces.firstIndex(where: { $0.id == activeWorkspaceID }) else { return }
+        workspaces[idx].repos = pages.compactMap { $0.url?.path }
+        workspaces[idx].activeRepo = active.url?.path
+    }
+
+    private func saveWorkspaces() {
+        try? workspaceStore.save(WorkspaceState(workspaces: workspaces, activeWorkspaceID: activeWorkspaceID))
+    }
+
     private func save() {
+        syncCurrentTabsIntoActiveWorkspace()
+        saveWorkspaces()
         try? sessionStore.save(TabSession(paths: pages.map { $0.url?.path }, activeIndex: activeIndex))
     }
 }

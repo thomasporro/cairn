@@ -10,6 +10,7 @@ struct LauncherView: View {
     var body: some View {
         ContentView(model: launcher.active, launcher: launcher)
             .id(launcher.active.id)
+            .tint(launcher.activeWorkspaceTint)
             .background(RepoTabBarAccessory(launcher: launcher))
             .overlay {
                 if isDroppingFolder {
@@ -48,6 +49,7 @@ struct LauncherView: View {
         }) { sheet in
             switch sheet {
             case .palette: CommandPaletteView(launcher: launcher)
+            case .workspaces: WorkspaceSheet(launcher: launcher)
             case .clone(let url, let start): CloneSheet(launcher: launcher, url: url, startImmediately: start)
             case .initRepo(let url, let reason): InitSheet(launcher: launcher, folder: url, reason: reason)
             case .trustRepo(let url, let safeDirectory, let reason):
@@ -145,6 +147,33 @@ struct ContentView: View {
                     .help("Show Welcome Page")
                 Button("Open Repository…", systemImage: "folder") { launcher.requestOpenRepository() }
                     .help("Open Repository… (⌘L)")
+                Menu {
+                    ForEach(launcher.workspaces) { workspace in
+                        Button {
+                            launcher.switchWorkspace(to: workspace.id)
+                        } label: {
+                            if workspace.id == launcher.activeWorkspaceID {
+                                Label(workspace.name, systemImage: "checkmark")
+                            } else {
+                                Text(workspace.name)
+                            }
+                        }
+                    }
+                    Divider()
+                    Button("Configure Workspaces…") {
+                        launcher.requestConfigureWorkspaces()
+                    }
+                } label: {
+                    HStack(spacing: Space.xs) {
+                        Circle()
+                            .fill(launcher.accentColor(for: launcher.activeWorkspace))
+                            .frame(width: Space.sm, height: Space.sm)
+                        Text(launcher.activeWorkspace.name)
+                            .lineLimit(1)
+                    }
+                }
+                .help("Switch workspace or configure workspaces (⌘⌥P)")
+                .accessibilityLabel("Workspace: \(launcher.activeWorkspace.name)")
             }
             ToolbarSpacer(.fixed)
             ToolbarItemGroup {

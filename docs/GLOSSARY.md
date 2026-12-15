@@ -47,3 +47,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Conventional Commit | A structured Commit message following `type(scope)!: description` with optional body, breaking change, and issue footer | structured commit, semantic commit |
 | Reflog | The local log of HEAD movements (`HEAD@{n}`) used to inspect and recover lost commits or branches | reference log, undo log |
 | Signature | A cryptographic GPG, SSH, or X.509 signature on a Commit verifying the signer and key validity | GPG badge, verification tag |
+| Workspace | A named set of open Repository tabs with its own accent color that can be switched and restored as a group | tab group, session, profile |

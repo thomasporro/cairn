@@ -66,6 +66,7 @@ enum Snapshot {
         "bisect-banner",
         "conventional-commit-sheet",
         "reflog-sheet",
+        "workspaces-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -688,6 +689,31 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             model.activeSheet = .reflog
+
+        case "workspaces-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            if let launcher = launcherForSnapshot {
+                let work = Workspace(
+                    name: "Work",
+                    color: "blue",
+                    repos: [seedRepoURL?.path ?? "/tmp/SourceGit-seed-repo", SeedData.conflictRepoURL.path],
+                    activeRepo: seedRepoURL?.path
+                )
+                let oss = Workspace(
+                    name: "Open Source",
+                    color: "mint",
+                    repos: ["/Users/demo/Projects/swift-nio"],
+                    activeRepo: "/Users/demo/Projects/swift-nio"
+                )
+                let experiments = Workspace(
+                    name: "Experiments",
+                    color: "orange",
+                    repos: []
+                )
+                launcher.replaceWorkspacesForSnapshot([work, oss, experiments], activeID: work.id)
+                launcher.sheet = .workspaces
+            }
 
         default:
             break
