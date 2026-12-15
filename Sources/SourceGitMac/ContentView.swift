@@ -10,14 +10,12 @@ struct LauncherView: View {
         ContentView(model: launcher.active, launcher: launcher)
             .id(launcher.active.id)
             .background(RepoTabBarAccessory(launcher: launcher))
-        .focusedSceneValue(\.closeTabAction) { launcher.closeActive() }
-        .focusedSceneValue(\.commandPaletteAction) {
-            if launcher.active.activeSheet == nil { launcher.sheet = .palette }
-        }
-        .focusedSceneValue(\.cloneAction) {
-            if launcher.active.activeSheet == nil { launcher.sheet = .clone() }
-        }
-        .sheet(item: Bindable(launcher).sheet, onDismiss: {
+            .fileImporter(isPresented: Bindable(launcher).isImportingRepository, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result {
+                    Task { await launcher.openOrInit(url) }
+                }
+            }
+            .sheet(item: Bindable(launcher).sheet, onDismiss: {
             let action = launcher.pendingPaletteAction
             launcher.pendingPaletteAction = nil
             action?()
@@ -36,7 +34,6 @@ extension RepoModel: Identifiable {}
 struct ContentView: View {
     @Bindable var model: RepoModel
     var launcher: LauncherModel
-    @State private var importing = false
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -47,13 +44,6 @@ struct ContentView: View {
                 minHeight: Layout.windowMinHeight,
                 idealHeight: Layout.windowDefaultHeight
             )
-            .modifier(ViewCommandsBridge(model: model, importing: $importing))
-            .modifier(RepoCommandsBridge(model: model))
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
-                if case .success(let url) = result {
-                    Task { await launcher.openOrInit(url) }
-                }
-            }
             .task(id: model.historyKey) { await model.reload() }
             .task(id: model.selectedCommit) { await model.loadFiles() }
             .onAppear {
@@ -70,7 +60,7 @@ struct ContentView: View {
                     launcher.open(entry.url)
                 },
                 onPickRepository: {
-                    importing = true
+                    launcher.requestOpenRepository()
                 },
                 onClone: {
                     launcher.sheet = .clone()
@@ -125,7 +115,7 @@ struct ContentView: View {
             ToolbarItemGroup {
                 Button("Repositories", systemImage: "house") { launcher.showWelcome() }
                     .help("Show Welcome Page")
-                Button("Open Repository…", systemImage: "folder") { importing = true }
+                Button("Open Repository…", systemImage: "folder") { launcher.requestOpenRepository() }
                     .help("Open Repository… (⌘L)")
             }
             ToolbarSpacer(.fixed)
@@ -182,75 +172,5 @@ struct ContentView: View {
         .sheet(item: $model.activeSheet) { sheet in
             RepoSheetContent(sheet: sheet, model: model)
         }
-    }
-}
-
-private struct ViewCommandsBridge: ViewModifier {
-    var model: RepoModel
-    @Binding var importing: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .focusedSceneValue(\.openRepositoryAction) {
-                importing = true
-            }
-            .focusedSceneValue(\.showLocalChangesAction) {
-                if model.url != nil { model.sidebarSelection = .localChanges }
-            }
-            .focusedSceneValue(\.showHistoryAction) {
-                if model.url != nil { model.sidebarSelection = .allBranches }
-            }
-            .focusedSceneValue(\.showStashesAction) {
-                if model.url != nil { model.sidebarSelection = .stashes }
-            }
-            .focusedSceneValue(\.focusCommitMessageAction) {
-                if model.url != nil {
-                    model.sidebarSelection = .localChanges
-                    model.focusCommitMessageToken += 1
-                }
-            }
-            .focusedSceneValue(\.searchCommitsAction) {
-                if model.url != nil {
-                    model.openCommitSearch()
-                }
-            }
-    }
-}
-
-private struct RepoCommandsBridge: ViewModifier {
-    var model: RepoModel
-
-    func body(content: Content) -> some View {
-        content
-            .focusedSceneValue(\.fetchAction) {
-                if model.url != nil, !model.remotes.isEmpty {
-                    model.activeSheet = .fetch
-                }
-            }
-            .focusedSceneValue(\.pullAction) {
-                if model.url != nil, !model.remotes.isEmpty, model.currentBranch != nil {
-                    model.activeSheet = .pull
-                }
-            }
-            .focusedSceneValue(\.pushAction) {
-                if model.url != nil, !model.remotes.isEmpty, !model.branches.filter({ !$0.isRemote }).isEmpty {
-                    model.activeSheet = .push
-                }
-            }
-            .focusedSceneValue(\.newBranchAction) {
-                if model.url != nil {
-                    model.requestCreateBranchFromHead()
-                }
-            }
-            .focusedSceneValue(\.addRemoteAction) {
-                if model.url != nil {
-                    model.activeSheet = .addRemote
-                }
-            }
-            .focusedSceneValue(\.stashAction) {
-                if model.url != nil, !model.localChanges.isEmpty {
-                    model.activeSheet = .stash(nil)
-                }
-            }
     }
 }

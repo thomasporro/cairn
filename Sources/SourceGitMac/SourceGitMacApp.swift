@@ -3,143 +3,6 @@ import Foundation
 import GitCore
 import SwiftUI
 
-struct OpenRepositoryActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct ShowLocalChangesActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct ShowHistoryActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct ShowStashesActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct FocusCommitMessageActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct FetchActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct PullActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct PushActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct NewBranchActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct SearchCommitsActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct AddRemoteActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct StashActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct CloseTabActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct CommandPaletteActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct CloneActionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-extension FocusedValues {
-    var openRepositoryAction: (() -> Void)? {
-        get { self[OpenRepositoryActionKey.self] }
-        set { self[OpenRepositoryActionKey.self] = newValue }
-    }
-
-    var showLocalChangesAction: (() -> Void)? {
-        get { self[ShowLocalChangesActionKey.self] }
-        set { self[ShowLocalChangesActionKey.self] = newValue }
-    }
-
-    var showHistoryAction: (() -> Void)? {
-        get { self[ShowHistoryActionKey.self] }
-        set { self[ShowHistoryActionKey.self] = newValue }
-    }
-
-    var showStashesAction: (() -> Void)? {
-        get { self[ShowStashesActionKey.self] }
-        set { self[ShowStashesActionKey.self] = newValue }
-    }
-
-    var focusCommitMessageAction: (() -> Void)? {
-        get { self[FocusCommitMessageActionKey.self] }
-        set { self[FocusCommitMessageActionKey.self] = newValue }
-    }
-
-    var fetchAction: (() -> Void)? {
-        get { self[FetchActionKey.self] }
-        set { self[FetchActionKey.self] = newValue }
-    }
-
-    var pullAction: (() -> Void)? {
-        get { self[PullActionKey.self] }
-        set { self[PullActionKey.self] = newValue }
-    }
-
-    var pushAction: (() -> Void)? {
-        get { self[PushActionKey.self] }
-        set { self[PushActionKey.self] = newValue }
-    }
-
-    var newBranchAction: (() -> Void)? {
-        get { self[NewBranchActionKey.self] }
-        set { self[NewBranchActionKey.self] = newValue }
-    }
-
-    var searchCommitsAction: (() -> Void)? {
-        get { self[SearchCommitsActionKey.self] }
-        set { self[SearchCommitsActionKey.self] = newValue }
-    }
-
-    var addRemoteAction: (() -> Void)? {
-        get { self[AddRemoteActionKey.self] }
-        set { self[AddRemoteActionKey.self] = newValue }
-    }
-
-    var cloneAction: (() -> Void)? {
-        get { self[CloneActionKey.self] }
-        set { self[CloneActionKey.self] = newValue }
-    }
-
-    var commandPaletteAction: (() -> Void)? {
-        get { self[CommandPaletteActionKey.self] }
-        set { self[CommandPaletteActionKey.self] = newValue }
-    }
-
-    var closeTabAction: (() -> Void)? {
-        get { self[CloseTabActionKey.self] }
-        set { self[CloseTabActionKey.self] = newValue }
-    }
-
-    var stashAction: (() -> Void)? {
-        get { self[StashActionKey.self] }
-        set { self[StashActionKey.self] = newValue }
-    }
-}
-
 @main
 enum SourceGitLauncher {
     @MainActor
@@ -170,21 +33,8 @@ struct SourceGitMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var launcher = LauncherModel()
 
-    @FocusedValue(\.openRepositoryAction) private var openRepositoryAction
-    @FocusedValue(\.showLocalChangesAction) private var showLocalChangesAction
-    @FocusedValue(\.showHistoryAction) private var showHistoryAction
-    @FocusedValue(\.showStashesAction) private var showStashesAction
-    @FocusedValue(\.focusCommitMessageAction) private var focusCommitMessageAction
-    @FocusedValue(\.fetchAction) private var fetchAction
-    @FocusedValue(\.pullAction) private var pullAction
-    @FocusedValue(\.pushAction) private var pushAction
-    @FocusedValue(\.newBranchAction) private var newBranchAction
-    @FocusedValue(\.searchCommitsAction) private var searchCommitsAction
-    @FocusedValue(\.addRemoteAction) private var addRemoteAction
-    @FocusedValue(\.stashAction) private var stashAction
-    @FocusedValue(\.closeTabAction) private var closeTabAction
-    @FocusedValue(\.commandPaletteAction) private var commandPaletteAction
-    @FocusedValue(\.cloneAction) private var cloneAction
+    private var activeRepo: RepoModel { launcher.active }
+    private var canActOnRepo: Bool { launcher.isMainWindowKey && activeRepo.url != nil }
 
     var body: some Scene {
         Window("SourceGit", id: "main") {
@@ -203,107 +53,156 @@ struct SourceGitMacApp: App {
             ToolbarCommands()
             CommandGroup(after: .newItem) {
                 Button("Open Repository…") {
-                    openRepositoryAction?()
+                    if launcher.activeRepoForMenuCommand != nil {
+                        launcher.requestOpenRepository()
+                    }
                 }
                 .keyboardShortcut("l", modifiers: [.command])
+                .disabled(!launcher.isMainWindowKey)
                 Button("Clone Repository…") {
-                    cloneAction?()
+                    launcher.requestClone()
                 }
                 .keyboardShortcut("r", modifiers: [.command])
+                .disabled(!launcher.isMainWindowKey)
             }
             CommandGroup(before: .newItem) {
-                Button("New Tab") { launcher.newTab() }
-                    .keyboardShortcut("t", modifiers: [.command])
+                Button("New Tab") {
+                    if launcher.activeRepoForMenuCommand != nil {
+                        launcher.newTab()
+                    }
+                }
+                .keyboardShortcut("t", modifiers: [.command])
+                .disabled(!launcher.isMainWindowKey)
             }
             CommandGroup(replacing: .saveItem) {
                 Button("Close Tab") {
-                    if let closeTabAction { closeTabAction() } else { NSApp.keyWindow?.performClose(nil) }
+                    if launcher.activeRepoForMenuCommand != nil {
+                        launcher.closeActive()
+                    } else {
+                        NSApp.keyWindow?.performClose(nil)
+                    }
                 }
                 .keyboardShortcut("w", modifiers: [.command])
             }
             CommandGroup(after: .windowArrangement) {
-                Button("Show Previous Tab") { launcher.selectPrevious() }
-                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-                Button("Show Next Tab") { launcher.selectNext() }
-                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                Button("Show Previous Tab") {
+                    if launcher.activeRepoForMenuCommand != nil {
+                        launcher.selectPrevious()
+                    }
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                .disabled(!launcher.isMainWindowKey)
+                Button("Show Next Tab") {
+                    if launcher.activeRepoForMenuCommand != nil {
+                        launcher.selectNext()
+                    }
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                .disabled(!launcher.isMainWindowKey)
             }
             CommandMenu("View") {
-                Button("Command Palette…") { commandPaletteAction?() }
+                Button("Command Palette…") { launcher.requestCommandPalette() }
                     .keyboardShortcut("k", modifiers: [.command])
-                Button("Repository Commands…") { commandPaletteAction?() }
+                    .disabled(!launcher.isMainWindowKey)
+                Button("Repository Commands…") { launcher.requestCommandPalette() }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
-                Button("Switch Tab…") { commandPaletteAction?() }
+                    .disabled(!launcher.isMainWindowKey)
+                Button("Switch Tab…") { launcher.requestCommandPalette() }
                     .keyboardShortcut("p", modifiers: [.command])
+                    .disabled(!launcher.isMainWindowKey)
 
                 Divider()
 
-                Button("History") { showHistoryAction?() }
+                Button("History") { launcher.activeRepoForMenuCommand?.showPage(.allBranches) }
                     .keyboardShortcut("1", modifiers: [.command])
-                Button("Local Changes") { showLocalChangesAction?() }
+                    .disabled(!canActOnRepo)
+                Button("Local Changes") { launcher.activeRepoForMenuCommand?.showPage(.localChanges) }
                     .keyboardShortcut("2", modifiers: [.command])
-                Button("Stashes") { showStashesAction?() }
+                    .disabled(!canActOnRepo)
+                Button("Stashes") { launcher.activeRepoForMenuCommand?.showPage(.stashes) }
                     .keyboardShortcut("3", modifiers: [.command])
+                    .disabled(!canActOnRepo)
 
                 Divider()
 
-                Button("Focus Commit Message") { focusCommitMessageAction?() }
-                Button("Search Commits…") { searchCommitsAction?() }
+                Button("Focus Commit Message") { launcher.activeRepoForMenuCommand?.requestFocusCommitMessage() }
+                    .disabled(!canActOnRepo)
+                Button("Search Commits…") { launcher.activeRepoForMenuCommand?.requestSearchCommits() }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
-                Button("Go to Parent Commit") { launcher.active.selectParentCommit() }
+                    .disabled(!canActOnRepo)
+                Button("Go to Parent Commit") { launcher.activeRepoForMenuCommand?.selectParentCommit() }
                     .keyboardShortcut(.downArrow, modifiers: [.option])
-                Button("Go to Child Commit") { launcher.active.selectChildCommit() }
+                    .disabled(!canActOnRepo)
+                Button("Go to Child Commit") { launcher.activeRepoForMenuCommand?.selectChildCommit() }
                     .keyboardShortcut(.upArrow, modifiers: [.option])
+                    .disabled(!canActOnRepo)
             }
             CommandMenu("Repository") {
-                Button("Fetch…") { fetchAction?() }
+                Button("Fetch…") { launcher.activeRepoForMenuCommand?.requestFetch() }
                     .keyboardShortcut(.downArrow, modifiers: [.command])
-                Button("Pull…") { pullAction?() }
+                    .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
+                Button("Pull…") { launcher.activeRepoForMenuCommand?.requestPull() }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .shift])
-                Button("Push…") { pushAction?() }
+                    .disabled(!canActOnRepo || activeRepo.remotes.isEmpty || activeRepo.currentBranch == nil)
+                Button("Push…") { launcher.activeRepoForMenuCommand?.requestPush() }
                     .keyboardShortcut(.upArrow, modifiers: [.command, .shift])
+                    .disabled(!canActOnRepo || activeRepo.remotes.isEmpty || !activeRepo.hasLocalBranches)
 
                 Divider()
 
                 Button("Commit with Auto-Stage") {
-                    Task { await launcher.active.commitFromShortcut(autoStage: true, push: false) }
+                    if let repo = launcher.activeRepoForMenuCommand {
+                        Task { await repo.commitFromShortcut(autoStage: true, push: false) }
+                    }
                 }
                 .keyboardShortcut(.return, modifiers: [.command, .shift])
+                .disabled(!canActOnRepo)
                 Button("Commit and Push") {
-                    Task { await launcher.active.commitFromShortcut(autoStage: false, push: true) }
+                    if let repo = launcher.activeRepoForMenuCommand {
+                        Task { await repo.commitFromShortcut(autoStage: false, push: true) }
+                    }
                 }
                 .keyboardShortcut(.return, modifiers: [.command, .option])
+                .disabled(!canActOnRepo)
 
                 Divider()
 
-                Button("New Branch…") { newBranchAction?() }
+                Button("New Branch…") { launcher.activeRepoForMenuCommand?.requestNewBranch() }
                     .keyboardShortcut("b", modifiers: [.command])
-                Button("Add Remote…") { addRemoteAction?() }
-                Button("Stash Changes…") { stashAction?() }
+                    .disabled(!canActOnRepo)
+                Button("Add Remote…") { launcher.activeRepoForMenuCommand?.requestAddRemote() }
+                    .disabled(!canActOnRepo)
+                Button("Stash Changes…") { launcher.activeRepoForMenuCommand?.requestStash() }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .disabled(!canActOnRepo || activeRepo.localChanges.isEmpty)
 
                 Divider()
 
-                Button("Repository Settings…") { launcher.active.activeSheet = .repositorySettings }
-                    .disabled(launcher.active.url == nil)
-                Button("Command Log") { launcher.active.activeSheet = .commandLog }
-                    .disabled(launcher.active.url == nil)
+                Button("Repository Settings…") { launcher.activeRepoForMenuCommand?.requestRepositorySettings() }
+                    .disabled(!canActOnRepo)
+                Button("Command Log") { launcher.activeRepoForMenuCommand?.requestCommandLog() }
+                    .disabled(!canActOnRepo)
                 Button("Reveal in Finder") {
-                    if let url = launcher.active.url { NSWorkspace.shared.open(url) }
+                    if let url = launcher.activeRepoForMenuCommand?.url { NSWorkspace.shared.open(url) }
                 }
                 .keyboardShortcut("e", modifiers: [.command])
+                .disabled(!canActOnRepo)
                 Button("Open in Terminal") {
-                    if let url = launcher.active.url { AppSettings.shared.openInTerminal(url) }
+                    if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInTerminal(url) }
                 }
                 .keyboardShortcut("`", modifiers: [.control])
-                .disabled(launcher.active.url == nil)
+                .disabled(!canActOnRepo)
                 Button(AppSettings.shared.value.editor.isEmpty ? "Open in Editor" : "Open in \(AppSettings.shared.value.editor)") {
-                    if let url = launcher.active.url { AppSettings.shared.openInEditor(url) }
+                    if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInEditor(url) }
                 }
-                .disabled(launcher.active.url == nil || AppSettings.shared.value.editor.isEmpty)
+                .disabled(!canActOnRepo || AppSettings.shared.value.editor.isEmpty)
                 Button("Reload") {
-                    Task { await launcher.active.reload() }
+                    if let repo = launcher.activeRepoForMenuCommand {
+                        Task { await repo.reload() }
+                    }
                 }
                 .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), modifiers: [])
+                .disabled(!canActOnRepo)
             }
         }
 

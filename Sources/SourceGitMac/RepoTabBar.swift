@@ -89,22 +89,48 @@ struct RepoTabBarAccessory: NSViewRepresentable {
     func makeNSView(context: Context) -> WindowAttacher {
         let attacher = WindowAttacher()
         attacher.controller = context.coordinator
+        attacher.launcher = launcher
         return attacher
     }
 
     func updateNSView(_ attacher: WindowAttacher, context: Context) {
         // RepoTabBar observes the launcher itself; only visibility is driven from here.
+        attacher.launcher = launcher
         context.coordinator.isHidden = launcher.pages.count < 2
     }
 
     final class WindowAttacher: NSView {
         weak var controller: NSTitlebarAccessoryViewController?
+        weak var launcher: LauncherModel?
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window, let controller,
-                  !window.titlebarAccessoryViewControllers.contains(controller) else { return }
-            window.addTitlebarAccessoryViewController(controller)
+            NotificationCenter.default.removeObserver(self)
+            guard let window else { return }
+            if let controller, !window.titlebarAccessoryViewControllers.contains(controller) {
+                window.addTitlebarAccessoryViewController(controller)
+            }
+            launcher?.mainWindow = window
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(windowKeyStateChanged),
+                name: NSWindow.didBecomeKeyNotification,
+                object: window
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(windowKeyStateChanged),
+                name: NSWindow.didResignKeyNotification,
+                object: window
+            )
+        }
+
+        @objc private func windowKeyStateChanged() {
+            launcher?.updateMainWindowKeyState()
         }
     }
 }
