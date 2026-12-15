@@ -187,7 +187,7 @@ struct RevisionFilePreview: View {
         return UTType(filenameExtension: ext)?.conforms(to: .image) ?? false
     }
 
-    static func format(_ bytes: Int) -> String {
+    nonisolated static func format(_ bytes: Int) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 

@@ -297,7 +297,7 @@ struct SourceGitMacApp: App {
                 Button("Open in Terminal") {
                     if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInTerminal(url) }
                 }
-                .keyboardShortcut("`", modifiers: [.control])
+                .keyboardShortcut(KeyboardShortcut("`", modifiers: [.control], localization: .custom))
                 .disabled(!canActOnRepo)
                 Button(AppSettings.shared.value.editor.isEmpty ? "Open in Editor" : "Open in \(AppSettings.shared.value.editor)") {
                     if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInEditor(url) }

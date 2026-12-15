@@ -311,8 +311,8 @@ struct LocalChangesView: View {
                     }
                     .buttonStyle(.borderless)
                     .disabled(model.unstaged.isEmpty || model.isStaging)
-                    .keyboardShortcut("s", modifiers: [.command, .shift])
-                    .help("Stage all changes (⌘⇧S)")
+                    .keyboardShortcut("s", modifiers: [.command, .option])
+                    .help("Stage all changes (⌘⌥S)")
                     .accessibilityLabel("Stage All")
                 }
             }
