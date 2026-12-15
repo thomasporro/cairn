@@ -260,6 +260,14 @@ extension RepoModel {
         }
     }
 
+    /// Primary hosting service context for this repository (prefers `origin`, then first recognized remote).
+    var primaryHostingContext: GitHostingContext? {
+        if let origin = remotes.first(where: { $0.name == "origin" }), let ctx = origin.hostingContext {
+            return ctx
+        }
+        return remotes.compactMap(\.hostingContext).first
+    }
+
     func pullRequestURL(for branch: Branch) -> URL? {
         if let pair = branch.remoteAndBranch,
            let remote = remotes.first(where: { $0.name == pair.remote })
