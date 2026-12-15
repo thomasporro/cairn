@@ -36,6 +36,7 @@ enum Snapshot {
         "history-filtered",
         "history-search",
         "commit-detail",
+        "commit-detail-signed",
         "working-copy",
         "working-copy-conflict",
         "stashes",
@@ -458,6 +459,25 @@ enum Snapshot {
                 model.selectedCommit = firstCommit.id
                 await model.loadFiles()
             }
+
+        case "commit-detail-signed":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
+            model.diffSideBySide = false
+            await model.reload()
+            if let firstCommit = model.commits.first {
+                model.selectedCommit = firstCommit.id
+                await model.loadFiles()
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+            model.selectedCommitSignature = CommitSignature(
+                status: .good,
+                signer: "Alex Rivera <alex@example.com>",
+                key: "4AEE18F83AFDEB23",
+                trustLevel: "ultimate",
+                format: .gpg
+            )
 
         case "working-copy":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

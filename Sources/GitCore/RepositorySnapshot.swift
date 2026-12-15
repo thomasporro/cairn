@@ -18,6 +18,7 @@ public struct RepositorySnapshot: Sendable {
     public var isLFSEnabled: Bool
     public var gitFlow: GitFlowConfig
     public var bisectState: BisectState?
+    public var signingConfig: CommitSigningConfig
 
     public init(
         branches: [Branch] = [],
@@ -34,7 +35,8 @@ public struct RepositorySnapshot: Sendable {
         inProgress: InProgressState? = nil,
         isLFSEnabled: Bool = false,
         gitFlow: GitFlowConfig = .empty,
-        bisectState: BisectState? = nil
+        bisectState: BisectState? = nil,
+        signingConfig: CommitSigningConfig = .disabled
     ) {
         self.branches = branches
         self.remotes = remotes
@@ -51,6 +53,7 @@ public struct RepositorySnapshot: Sendable {
         self.isLFSEnabled = isLFSEnabled
         self.gitFlow = gitFlow
         self.bisectState = bisectState
+        self.signingConfig = signingConfig
     }
 
     /// Loads all repository sections concurrently and parses them off the main actor into one value.
@@ -74,6 +77,7 @@ public struct RepositorySnapshot: Sendable {
         async let submodulesOut = Submodules.load(in: repo)
         async let worktreesOut = Worktrees.load(in: repo)
         async let gitFlowOut = GitFlowCommand.loadConfig(in: repo)
+        async let signingConfigOut = CommitSignatureCommand.loadSigningConfig(in: repo)
 
         let (branchText, remoteText, loadedTags, loadedStashes, logText, statusText) = try await (
             branchesOut,
@@ -87,6 +91,7 @@ public struct RepositorySnapshot: Sendable {
         let loadedSubmodules = await submodulesOut
         let loadedWorktrees = await worktreesOut
         let loadedGitFlow = await gitFlowOut
+        let loadedSigningConfig = await signingConfigOut
 
         // Parse git output, build the branch tree, and compute commit graph layout off the main actor.
         return await Task.detached(priority: .userInitiated) {
@@ -116,7 +121,8 @@ public struct RepositorySnapshot: Sendable {
                 inProgress: detectedInProgress,
                 isLFSEnabled: LFSCommand.isEnabled(in: repo),
                 gitFlow: loadedGitFlow,
-                bisectState: BisectCommand.detect(in: repo)
+                bisectState: BisectCommand.detect(in: repo),
+                signingConfig: loadedSigningConfig
             )
         }.value
     }
