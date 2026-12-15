@@ -54,10 +54,14 @@ public enum CommitSearch {
             } else {
                 args.append("--fixed-strings")
                 let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-                for word in words where !word.isEmpty {
-                    args.append("--grep=\(word)")
+                if words.isEmpty {
+                    args.append("--grep=\(query)")
+                } else {
+                    for word in words {
+                        args.append("--grep=\(word)")
+                    }
+                    args.append("--all-match")
                 }
-                args.append("--all-match")
             }
             if !caseSensitive { args.append("-i") }
         case .path:
@@ -99,19 +103,21 @@ public enum CommitSearch {
         }
 
         if mode == .sha {
-            guard let details = try? await CommitDetailCommand.load(sha: trimmed, in: repo) else {
+            // Mirror SourceGit `IsCommitSHA.cs` + `QuerySingleCommit.cs`:
+            // verify the object is a commit, then parse a single `git show` with `Log.parse`
+            // so `isCurrentHead` and refs are populated accurately in one show invocation.
+            let objType = (try? await Git.run(["cat-file", "-t", trimmed], in: repo))?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard objType == "commit" else {
                 return []
             }
-            let result = [Commit(
-                sha: details.sha,
-                parents: details.parents,
-                refs: details.refs,
-                author: details.authorName,
-                email: details.authorEmail,
-                date: details.authorDate,
-                subject: details.subject,
-                isCurrentHead: false
-            )]
+            guard let out = try? await Git.run(
+                ["show", "--no-show-signature", "--decorate=full", "--format=\(Log.format)", "-s", "\(trimmed)^{commit}"],
+                in: repo
+            ) else {
+                return []
+            }
+            let result = Log.parse(out)
             await cache.set(key, value: result)
             return result
         }

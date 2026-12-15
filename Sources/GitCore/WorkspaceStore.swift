@@ -8,19 +8,42 @@ public struct Workspace: Identifiable, Codable, Hashable, Sendable {
     public var color: String
     public var repos: [String]
     public var activeRepo: String?
+    /// Whether this workspace restores its saved tabs on startup (mirrors C# `Workspace.RestoreOnStartup`).
+    public var restoreOnStartup: Bool
+    /// Optional per-workspace default clone directory (mirrors C# `Workspace.DefaultCloneDir`).
+    public var defaultCloneDir: String
 
     public init(
         id: UUID = UUID(),
         name: String,
         color: String = "system",
         repos: [String] = [],
-        activeRepo: String? = nil
+        activeRepo: String? = nil,
+        restoreOnStartup: Bool = true,
+        defaultCloneDir: String = ""
     ) {
         self.id = id
         self.name = name
         self.color = color
         self.repos = repos
         self.activeRepo = activeRepo
+        self.restoreOnStartup = restoreOnStartup
+        self.defaultCloneDir = defaultCloneDir
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, color, repos, activeRepo, restoreOnStartup, defaultCloneDir
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.name = try container.decode(String.self, forKey: .name)
+        self.color = try container.decodeIfPresent(String.self, forKey: .color) ?? "system"
+        self.repos = try container.decodeIfPresent([String].self, forKey: .repos) ?? []
+        self.activeRepo = try container.decodeIfPresent(String.self, forKey: .activeRepo)
+        self.restoreOnStartup = try container.decodeIfPresent(Bool.self, forKey: .restoreOnStartup) ?? true
+        self.defaultCloneDir = try container.decodeIfPresent(String.self, forKey: .defaultCloneDir) ?? ""
     }
 }
 
@@ -35,11 +58,17 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             self.workspaces = [fallback]
             self.activeWorkspaceID = fallback.id
         } else {
-            self.workspaces = workspaces
-            if let activeWorkspaceID, workspaces.contains(where: { $0.id == activeWorkspaceID }) {
+            self.workspaces = workspaces.map { ws in
+                var normalized = ws
+                if let active = normalized.activeRepo, !normalized.repos.contains(active) {
+                    normalized.activeRepo = normalized.repos.first
+                }
+                return normalized
+            }
+            if let activeWorkspaceID, self.workspaces.contains(where: { $0.id == activeWorkspaceID }) {
                 self.activeWorkspaceID = activeWorkspaceID
             } else {
-                self.activeWorkspaceID = workspaces[0].id
+                self.activeWorkspaceID = self.workspaces[0].id
             }
         }
     }

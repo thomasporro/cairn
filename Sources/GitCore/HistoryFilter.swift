@@ -76,20 +76,24 @@ public struct HistoryFilter: Identifiable, Codable, Hashable, Sendable {
             switch filter.type {
             case .localBranch:
                 let short = filter.pattern.hasPrefix("refs/heads/") ? String(filter.pattern.dropFirst(11)) : filter.pattern
+                let fullRef = "refs/heads/\(short)"
                 excludedBranches.append("--exclude=\(short)")
-                excludedBranches.append("--decorate-refs-exclude=\(filter.pattern)")
+                excludedBranches.append("--decorate-refs-exclude=\(fullRef)")
             case .localBranchFolder:
                 let short = filter.pattern.hasPrefix("refs/heads/") ? String(filter.pattern.dropFirst(11)) : filter.pattern
+                let fullRef = "refs/heads/\(short)"
                 excludedBranches.append("--exclude=\(short)/*")
-                excludedBranches.append("--decorate-refs-exclude=\(filter.pattern)/*")
+                excludedBranches.append("--decorate-refs-exclude=\(fullRef)/*")
             case .remoteBranch:
                 let short = filter.pattern.hasPrefix("refs/remotes/") ? String(filter.pattern.dropFirst(13)) : filter.pattern
+                let fullRef = "refs/remotes/\(short)"
                 excludedRemotes.append("--exclude=\(short)")
-                excludedRemotes.append("--decorate-refs-exclude=\(filter.pattern)")
+                excludedRemotes.append("--decorate-refs-exclude=\(fullRef)")
             case .remoteBranchFolder:
                 let short = filter.pattern.hasPrefix("refs/remotes/") ? String(filter.pattern.dropFirst(13)) : filter.pattern
+                let fullRef = "refs/remotes/\(short)"
                 excludedRemotes.append("--exclude=\(short)/*")
-                excludedRemotes.append("--decorate-refs-exclude=\(filter.pattern)/*")
+                excludedRemotes.append("--decorate-refs-exclude=\(fullRef)/*")
             case .tag:
                 excludedTags.append("--exclude=\(filter.pattern)")
                 excludedTags.append("--decorate-refs-exclude=refs/tags/\(filter.pattern)")
