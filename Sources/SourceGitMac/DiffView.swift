@@ -10,6 +10,7 @@ struct DiffView: View {
 
     @State private var result: DiffResult?
     @State private var sideBySideRows: [SideBySideRow] = []
+    @State private var highlightedLines: [Int: AttributedString] = [:]
     @State private var showLoading = false
     @State private var showWhitespaceChanges = true
     @State private var allowLarge = false
@@ -180,10 +181,11 @@ struct DiffView: View {
                 ContentUnavailableView("Submodule Changed", systemImage: "shippingbox")
             } else if let textDiff = result.textDiff {
                 if sideBySide {
-                    SideBySideDiffBody(diff: textDiff, rows: sideBySideRows)
+                    SideBySideDiffBody(diff: textDiff, rows: sideBySideRows, highlightedLines: highlightedLines)
                 } else {
                     UnifiedDiffBody(
                         diff: textDiff,
+                        highlightedLines: highlightedLines,
                         patchContext: localPatchContext,
                         selectedLineIndices: $selectedLineIndices,
                         lastClickedIndex: $lastClickedIndex,
@@ -228,17 +230,24 @@ struct DiffView: View {
         loadingTask.cancel()
         guard !Task.isCancelled else { return }
         let computedRows: [SideBySideRow]
+        let computedHighlights: [Int: AttributedString]
         if let textDiff = loaded.textDiff {
-            computedRows = await Task.detached(priority: .userInitiated) {
-                textDiff.sideBySideRows()
+            let filePath = target.path
+            (computedRows, computedHighlights) = await Task.detached(priority: .userInitiated) {
+                let rows = textDiff.sideBySideRows()
+                let spans = WordDiff.computeSpans(for: textDiff)
+                let highlights = SyntaxHighlighter.highlightDiff(textDiff, path: filePath, inlineSpans: spans)
+                return (rows, highlights)
             }.value
         } else {
             computedRows = []
+            computedHighlights = [:]
         }
         guard !Task.isCancelled else { return }
         showLoading = false
         result = loaded
         sideBySideRows = computedRows
+        highlightedLines = computedHighlights
         selectedLineIndices = []
         lastClickedIndex = nil
     }
@@ -289,6 +298,7 @@ struct DiffView: View {
 
 private struct UnifiedDiffBody: View {
     let diff: TextDiff
+    let highlightedLines: [Int: AttributedString]
     let patchContext: (change: LocalChange, isStaged: Bool)?
     @Binding var selectedLineIndices: Set<Int>
     @Binding var lastClickedIndex: Int?
@@ -314,6 +324,7 @@ private struct UnifiedDiffBody: View {
                         let isSelectable = patchContext != nil && (line.type == .added || line.type == .deleted)
                         UnifiedDiffLineRow(
                             line: line,
+                            highlightedContent: highlightedLines[line.id],
                             lineNumberWidth: lineNumberWidth,
                             isSelected: selectedLineIndices.contains(index),
                             isSelectable: isSelectable,
@@ -365,6 +376,7 @@ private struct UnifiedDiffBody: View {
 
 private struct UnifiedDiffLineRow: View {
     let line: TextDiffLine
+    let highlightedContent: AttributedString?
     let lineNumberWidth: CGFloat
     let isSelected: Bool
     let isSelectable: Bool
@@ -398,10 +410,21 @@ private struct UnifiedDiffLineRow: View {
                 .frame(width: Layout.diffGutterWidth, alignment: .center)
                 .foregroundStyle(gutterColor)
 
-            Text(line.content.isEmpty ? " " : line.content)
-                .foregroundStyle(line.type == .indicator ? .secondary : .primary)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+            if line.type == .indicator {
+                Text(line.content.isEmpty ? " " : line.content)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            } else if let highlightedContent {
+                Text(highlightedContent)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            } else {
+                Text(line.content.isEmpty ? " " : line.content)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
 
             if line.noNewLineEndOfFile {
                 Text("⏎ No newline at end of file")
@@ -475,6 +498,7 @@ private struct UnifiedDiffLineRow: View {
 private struct SideBySideDiffBody: View {
     let diff: TextDiff
     let rows: [SideBySideRow]
+    let highlightedLines: [Int: AttributedString]
 
     private var lineNumberWidth: CGFloat {
         let digits = max(3, String(diff.maxLineNumber).count)
@@ -523,9 +547,15 @@ private struct SideBySideDiffBody: View {
                 .frame(width: Layout.diffGutterWidth, alignment: .center)
                 .foregroundStyle(gutterColor(for: line?.type))
 
-            Text((line?.content).flatMap { $0.isEmpty ? " " : $0 } ?? " ")
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if let line, let highlighted = highlightedLines[line.id] {
+                Text(highlighted)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                Text((line?.content).flatMap { $0.isEmpty ? " " : $0 } ?? " ")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
 
             if line?.noNewLineEndOfFile == true {
                 Text("⏎")

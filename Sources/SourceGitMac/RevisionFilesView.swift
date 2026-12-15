@@ -404,9 +404,9 @@ struct RevisionFilePreview: View {
             } else if RevisionFiles.isBinary(data) {
                 content = .binary(bytes: data.count)
             } else {
-                let ext = (node.path as NSString).pathExtension
+                let filePath = node.path
                 let highlighted = await Task.detached(priority: .userInitiated) {
-                    SyntaxHighlighter.highlight(String(decoding: data, as: UTF8.self), fileExtension: ext)
+                    SyntaxHighlighter.highlight(String(decoding: data, as: UTF8.self), path: filePath)
                 }.value
                 guard !Task.isCancelled else { return }
                 await Self.textPreviewCache.set(cacheKey, value: highlighted)
