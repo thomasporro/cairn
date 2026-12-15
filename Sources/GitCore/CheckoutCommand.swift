@@ -103,4 +103,20 @@ public enum CheckoutCommand {
             _ = try await Git.run(["stash", "pop", "stash@{0}"], in: repo)
         }
     }
+
+    public static func detachedArgs(revision: String) -> [String] {
+        ["checkout", "--detach", "--progress", revision]
+    }
+
+    public static func checkoutDetached(_ revision: String, in repo: URL) async throws {
+        _ = try await Git.run(detachedArgs(revision: revision), in: repo)
+    }
+
+    public static func fileArgs(revision: String, path: String) -> [String] {
+        ["checkout", revision, "--", path]
+    }
+
+    public static func checkoutFile(_ path: String, at revision: String, in repo: URL) async throws {
+        _ = try await Git.run(fileArgs(revision: revision, path: path), in: repo)
+    }
 }

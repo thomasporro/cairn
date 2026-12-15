@@ -255,6 +255,11 @@ struct CommitDetailView: View {
                 }
                 .tag(f.id)
                 .contextMenu {
+                    if model.fileExistsOnDisk(f.path) {
+                        Button("Open File") { model.openFile(f.path) }
+                        Button("Show in Finder") { model.revealFile(f.path) }
+                        Divider()
+                    }
                     if f.status != "D", let sha = model.selectedCommit {
                         Button("Blame") { model.activeSheet = .blame(path: f.path, revision: sha) }
                     }
@@ -262,6 +267,17 @@ struct CommitDetailView: View {
                     let folder = (f.path as NSString).deletingLastPathComponent
                     if !folder.isEmpty {
                         Button("Folder History") { model.activeSheet = .fileHistory(path: folder, isDirectory: true) }
+                    }
+                    if f.status != "D", let sha = model.selectedCommit {
+                        Divider()
+                        Button("Checkout This Revision") {
+                            Task { await model.checkoutFile(f.path, at: sha) }
+                        }
+                    }
+                    Divider()
+                    Button("Copy Relative Path") { model.copyToPasteboard(f.path) }
+                    if let full = model.fileURL(for: f.path) {
+                        Button("Copy Full Path") { model.copyToPasteboard(full.path) }
                     }
                 }
             }
