@@ -107,7 +107,8 @@ struct ContentView: View {
         NavigationSplitView {
             SidebarView(model: model)
         } detail: {
-            if model.sidebarSelection == .localChanges {
+            Group {
+                if model.sidebarSelection == .localChanges {
                 HSplitView {
                     LocalChangesView(model: model)
                         .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
@@ -162,127 +163,88 @@ struct ContentView: View {
                         .frame(minWidth: Layout.detailMin, idealWidth: Layout.detailIdeal, maxWidth: .infinity)
                 }
             }
+            }
+            .toolbar {
+                ToolbarSpacer(.flexible)
+                ToolbarItemGroup {
+                    Button("Fetch", systemImage: "arrow.down.circle") {
+                        if NSEvent.modifierFlags.contains(.option) {
+                            Task { await model.quickFetch() }
+                        } else {
+                            model.activeSheet = .fetch
+                        }
+                    }
+                    .disabled(model.url == nil || model.remotes.isEmpty || model.isQuickFetching)
+                    .help("Fetch changes from remotes (⌘↓)")
+                    Button("Pull", systemImage: "arrow.down.to.line") {
+                        model.activeSheet = .pull
+                    }
+                    .disabled(model.url == nil || model.remotes.isEmpty || model.currentBranch == nil)
+                    .help("Pull changes from upstream (⌘⇧↓)")
+                    Button("Push", systemImage: "arrow.up.to.line") {
+                        model.activeSheet = .push
+                    }
+                    .disabled(model.url == nil || model.remotes.isEmpty || model.branches.filter({ !$0.isRemote }).isEmpty)
+                    .help("Push commits to remote (⌘⇧↑)")
+                    Button("Stash", systemImage: "tray.and.arrow.down") {
+                        model.activeSheet = .stash(nil)
+                    }
+                    .disabled(model.url == nil || model.localChanges.isEmpty)
+                    .help("Stash local changes (⌘⇧S)")
+                }
+                ToolbarSpacer(.fixed)
+                ToolbarItemGroup {
+                    if model.isShowingHistory {
+                        Toggle(
+                            "Highlight Current Branch",
+                            systemImage: "point.3.connected.trianglepath.dotted",
+                            isOn: Binding(
+                                get: { model.isGraphHighlightingActive },
+                                set: { _ in model.toggleGraphHighlighting() }
+                            )
+                        )
+                        .help(
+                            model.isGraphHighlightingActive
+                                ? "Highlight Current Branch: On (\(model.graphHighlighting.title)) — click to show all commits equally"
+                                : "Highlight Current Branch: Off — click to dim commits outside the current branch"
+                        )
+                    }
+                    Button("Search", systemImage: "magnifyingglass") {
+                        launcher.requestFind()
+                    }
+                    .disabled(model.url == nil)
+                    .help("Search in the current view (⌘F)")
+                }
+                ToolbarSpacer(.fixed)
+                ToolbarItem {
+                    Menu("Open In", systemImage: "arrow.up.forward.app") {
+                        Button("Finder", systemImage: "folder") {
+                            if let url = model.url { NSWorkspace.shared.open(url) }
+                        }
+                        Button(AppSettings.shared.value.terminal, systemImage: "terminal") {
+                            if let url = model.url { AppSettings.shared.openInTerminal(url) }
+                        }
+                        if !AppSettings.shared.value.editor.isEmpty {
+                            Button(AppSettings.shared.value.editor, systemImage: "chevron.left.forwardslash.chevron.right") {
+                                if let url = model.url { AppSettings.shared.openInEditor(url) }
+                            }
+                        }
+                        Divider()
+                        Button("Reload Repository", systemImage: "arrow.clockwise") {
+                            Task { await model.reload() }
+                        }
+                        SettingsLink { Text("Choose Terminal and Editor…") }
+                    }
+                    .disabled(model.url == nil)
+                    .help("Open the repository in Finder, Terminal, or your editor (⌃`)")
+                }
+            }
         }
         .navigationTitle(model.url?.lastPathComponent ?? "Cairn")
         .navigationSubtitle(model.currentBranch?.name ?? "")
         .environment(\.avatarHostingContext, model.primaryHostingContext)
         .environment(\.avatarRepoDirectory, model.url)
         .noInitialFocus()
-        .toolbar {
-            ToolbarItemGroup {
-                Button("Repositories", systemImage: "house") { launcher.showWelcome() }
-                    .help("Show Welcome Page")
-                Button("Open Repository…", systemImage: "folder") { launcher.requestOpenRepository() }
-                    .help("Open Repository… (⌘L)")
-                Menu {
-                    ForEach(launcher.workspaces) { workspace in
-                        Button {
-                            launcher.switchWorkspace(to: workspace.id)
-                        } label: {
-                            if workspace.id == launcher.activeWorkspaceID {
-                                Label(workspace.name, systemImage: "checkmark")
-                            } else {
-                                Text(workspace.name)
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Configure Workspaces…") {
-                        launcher.requestConfigureWorkspaces()
-                    }
-                } label: {
-                    HStack(spacing: Space.xs) {
-                        Circle()
-                            .fill(launcher.accentColor(for: launcher.activeWorkspace))
-                            .frame(width: Space.sm, height: Space.sm)
-                        Text(launcher.activeWorkspace.name)
-                            .lineLimit(1)
-                    }
-                }
-                .help("Switch workspace or configure workspaces (⌘⌥P)")
-                .accessibilityLabel("Workspace: \(launcher.activeWorkspace.name)")
-            }
-            ToolbarSpacer(.fixed)
-            ToolbarItemGroup {
-                Button("Fetch", systemImage: "arrow.down.circle") {
-                    if NSEvent.modifierFlags.contains(.option) {
-                        Task { await model.quickFetch() }
-                    } else {
-                        model.activeSheet = .fetch
-                    }
-                }
-                .disabled(model.url == nil || model.remotes.isEmpty || model.isQuickFetching)
-                .help("Fetch changes from remotes (⌘↓)")
-                Button("Pull", systemImage: "arrow.down.to.line") {
-                    model.activeSheet = .pull
-                }
-                .disabled(model.url == nil || model.remotes.isEmpty || model.currentBranch == nil)
-                .help("Pull changes from upstream (⌘⇧↓)")
-                Button("Push", systemImage: "arrow.up.to.line") {
-                    model.activeSheet = .push
-                }
-                .disabled(model.url == nil || model.remotes.isEmpty || model.branches.filter({ !$0.isRemote }).isEmpty)
-                .help("Push commits to remote (⌘⇧↑)")
-                Button("Stash", systemImage: "tray.and.arrow.down") {
-                    model.activeSheet = .stash(nil)
-                }
-                .disabled(model.url == nil || model.localChanges.isEmpty)
-                .help("Stash local changes (⌘⇧S)")
-            }
-            ToolbarSpacer(.fixed)
-            ToolbarItemGroup {
-                Menu("Graph Highlighting", systemImage: "point.3.connected.trianglepath.dotted") {
-                    ForEach(
-                        [CommitGraphHighlighting.currentBranchAndSelectedCommits, .currentBranchOnly, .all],
-                        id: \.self
-                    ) { mode in
-                        Button {
-                            model.graphHighlighting = mode
-                        } label: {
-                            if model.graphHighlighting == mode {
-                                Label(mode.title, systemImage: "checkmark")
-                            } else {
-                                Text(mode.title)
-                            }
-                        }
-                    }
-                }
-                .disabled(model.url == nil)
-                .help("Highlight commits in graph (\(model.graphHighlighting.title))")
-                Button("Search", systemImage: "magnifyingglass") {
-                    launcher.requestFind()
-                }
-                .disabled(model.url == nil)
-                .help("Search in the current view (⌘F)")
-                Button("Command Palette", systemImage: "command") {
-                    launcher.requestCommandPalette()
-                }
-                .help("Open Command Palette (⌘K)")
-            }
-            ToolbarSpacer(.fixed)
-            ToolbarItemGroup {
-                Menu("Open In", systemImage: "arrow.up.forward.app") {
-                    Button("Finder", systemImage: "folder") {
-                        if let url = model.url { NSWorkspace.shared.open(url) }
-                    }
-                    Button(AppSettings.shared.value.terminal, systemImage: "terminal") {
-                        if let url = model.url { AppSettings.shared.openInTerminal(url) }
-                    }
-                    if !AppSettings.shared.value.editor.isEmpty {
-                        Button(AppSettings.shared.value.editor, systemImage: "chevron.left.forwardslash.chevron.right") {
-                            if let url = model.url { AppSettings.shared.openInEditor(url) }
-                        }
-                    }
-                    Divider()
-                    SettingsLink { Text("Choose Terminal and Editor…") }
-                }
-                .disabled(model.url == nil)
-                .help("Open the repository in Finder, Terminal, or your editor (⌃`)")
-                Button("Reload", systemImage: "arrow.clockwise") { Task { await model.reload() } }
-                    .disabled(model.url == nil)
-                    .help("Reload repository")
-            }
-        }
         .sheet(item: $model.activeSheet) { sheet in
             RepoSheetContent(sheet: sheet, model: model)
         }

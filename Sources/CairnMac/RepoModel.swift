@@ -75,6 +75,13 @@ final class RepoModel {
     var hasMoreCommits = false
     var isLoadingMoreCommits = false
     var commitGraph: CommitGraph = .empty
+    @ObservationIgnored private var lastActiveGraphHighlighting: CommitGraphHighlighting = .currentBranchAndSelectedCommits
+    var isShowingHistory: Bool {
+        url != nil && sidebarSelection != .localChanges && sidebarSelection != .stashes
+    }
+    var isGraphHighlightingActive: Bool {
+        graphHighlighting != .all
+    }
     var graphHighlighting: CommitGraphHighlighting = {
         if let raw = UserDefaults.standard.object(forKey: "cairn.graphHighlighting") as? Int,
            let mode = CommitGraphHighlighting(rawValue: raw) {
@@ -84,8 +91,20 @@ final class RepoModel {
     }() {
         didSet {
             guard graphHighlighting != oldValue else { return }
+            if graphHighlighting != .all {
+                lastActiveGraphHighlighting = graphHighlighting
+            }
             UserDefaults.standard.set(graphHighlighting.rawValue, forKey: Self.graphHighlightingDefaultsKey)
             rebuildCommitGraphIfNeeded(force: true)
+        }
+    }
+
+    func toggleGraphHighlighting() {
+        if graphHighlighting == .all {
+            graphHighlighting = lastActiveGraphHighlighting
+        } else {
+            lastActiveGraphHighlighting = graphHighlighting
+            graphHighlighting = .all
         }
     }
     var selectedCommit: Commit.ID? {

@@ -293,6 +293,18 @@ private struct AppMenuCommands: Commands {
                 .keyboardShortcut(.upArrow, modifiers: [.option])
                 .disabled(!canActOnRepo)
 
+            Menu("Graph Highlighting") {
+                ForEach(
+                    [CommitGraphHighlighting.currentBranchAndSelectedCommits, .currentBranchOnly, .all],
+                    id: \.self
+                ) { mode in
+                    Button(mode.title) {
+                        launcher.activeRepoForMenuCommand?.graphHighlighting = mode
+                    }
+                }
+            }
+            .disabled(!canActOnRepo)
+
             Divider()
         }
         CommandMenu("Repository") {
