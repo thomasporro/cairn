@@ -188,7 +188,8 @@ public enum Log {
         ref: String?,
         filters: [HistoryFilter] = [],
         isInProgress: Bool = false,
-        limit: Int = 2000
+        limit: Int = 2000,
+        skip: Int = 0
     ) -> [String] {
         let refArgs: [String]
         if let ref {
@@ -196,43 +197,103 @@ public enum Log {
         } else {
             refArgs = HistoryFilter.buildLogRefArgs(filters: filters, isInProgress: isInProgress)
         }
-        return ["log", "--no-show-signature", "--decorate=full", "--date-order", "-n", "\(limit)", "--format=\(format)"]
-            + refArgs + ["--"]
+        var result = ["log", "--no-show-signature", "--decorate=full", "--date-order", "-n", "\(limit)"]
+        if skip > 0 {
+            result.append("--skip=\(skip)")
+        }
+        result.append("--format=\(format)")
+        result.append(contentsOf: refArgs)
+        result.append("--")
+        return result
     }
 
     public static func parse(_ output: String) -> [Commit] {
-        output.split(separator: "\n").compactMap { line in
-            let p = line.split(separator: "\0", omittingEmptySubsequences: false)
-            guard p.count == 7, let time = TimeInterval(p[5]) else { return nil }
-            let decorations = String(p[2])
-            return Commit(
-                sha: String(p[0]),
-                parents: p[1].split(separator: " ").map(String.init),
-                refs: parseRefs(decorations),
-                author: String(p[3]),
-                email: String(p[4]),
-                date: Date(timeIntervalSince1970: time),
-                subject: String(p[6]),
-                isCurrentHead: hasHeadDecoration(decorations))
+        guard !output.isEmpty else { return [] }
+        var commits: [Commit] = []
+        commits.reserveCapacity(min(output.utf8.count / 110 + 1, 65_536))
+
+        let utf8 = output.utf8
+        var lineStart = utf8.startIndex
+        let end = utf8.endIndex
+
+        while lineStart < end {
+            let lineEnd = utf8[lineStart..<end].firstIndex(of: 0x0A) ?? end
+            if lineStart < lineEnd {
+                // Walk the 6 NUL delimiters directly without allocating an intermediate [Substring].
+                let s0 = lineStart
+                if let e0 = utf8[s0..<lineEnd].firstIndex(of: 0),
+                   let e1 = utf8[utf8.index(after: e0)..<lineEnd].firstIndex(of: 0),
+                   let e2 = utf8[utf8.index(after: e1)..<lineEnd].firstIndex(of: 0),
+                   let e3 = utf8[utf8.index(after: e2)..<lineEnd].firstIndex(of: 0),
+                   let e4 = utf8[utf8.index(after: e3)..<lineEnd].firstIndex(of: 0),
+                   let e5 = utf8[utf8.index(after: e4)..<lineEnd].firstIndex(of: 0)
+                {
+                    let s1 = utf8.index(after: e0)
+                    let s2 = utf8.index(after: e1)
+                    let s3 = utf8.index(after: e2)
+                    let s4 = utf8.index(after: e3)
+                    let s5 = utf8.index(after: e4)
+                    let s6 = utf8.index(after: e5)
+
+                    if let time = TimeInterval(output[s5..<e5]) {
+                        let sha = String(output[s0..<e0])
+                        let parents: [String]
+                        if s1 == e1 {
+                            parents = []
+                        } else {
+                            parents = output[s1..<e1].split(separator: " ").map(String.init)
+                        }
+
+                        let refs: [String]
+                        let isHead: Bool
+                        if s2 == e2 {
+                            refs = []
+                            isHead = false
+                        } else {
+                            let decorations = output[s2..<e2]
+                            refs = parseRefs(decorations)
+                            isHead = hasHeadDecoration(decorations)
+                        }
+
+                        commits.append(Commit(
+                            sha: sha,
+                            parents: parents,
+                            refs: refs,
+                            author: String(output[s3..<e3]),
+                            email: String(output[s4..<e4]),
+                            date: Date(timeIntervalSince1970: time),
+                            subject: String(output[s6..<lineEnd]),
+                            isCurrentHead: isHead
+                        ))
+                    }
+                }
+            }
+            lineStart = lineEnd < end ? utf8.index(after: lineEnd) : end
         }
+        return commits
     }
 
-    static func hasHeadDecoration(_ decorations: String) -> Bool {
-        decorations.split(separator: ",").contains { raw in
-            let trimmed = raw.trimmingCharacters(in: .whitespaces)
-            return trimmed == "HEAD" || trimmed.hasPrefix("HEAD -> ")
+    static func hasHeadDecoration<S: StringProtocol>(_ decorations: S) -> Bool {
+        for raw in decorations.split(separator: ",") {
+            var sub = raw[...]
+            while let first = sub.first, first == " " || first == "\t" { sub = sub.dropFirst() }
+            while let last = sub.last, last == " " || last == "\t" { sub = sub.dropLast() }
+            if sub == "HEAD" || sub.hasPrefix("HEAD -> ") {
+                return true
+            }
         }
+        return false
     }
 
-    static func parseRefs(_ decorations: String) -> [String] {
+    static func parseRefs<S: StringProtocol>(_ decorations: S) -> [String] {
         decorations.split(separator: ", ").compactMap { raw in
-            var ref = String(raw)
-            if ref.hasPrefix("HEAD -> ") { ref.removeFirst(8) }
+            var ref = raw[...]
+            if ref.hasPrefix("HEAD -> ") { ref = ref.dropFirst(8) }
             if ref == "HEAD" || ref.hasSuffix("/HEAD") { return nil }
             for prefix in ["tag: refs/tags/", "refs/heads/", "refs/remotes/"] where ref.hasPrefix(prefix) {
                 return String(ref.dropFirst(prefix.count))
             }
-            return ref
+            return String(ref)
         }
     }
 }

@@ -45,6 +45,14 @@ public enum BranchTree {
         public let locals: [BranchTreeNode]
         public let remotes: [BranchTreeNode]
         public let autoExpandedPaths: Set<String>
+
+        public static let empty = Result(locals: [], remotes: [], autoExpandedPaths: [])
+
+        public init(locals: [BranchTreeNode], remotes: [BranchTreeNode], autoExpandedPaths: Set<String>) {
+            self.locals = locals
+            self.remotes = remotes
+            self.autoExpandedPaths = autoExpandedPaths
+        }
     }
 
     private final class MutableNode {

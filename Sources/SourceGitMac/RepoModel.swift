@@ -42,7 +42,13 @@ final class RepoModel {
     var stashChanges: [StashFileChange] = []
     var selectedStashChange: StashFileChange.ID?
     var stashSearchFilter = ""
+    static let commitPageSize = 2000
+
     var commits: [Commit] = []
+    @ObservationIgnored var commitIndexByID: [String: Int] = [:]
+    var headCommitID: String?
+    var hasMoreCommits = false
+    var isLoadingMoreCommits = false
     var commitGraph: CommitGraph = .empty
     var selectedCommit: Commit.ID?
     var selectedCommitDetails: CommitDetails?
@@ -198,7 +204,6 @@ final class RepoModel {
             recentRepositories = recentStore.load()
         }
         startWatcher(for: normalized)
-        Task { await loadLocalChanges() }
     }
 
     func closeRepository() {
@@ -218,6 +223,10 @@ final class RepoModel {
         selectedStashChange = nil
         stashSearchFilter = ""
         commits = []
+        commitIndexByID = [:]
+        headCommitID = nil
+        hasMoreCommits = false
+        isLoadingMoreCommits = false
         commitGraph = .empty
         selectedCommit = nil
         selectedCommitDetails = nil
@@ -256,17 +265,65 @@ final class RepoModel {
     func reload() async {
         guard let url else { return }
         let ref = selectedBranchRef
+        let limit = max(Self.commitPageSize, commits.count)
         do {
-            let snapshot = try await RepositorySnapshot.load(in: url, ref: ref, filters: uiState.historyFilters)
+            let snapshot = try await RepositorySnapshot.load(
+                in: url,
+                ref: ref,
+                filters: uiState.historyFilters,
+                limit: limit
+            )
             guard !Task.isCancelled else { return }
-            apply(snapshot)
+            apply(snapshot, requestedLimit: limit)
             error = nil
         } catch {
             self.error = "\(error)"
         }
     }
 
-    private func apply(_ snapshot: RepositorySnapshot) {
+    func loadMoreCommits() async {
+        guard let url, hasMoreCommits, !isLoadingMoreCommits else { return }
+        let keyBefore = historyKey
+        let ref = selectedBranchRef
+        let filters = uiState.historyFilters
+        let inProgress = inProgressState != nil
+        let existing = commits
+        isLoadingMoreCommits = true
+        defer { isLoadingMoreCommits = false }
+        do {
+            let page = try await RepositorySnapshot.loadMoreCommits(
+                in: url,
+                ref: ref,
+                filters: filters,
+                isInProgress: inProgress,
+                skip: existing.count,
+                limit: Self.commitPageSize,
+                existingCommits: existing
+            )
+            guard !Task.isCancelled, historyKey == keyBefore else { return }
+            setCommits(page.commits, graph: page.graph)
+            hasMoreCommits = page.loadedCount >= Self.commitPageSize
+        } catch {
+            // Keep existing commits if pagination fails.
+        }
+    }
+
+    private func setCommits(_ newCommits: [Commit], graph: CommitGraph) {
+        var index: [String: Int] = Dictionary(minimumCapacity: newCommits.count)
+        var headID: String?
+        for (i, c) in newCommits.enumerated() {
+            index[c.id] = i
+            if headID == nil && c.isCurrentHead {
+                headID = c.id
+            }
+        }
+        commitIndexByID = index
+        headCommitID = headID
+        commits = newCommits
+        commitGraph = graph
+    }
+
+    private func apply(_ snapshot: RepositorySnapshot, requestedLimit: Int) {
         branches = snapshot.branches
         remotes = snapshot.remotes
         tags = snapshot.tags
@@ -276,9 +333,9 @@ final class RepoModel {
         } else if selectedStash == nil {
             selectedStash = stashes.first?.id
         }
-        rebuildBranchTree()
-        commits = snapshot.commits
-        commitGraph = snapshot.commitGraph
+        applyBranchTree(snapshot.branchTree)
+        setCommits(snapshot.commits, graph: snapshot.commitGraph)
+        hasMoreCommits = snapshot.commits.count >= requestedLimit
         issueTrackerRules = snapshot.issueTrackerRules
         submodules = snapshot.submodules
         worktrees = snapshot.worktrees
@@ -288,7 +345,7 @@ final class RepoModel {
         bisectState = snapshot.bisectState
         if bisectState == nil { bisectMessage = "" }
         applyLocalChanges(snapshot.localChanges)
-        if let selectedCommit, !commits.contains(where: { $0.id == selectedCommit }) {
+        if let selectedCommit, commitIndexByID[selectedCommit] == nil {
             self.selectedCommit = nil
             self.selectedCommitDetails = nil
         }
@@ -397,8 +454,7 @@ final class RepoModel {
         try? uiStateStore.save(uiState, for: url.path)
     }
 
-    private func rebuildBranchTree() {
-        let built = BranchTree.build(branches: branches, remotes: remotes)
+    private func applyBranchTree(_ built: BranchTree.Result) {
         localBranchTree = built.locals
         remoteBranchTree = built.remotes
         if !built.autoExpandedPaths.isEmpty {

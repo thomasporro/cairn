@@ -107,6 +107,22 @@ public struct CommitGraph: Sendable {
         return linkIndicesByRow[row]
     }
 
+    /// Binary search for the first point index in a monotonically increasing y-sorted `points` array
+    /// whose `y >= minY`. Used by row renderers to jump straight to visible segments in O(log P).
+    public static func firstPointIndex(in points: [GraphPoint], minY: Double) -> Int {
+        var lo = 0
+        var hi = points.count
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2
+            if points[mid].y < minY {
+                lo = mid + 1
+            } else {
+                hi = mid
+            }
+        }
+        return lo
+    }
+
     public static func generate(
         commits: [Commit],
         firstParentOnly: Bool = false,
@@ -127,7 +143,7 @@ public struct CommitGraph: Sendable {
         rowLayouts.reserveCapacity(commits.count)
 
         var unsolved: [PathHelper] = []
-        var ended: [PathHelper] = []
+        var hasEnded = false
         var offsetY = -halfHeight
         var colorPicker = ColorPicker(penCount: max(1, penCount))
         var maxWidth: Double = 0
@@ -152,11 +168,13 @@ public struct CommitGraph: Sendable {
                             l.goto(x: offsetX, y: offsetY, halfHeight: halfHeight)
                         } else {
                             l.end(x: offsetX, y: offsetY, halfHeight: halfHeight)
-                            ended.append(l)
+                            l.isEnded = true
+                            hasEnded = true
                         }
                     } else {
                         l.end(x: major!.lastX, y: offsetY, halfHeight: halfHeight)
-                        ended.append(l)
+                        l.isEnded = true
+                        hasEnded = true
 
                         if !isHighlighted && l.isHighlighted {
                             isHighlighted = true
@@ -168,14 +186,12 @@ public struct CommitGraph: Sendable {
                 }
             }
 
-            if !ended.isEmpty {
-                for l in ended {
+            if hasEnded {
+                for l in unsolved where l.isEnded {
                     colorPicker.recycle(l.path.color)
-                    if let idx = unsolved.firstIndex(where: { $0 === l }) {
-                        unsolved.remove(at: idx)
-                    }
                 }
-                ended.removeAll(keepingCapacity: true)
+                unsolved.removeAll(where: \.isEnded)
+                hasEnded = false
             }
 
             if major == nil {
@@ -327,6 +343,7 @@ private final class PathBuilder {
 private final class PathHelper {
     var path: PathBuilder
     var next: String
+    var isEnded = false
     private(set) var lastX: Double
     private var lastY: Double
     private var endY: Double = 0
