@@ -209,11 +209,24 @@ struct ContentView: View {
                                 : "Highlight Current Branch: Off — click to dim commits outside the current branch"
                         )
                     }
-                    Button("Search", systemImage: "magnifyingglass") {
-                        launcher.requestFind()
+                    if model.isShowingHistory {
+                        Toggle(
+                            "Search",
+                            systemImage: "magnifyingglass",
+                            isOn: Binding(
+                                get: { model.isSearchingCommits },
+                                set: { _ in model.toggleCommitSearch() }
+                            )
+                        )
+                        .disabled(model.url == nil)
+                        .help(model.isSearchingCommits ? "Hide commit search (Esc)" : "Search commits in History (⌘F)")
+                    } else {
+                        Button("Search", systemImage: "magnifyingglass") {
+                            launcher.requestFind()
+                        }
+                        .disabled(model.url == nil)
+                        .help("Search in the current view (⌘F)")
                     }
-                    .disabled(model.url == nil)
-                    .help("Search in the current view (⌘F)")
                 }
                 ToolbarSpacer(.fixed)
                 ToolbarItem {

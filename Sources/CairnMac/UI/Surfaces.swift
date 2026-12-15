@@ -139,6 +139,19 @@ enum Surface {
     static var selectionBorder: Color {
         Palette.accent.opacity(0.55)
     }
+
+    /// Subtle highlight fill for rows matching an active commit search.
+    @MainActor
+    static var searchMatchFill: Color {
+        Palette.accent.opacity(0.11)
+    }
+
+    /// Inline text highlight background for matched substrings in History search.
+    static let searchHighlightFill = Color(
+        light: 0xFDE68A, dark: 0x854D0E,
+        highContrastLight: 0xFACC15, highContrastDark: 0xA16207,
+        alpha: 0.72, darkAlpha: 0.65, highContrastAlpha: 0.85
+    )
 }
 
 /// Four-mode adaptive colors for type-coded Git ref badges (HEAD, local, remote, tag, stash).
