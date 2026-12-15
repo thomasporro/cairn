@@ -48,6 +48,9 @@ struct HistoryView: View {
                                         classifier: classifier,
                                         useCompactBranchNames: settings.value.useCompactBranchNamesInGraph,
                                         isSelected: model.selectedCommit == commit.id,
+                                        badgeActionHint: { badge in
+                                            badgeHint(for: badge, on: commit)
+                                        },
                                         onDoubleClickBadge: { badge in
                                             model.selectedCommit = commit.id
                                             listFocused = true
@@ -367,6 +370,29 @@ struct HistoryView: View {
         model.selectedCommit = nextID
         proxy.scrollTo(nextID)
     }
+
+    private func badgeHint(for badge: CommitRefBadge, on commit: Commit) -> String? {
+        guard let target = CommitCheckoutResolver.resolve(
+            badge: badge,
+            on: commit,
+            branches: model.branches,
+            isBisecting: model.bisectState != nil
+        ) else {
+            return nil
+        }
+        switch target {
+        case .noAction:
+            return nil
+        case .checkoutLocal(let branch):
+            return "Double-click to checkout \(branch.name)"
+        case .checkoutAndFastForward(let local, _):
+            return "Double-click to checkout & fast-forward \(local.name)"
+        case .createFromRemote:
+            return "Double-click to create local branch"
+        case .checkoutDetached:
+            return "Double-click to checkout detached HEAD"
+        }
+    }
 }
 
 private struct CommitHistoryRow: View {
@@ -378,6 +404,7 @@ private struct CommitHistoryRow: View {
     let classifier: CommitRefResolver
     let useCompactBranchNames: Bool
     let isSelected: Bool
+    let badgeActionHint: (CommitRefBadge) -> String?
     let onDoubleClickBadge: (CommitRefBadge) -> Void
 
     private var rowLayout: CommitGraphRowLayout? {
@@ -388,8 +415,16 @@ private struct CommitHistoryRow: View {
         rowLayout?.isHighlighted ?? commit.isMerged
     }
 
+    private var isProminent: Bool {
+        isHighlighted || isSelected
+    }
+
     private var contentOpacity: Double {
-        isHighlighted ? 1 : 0.65
+        isProminent ? 1 : 0.55
+    }
+
+    private var badgeOpacity: Double {
+        isProminent ? 1 : 0.82
     }
 
     private var graphSlotWidth: CGFloat {
@@ -414,11 +449,11 @@ private struct CommitHistoryRow: View {
                         isCommitHead: commit.isCurrentHead,
                         compact: useCompactBranchNames
                     )) { badge in
-                        RefBadgeView(badge: badge)
+                        RefBadgeView(badge: badge, actionHint: badgeActionHint(badge))
                             // Long ref names (CI branches) shrink before they can push the fixed columns.
                             .layoutPriority(1)
-                            .saturation(isHighlighted ? 1 : 0.25)
-                            .opacity(contentOpacity)
+                            .saturation(isProminent ? 1 : 0.15)
+                            .opacity(badgeOpacity)
                             .onTapGesture(count: 2) {
                                 onDoubleClickBadge(badge)
                             }
@@ -626,6 +661,6 @@ private struct CommitGraphRowCanvas: View {
     }
 
     private func laneColor(_ index: Int, highlighted: Bool) -> Color {
-        highlighted ? GraphPalette.color(at: index) : .secondary.opacity(0.4)
+        highlighted ? GraphPalette.color(at: index) : .secondary.opacity(0.52)
     }
 }

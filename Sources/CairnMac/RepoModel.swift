@@ -66,13 +66,34 @@ final class RepoModel {
     @ObservationIgnored private var inFlightLoad: InFlightLoad?
     private(set) var refClassifier = CommitRefResolver(branches: [], tags: [], remotesCount: 0)
 
+    private static let graphHighlightingDefaultsKey = "cairn.graphHighlighting"
+
     var commits: [Commit] = []
     @ObservationIgnored var commitIndexByID: [String: Int] = [:]
+    @ObservationIgnored private var lastHighlightedExtraCommit: Commit.ID?
     var headCommitID: String?
     var hasMoreCommits = false
     var isLoadingMoreCommits = false
     var commitGraph: CommitGraph = .empty
-    var selectedCommit: Commit.ID?
+    var graphHighlighting: CommitGraphHighlighting = {
+        if let raw = UserDefaults.standard.object(forKey: "cairn.graphHighlighting") as? Int,
+           let mode = CommitGraphHighlighting(rawValue: raw) {
+            return mode
+        }
+        return .currentBranchAndSelectedCommits
+    }() {
+        didSet {
+            guard graphHighlighting != oldValue else { return }
+            UserDefaults.standard.set(graphHighlighting.rawValue, forKey: Self.graphHighlightingDefaultsKey)
+            rebuildCommitGraphIfNeeded(force: true)
+        }
+    }
+    var selectedCommit: Commit.ID? {
+        didSet {
+            guard selectedCommit != oldValue else { return }
+            rebuildCommitGraphIfNeeded(force: false)
+        }
+    }
     var scrollToCommitToken = 0
     var selectedCommitDetails: CommitDetails?
     var selectedCommitSignature: CommitSignature?
@@ -411,7 +432,42 @@ final class RepoModel {
         commitIndexByID = index
         headCommitID = headID
         commits = newCommits
-        commitGraph = graph
+        let extra = extraCommitForHighlighting(in: newCommits, index: index)
+        lastHighlightedExtraCommit = extra
+        if graphHighlighting == .currentBranchOnly || (graphHighlighting == .currentBranchAndSelectedCommits && extra == nil) {
+            commitGraph = graph
+        } else {
+            commitGraph = CommitGraph.generate(
+                commits: newCommits,
+                highlighting: graphHighlighting,
+                highlightExtraCommits: extra.map { [$0] } ?? []
+            )
+        }
+    }
+
+    private func extraCommitForHighlighting(in list: [Commit], index: [String: Int]) -> Commit.ID? {
+        guard graphHighlighting == .currentBranchAndSelectedCommits,
+              let selected = selectedCommit,
+              let idx = index[selected],
+              idx < list.count,
+              !list[idx].isMerged else {
+            return nil
+        }
+        return selected
+    }
+
+    private func rebuildCommitGraphIfNeeded(force: Bool) {
+        guard !commits.isEmpty else { return }
+        let extra = extraCommitForHighlighting(in: commits, index: commitIndexByID)
+        if !force && extra == lastHighlightedExtraCommit {
+            return
+        }
+        lastHighlightedExtraCommit = extra
+        commitGraph = CommitGraph.generate(
+            commits: commits,
+            highlighting: graphHighlighting,
+            highlightExtraCommits: extra.map { [$0] } ?? []
+        )
     }
 
     private func apply(_ snapshot: RepositorySnapshot, requestedLimit: Int) {
