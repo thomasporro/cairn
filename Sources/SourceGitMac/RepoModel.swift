@@ -813,6 +813,11 @@ final class RepoModel {
         activeSheet = .commandLog
     }
 
+    func requestCleanup() {
+        guard url != nil else { return }
+        activeSheet = .cleanup
+    }
+
     /// ⌘⇧↩ commit with auto-stage and ⌘⌥↩ commit & push (C# Hotkeys.Repo.CommitWithAutoStage / CommitAndPush).
     func commitFromShortcut(autoStage: Bool, push: Bool) async {
         guard url != nil else { return }
