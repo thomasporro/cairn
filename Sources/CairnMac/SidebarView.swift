@@ -2,96 +2,181 @@ import AppKit
 import GitCore
 import SwiftUI
 
+private enum SidebarMotion {
+    static let hover = Animation.easeOut(duration: 0.14)
+    static let toggle = Animation.snappy(duration: 0.2)
+    static let disclosure = Animation.default
+}
+
+/// Precomputed per-render filtered sidebar snapshot so each keystroke filters trees and counts once.
+@MainActor
+private struct SidebarFilteredData {
+    let query: String
+    let localTree: [BranchTreeNode]
+    let remoteTree: [BranchTreeNode]
+    let tags: [Tag]
+    let submodules: [Submodule]
+    let worktrees: [Worktree]
+    let totalLocal: Int
+    let totalRemote: Int
+    let filteredLocal: Int
+    let filteredRemote: Int
+
+    var isFiltering: Bool { !query.isEmpty }
+    var matchedTotal: Int { filteredLocal + filteredRemote + tags.count + submodules.count + worktrees.count }
+
+    func totalAll(model: RepoModel) -> Int {
+        totalLocal + totalRemote + model.tags.count + model.submodules.count + model.worktrees.count
+    }
+
+    func countText(filtered: Int, total: Int) -> String {
+        isFiltering ? "\(filtered)/\(total)" : "\(total)"
+    }
+
+    static func build(from model: RepoModel) -> SidebarFilteredData {
+        let query = model.sidebarFilter.trimmingCharacters(in: .whitespacesAndNewlines)
+        var totalLocal = 0
+        var totalRemote = 0
+        for branch in model.branches {
+            if branch.isLocal { totalLocal += 1 } else { totalRemote += 1 }
+        }
+        if query.isEmpty {
+            return SidebarFilteredData(
+                query: query,
+                localTree: model.localBranchTree,
+                remoteTree: model.remoteBranchTree,
+                tags: model.tags,
+                submodules: model.submodules,
+                worktrees: model.worktrees,
+                totalLocal: totalLocal,
+                totalRemote: totalRemote,
+                filteredLocal: totalLocal,
+                filteredRemote: totalRemote
+            )
+        }
+        let localTree = BranchTree.filter(model.localBranchTree, query: query)
+        let remoteTree = BranchTree.filter(model.remoteBranchTree, query: query)
+        let tags = model.tags.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        let submodules = SearchFilters.filterSubmodules(model.submodules, query: query)
+        let worktrees = SearchFilters.filterWorktrees(model.worktrees, query: query)
+        return SidebarFilteredData(
+            query: query,
+            localTree: localTree,
+            remoteTree: remoteTree,
+            tags: tags,
+            submodules: submodules,
+            worktrees: worktrees,
+            totalLocal: totalLocal,
+            totalRemote: totalRemote,
+            filteredLocal: countBranches(in: localTree),
+            filteredRemote: countBranches(in: remoteTree)
+        )
+    }
+
+    private static func countBranches(in nodes: [BranchTreeNode]) -> Int {
+        nodes.reduce(0) { total, node in
+            switch node.kind {
+            case .branch: total + 1
+            case .folder(let count), .remote(_, let count): total + count
+            }
+        }
+    }
+}
+
 struct SidebarView: View {
     @Bindable var model: RepoModel
     @FocusState private var filterFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var trimmedFilter: String {
-        model.sidebarFilter.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func sectionExpandedBinding(_ id: String, isFiltering: Bool) -> Binding<Bool> {
+        if isFiltering {
+            return .constant(true)
+        }
+        return model.sectionExpandedBinding(for: id)
     }
 
-    private var filteredLocalTree: [BranchTreeNode] {
-        BranchTree.filter(model.localBranchTree, query: trimmedFilter)
-    }
-
-    private var filteredRemoteTree: [BranchTreeNode] {
-        BranchTree.filter(model.remoteBranchTree, query: trimmedFilter)
-    }
-
-    private var filteredTags: [Tag] {
-        guard !trimmedFilter.isEmpty else { return model.tags }
-        return model.tags.filter { $0.name.localizedCaseInsensitiveContains(trimmedFilter) }
-    }
-
-    private var filteredSubmodules: [Submodule] {
-        SearchFilters.filterSubmodules(model.submodules, query: trimmedFilter)
-    }
-
-    private var filteredWorktrees: [Worktree] {
-        SearchFilters.filterWorktrees(model.worktrees, query: trimmedFilter)
+    private func toggleSection(_ id: String, isFiltering: Bool) {
+        guard !isFiltering else { return }
+        let binding = model.sectionExpandedBinding(for: id)
+        if reduceMotion {
+            binding.wrappedValue.toggle()
+        } else {
+            withAnimation(SidebarMotion.disclosure) {
+                binding.wrappedValue.toggle()
+            }
+        }
     }
 
     var body: some View {
+        let data = SidebarFilteredData.build(from: model)
+        let localExpanded = sectionExpandedBinding("local", isFiltering: data.isFiltering)
+        let remoteExpanded = sectionExpandedBinding("remote", isFiltering: data.isFiltering)
+        let tagsExpanded = sectionExpandedBinding("tags", isFiltering: data.isFiltering)
+        let submodulesExpanded = sectionExpandedBinding("submodules", isFiltering: data.isFiltering)
+        let worktreesExpanded = sectionExpandedBinding("worktrees", isFiltering: data.isFiltering)
+
         List(selection: $model.sidebarSelection) {
-            Section("Workspace") {
-                HStack(spacing: Space.sm) {
-                    Label("Local Changes", systemImage: "square.and.pencil")
-                    Spacer()
-                    if !model.localChanges.isEmpty {
-                        Text("\(model.localChanges.count)")
-                            .font(.caption.monospacedDigit())
-                            .padding(.horizontal, Space.sm)
-                            .padding(.vertical, 1)
-                            .background(Surface.countFill, in: Capsule())
+            DisclosureGroup(isExpanded: localExpanded) {
+                ForEach(data.localTree) { node in
+                    BranchTreeNodeRow(node: node, model: model, forceExpand: data.isFiltering)
+                }
+            } label: {
+                SidebarSectionHeader(
+                    title: "Local",
+                    systemImage: "laptopcomputer",
+                    countText: data.countText(filtered: data.filteredLocal, total: data.totalLocal),
+                    onToggle: { toggleSection("local", isFiltering: data.isFiltering) }
+                ) {
+                    if !data.isFiltering, localExpanded.wrappedValue {
+                        SectionCollapseAllButton(
+                            model: model,
+                            prefix: "refs/heads/",
+                            help: "Collapse all folders in Local",
+                            accessibilityLabel: "Collapse All Local Folders"
+                        )
                     }
                 }
-                .tag(SidebarSelection.localChanges)
+            }
+            .id("section-local")
 
-                Label("History", systemImage: "square.stack.3d.up")
-                    .tag(SidebarSelection.allBranches)
-
-                HStack(spacing: Space.sm) {
-                    Label("Stashes", systemImage: "tray")
-                    Spacer()
-                    if !model.stashes.isEmpty {
-                        Text("\(model.stashes.count)")
-                            .font(.caption.monospacedDigit())
-                            .padding(.horizontal, Space.sm)
-                            .padding(.vertical, 1)
-                            .background(Surface.countFill, in: Capsule())
+            DisclosureGroup(isExpanded: remoteExpanded) {
+                ForEach(data.remoteTree) { node in
+                    BranchTreeNodeRow(node: node, model: model, forceExpand: data.isFiltering)
+                }
+            } label: {
+                SidebarSectionHeader(
+                    title: "Remote",
+                    systemImage: "cloud",
+                    countText: data.countText(filtered: data.filteredRemote, total: data.totalRemote),
+                    onToggle: { toggleSection("remote", isFiltering: data.isFiltering) }
+                ) {
+                    if !data.isFiltering, remoteExpanded.wrappedValue {
+                        SectionCollapseAllButton(
+                            model: model,
+                            prefix: "refs/remotes/",
+                            help: "Collapse all folders in Remote",
+                            accessibilityLabel: "Collapse All Remote Folders"
+                        )
                     }
-                }
-                .tag(SidebarSelection.stashes)
-            }
-
-            Section("Local") {
-                ForEach(filteredLocalTree) { node in
-                    BranchTreeNodeRow(node: node, model: model, forceExpand: !trimmedFilter.isEmpty)
-                }
-            }
-
-            Section {
-                ForEach(filteredRemoteTree) { node in
-                    BranchTreeNodeRow(node: node, model: model, forceExpand: !trimmedFilter.isEmpty)
-                }
-            } header: {
-                HStack(spacing: Space.xs) {
-                    Text("Remote")
-                    Spacer()
                     SidebarHeaderButton(systemImage: "plus", help: "Add Remote…", accessibilityLabel: "Add Remote") {
                         model.activeSheet = .addRemote
                     }
                 }
             }
+            .id("section-remote")
 
-            if !filteredTags.isEmpty {
-                Section("Tags (\(filteredTags.count))") {
-                    ForEach(filteredTags) { tag in
+            DisclosureGroup(isExpanded: tagsExpanded) {
+                ForEach(data.tags) { tag in
                         HStack(spacing: Space.xs) {
-                            Label(tag.name, systemImage: "tag")
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .help(tag.message ?? tag.sha)
+                            Label {
+                                Text(tag.name)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            } icon: {
+                                Image(systemName: "tag")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .help(tag.message ?? tag.sha)
                             Spacer()
                             filterBadge(for: tag.name, type: .tag)
                         }
@@ -134,17 +219,27 @@ struct SidebarView: View {
                             }
                         }
                     }
+                } label: {
+                    SidebarSectionHeader(
+                        title: "Tags",
+                        systemImage: "tag",
+                        countText: data.countText(filtered: data.tags.count, total: model.tags.count),
+                        onToggle: { toggleSection("tags", isFiltering: data.isFiltering) }
+                    )
                 }
-            }
+                .id("section-tags")
 
-            Section {
-                ForEach(filteredSubmodules) { submodule in
+            DisclosureGroup(isExpanded: submodulesExpanded) {
+                ForEach(data.submodules) { submodule in
                     SubmoduleRow(submodule: submodule, model: model)
                 }
-            } header: {
-                HStack(spacing: Space.xs) {
-                    Text(filteredSubmodules.isEmpty ? "Submodules" : "Submodules (\(filteredSubmodules.count))")
-                    Spacer()
+            } label: {
+                SidebarSectionHeader(
+                    title: "Submodules",
+                    systemImage: "shippingbox",
+                    countText: data.countText(filtered: data.submodules.count, total: model.submodules.count),
+                    onToggle: { toggleSection("submodules", isFiltering: data.isFiltering) }
+                ) {
                     if model.submodules.contains(where: { !$0.isInitialized || $0.status == .revisionChanged }) {
                         SidebarHeaderButton(
                             systemImage: "arrow.triangle.2.circlepath",
@@ -159,76 +254,166 @@ struct SidebarView: View {
                     }
                 }
             }
+            .id("section-submodules")
 
-            Section {
-                ForEach(filteredWorktrees) { worktree in
+            DisclosureGroup(isExpanded: worktreesExpanded) {
+                ForEach(data.worktrees) { worktree in
                     WorktreeRow(worktree: worktree, model: model)
                 }
-            } header: {
-                HStack(spacing: Space.xs) {
-                    Text(filteredWorktrees.isEmpty ? "Worktrees" : "Worktrees (\(filteredWorktrees.count))")
-                    Spacer()
-                    SidebarHeaderButton(
-                        systemImage: "scissors",
-                        help: "Prune worktrees whose folders are gone",
-                        accessibilityLabel: "Prune Worktrees"
-                    ) {
-                        Task { await model.runWorktreeCommand(Worktrees.pruneArgs) }
+            } label: {
+                SidebarSectionHeader(
+                    title: "Worktrees",
+                    systemImage: "rectangle.split.2x1",
+                    countText: data.countText(filtered: data.worktrees.count, total: model.worktrees.count),
+                    onToggle: { toggleSection("worktrees", isFiltering: data.isFiltering) }
+                ) {
+                    if !model.worktrees.isEmpty {
+                        SidebarHeaderButton(
+                            systemImage: "scissors",
+                            help: "Prune worktrees whose folders were deleted on disk",
+                            accessibilityLabel: "Prune Worktrees"
+                        ) {
+                            Task { await model.runWorktreeCommand(Worktrees.pruneArgs) }
+                        }
                     }
                     SidebarHeaderButton(systemImage: "plus", help: "Add Worktree…", accessibilityLabel: "Add Worktree") {
                         model.activeSheet = .addWorktree
                     }
                 }
             }
+            .id("section-worktrees")
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            sidebarFilterBar
+        .safeAreaInset(edge: .top, spacing: 0) {
+            sidebarTopHeader(data: data)
         }
         .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal)
     }
 
-    private var sidebarFilterBar: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: Space.xs) {
-                Image(systemName: "line.3.horizontal.decrease")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                TextField("Filter sidebar…", text: $model.sidebarFilter)
-                    .textFieldStyle(.plain)
-                    .font(.callout)
-                    .focused($filterFocused)
-                    .help("Filter branches, tags, submodules, and worktrees (⌘⌥F)")
-                    .accessibilityLabel("Filter sidebar")
-                    .onChange(of: model.focusSidebarFilterToken) { _, _ in
-                        filterFocused = true
-                    }
-                    .onExitCommand {
-                        if !model.sidebarFilter.isEmpty {
-                            model.sidebarFilter = ""
-                        } else {
-                            filterFocused = false
-                        }
-                    }
-                if !model.sidebarFilter.isEmpty {
-                    Button {
-                        model.sidebarFilter = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Clear sidebar filter")
-                    .accessibilityLabel("Clear sidebar filter")
+    /// Pinned Workspace navigation + visible filter bar above the scrollable accordion list.
+    private func sidebarTopHeader(data: SidebarFilteredData) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: Space.sm) {
+                    SidebarSectionTitle(title: "Workspace", systemImage: "square.grid.2x2")
+                    Spacer()
                 }
+                .padding(.horizontal, Space.sm)
+                .padding(.bottom, Space.xs)
+
+                WorkspaceSidebarRow(
+                    title: "Local Changes",
+                    systemImage: "square.and.pencil",
+                    count: model.localChanges.count,
+                    isSelected: model.sidebarSelection == .localChanges
+                ) {
+                    model.sidebarSelection = .localChanges
+                }
+                .padding(.leading, Space.sm)
+
+                WorkspaceSidebarRow(
+                    title: "History",
+                    systemImage: "square.stack.3d.up",
+                    count: 0,
+                    isSelected: model.sidebarSelection == .allBranches
+                ) {
+                    model.sidebarSelection = .allBranches
+                }
+                .padding(.leading, Space.sm)
+
+                WorkspaceSidebarRow(
+                    title: "Stashes",
+                    systemImage: "tray",
+                    count: model.stashes.count,
+                    isSelected: model.sidebarSelection == .stashes
+                ) {
+                    model.sidebarSelection = .stashes
+                }
+                .padding(.leading, Space.sm)
             }
             .padding(.horizontal, Space.sm)
-            .padding(.vertical, Space.xs)
-            .background(Surface.countFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-            .padding(Space.sm)
+            .padding(.top, Space.xs)
+            .padding(.bottom, Space.sm)
+
+            sidebarFilterBar
+                .zIndex(1)
+
+            VStack(spacing: 0) {
+                if data.isFiltering {
+                    let matched = data.matchedTotal
+                    let total = data.totalAll(model: model)
+                    HStack(spacing: Space.xs) {
+                        Text("Viewing")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 0) {
+                            Text("\(matched)")
+                                .contentTransition(.numericText())
+                            Text("/\(total)")
+                        }
+                        .font(.callout.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Palette.accentText)
+                        .animation(reduceMotion ? nil : SidebarMotion.toggle, value: matched)
+                        Spacer()
+                    }
+                    .padding(.horizontal, Space.md)
+                    .padding(.bottom, Space.sm)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .clipped()
         }
-        .background(.bar)
+        .animation(reduceMotion ? nil : SidebarMotion.toggle, value: data.isFiltering)
+    }
+
+    private var sidebarFilterBar: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "magnifyingglass")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(filterFocused ? Palette.accentText : .secondary)
+                .animation(reduceMotion ? nil : SidebarMotion.hover, value: filterFocused)
+            TextField("Filter branches, tags…", text: $model.sidebarFilter)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .focused($filterFocused)
+                .help("Filter branches, tags, submodules, and worktrees (⌘⌥F)")
+                .accessibilityLabel("Filter sidebar")
+                .onChange(of: model.focusSidebarFilterToken) { _, _ in
+                    filterFocused = true
+                }
+                .onExitCommand {
+                    if !model.sidebarFilter.isEmpty {
+                        model.sidebarFilter = ""
+                    } else {
+                        filterFocused = false
+                    }
+                }
+            if !model.sidebarFilter.isEmpty {
+                Button {
+                    model.sidebarFilter = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity)
+                .help("Clear sidebar filter")
+                .accessibilityLabel("Clear sidebar filter")
+            } else if !filterFocused {
+                Text("⌘⌥F")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.tertiary)
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : SidebarMotion.hover, value: model.sidebarFilter.isEmpty)
+        .animation(reduceMotion ? nil : SidebarMotion.hover, value: filterFocused)
+        .padding(.horizontal, Space.md)
+        .frame(minHeight: 32)
+        .background(Surface.countFill, in: Capsule())
+        .overlay(Capsule().strokeBorder(filterFocused ? Palette.accent.opacity(0.45) : Surface.hairline, lineWidth: 1))
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, Space.sm)
     }
 
     @ViewBuilder
@@ -270,40 +455,217 @@ struct SidebarView: View {
     }
 }
 
+private struct WorkspaceSidebarRow: View {
+    let title: String
+    let systemImage: String
+    let count: Int
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var activeFill: Color {
+        appearsActive ? Palette.accent : Surface.countFill
+    }
+
+    private var labelForeground: Color {
+        if !appearsActive { return .secondary }
+        return isSelected ? Palette.onAccent : .primary
+    }
+
+    private var iconForeground: Color {
+        if !appearsActive { return .secondary }
+        return isSelected ? Palette.onAccent : .secondary
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: systemImage)
+                    .frame(width: Space.lg)
+                    .foregroundStyle(iconForeground)
+                Text(title)
+                    .lineLimit(1)
+                    .foregroundStyle(labelForeground)
+                Spacer()
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(isSelected && appearsActive ? Palette.onAccent : .primary)
+                        .padding(.horizontal, Space.sm)
+                        .padding(.vertical, 1)
+                        .background(
+                            isSelected && appearsActive ? Palette.onAccent.opacity(0.22) : Surface.countFill,
+                            in: Capsule()
+                        )
+                }
+            }
+            .padding(.horizontal, Space.sm)
+            .frame(minHeight: 28)
+            .background(
+                isSelected ? activeFill : (isHovering ? Surface.tabHoverFill : .clear),
+                in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+        }
+        .buttonStyle(SidebarPressableButtonStyle())
+        .animation(reduceMotion ? nil : SidebarMotion.hover, value: isHovering)
+        .animation(reduceMotion ? nil : SidebarMotion.toggle, value: isSelected)
+        .onHover { isHovering = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct SidebarPressableButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+            .animation(reduceMotion ? nil : SidebarMotion.hover, value: configuration.isPressed)
+    }
+}
+
+/// Shared title + icon for every sidebar section (Workspace, Local, Remote, Tags, Submodules, Worktrees).
+/// Uses `Label` so DisclosureGroup sections get the exact same chevron-to-icon spacing as folder rows.
+private struct SidebarSectionTitle: View {
+    let title: String
+    let systemImage: String
+
+    @Environment(\.appearsActive) private var appearsActive
+
+    var body: some View {
+        Label {
+            Text(title.uppercased())
+                .font(.callout.weight(.bold))
+                .tracking(0.5)
+                .foregroundStyle(appearsActive ? .primary : .secondary)
+                .lineLimit(1)
+        } icon: {
+            Image(systemName: systemImage)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(appearsActive ? Palette.accentText : .secondary)
+        }
+    }
+}
+
+private struct SidebarSectionHeader<Actions: View>: View {
+    let title: String
+    let systemImage: String
+    let countText: String
+    let onToggle: () -> Void
+    @ViewBuilder let actions: () -> Actions
+
+    @State private var isHovering = false
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(
+        title: String,
+        systemImage: String,
+        countText: String,
+        onToggle: @escaping () -> Void,
+        @ViewBuilder actions: @escaping () -> Actions = { EmptyView() }
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.countText = countText
+        self.onToggle = onToggle
+        self.actions = actions
+    }
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            SidebarSectionTitle(title: title, systemImage: systemImage)
+                .contentShape(Rectangle())
+                .onTapGesture { onToggle() }
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityLabel(title)
+
+            Spacer()
+
+            HStack(spacing: Space.xs) {
+                actions()
+            }
+            .opacity(isHovering ? 1 : 0)
+            .allowsHitTesting(isHovering)
+            .animation(reduceMotion ? nil : SidebarMotion.hover, value: isHovering)
+
+            Text(countText)
+                .font(.callout.weight(.semibold).monospacedDigit())
+                .foregroundStyle(appearsActive ? Palette.accentText : .secondary)
+                .contentTransition(.numericText())
+                .animation(reduceMotion ? nil : SidebarMotion.toggle, value: countText)
+                .padding(.leading, Space.xs)
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+    }
+}
+
+/// Isolated observer of `model.expandedNodes` so toggling a folder never invalidates `SidebarView.body`.
+private struct SectionCollapseAllButton: View {
+    let model: RepoModel
+    let prefix: String
+    let help: String
+    let accessibilityLabel: String
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if model.hasExpandedFolders(prefix: prefix) {
+            SidebarHeaderButton(
+                systemImage: "rectangle.compress.vertical",
+                help: help,
+                accessibilityLabel: accessibilityLabel
+            ) {
+                if reduceMotion {
+                    model.collapseAllFolders(prefix: prefix)
+                } else {
+                    withAnimation(SidebarMotion.disclosure) {
+                        model.collapseAllFolders(prefix: prefix)
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct SidebarHeaderButton: View {
     let systemImage: String
     let help: String
     let accessibilityLabel: String
     let action: () -> Void
 
+    @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.subheadline.weight(.medium))
-                .imageScale(.small)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isHovering ? .primary : .secondary)
+                .frame(width: Space.xl, height: Space.xl)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(SidebarHeaderButtonStyle())
+        .buttonStyle(SidebarIconButtonStyle())
+        .animation(reduceMotion ? nil : SidebarMotion.hover, value: isHovering)
+        .onHover { isHovering = $0 }
         .help(help)
         .accessibilityLabel(accessibilityLabel)
     }
 }
 
-private struct SidebarHeaderButtonStyle: ButtonStyle {
-    @State private var isHovering = false
+private struct SidebarIconButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(isHovering || configuration.isPressed ? .primary : .secondary)
-            .frame(width: Space.xl, height: Space.xl)
-            .background(
-                configuration.isPressed
-                    ? Surface.controlPressFill
-                    : (isHovering ? Surface.controlHoverFill : Surface.countFill),
-                in: RoundedRectangle(cornerRadius: Radius.xs)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.xs))
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .onHover { isHovering = $0 }
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.90 : 1)
+            .animation(reduceMotion ? nil : SidebarMotion.hover, value: configuration.isPressed)
     }
 }
 
@@ -311,6 +673,9 @@ private struct BranchTreeNodeRow: View {
     let node: BranchTreeNode
     @Bindable var model: RepoModel
     var forceExpand: Bool = false
+    private var settings = AppSettings.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appearsActive) private var appearsActive
 
     private var expansionBinding: Binding<Bool> {
         if forceExpand {
@@ -319,28 +684,41 @@ private struct BranchTreeNodeRow: View {
         return model.expandedBinding(for: node.path)
     }
 
+    private func toggleExpansion() {
+        guard !forceExpand else { return }
+        if reduceMotion {
+            expansionBinding.wrappedValue.toggle()
+        } else {
+            withAnimation(.default) {
+                expansionBinding.wrappedValue.toggle()
+            }
+        }
+    }
+
     var body: some View {
         switch node.kind {
         case .folder(let count):
-            DisclosureGroup(isExpanded: expansionBinding) {
-                ForEach(node.children) { child in
-                    BranchTreeNodeRow(node: child, model: model, forceExpand: forceExpand)
+            if settings.value.keepCurrentBranchVisibleInCollapsedFolders && node.containsCurrentBranch {
+                let isFolderExpanded = forceExpand || expansionBinding.wrappedValue
+                let visibleChildren = isFolderExpanded ? node.children : node.children.filter(\.containsCurrentBranch)
+                let disclosureBinding = Binding<Bool>(
+                    get: { true },
+                    set: { _ in toggleExpansion() }
+                )
+                DisclosureGroup(isExpanded: disclosureBinding) {
+                    ForEach(visibleChildren) { child in
+                        BranchTreeNodeRow(node: child, model: model, forceExpand: forceExpand)
+                    }
+                } label: {
+                    folderLabel(count: count)
                 }
-            } label: {
-                HStack(spacing: Space.xs) {
-                    Label(node.name, systemImage: "folder")
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
-                    let folderType: HistoryFilterType = node.path.hasPrefix("refs/remotes/") ? .remoteBranchFolder : .localBranchFolder
-                    folderFilterBadge(for: node.path, type: folderType)
-                    Text("\(count)")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                .contextMenu {
-                    let folderType: HistoryFilterType = node.path.hasPrefix("refs/remotes/") ? .remoteBranchFolder : .localBranchFolder
-                    branchFilterMenuItems(pattern: node.path, type: folderType)
+            } else {
+                DisclosureGroup(isExpanded: expansionBinding) {
+                    ForEach(node.children) { child in
+                        BranchTreeNodeRow(node: child, model: model, forceExpand: forceExpand)
+                    }
+                } label: {
+                    folderLabel(count: count)
                 }
             }
 
@@ -351,10 +729,15 @@ private struct BranchTreeNodeRow: View {
                 }
             } label: {
                 HStack(spacing: Space.xs) {
-                    Label(remote.name, systemImage: "network")
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(remote.url)
+                    Label {
+                        Text(remote.name)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } icon: {
+                        Image(systemName: "network")
+                            .foregroundStyle(.secondary)
+                    }
+                    .help(remote.url)
                     Spacer()
                     if count > 0 {
                         Text("\(count)")
@@ -362,6 +745,8 @@ private struct BranchTreeNodeRow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture { toggleExpansion() }
                 .contextMenu {
                     if let visitURL = remote.visitURL {
                         Button("Open in Browser") {
@@ -393,19 +778,52 @@ private struct BranchTreeNodeRow: View {
             }
 
         case .branch(let branch):
-            branchRow(branch)
+            branchRow(branch, displayName: node.name)
         }
     }
 
-    private func branchRow(_ b: Branch) -> some View {
+    private func folderLabel(count: Int) -> some View {
         HStack(spacing: Space.xs) {
-            Label(
-                node.name,
-                systemImage: b.isRemote ? "arrow.triangle.branch" : (b.isCurrent ? "checkmark.circle.fill" : "arrow.triangle.branch")
-            )
-            .fontWeight(b.isCurrent ? .semibold : .regular)
-            .lineLimit(1)
-            .truncationMode(.middle)
+            Label {
+                Text(node.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } icon: {
+                Image(systemName: "folder")
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            let folderType: HistoryFilterType = node.path.hasPrefix("refs/remotes/") ? .remoteBranchFolder : .localBranchFolder
+            folderFilterBadge(for: node.path, type: folderType)
+            Text("\(count)")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { toggleExpansion() }
+        .contextMenu {
+            let folderType: HistoryFilterType = node.path.hasPrefix("refs/remotes/") ? .remoteBranchFolder : .localBranchFolder
+            branchFilterMenuItems(pattern: node.path, type: folderType)
+        }
+    }
+
+    private func branchRow(_ b: Branch, displayName: String) -> some View {
+        let isSelected = model.sidebarSelection == .branch(b.id)
+        let iconColor: Color = {
+            if isSelected && appearsActive { return Palette.onAccent }
+            if b.isCurrent && appearsActive { return Palette.accentText }
+            return .secondary
+        }()
+        return HStack(spacing: Space.xs) {
+            Label {
+                Text(displayName)
+                    .fontWeight(b.isCurrent ? .semibold : .regular)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } icon: {
+                Image(systemName: b.isRemote ? "arrow.triangle.branch" : (b.isCurrent ? "checkmark.circle.fill" : "arrow.triangle.branch"))
+                    .foregroundStyle(iconColor)
+            }
             .help(b.name)
 
             Spacer()
@@ -417,6 +835,11 @@ private struct BranchTreeNodeRow: View {
                     .font(.caption2)
                     .foregroundStyle(SemanticColor.warning)
                     .help("Upstream branch no longer exists on remote")
+            } else if b.isUnpushed && !model.remotes.isEmpty {
+                Text("Not pushed")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Local branch has no upstream tracking branch")
             } else if b.ahead > 0 || b.behind > 0 {
                 HStack(spacing: Space.xs) {
                     if b.ahead > 0 {
@@ -642,11 +1065,16 @@ private struct SubmoduleRow: View {
 
     var body: some View {
         HStack(spacing: Space.xs) {
-            Label(submodule.path, systemImage: "shippingbox")
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(submodule.isInitialized ? .primary : .secondary)
-                .help([submodule.url, submodule.sha].filter { !$0.isEmpty }.joined(separator: "\n"))
+            Label {
+                Text(submodule.path)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(submodule.isInitialized ? .primary : .secondary)
+            } icon: {
+                Image(systemName: "shippingbox")
+                    .foregroundStyle(.secondary)
+            }
+            .help([submodule.url, submodule.sha].filter { !$0.isEmpty }.joined(separator: "\n"))
             Spacer()
             if let statusText {
                 Circle()
@@ -699,6 +1127,7 @@ private struct WorktreeRow: View {
                 }
             } icon: {
                 Image(systemName: "rectangle.split.2x1")
+                    .foregroundStyle(.secondary)
             }
             .help(worktree.path)
             Spacer()

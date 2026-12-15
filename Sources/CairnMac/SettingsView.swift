@@ -97,8 +97,9 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings > General: command line tool (`cairn`) installation and deep-link info.
+/// Settings > General: sidebar behavior, command line tool (`cairn`), and deep-link info.
 struct GeneralSettings: View {
+    @Bindable private var settings = AppSettings.shared
     @State private var bundledBinaryURL: URL?
     @State private var installStatus: CLIInstallStatus?
     @State private var customDirectory: URL?
@@ -115,6 +116,19 @@ struct GeneralSettings: View {
     }
 
     var body: some View {
+        Section {
+            Toggle(
+                "Keep checked-out branch visible when collapsing folders",
+                isOn: $settings.value.keepCurrentBranchVisibleInCollapsedFolders
+            )
+        } header: {
+            Text("Sidebar")
+        } footer: {
+            Text("When enabled, collapsing a branch folder hides sibling branches while keeping the checked-out branch visible.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
         Section {
             LabeledContent("Status") {
                 statusLabel
