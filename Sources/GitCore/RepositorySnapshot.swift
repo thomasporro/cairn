@@ -14,6 +14,7 @@ public struct RepositorySnapshot: Sendable {
     /// Linked worktrees, excluding bare entries and the repository's own working tree.
     public var worktrees: [Worktree]
     public var inProgress: InProgressState?
+    public var isLFSEnabled: Bool
 
     public init(
         branches: [Branch] = [],
@@ -26,7 +27,8 @@ public struct RepositorySnapshot: Sendable {
         issueTrackerRules: [IssueTrackerRule] = [],
         submodules: [Submodule] = [],
         worktrees: [Worktree] = [],
-        inProgress: InProgressState? = nil
+        inProgress: InProgressState? = nil,
+        isLFSEnabled: Bool = false
     ) {
         self.branches = branches
         self.remotes = remotes
@@ -39,6 +41,7 @@ public struct RepositorySnapshot: Sendable {
         self.submodules = submodules
         self.worktrees = worktrees
         self.inProgress = inProgress
+        self.isLFSEnabled = isLFSEnabled
     }
 
     /// Loads all repository sections concurrently and parses them into one value.
@@ -91,7 +94,8 @@ public struct RepositorySnapshot: Sendable {
             issueTrackerRules: loadedRules,
             submodules: loadedSubmodules,
             worktrees: linkedWorktrees,
-            inProgress: InProgressCommand.detect(in: repo)
+            inProgress: InProgressCommand.detect(in: repo),
+            isLFSEnabled: LFSCommand.isEnabled(in: repo)
         )
     }
 }

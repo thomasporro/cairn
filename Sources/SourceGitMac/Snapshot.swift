@@ -58,6 +58,7 @@ enum Snapshot {
         "push-sheet",
         "add-to-ignore-sheet",
         "apply-sheet",
+        "lfs-locks-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -610,6 +611,14 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             model.activeSheet = .applyPatch
+
+        case "lfs-locks-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.activeSheet = .lfsLocks(previewLocks: [
+                LFSLock(id: "401", path: "Assets/Branding/AppIcon.psd", owner: .init(name: "Alex Rivera")),
+                LFSLock(id: "402", path: "Media/DemoRecording.mov", owner: .init(name: "Sam Chen")),
+            ])
 
         default:
             break

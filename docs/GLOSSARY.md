@@ -39,3 +39,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Assume Unchanged | Tell Git's index to skip checking a tracked file for local modifications until unmarked | freeze, skip worktree |
 | Patch | A `.patch` file containing formatted diff hunks that can be saved from changes or commits and applied to a repository | diff file, changeset file |
 | Archive | A `.zip` snapshot exported from a Commit, Branch, or Tag without Git metadata | export, bundle |
+| Git LFS | Git Large File Storage for tracking, transferring, and locking large binary assets | LFS storage, large files |
