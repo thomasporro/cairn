@@ -127,6 +127,18 @@ enum Surface {
     static var refFill: Color {
         Palette.accent.opacity(0.16)
     }
+
+    /// Soft accent-tinted fill for selected rows in dense data views (commit history).
+    @MainActor
+    static var selectionFill: Color {
+        Palette.accent.opacity(0.28)
+    }
+
+    /// Subtle accent hairline border for selected rows in dense data views.
+    @MainActor
+    static var selectionBorder: Color {
+        Palette.accent.opacity(0.55)
+    }
 }
 
 /// Four-mode adaptive colors for type-coded Git ref badges (HEAD, local, remote, tag, stash).
