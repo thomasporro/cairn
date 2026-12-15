@@ -16,6 +16,7 @@ public struct RepositorySnapshot: Sendable {
     public var inProgress: InProgressState?
     public var isLFSEnabled: Bool
     public var gitFlow: GitFlowConfig
+    public var bisectState: BisectState?
 
     public init(
         branches: [Branch] = [],
@@ -30,7 +31,8 @@ public struct RepositorySnapshot: Sendable {
         worktrees: [Worktree] = [],
         inProgress: InProgressState? = nil,
         isLFSEnabled: Bool = false,
-        gitFlow: GitFlowConfig = .empty
+        gitFlow: GitFlowConfig = .empty,
+        bisectState: BisectState? = nil
     ) {
         self.branches = branches
         self.remotes = remotes
@@ -45,6 +47,7 @@ public struct RepositorySnapshot: Sendable {
         self.inProgress = inProgress
         self.isLFSEnabled = isLFSEnabled
         self.gitFlow = gitFlow
+        self.bisectState = bisectState
     }
 
     /// Loads all repository sections concurrently and parses them into one value.
@@ -101,7 +104,8 @@ public struct RepositorySnapshot: Sendable {
             worktrees: linkedWorktrees,
             inProgress: InProgressCommand.detect(in: repo),
             isLFSEnabled: LFSCommand.isEnabled(in: repo),
-            gitFlow: loadedGitFlow
+            gitFlow: loadedGitFlow,
+            bisectState: BisectCommand.detect(in: repo)
         )
     }
 }

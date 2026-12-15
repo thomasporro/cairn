@@ -43,3 +43,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Git Flow | A branching workflow using production, development, feature, release, and hotfix branches | flow, branching model |
 | Custom Action | A user-defined shell command with placeholders (`${REPO}`, `${BRANCH}`, `${SHA}`, etc.) run on a Repository, Commit, Branch, Tag, Remote, or file | script, hook, macro |
 | Statistics | Commit activity chart and per-author commit counts over Week, Month, Year, or All time | analytics, metrics, contributors |
+| Bisect | Binary search across Commit history marking commits Good, Bad, or Skip to isolate the first bad commit | binary search, bug hunt |

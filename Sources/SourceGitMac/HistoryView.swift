@@ -10,6 +10,11 @@ struct HistoryView: View {
             ContentUnavailableView("Git Error", systemImage: "exclamationmark.triangle", description: Text(error))
         } else {
             VStack(spacing: 0) {
+                if let bisect = model.bisectState {
+                    bisectBanner(bisect)
+                        .gridProbe("bisectBanner", area: "history")
+                }
+
                 if !model.localChanges.isEmpty {
                     localChangesBar
                 }
@@ -101,6 +106,20 @@ struct HistoryView: View {
                                         Button("Export Archive…") {
                                             model.activeSheet = .archive(revision: commit.id, label: commit.shortSHA)
                                         }
+                                        Divider()
+                                        if model.bisectState != nil {
+                                            Menu("Bisect") {
+                                                Button("Mark Good") { Task { await model.bisectGood(commit.id) } }
+                                                Button("Mark Bad") { Task { await model.bisectBad(commit.id) } }
+                                                Button("Skip") { Task { await model.bisectSkip(commit.id) } }
+                                                Divider()
+                                                Button("Reset Bisect", role: .destructive) { Task { await model.bisectReset() } }
+                                            }
+                                        } else {
+                                            Button("Start Bisect") {
+                                                Task { await model.startBisect() }
+                                            }
+                                        }
                                         let commitActions = model.customActions(for: .commit)
                                         if !commitActions.isEmpty {
                                             Menu("Custom Actions") {
@@ -154,6 +173,40 @@ struct HistoryView: View {
             }
             .gridArea("history", inset: 0)
         }
+    }
+
+    private func bisectBanner(_ bisect: BisectState) -> some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "magnifyingglass.circle.fill")
+                .foregroundStyle(SemanticColor.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Bisect in progress")
+                    .font(.caption.weight(.semibold))
+                Text(model.bisectMessage.isEmpty ? "Started from \(bisect.startRef)" : model.bisectMessage)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            Spacer()
+            Button("Good") { Task { await model.bisectGood() } }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .help("Mark current commit as good")
+            Button("Bad") { Task { await model.bisectBad() } }
+                .controlSize(.small)
+                .help("Mark current commit as bad")
+            Button("Skip") { Task { await model.bisectSkip() } }
+                .controlSize(.small)
+                .help("Skip current commit")
+            Button("Reset", role: .destructive) { Task { await model.bisectReset() } }
+                .controlSize(.small)
+                .help("Stop bisect and return to original branch")
+        }
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, Space.sm)
+        .background(Surface.warningFill)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var localChangesBar: some View {

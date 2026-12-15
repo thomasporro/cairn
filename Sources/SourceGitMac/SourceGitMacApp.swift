@@ -245,6 +245,44 @@ struct SourceGitMacApp: App {
                     .disabled(!canActOnRepo)
                 Button("Statistics…") { launcher.activeRepoForMenuCommand?.requestStatistics() }
                     .disabled(!canActOnRepo)
+
+                Menu("Bisect") {
+                    if activeRepo.bisectState == nil {
+                        Button("Start Bisect") {
+                            if let repo = launcher.activeRepoForMenuCommand {
+                                Task { await repo.startBisect() }
+                            }
+                        }
+                        .disabled(!canActOnRepo)
+                    } else {
+                        Button("Mark Good") {
+                            if let repo = launcher.activeRepoForMenuCommand {
+                                Task { await repo.bisectGood() }
+                            }
+                        }
+                        .disabled(!canActOnRepo)
+                        Button("Mark Bad") {
+                            if let repo = launcher.activeRepoForMenuCommand {
+                                Task { await repo.bisectBad() }
+                            }
+                        }
+                        .disabled(!canActOnRepo)
+                        Button("Skip") {
+                            if let repo = launcher.activeRepoForMenuCommand {
+                                Task { await repo.bisectSkip() }
+                            }
+                        }
+                        .disabled(!canActOnRepo)
+                        Divider()
+                        Button("Reset Bisect") {
+                            if let repo = launcher.activeRepoForMenuCommand {
+                                Task { await repo.bisectReset() }
+                            }
+                        }
+                        .disabled(!canActOnRepo)
+                    }
+                }
+                .disabled(!canActOnRepo)
                 Button("Assume-Unchanged Files…") { launcher.activeRepoForMenuCommand?.requestAssumeUnchanged() }
                     .disabled(!canActOnRepo)
                 Button("Cleanup (GC)…") { launcher.activeRepoForMenuCommand?.requestCleanup() }
