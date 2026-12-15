@@ -40,7 +40,8 @@ struct HistoryView: View {
                     ScrollViewReader { proxy in
                         ScrollView(.vertical) {
                             LazyVStack(spacing: 0) {
-                                ForEach(Array(model.commits.enumerated()), id: \.element.id) { index, commit in
+                                ForEach(model.commits) { commit in
+                                    let index = model.commitIndexByID[commit.id] ?? 0
                                     CommitHistoryRow(
                                         commit: commit,
                                         index: index,
@@ -49,6 +50,11 @@ struct HistoryView: View {
                                     )
                                     .id(commit.id)
                                     .contentShape(Rectangle())
+                                    .onAppear {
+                                        if model.hasMoreCommits && index >= model.commits.count - 50 {
+                                            Task { await model.loadMoreCommits() }
+                                        }
+                                    }
                                     .onTapGesture {
                                         model.selectedCommit = commit.id
                                         listFocused = true
@@ -66,9 +72,9 @@ struct HistoryView: View {
                                                 model.activeSheet = .compare(start: selected, end: commit.id)
                                             }
                                         }
-                                        if let head = model.commits.first(where: \.isCurrentHead), head.id != commit.id {
+                                        if let headID = model.headCommitID, headID != commit.id {
                                             Button("Compare with HEAD") {
-                                                model.activeSheet = .compare(start: commit.id, end: head.id)
+                                                model.activeSheet = .compare(start: commit.id, end: headID)
                                             }
                                         }
                                         Button("Compare with Working Tree") {
@@ -152,6 +158,25 @@ struct HistoryView: View {
                                             }
                                         }
                                     }
+                                }
+
+                                if model.hasMoreCommits {
+                                    HStack(spacing: Space.sm) {
+                                        if model.isLoadingMoreCommits {
+                                            ProgressView().controlSize(.small)
+                                            Text("Loading more commits…")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        } else {
+                                            Button("Load More Commits") {
+                                                Task { await model.loadMoreCommits() }
+                                            }
+                                            .buttonStyle(.borderless)
+                                            .controlSize(.small)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, Space.sm)
                                 }
                             }
                         }
@@ -329,7 +354,7 @@ struct HistoryView: View {
 
     private func moveSelection(by delta: Int, proxy: ScrollViewProxy) {
         guard !model.commits.isEmpty else { return }
-        let currentIndex = model.commits.firstIndex(where: { $0.id == model.selectedCommit }) ?? -1
+        let currentIndex = model.selectedCommit.flatMap { model.commitIndexByID[$0] } ?? -1
         let nextIndex = min(max(currentIndex + delta, 0), model.commits.count - 1)
         let nextID = model.commits[nextIndex].id
         model.selectedCommit = nextID
@@ -465,14 +490,20 @@ private struct CommitGraphRowCanvas: View {
             }
 
             // 2. Lane paths touching this row (exact curve geometry from C# Views/CommitGraph.cs)
+            // Binary search skips straight to the first point near this row in O(log P).
+            let minRowY = Double(rowIndex - 1)
             for idx in graph.pathIndices(forRow: rowIndex) {
                 let line = graph.paths[idx]
                 guard line.points.count >= 2 else { continue }
+                let firstVisible = CommitGraph.firstPointIndex(in: line.points, minY: minRowY)
+                let startIdx = max(1, firstVisible)
+                guard startIdx < line.points.count else { continue }
+
                 var path = Path()
-                var last = CGPoint(x: line.points[0].x, y: line.points[0].y * rowHeight)
+                var last = CGPoint(x: line.points[startIdx - 1].x, y: line.points[startIdx - 1].y * rowHeight)
                 var started = false
 
-                for i in 1..<line.points.count {
+                for i in startIdx..<line.points.count {
                     let cur = CGPoint(x: line.points[i].x, y: line.points[i].y * rowHeight)
                     if cur.y < top - rowHeight {
                         last = cur

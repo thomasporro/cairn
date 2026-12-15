@@ -4,6 +4,7 @@ import Foundation
 public struct RepositorySnapshot: Sendable {
     public var branches: [Branch]
     public var remotes: [Remote]
+    public var branchTree: BranchTree.Result
     public var tags: [Tag]
     public var stashes: [Stash]
     public var commits: [Commit]
@@ -21,6 +22,7 @@ public struct RepositorySnapshot: Sendable {
     public init(
         branches: [Branch] = [],
         remotes: [Remote] = [],
+        branchTree: BranchTree.Result = BranchTree.Result(locals: [], remotes: [], autoExpandedPaths: []),
         tags: [Tag] = [],
         stashes: [Stash] = [],
         commits: [Commit] = [],
@@ -36,6 +38,7 @@ public struct RepositorySnapshot: Sendable {
     ) {
         self.branches = branches
         self.remotes = remotes
+        self.branchTree = branchTree
         self.tags = tags
         self.stashes = stashes
         self.commits = commits
@@ -50,19 +53,20 @@ public struct RepositorySnapshot: Sendable {
         self.bisectState = bisectState
     }
 
-    /// Loads all repository sections concurrently and parses them into one value.
+    /// Loads all repository sections concurrently and parses them off the main actor into one value.
     public static func load(
         in repo: URL,
         ref: String? = nil,
-        filters: [HistoryFilter] = []
+        filters: [HistoryFilter] = [],
+        limit: Int = 2000
     ) async throws -> RepositorySnapshot {
+        let detectedInProgress = InProgressCommand.detect(in: repo)
         async let branchesOut = Git.run(Branches.args, in: repo)
         async let remotesOut = Git.run(Remotes.args, in: repo)
         async let tagsOut = TagCommand.list(in: repo)
         async let stashesOut = StashList.load(in: repo)
-        let detectedInProgress = InProgressCommand.detect(in: repo)
         async let logOut = Git.run(
-            Log.args(ref: ref, filters: filters, isInProgress: detectedInProgress != nil),
+            Log.args(ref: ref, filters: filters, isInProgress: detectedInProgress != nil, limit: limit),
             in: repo
         )
         async let statusOut = Git.run(LocalChanges.args(), in: repo)
@@ -84,28 +88,63 @@ public struct RepositorySnapshot: Sendable {
         let loadedWorktrees = await worktreesOut
         let loadedGitFlow = await gitFlowOut
 
-        let commits = Log.parse(logText)
-        let commitGraph = CommitGraph.generate(commits: commits)
-        let here = (repo.path as NSString).resolvingSymlinksInPath
-        let linkedWorktrees = loadedWorktrees.filter {
-            !$0.isBare && ($0.path as NSString).resolvingSymlinksInPath != here
-        }
+        // Parse git output, build the branch tree, and compute commit graph layout off the main actor.
+        return await Task.detached(priority: .userInitiated) {
+            let parsedBranches = Branches.parse(branchText)
+            let parsedRemotes = Remotes.parse(remoteText)
+            let branchTree = BranchTree.build(branches: parsedBranches, remotes: parsedRemotes)
+            let commits = Log.parse(logText)
+            let commitGraph = CommitGraph.generate(commits: commits)
+            let localChanges = LocalChanges.parse(statusText)
+            let here = (repo.path as NSString).resolvingSymlinksInPath
+            let linkedWorktrees = loadedWorktrees.filter {
+                !$0.isBare && ($0.path as NSString).resolvingSymlinksInPath != here
+            }
 
-        return RepositorySnapshot(
-            branches: Branches.parse(branchText),
-            remotes: Remotes.parse(remoteText),
-            tags: loadedTags,
-            stashes: loadedStashes,
-            commits: commits,
-            commitGraph: commitGraph,
-            localChanges: LocalChanges.parse(statusText),
-            issueTrackerRules: loadedRules,
-            submodules: loadedSubmodules,
-            worktrees: linkedWorktrees,
-            inProgress: InProgressCommand.detect(in: repo),
-            isLFSEnabled: LFSCommand.isEnabled(in: repo),
-            gitFlow: loadedGitFlow,
-            bisectState: BisectCommand.detect(in: repo)
+            return RepositorySnapshot(
+                branches: parsedBranches,
+                remotes: parsedRemotes,
+                branchTree: branchTree,
+                tags: loadedTags,
+                stashes: loadedStashes,
+                commits: commits,
+                commitGraph: commitGraph,
+                localChanges: localChanges,
+                issueTrackerRules: loadedRules,
+                submodules: loadedSubmodules,
+                worktrees: linkedWorktrees,
+                inProgress: detectedInProgress,
+                isLFSEnabled: LFSCommand.isEnabled(in: repo),
+                gitFlow: loadedGitFlow,
+                bisectState: BisectCommand.detect(in: repo)
+            )
+        }.value
+    }
+
+    /// Loads the next page of commits and recomputes the commit graph off the main actor.
+    public static func loadMoreCommits(
+        in repo: URL,
+        ref: String? = nil,
+        filters: [HistoryFilter] = [],
+        isInProgress: Bool = false,
+        skip: Int,
+        limit: Int = 2000,
+        existingCommits: [Commit]
+    ) async throws -> (commits: [Commit], graph: CommitGraph, loadedCount: Int) {
+        let logText = try await Git.run(
+            Log.args(ref: ref, filters: filters, isInProgress: isInProgress, limit: limit, skip: skip),
+            in: repo
         )
+        return await Task.detached(priority: .userInitiated) {
+            let nextPage = Log.parse(logText)
+            guard !nextPage.isEmpty else {
+                return (existingCommits, CommitGraph.generate(commits: existingCommits), 0)
+            }
+            var merged = existingCommits
+            merged.reserveCapacity(existingCommits.count + nextPage.count)
+            merged.append(contentsOf: nextPage)
+            let graph = CommitGraph.generate(commits: merged)
+            return (merged, graph, nextPage.count)
+        }.value
     }
 }
