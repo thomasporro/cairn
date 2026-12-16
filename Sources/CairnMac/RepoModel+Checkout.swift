@@ -67,7 +67,7 @@ extension RepoModel {
         Task {
             guard await confirmLeavingCommits(for: branch.ref) else { return }
             do {
-                try await withWatcherSuspended {
+                try await withSubmodulesFollowing {
                     try await CheckoutCommand.checkoutBranch(targetBranchName, in: url)
                 }
                 await reload()

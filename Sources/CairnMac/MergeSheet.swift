@@ -91,7 +91,7 @@ struct MergeSheet: View {
 
         Task {
             do {
-                try await model.withWatcherSuspended {
+                try await model.withSubmodulesFollowing {
                     try await MergeCommand.merge(source: source, mode: selectedMode, in: url)
                 }
                 if selectedMode == .squash, let squashMsg = MergeCommand.readSquashMessage(in: url) {

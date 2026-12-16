@@ -911,6 +911,22 @@ final class RepoModel {
         }
     }
 
+    /// For commands that move HEAD and the files with it: submodules go to the commit the new HEAD asks for.
+    func withSubmodulesFollowing(_ operation: () async throws -> Void) async throws {
+        guard let url else { return }
+        try await withWatcherSuspended {
+            let before = try? await Submodules.outOfStep(in: url)
+            try await operation()
+            guard let before else { return }
+            do {
+                try await Submodules.followParent(before: before, in: url)
+            } catch {
+                // The command itself worked, so it must not look failed.
+                showFailure("Couldn’t Update Submodules", error)
+            }
+        }
+    }
+
     func withWatcherSuspended<T>(_ operation: () async throws -> T) async rethrows -> T {
         let watcher = watcher
         watcher?.suspend()

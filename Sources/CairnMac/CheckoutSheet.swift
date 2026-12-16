@@ -103,7 +103,7 @@ struct CheckoutSheet: View {
                 return
             }
             do {
-                try await model.withWatcherSuspended {
+                try await model.withSubmodulesFollowing {
                     if branch.isRemote {
                         try await CheckoutCommand.checkoutRemoteBranch(
                             localName: targetLocal,
@@ -235,7 +235,7 @@ struct CheckoutAndFastForwardSheet: View {
                 return
             }
             do {
-                try await model.withWatcherSuspended {
+                try await model.withSubmodulesFollowing {
                     try await CheckoutCommand.checkoutAndFastForward(
                         localBranch: localBranch.name,
                         target: target,
@@ -356,7 +356,7 @@ struct CheckoutDetachedSheet: View {
                 return
             }
             do {
-                try await model.withWatcherSuspended {
+                try await model.withSubmodulesFollowing {
                     try await CheckoutCommand.checkoutDetached(
                         commit.id,
                         localChangesAction: action,

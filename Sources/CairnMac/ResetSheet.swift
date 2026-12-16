@@ -122,8 +122,15 @@ struct ResetSheet: View {
 
         Task {
             do {
-                try await model.withWatcherSuspended {
-                    try await ResetCommand.reset(to: sha, mode: chosenMode, in: url)
+                if chosenMode == .hard {
+                    try await model.withSubmodulesFollowing {
+                        try await ResetCommand.reset(to: sha, mode: chosenMode, in: url)
+                    }
+                } else {
+                    // Soft and mixed keep the files as they are, submodules included.
+                    try await model.withWatcherSuspended {
+                        try await ResetCommand.reset(to: sha, mode: chosenMode, in: url)
+                    }
                 }
                 await model.reload()
                 isRunning = false

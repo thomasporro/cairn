@@ -42,7 +42,7 @@ extension RepoModel {
     func checkoutDetached(_ revision: String) async {
         guard let url, await confirmLeavingCommits(for: revision) else { return }
         do {
-            try await withWatcherSuspended {
+            try await withSubmodulesFollowing {
                 try await CheckoutCommand.checkoutDetached(revision, in: url)
             }
             await reload()

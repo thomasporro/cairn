@@ -167,7 +167,7 @@ struct CreateBranchSheet: View {
                 return
             }
             do {
-                try await model.withWatcherSuspended {
+                try await model.withSubmodulesFollowing {
                     try await BranchCommand.create(
                         name: branchName,
                         basedOn: revision,
