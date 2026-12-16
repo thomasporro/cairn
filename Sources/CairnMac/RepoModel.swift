@@ -176,6 +176,8 @@ final class RepoModel {
     var focusSearchToken = 0
 
     var localChangesFilter = ""
+    /// Goes up on every status refresh: a file can change on disk while its status stays "modified".
+    private(set) var localChangesRevision = 0
     var sidebarFilter = ""
     var focusLocalChangesFilterToken = 0
     var focusStashesFilterToken = 0
@@ -1296,15 +1298,20 @@ final class RepoModel {
     }
 
     func stageAll() async {
-        await stage(unstaged)
+        await stage(SearchFilters.filterLocalChanges(unstaged, query: localChangesFilter))
     }
 
-    func stage(_ targets: [LocalChange]) async {
-        guard let url, !targets.isEmpty, !isStaging else { return }
-        let removedIDs = Set(targets.map(\.id))
-        let nextID = Staging.nextSelection(afterRemoving: removedIDs, from: unstaged)
+    func stage(_ requested: [LocalChange]) async {
+        guard let url, !requested.isEmpty, !isStaging else { return }
         isStaging = true
         defer { isStaging = false }
+        let targets = await ConflictCommand.stageable(requested, in: url)
+        guard !targets.isEmpty else {
+            localChangesError = "Resolve the conflict before staging."
+            return
+        }
+        let removedIDs = Set(targets.map(\.id))
+        let nextID = Staging.nextSelection(afterRemoving: removedIDs, from: unstaged)
 
         do {
             try await withWatcherSuspended {
@@ -1328,7 +1335,7 @@ final class RepoModel {
     }
 
     func unstageAll() async {
-        await unstage(staged)
+        await unstage(SearchFilters.filterLocalChanges(staged, query: localChangesFilter))
     }
 
     func unstage(_ targets: [LocalChange]) async {
@@ -1391,6 +1398,10 @@ final class RepoModel {
 
     func performCommit(stageAllFirst: Bool) async {
         guard let url, !isCommitting else { return }
+        if stageAllFirst, hasConflicts {
+            localChangesError = "Resolve all conflicts before you stage everything and commit."
+            return
+        }
         isCommitting = true
         defer { isCommitting = false }
 
@@ -1619,6 +1630,7 @@ final class RepoModel {
     }
 
     private func applyLocalChanges(_ parsed: [LocalChange]) {
+        localChangesRevision += 1
         localChanges = parsed
         let newUnstaged = parsed.filter(\.isUnstaged)
         let newStaged = parsed.filter(\.isStaged)

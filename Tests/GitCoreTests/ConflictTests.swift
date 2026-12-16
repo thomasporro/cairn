@@ -73,7 +73,10 @@ import Testing
     let changes = LocalChanges.parse(try await Git.run(LocalChanges.args(), in: repo))
     let conflictA = try #require(changes.first(where: { $0.path == "a.txt" && $0.isConflicted }))
     let conflictB = try #require(changes.first(where: { $0.path == "b.txt" && $0.isConflicted }))
-    #expect(await ConflictCommand.queryFileState(path: "a.txt", in: repo) == .unmergedText)
+    #expect(await ConflictCommand.queryFileState(conflictA, in: repo) == .unmergedText)
+    // Staging everything skips files that still have markers, but takes one edited by hand.
+    try "edited\n".write(to: repo.appendingPathComponent("b.txt"), atomically: true, encoding: .utf8)
+    #expect(await ConflictCommand.stageable(changes, in: repo).map(\.path) == ["b.txt"])
 
     // Resolve a.txt with Mine and b.txt with Theirs -> both resolved and staged
     try await ConflictCommand.resolve(changes: [conflictA], side: .mine, in: repo)

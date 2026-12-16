@@ -108,10 +108,11 @@ struct ConflictDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Surface.editor)
         .gridArea("conflictDetail", inset: Space.margin)
-        .task(id: change.path) {
-            toolError = nil
+        .onChange(of: change.path) { _, _ in toolError = nil }
+        .task(id: "\(model.localChangesRevision)|\(change.path)") {
             guard let url = model.url else { return }
-            fileState = await ConflictCommand.queryFileState(path: change.path, in: url)
+            let state = await ConflictCommand.queryFileState(change, in: url)
+            if !Task.isCancelled { fileState = state }
         }
     }
 

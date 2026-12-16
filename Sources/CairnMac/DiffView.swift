@@ -36,6 +36,7 @@ struct DiffView: View {
     var fileNavigation: DiffFileNavigation? = nil
 
     @State private var result: DiffResult?
+    @State private var loadedKey: String?
     @State private var sideBySideRows: [SideBySideRow] = []
     @State private var highlightedLines: [Int: AttributedString] = [:]
     @State private var showLoading = false
@@ -118,6 +119,11 @@ struct DiffView: View {
     }
 
     private var loadKey: String {
+        guard case .local = target else { return contentKey }
+        return "\(contentKey)|\(findModel?.localChangesRevision ?? 0)"
+    }
+
+    private var contentKey: String {
         let targetKey: String
         switch target {
         case .local(let change, let isStaged):
@@ -535,7 +541,10 @@ struct DiffView: View {
             return
         }
 
-        result = nil
+        let key = contentKey
+        // Same file after a status refresh: keep the diff on screen unless it really changed.
+        let isRefresh = key == loadedKey && result != nil
+        if !isRefresh { result = nil }
         showLoading = false
 
         let loadingTask = Task {
@@ -554,6 +563,10 @@ struct DiffView: View {
 
         loadingTask.cancel()
         guard !Task.isCancelled else { return }
+        if isRefresh, loaded == result {
+            showLoading = false
+            return
+        }
         let computedRows: [SideBySideRow]
         let computedHighlights: [Int: AttributedString]
         if let textDiff = loaded.textDiff {
@@ -572,6 +585,7 @@ struct DiffView: View {
         showLoading = false
         resetHunkNavigation()
         result = loaded
+        loadedKey = key
         sideBySideRows = computedRows
         highlightedLines = computedHighlights
         selectedLineIndices = []

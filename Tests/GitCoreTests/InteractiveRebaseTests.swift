@@ -123,3 +123,31 @@ import Testing
         try await InProgressCommand.continueOperation(.rebase, in: repo)
     }
 }
+
+/// Squashing keeps the messages of every squashed commit, and `squash!` commits move to their target.
+@Test func interactiveRebaseCombinesSquashMessagesAndReordersAutosquash() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-ir-squash-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init", "-q", "-b", "main"], in: repo)
+    _ = try await Git.run(["config", "user.name", "T"], in: repo)
+    _ = try await Git.run(["config", "user.email", "t@example.com"], in: repo)
+    let messages = ["base", "one\n\nbody one", "two", "squash! one\n\nmore one", "fixup! gone", "three", "fixup! one"]
+    for (i, message) in messages.enumerated() {
+        try Data(message.utf8).write(to: repo.appendingPathComponent("f\(i)"))
+        _ = try await Git.run(["add", "-A"], in: repo)
+        _ = try await Git.run(["commit", "-qm", message], in: repo)
+    }
+    let base = try await Git.run(["rev-parse", "HEAD~6"], in: repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    var items = try await InteractiveRebaseCommand.loadCommits(onto: base, in: repo)
+    #expect(items.map(\.commit.subject) == ["three", "fixup! gone", "two", "fixup! one", "squash! one", "one"])
+    #expect(items.map(\.action) == [.pick, .pick, .pick, .fixup, .squash, .pick])
+
+    items[0].action = .squash
+    items[1].action = .drop
+    InteractiveRebaseCommand.normalize(&items)
+    try await InteractiveRebaseCommand.start(onto: base, jobs: InteractiveRebaseCommand.buildJobs(from: items), in: repo)
+    let log = try await Git.run(["log", "--format=%B%x00", "\(base)..HEAD"], in: repo)
+        .split(separator: "\0").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    #expect(log == ["two\n\nthree", "one\n\nbody one\n\nmore one"])
+}

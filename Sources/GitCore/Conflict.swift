@@ -249,12 +249,28 @@ public enum ConflictCommand {
         }
     }
 
-    public static func queryFileState(path: String, in repo: URL) async -> ConflictFileState {
+    /// Only conflicts with markers in the file can be resolved by editing it; deletions and renames
+    /// need a choice of side.
+    public static func queryFileState(_ change: LocalChange, in repo: URL) async -> ConflictFileState {
+        guard change.conflictReason == .bothAdded || change.conflictReason == .bothModified else { return .unknown }
+        let path = change.path
         let args = [Staging.literal, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", "--patch", "--", path]
         guard let output = try? await Git.run(args, in: repo) else {
             return .unknown
         }
         return parseFileState(output)
+    }
+
+    /// Staging marks a conflict as resolved, so files that still have one are left out.
+    public static func stageable(_ changes: [LocalChange], in repo: URL) async -> [LocalChange] {
+        var result: [LocalChange] = []
+        for change in changes {
+            if change.isConflicted {
+                guard await queryFileState(change, in: repo) == .resolved else { continue }
+            }
+            result.append(change)
+        }
+        return result
     }
 
     public static func parseFileState(_ diffOutput: String) -> ConflictFileState {
