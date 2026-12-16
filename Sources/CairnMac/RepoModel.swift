@@ -215,6 +215,8 @@ final class RepoModel {
     var isCommitting = false
     var commitMessage = ""
     var useAmend = false
+    /// The message Amend filled in, to tell it from one the user edited.
+    @ObservationIgnored var amendedMessage = ""
     var commitValidationError: String?
     var showConfirmEmptyCommit = false
     var showConfirmCommit = false
@@ -482,10 +484,12 @@ final class RepoModel {
                 filters: uiState.historyFilters,
                 limit: limit
             )
+            // Reading the index again is only needed while amending.
+            let amended = useAmend ? try await AmendedChanges.load(in: url) : nil
             // Reloads overlap; one that started earlier must not replace newer state.
             guard !Task.isCancelled, historyKey == key, ticket > appliedReload else { return }
             appliedReload = ticket
-            apply(snapshot, requestedLimit: limit, ticket: ticket)
+            apply(snapshot, amended: amended, requestedLimit: limit, ticket: ticket)
             loadedHistoryKey = key
             await CommitSearch.clearCache()
             error = nil
@@ -578,7 +582,7 @@ final class RepoModel {
         )
     }
 
-    private func apply(_ snapshot: RepositorySnapshot, requestedLimit: Int, ticket: Int) {
+    private func apply(_ snapshot: RepositorySnapshot, amended: [LocalChange]?, requestedLimit: Int, ticket: Int) {
         branches = snapshot.branches
         remotes = snapshot.remotes
         tags = snapshot.tags
@@ -591,7 +595,10 @@ final class RepoModel {
         }
         applyBranchTree(snapshot.branchTree)
         setCommits(snapshot.commits, graph: snapshot.commitGraph)
-        headSHA = snapshot.headSHA ?? headCommitID
+        let newHead = snapshot.headSHA ?? headCommitID
+        // The message belongs to the old commit: amending would put it on another one.
+        if useAmend, headSHA != nil, newHead != headSHA { stopAmending() }
+        headSHA = newHead
         hasMoreCommits = snapshot.commits.count >= requestedLimit
         issueTrackerRules = snapshot.issueTrackerRules
         submodules = snapshot.submodules
@@ -604,7 +611,7 @@ final class RepoModel {
         if ticket > appliedLocalChanges {
             appliedLocalChanges = ticket
             inProgressState = snapshot.inProgress
-            applyLocalChanges(snapshot.localChanges)
+            applyLocalChanges(snapshot.localChanges, amended: amended)
         }
         if let selectedCommit, commitIndexByID[selectedCommit] == nil {
             self.selectedCommit = nil
@@ -662,10 +669,11 @@ final class RepoModel {
         let ticket = nextTicket()
         do {
             let out = try await Git.run(LocalChanges.args(), in: url)
+            let amended = useAmend ? try await AmendedChanges.load(in: url) : nil
             guard !Task.isCancelled, self.url == url, ticket > appliedLocalChanges else { return }
             appliedLocalChanges = ticket
             inProgressState = InProgressCommand.detect(in: url)
-            applyLocalChanges(LocalChanges.parse(out))
+            applyLocalChanges(LocalChanges.parse(out), amended: amended)
             // A refresh must not wipe the message of a failed command, only its own.
             if localChangesError == statusError { localChangesError = nil }
             statusError = nil
@@ -943,11 +951,12 @@ final class RepoModel {
         }
     }
 
-    private func applyLocalChanges(_ parsed: [LocalChange]) {
+    /// `amended` is what Staged shows while amending. It is dropped when Amend was turned off during the load.
+    func applyLocalChanges(_ parsed: [LocalChange], amended: [LocalChange]? = nil) {
         localChangesRevision += 1
         localChanges = parsed
         let newUnstaged = parsed.filter(\.isUnstaged)
-        let newStaged = parsed.filter(\.isStaged)
+        let newStaged = (useAmend ? amended : nil) ?? parsed.filter(\.isStaged)
         unstaged = newUnstaged
         staged = newStaged
 

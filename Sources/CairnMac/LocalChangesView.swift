@@ -470,7 +470,7 @@ struct LocalChangesView: View {
                     Divider()
                 }
                 if change.index != .added && change.workTree != .untracked && change.workTree != .added {
-                    Button("Blame") { model.activeSheet = .blame(path: change.path, revision: "HEAD") }
+                    Button("Blame") { model.activeSheet = .blame(path: change.path, revision: change.committedRevision) }
                     Button("File History") { model.activeSheet = .fileHistory(path: change.path, isDirectory: false) }
                     let folder = (change.path as NSString).deletingLastPathComponent
                     if !folder.isEmpty {

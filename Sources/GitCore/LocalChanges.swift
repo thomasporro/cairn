@@ -83,24 +83,30 @@ public struct LocalChange: Identifiable, Hashable, Sendable {
     public let path: String
     public let originalPath: String
     public let conflictReason: ConflictReason
+    /// Set while amending: the staged side is compared with this commit (or the empty tree), not with HEAD.
+    public let amendParent: String?
 
     public var id: String { path }
     public var isConflicted: Bool { workTree == .conflicted }
     public var isUnstaged: Bool { workTree != .none }
     public var isStaged: Bool { index != .none }
+    /// Newest commit that has the file. While amending, HEAD may be the commit that deleted it.
+    public var committedRevision: String { index == .deleted ? amendParent ?? "HEAD" : "HEAD" }
 
     public init(
         index: ChangeState,
         workTree: ChangeState,
         path: String,
         originalPath: String = "",
-        conflictReason: ConflictReason = .none
+        conflictReason: ConflictReason = .none,
+        amendParent: String? = nil
     ) {
         self.index = index
         self.workTree = workTree
         self.path = path
         self.originalPath = originalPath
         self.conflictReason = conflictReason
+        self.amendParent = amendParent
     }
 }
 

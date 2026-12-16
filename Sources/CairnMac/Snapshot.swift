@@ -39,6 +39,7 @@ enum Snapshot {
         "commit-detail-merge",
         "commit-detail-signed",
         "working-copy",
+        "working-copy-amend",
         "working-copy-conflict",
         "stashes",
         "diff-side-by-side",
@@ -130,6 +131,7 @@ enum Snapshot {
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
+                    if page == "working-copy-amend" { await model.setAmend(false) }
                     if page == "init-sheet" { await checkInit() }
                     if page == "submodules" { await checkOpenSubmodule(model: model) }
                     if page == "revision-files", let main { await checkRevisionTree(model: model, window: main) }
@@ -284,6 +286,26 @@ enum Snapshot {
             "7 Sources", "4 Sources", "7 Sources", "7 \(file)",
         ]
         print("SELF commit Files tree clicks and arrow keys: \(seen == expected ? "PASS" : "FAIL \(seen)")")
+    }
+
+    /// Amend fills Staged with the whole commit, and ends when HEAD moves; a message the user edited stays.
+    private static func checkAmend(model: RepoModel) async {
+        guard let url = model.url, let head = model.headSHA else { return print("SELF amend: FAIL (no HEAD)") }
+        let plain = model.staged.map(\.path)
+        await model.setAmend(true)
+        let amended = model.staged.map(\.path)
+        await model.setAmend(false)
+        let back = model.staged.map(\.path)
+        await model.setAmend(true)
+        model.commitMessage += " edited"
+        let edited = model.commitMessage
+        _ = try? await Git.run(["commit", "--allow-empty", "--only", "-m", "From the terminal"], in: url)
+        await model.reload()
+        let ended = !model.useAmend && model.commitMessage == edited && model.staged.map(\.path) == plain
+        _ = try? await Git.run(["reset", "--soft", head], in: url)
+        await model.reload()
+        let ok = amended == ["CHANGELOG.md", "README.md"] && back == plain && plain == ["README.md"] && ended
+        print("SELF amend lists the whole commit and ends when HEAD moves: \(ok ? "PASS" : "FAIL \(plain) \(amended) \(back) \(ended)")")
     }
 
     /// Each Git.run shows up in the log sheet's feed with args, duration and exit code.
@@ -562,6 +584,17 @@ enum Snapshot {
                 model.selectUnstaged([modified.id])
             }
             model.commitMessage = "Add design tokens for M1 views"
+
+        case "working-copy-amend":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            model.diffSideBySide = false
+            await model.reload()
+            await checkAmend(model: model)
+            await model.setAmend(true)
+            if let committed = model.staged.first(where: { $0.path == "CHANGELOG.md" }) {
+                model.selectStaged([committed.id])
+            }
 
         case "working-copy-conflict":
             model.openRepository(SeedData.conflictRepoURL)

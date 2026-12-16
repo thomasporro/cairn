@@ -201,6 +201,11 @@ public enum DiffTarget: Hashable, Sendable {
 public enum TextDiffCommand {
     public static let emptyTreeSHA1 = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
     public static let emptyTreeSHA256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+    /// The empty tree in the hash format of `sha`.
+    static func emptyTree(for sha: String) -> String {
+        sha.count == 40 ? emptyTreeSHA1 : emptyTreeSHA256
+    }
+
     public static let defaultMaxBytes = 2 * 1024 * 1024
 
     public static func args(
@@ -231,7 +236,9 @@ public enum TextDiffCommand {
                     result.append(change.path)
                 }
             } else {
-                result += ["--cached", "--"]
+                result.append("--cached")
+                if let parent = change.amendParent { result.append(parent) }
+                result.append("--")
                 if !change.originalPath.isEmpty {
                     result.append(change.originalPath)
                 }
@@ -239,7 +246,7 @@ public enum TextDiffCommand {
             }
 
         case .commit(let commit, let file):
-            let base = commit.parents.first ?? (commit.sha.count == 40 ? emptyTreeSHA1 : emptyTreeSHA256)
+            let base = commit.parents.first ?? emptyTree(for: commit.sha)
             result += [base, commit.sha, "--"]
             if !file.originalPath.isEmpty {
                 result.append(file.originalPath)
@@ -561,7 +568,7 @@ public enum TextDiffCommand {
                 let newSize = fileSizeOnDisk(path: change.path, in: repo)
                 return BinaryDiffInfo(oldSize: oldSize, newSize: newSize)
             } else {
-                let oldSize = await objectSize(spec: "HEAD:\(oldPath)", in: repo)
+                let oldSize = await objectSize(spec: "\(change.amendParent ?? "HEAD"):\(oldPath)", in: repo)
                 let newSize = await objectSize(spec: ":\(change.path)", in: repo)
                 return BinaryDiffInfo(oldSize: oldSize, newSize: newSize)
             }

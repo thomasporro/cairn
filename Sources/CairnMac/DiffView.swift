@@ -152,7 +152,7 @@ struct DiffView: View {
         let targetKey: String
         switch target {
         case .local(let change, let isStaged):
-            targetKey = "local|\(isStaged)|\(change.path)|\(change.index.rawValue)|\(change.workTree.rawValue)"
+            targetKey = "local|\(isStaged)|\(change.path)|\(change.index.rawValue)|\(change.workTree.rawValue)|\(change.amendParent ?? "")"
         case .commit(let commit, let file):
             targetKey = "commit|\(commit.sha)|\(file.path)"
         case .revisions(let base, let target, let file):
@@ -493,7 +493,7 @@ struct DiffView: View {
     private static func blameRevision(for target: DiffTarget) -> String? {
         switch target {
         case .local(let change, _):
-            Self.isNewLocalFile(change) ? nil : "HEAD"
+            Self.isNewLocalFile(change) ? nil : change.committedRevision
         case .commit(let commit, let file):
             file.status == "D" ? nil : commit.sha
         case .revisions(_, let end, let file):
@@ -627,20 +627,11 @@ struct DiffView: View {
               !isApplyingPatch else {
             return
         }
-        guard let patch = PatchGenerator.generate(
-            path: ctx.change.path,
-            diff: diff,
-            selectedLineIndices: indices,
-            revert: mode.isReverse
-        ) else {
-            return
-        }
-
         isApplyingPatch = true
         patchError = nil
         Task {
             do {
-                try await ApplyCommand.apply(patch: patch, mode: mode, in: repoURL)
+                try await ApplyCommand.apply(lines: indices, of: ctx.change, diff: diff, mode: mode, in: repoURL)
                 selectedLineIndices = []
                 lastClickedIndex = nil
                 isApplyingPatch = false

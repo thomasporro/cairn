@@ -58,5 +58,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-064: Commit detail pane: single header, two-column Info with line totals and parent subjects, side-by-side Files with line numbers, hunk and changed-file navigation (`CommitDetailView.swift`, `RevisionFilesView.swift`, `DiffView.swift`, `GitCore/DiffStat.swift`).
 - Submodules follow checkout, pull, merge and hard reset (`Submodules.followParent`). Unlike C#, one the user already moved is left alone, and soft or mixed resets do not touch them.
 - Bug-fix pass against v2026.25 (2026-12-16): byte-exact hunks and line parsing (`GitCore/Lines.swift`), literal pathspecs, conflict-aware staging, rebase messages that survive a stop, worktree git dirs. See `docs/FIXLOG.md` and `docs/architecture-review-2026-12-16.md`.
+- M7 (S-065–S-070): Amend lists the whole commit in Staged (`GitCore/AmendedChanges.swift`; `LocalChange.amendParent` is what the staged side is compared with).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M6 + SourceGit Parity Follow-ups S-059–S-063). Terms: `docs/GLOSSARY.md`.

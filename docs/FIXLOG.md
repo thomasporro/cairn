@@ -53,3 +53,8 @@ Rule: Call it before any new action that moves a detached HEAD.
 Cause: actions wrote to `RepoModel.error`, which only History shows, in place of the commits.
 Fix: `showFailure` puts up a toast over any page. `error` is only for a repository that can't load.
 Rule: Report a failed action with `showFailure`, or inside the sheet that started it.
+
+## 2026-12-16 Unstage Hunk failed on deleted files and left added files empty
+Cause: the reversed patch had no `deleted file mode` header, so git looked for a file that is not in the index; an added file without its lines was kept as an empty file.
+Fix: `PatchGenerator` writes the header, and `ApplyCommand.apply(lines:of:)` unstages the file when its last added line goes.
+Rule: Test hunk actions on added and deleted files, not only on modified ones.

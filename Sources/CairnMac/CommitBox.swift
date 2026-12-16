@@ -107,6 +107,7 @@ struct CommitBox: View {
                     set: { enabled in Task { await model.setAmend(enabled) } }
                 ))
                 .toggleStyle(.checkbox)
+                .help("Replace the last commit. Staged shows everything it will contain.")
 
                 if model.signingConfig.isEnabled {
                     HStack(spacing: Space.xs) {
