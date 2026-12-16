@@ -17,6 +17,7 @@ struct RepositorySettingsSheet: View {
     @State private var config = RepositoryConfig()
     @State private var globalName = ""
     @State private var globalEmail = ""
+    @State private var globalSigning = false
     @State private var rules: [IssueTrackerRule] = []
     @State private var templates: [CommitTemplate] = []
     @State private var selectedTemplate: CommitTemplate.ID?
@@ -72,7 +73,12 @@ struct RepositorySettingsSheet: View {
                 TextField("Email", text: $config.userEmail, prompt: Text(globalEmail.isEmpty ? "Use global setting" : globalEmail))
             }
             Section("Signing") {
-                Toggle("Sign commits with GPG", isOn: $config.gpgSignCommits)
+                Picker("Sign commits with GPG", selection: $config.gpgSignCommits) {
+                    Text("Use Global Setting (\(globalSigning ? "On" : "Off"))").tag(Bool?.none)
+                    Divider()
+                    Text("On").tag(Bool?.some(true))
+                    Text("Off").tag(Bool?.some(false))
+                }
                 Toggle("Sign tags with GPG", isOn: $config.gpgSignTags)
                 TextField("Signing Key", text: $config.signingKey, prompt: Text("Use global setting"))
             }
@@ -137,6 +143,7 @@ struct RepositorySettingsSheet: View {
         config = original
         globalName = await GitConfig.get("user.name", globalFile: AppSettings.shared.globalGitConfig)
         globalEmail = await GitConfig.get("user.email", globalFile: AppSettings.shared.globalGitConfig)
+        globalSigning = await GitConfig.inheritedBool("commit.gpgsign", in: url, globalFile: AppSettings.shared.globalGitConfig)
         rules = model.issueTrackerRules
         templates = model.uiState.commitTemplates
         selectedTemplate = templates.first?.id

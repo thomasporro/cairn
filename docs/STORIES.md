@@ -892,7 +892,7 @@ UX:
 - States: the first choice names what it resolves to: "Use Global Setting (On)"
 - Words: "Sign commits with GPG", "Use Global Setting (On)", "Use Global Setting (Off)", "On", "Off"
 - Access: standard pop-up menu, read by VoiceOver with its label
-Status: todo
+Status: done
 
 ### S-067 An SSH key per remote
 As the user, I choose the SSH key a remote uses, so two accounts on one host work side by side.

@@ -81,6 +81,11 @@ public enum GitConfig {
         value.isEmpty ? ["config", "--\(scope.rawValue)", "--unset", key] : ["config", "--\(scope.rawValue)", key, value]
     }
 
+    /// Reads a boolean the way git does: `yes`, `on` and numbers other than 0 are true too.
+    public static func bool(_ value: String) -> Bool {
+        ["true", "yes", "on"].contains(value.lowercased()) || (Int(value) ?? 0) != 0
+    }
+
     /// Returns "" when the key is unset.
     public static func get(_ key: String, scope: Scope = .global, in dir: URL = FileManager.default.homeDirectoryForCurrentUser,
                            globalFile: URL? = nil) async -> String {
@@ -97,6 +102,14 @@ public enum GitConfig {
         guard out.exitCode == 0 || (value.isEmpty && out.exitCode == 5) else {
             throw GitError(message: out.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
         }
+    }
+
+    /// What `key` is without this repository's own value: system and global config, and the files they include.
+    public static func inheritedBool(_ key: String, in repo: URL, globalFile: URL? = nil) async -> Bool {
+        let args = ["config", "--show-scope", "--type=bool", "--get-all", key]
+        let out = try? await Git.runCapture(args, in: repo, extraEnv: env(globalFile))
+        let inherited = out?.stdout.gitLines().last { !$0.hasPrefix("local\t") && !$0.hasPrefix("worktree\t") }
+        return inherited?.hasSuffix("\ttrue") ?? false
     }
 
     private static func env(_ globalFile: URL?) -> [String: String] {

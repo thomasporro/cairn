@@ -24,7 +24,7 @@ import Testing
     // Clearing a value unsets it so the global config applies again.
     var cleared = config
     cleared.userEmail = ""
-    cleared.gpgSignCommits = false
+    cleared.gpgSignCommits = nil
     #expect(cleared.changes(from: config).map(\.key) == ["user.email", "commit.gpgsign"])
     try await cleared.save(in: repo, old: config)
     #expect(await RepositoryConfig.load(in: repo) == cleared)
@@ -33,6 +33,44 @@ import Testing
     #expect(await IssueTracker.loadRules(in: repo).map(\.name) == ["GitHub"])
     try await IssueTracker.remove(name: "GitHub", in: repo)
     #expect(await IssueTracker.loadRules(in: repo).isEmpty)
+}
+
+@Test func signingOffForOneRepositoryBeatsTheGlobalSetting() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-signing-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let global = repo.appendingPathComponent("global.gitconfig"), included = repo.appendingPathComponent("signing.gitconfig")
+    try "[include]\n\tpath = signing.gitconfig\n".write(to: global, atomically: true, encoding: .utf8)
+    // A key that can't exist, so a commit that tries to sign fails.
+    try "[commit]\n\tgpgsign = yes\n[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = /nonexistent/key\n\tname = Test\n\temail = test@example.com\n"
+        .write(to: included, atomically: true, encoding: .utf8)
+    let env = ["GIT_CONFIG_GLOBAL": global.path]
+    _ = try await Git.run(["init"], in: repo)
+    let commit = ["commit", "--allow-empty", "-m", "one"]
+    await #expect(throws: GitError.self) { try await Git.run(commit, in: repo, extraEnv: env) }
+
+    let old = await RepositoryConfig.load(in: repo)
+    #expect(old.gpgSignCommits == nil)
+    var off = old
+    off.gpgSignCommits = false
+    try await off.save(in: repo, old: old)
+    #expect(try await Git.run(["config", "--local", "commit.gpgsign"], in: repo) == "false\n")
+    #expect(await RepositoryConfig.load(in: repo) == off)
+    #expect(await GitConfig.inheritedBool("commit.gpgsign", in: repo, globalFile: global))
+    _ = try await Git.run(commit, in: repo, extraEnv: env)
+
+    try await old.save(in: repo, old: off)
+    #expect(await RepositoryConfig.load(in: repo).gpgSignCommits == nil)
+}
+
+@Test func signingReadsEverySpellingGitAccepts() {
+    for (line, expected) in [("=true", true), ("=Yes", true), ("=on", true), ("=1", true), ("", true),
+                             ("=false", false), ("=no", false), ("=off", false), ("=0", false), ("=", false)] {
+        let config = RepositoryConfig.parse("commit.gpgsign\(line)\n")
+        #expect(config.gpgSignCommits == expected, "commit.gpgsign\(line)")
+        #expect(config.changes(from: config).isEmpty)
+    }
+    #expect(RepositoryConfig.parse("").gpgSignCommits == nil)
 }
 
 @Test func commitTemplateFillsVariables() {
