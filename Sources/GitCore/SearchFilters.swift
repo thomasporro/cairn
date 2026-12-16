@@ -56,17 +56,6 @@ public enum SearchFilters {
     }
 }
 
-/// One line-level match inside a `TextDiff`.
-public struct DiffSearchMatch: Equatable, Hashable, Sendable {
-    public let lineIndex: Int
-    public let ranges: [Range<String.Index>]
-
-    public init(lineIndex: Int, ranges: [Range<String.Index>]) {
-        self.lineIndex = lineIndex
-        self.ranges = ranges
-    }
-}
-
 /// Pure matcher for Find in Diff.
 public enum DiffSearch {
     /// Returns all line indices whose content matches `query`.

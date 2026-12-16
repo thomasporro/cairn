@@ -72,10 +72,6 @@ public struct TextDiff: Hashable, Sendable {
     public var oldHash: String = ""
     public var newHash: String = ""
 
-    public var isNewOrDeletedFile: Bool {
-        oldMode != newMode && (oldMode == 0 || newMode == 0)
-    }
-
     /// Pairs deleted/added lines into aligned side-by-side rows (mirrors TwoSideTextDiff).
     public func sideBySideRows() -> [SideBySideRow] {
         var oldCol: [TextDiffLine?] = []
