@@ -12,6 +12,28 @@ extension RepoModel {
         }
     }
 
+    /// Asks before a checkout that leaves commits no branch or tag holds. True when it can go on.
+    /// An alert, because it also has to open over the checkout sheets.
+    func confirmLeavingCommits(for target: String) async -> Bool {
+        guard let url, isDetachedHead else { return true }
+        // Ask when git can't tell, too.
+        let count = try? await UnreachableCommits.count(leavingFor: target, in: url)
+        guard count != 0 else { return true }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = switch count {
+        case 1: "Leave 1 Commit Behind?"
+        case let count?: "Leave \(count) Commits Behind?"
+        case nil: "Leave Commits Behind?"
+        }
+        alert.informativeText = "Your latest commits are not on any branch or tag. After this checkout you can only find them in the reflog. To keep them, cancel and create a branch first."
+        alert.addButton(withTitle: "Checkout Anyway").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return alert.runModal() == .alertFirstButtonReturn }
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+    }
+
     private func linkedWorktree(forBranch branchName: String) -> Worktree? {
         worktrees.first(where: { !$0.isDetached && $0.branchName == branchName })
     }
@@ -43,6 +65,7 @@ extension RepoModel {
         let targetBranchName = branch.name
         let stayingBranchName = currentBranch?.name
         Task {
+            guard await confirmLeavingCommits(for: branch.ref) else { return }
             do {
                 try await withWatcherSuspended {
                     try await CheckoutCommand.checkoutBranch(targetBranchName, in: url)

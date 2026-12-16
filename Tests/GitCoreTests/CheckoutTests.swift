@@ -393,3 +393,25 @@ import Testing
     #expect(try await git("status", "--porcelain", "-uno") == "M  topic\n")
     #expect(try await git("stash", "list").split(separator: "\n").count == 1)
 }
+
+@Test func countsCommitsOnlyADetachedHeadHolds() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-unreachable-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    func commit(_ message: String) async throws {
+        _ = try await Git.run(["-c", "user.name=T", "-c", "user.email=t@example.local", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", message], in: repo)
+    }
+    _ = try await Git.run(["init", "-b", "main"], in: repo)
+    try await commit("one")
+    #expect(try await UnreachableCommits.count(leavingFor: "refs/heads/main", in: repo) == 0)
+    _ = try await Git.run(["checkout", "--detach"], in: repo)
+    #expect(try await UnreachableCommits.count(leavingFor: "refs/heads/main", in: repo) == 0)
+    try await commit("two")
+    try await commit("three")
+    #expect(try await UnreachableCommits.count(leavingFor: "refs/heads/main", in: repo) == 2)
+    // A new branch that starts here keeps them.
+    let head = try await Git.run(["rev-parse", "HEAD"], in: repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    #expect(try await UnreachableCommits.count(leavingFor: head, in: repo) == 0)
+    _ = try await Git.run(["tag", "keep"], in: repo)
+    #expect(try await UnreachableCommits.count(leavingFor: "refs/heads/main", in: repo) == 0)
+}

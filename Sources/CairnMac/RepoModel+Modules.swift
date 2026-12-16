@@ -16,7 +16,7 @@ extension RepoModel {
             try await withWatcherSuspended { try await Submodules.update(paths: paths, remote: remote, in: url) }
             await reload()
         } catch {
-            self.error = "\(error)"
+            showFailure("Couldn’t Update Submodules", error)
         }
     }
 }
@@ -29,7 +29,7 @@ extension RepoModel {
             _ = try await Git.run(args, in: url)
             await reload()
         } catch {
-            self.error = "\(error)"
+            showFailure("Worktree Command Failed", error)
         }
     }
 }

@@ -98,6 +98,10 @@ struct CheckoutSheet: View {
         let targetLocal = localBranchName.trimmingCharacters(in: .whitespaces)
 
         Task {
+            guard await model.confirmLeavingCommits(for: branch.ref) else {
+                isRunning = false
+                return
+            }
             do {
                 try await model.withWatcherSuspended {
                     if branch.isRemote {
@@ -226,6 +230,10 @@ struct CheckoutAndFastForwardSheet: View {
         let target = remoteBranch.head.isEmpty ? remoteBranch.ref : remoteBranch.head
 
         Task {
+            guard await model.confirmLeavingCommits(for: target) else {
+                isRunning = false
+                return
+            }
             do {
                 try await model.withWatcherSuspended {
                     try await CheckoutCommand.checkoutAndFastForward(
@@ -343,6 +351,10 @@ struct CheckoutDetachedSheet: View {
         let action = model.localChanges.isEmpty ? DealWithLocalChanges.doNothing : localChangesAction
 
         Task {
+            guard await model.confirmLeavingCommits(for: commit.id) else {
+                isRunning = false
+                return
+            }
             do {
                 try await model.withWatcherSuspended {
                     try await CheckoutCommand.checkoutDetached(

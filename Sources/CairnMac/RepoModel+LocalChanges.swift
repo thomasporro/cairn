@@ -189,7 +189,7 @@ extension RepoModel {
 
     func commitWarnings(autoStage: Bool) -> [String] {
         CommitWarnings.messages(
-            isDetachedHead: currentBranch == nil && headSHA != nil,
+            isDetachedHead: isDetachedHead,
             changes: autoStage ? staged + unstaged : staged,
             filter: localChangesFilter
         )

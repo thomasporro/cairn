@@ -162,6 +162,10 @@ struct CreateBranchSheet: View {
         let action = model.localChanges.isEmpty ? DealWithLocalChanges.doNothing : localChangesAction
 
         Task {
+            if shouldCheckout, await !model.confirmLeavingCommits(for: revision) {
+                isRunning = false
+                return
+            }
             do {
                 try await model.withWatcherSuspended {
                     try await BranchCommand.create(
