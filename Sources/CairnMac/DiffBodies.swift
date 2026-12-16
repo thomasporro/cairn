@@ -1,0 +1,363 @@
+import AppKit
+import GitCore
+import SwiftUI
+
+/// Accent bar on the hunk the last jump landed on.
+private struct ActiveHunkMark: View {
+    let isActive: Bool
+
+    var body: some View {
+        if isActive {
+            Palette.accent
+                .frame(width: Space.xs)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+struct UnifiedDiffBody: View {
+    let diff: TextDiff
+    let highlightedLines: [Int: AttributedString]
+    let matchingLineIndices: Set<Int>
+    let activeMatchLineIndex: Int?
+    let hunkJump: HunkJump?
+    let viewport: DiffViewport
+    let patchContext: (change: LocalChange, isStaged: Bool)?
+    @Binding var selectedLineIndices: Set<Int>
+    @Binding var lastClickedIndex: Int?
+    let isApplying: Bool
+    let onApplyHunk: (Set<Int>, PatchApplyMode) -> Void
+
+    private var hunksByIndicator: [Int: DiffHunk] {
+        Dictionary(uniqueKeysWithValues: PatchGenerator.hunks(in: diff).map { ($0.indicatorIndex, $0) })
+    }
+
+    private var lineNumberWidth: CGFloat {
+        let digits = max(3, String(diff.maxLineNumber).count)
+        return CGFloat(digits) * Layout.diffLineNumberCharWidth + Layout.diffLineNumberPadding
+    }
+
+    var body: some View {
+        let hunkMap = hunksByIndicator
+        GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ScrollView([.vertical, .horizontal]) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(diff.lines.enumerated()), id: \.element.id) { index, line in
+                            let hunk = line.type == .indicator ? hunkMap[index] : nil
+                            let isSelectable = patchContext != nil && (line.type == .added || line.type == .deleted)
+                            UnifiedDiffLineRow(
+                                line: line,
+                                highlightedContent: highlightedLines[line.id],
+                                lineNumberWidth: lineNumberWidth,
+                                isSelected: selectedLineIndices.contains(index),
+                                isSearchMatch: matchingLineIndices.contains(index),
+                                isActiveSearchMatch: activeMatchLineIndex == index,
+                                isSelectable: isSelectable,
+                                showSelectionGutter: patchContext != nil,
+                                hunk: hunk,
+                                isStaged: patchContext?.isStaged ?? false,
+                                canPatchHunk: patchContext != nil && hunk != nil && !(hunk?.changedLineIndices.isEmpty ?? true),
+                                isApplying: isApplying,
+                                onToggleSelect: {
+                                    toggleLineSelection(at: index)
+                                },
+                                onApplyHunk: { mode in
+                                    if let hunk {
+                                        onApplyHunk(hunk.changedLineIndices, mode)
+                                    }
+                                }
+                            )
+                            .overlay(alignment: .leading) { ActiveHunkMark(isActive: hunkJump?.row == index) }
+                            .id(index)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .frame(minWidth: max(geo.size.width, Layout.diffMinWidth),
+                           minHeight: geo.size.height,
+                           alignment: .topLeading)
+                }
+                .defaultScrollAnchor(.topLeading)
+                .onScrollTargetVisibilityChange(idType: Int.self) { viewport.update($0) }
+                .onChange(of: activeMatchLineIndex) { _, target in
+                    if let target {
+                        proxy.scrollTo(target, anchor: .center)
+                    }
+                }
+                .onChange(of: hunkJump) { _, jump in
+                    if let jump {
+                        proxy.scrollTo(jump.row, anchor: .topLeading)
+                    }
+                }
+            }
+        }
+        .textSelection(.enabled)
+        .background(Surface.editor)
+    }
+
+    private func toggleLineSelection(at index: Int) {
+        let shiftDown = NSEvent.modifierFlags.contains(.shift)
+        if shiftDown, let anchor = lastClickedIndex {
+            let low = min(anchor, index)
+            let high = max(anchor, index)
+            for idx in low...high {
+                let t = diff.lines[idx].type
+                if t == .added || t == .deleted {
+                    selectedLineIndices.insert(idx)
+                }
+            }
+        } else if selectedLineIndices.contains(index) {
+            selectedLineIndices.remove(index)
+        } else {
+            selectedLineIndices.insert(index)
+        }
+        lastClickedIndex = index
+    }
+}
+
+private struct UnifiedDiffLineRow: View {
+    let line: TextDiffLine
+    let highlightedContent: AttributedString?
+    let lineNumberWidth: CGFloat
+    let isSelected: Bool
+    let isSearchMatch: Bool
+    let isActiveSearchMatch: Bool
+    let isSelectable: Bool
+    let showSelectionGutter: Bool
+    let hunk: DiffHunk?
+    let isStaged: Bool
+    let canPatchHunk: Bool
+    let isApplying: Bool
+    let onToggleSelect: () -> Void
+    let onApplyHunk: (PatchApplyMode) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if showSelectionGutter {
+                Rectangle()
+                    .fill(isSelected ? Palette.accent : .clear)
+                    .frame(width: Space.xs)
+            }
+
+            Text(line.oldLineText)
+                .frame(width: lineNumberWidth, alignment: .trailing)
+                .padding(.trailing, Space.xs)
+                .foregroundStyle(.secondary)
+
+            Text(line.newLineText)
+                .frame(width: lineNumberWidth, alignment: .trailing)
+                .padding(.trailing, Space.sm)
+                .foregroundStyle(.secondary)
+
+            Text(line.gutterSymbol)
+                .frame(width: Layout.diffGutterWidth, alignment: .center)
+                .foregroundStyle(gutterColor)
+
+            if line.type == .indicator {
+                Text(line.content.isEmpty ? " " : line.content)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            } else if let highlightedContent {
+                Text(highlightedContent)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            } else {
+                Text(line.content.isEmpty ? " " : line.content)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if line.noNewLineEndOfFile {
+                Text("⏎ No newline at end of file")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, Space.sm)
+            }
+
+            Spacer(minLength: Space.lg)
+
+            if canPatchHunk {
+                HStack(spacing: Space.xs) {
+                    if isStaged {
+                        Button("Unstage Hunk") {
+                            onApplyHunk(.unstage)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.mini)
+                        .disabled(isApplying)
+                    } else {
+                        Button("Stage Hunk") {
+                            onApplyHunk(.stage)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.mini)
+                        .disabled(isApplying)
+
+                        Button("Discard Hunk", role: .destructive) {
+                            onApplyHunk(.discard)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.mini)
+                        .disabled(isApplying)
+                    }
+                }
+                .padding(.trailing, Space.sm)
+            }
+        }
+        .font(AppSettings.shared.codeFont)
+        .padding(.vertical, 1)
+        .background(backgroundColor)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isSelectable {
+                onToggleSelect()
+            }
+        }
+    }
+
+    private var gutterColor: Color {
+        switch line.type {
+        case .added: SemanticColor.added
+        case .deleted: SemanticColor.deleted
+        default: .secondary
+        }
+    }
+
+    private var backgroundColor: Color {
+        if isActiveSearchMatch {
+            return Surface.warningFill
+        }
+        if isSearchMatch {
+            return Surface.refFill
+        }
+        if isSelected {
+            return Surface.refFill
+        }
+        switch line.type {
+        case .added: return Surface.diffAddedFill
+        case .deleted: return Surface.diffDeletedFill
+        case .indicator: return Surface.diffIndicatorFill
+        default: return .clear
+        }
+    }
+}
+
+struct SideBySideDiffBody: View {
+    let diff: TextDiff
+    let rows: [SideBySideRow]
+    let highlightedLines: [Int: AttributedString]
+    let matchingRowIndices: Set<Int>
+    let activeMatchRowIndex: Int?
+    let hunkJump: HunkJump?
+    let viewport: DiffViewport
+
+    private var lineNumberWidth: CGFloat {
+        let digits = max(3, String(diff.maxLineNumber).count)
+        return CGFloat(digits) * Layout.diffLineNumberCharWidth + Layout.diffLineNumberPadding
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        let isActive = activeMatchRowIndex == index
+                        let isMatch = matchingRowIndices.contains(index)
+                        if row.old?.type == .indicator {
+                            HStack {
+                                Text(row.old?.content ?? "")
+                                    .font(AppSettings.shared.codeFont)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, Space.sm)
+                                    .padding(.vertical, 2)
+                                Spacer()
+                            }
+                            .background(isActive ? Surface.warningFill : Surface.diffIndicatorFill)
+                            .overlay(alignment: .leading) { ActiveHunkMark(isActive: hunkJump?.row == index) }
+                            .id(index)
+                        } else {
+                            HStack(spacing: 0) {
+                                sideCell(line: row.old, isNewSide: false, isMatch: isMatch, isActiveMatch: isActive)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Divider()
+                                sideCell(line: row.new, isNewSide: true, isMatch: isMatch, isActiveMatch: isActive)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .id(index)
+                        }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .onScrollTargetVisibilityChange(idType: Int.self) { viewport.update($0) }
+            .onChange(of: activeMatchRowIndex) { _, target in
+                if let target {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+            }
+            .onChange(of: hunkJump) { _, jump in
+                if let jump {
+                    proxy.scrollTo(jump.row, anchor: .topLeading)
+                }
+            }
+        }
+        .textSelection(.enabled)
+        .background(Surface.editor)
+    }
+
+    private func sideCell(line: TextDiffLine?, isNewSide: Bool, isMatch: Bool, isActiveMatch: Bool) -> some View {
+        HStack(spacing: 0) {
+            let numText = line.map { isNewSide ? $0.newLineText : $0.oldLineText } ?? ""
+            Text(numText)
+                .frame(width: lineNumberWidth, alignment: .trailing)
+                .padding(.trailing, Space.sm)
+                .foregroundStyle(.secondary)
+
+            Text(line?.gutterSymbol ?? "")
+                .frame(width: Layout.diffGutterWidth, alignment: .center)
+                .foregroundStyle(gutterColor(for: line?.type))
+
+            if let line, let highlighted = highlightedLines[line.id] {
+                Text(highlighted)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                Text((line?.content).flatMap { $0.isEmpty ? " " : $0 } ?? " ")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+
+            if line?.noNewLineEndOfFile == true {
+                Text("⏎")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, Space.xs)
+                    .help("No newline at end of file")
+            }
+
+            Spacer(minLength: Space.xs)
+        }
+        .font(AppSettings.shared.codeFont)
+        .padding(.vertical, 1)
+        .background(isActiveMatch ? Surface.warningFill : (isMatch ? Surface.refFill : cellBackground(for: line?.type)))
+    }
+
+    private func gutterColor(for type: TextDiffLineType?) -> Color {
+        switch type {
+        case .added: SemanticColor.added
+        case .deleted: SemanticColor.deleted
+        default: .secondary
+        }
+    }
+
+    private func cellBackground(for type: TextDiffLineType?) -> Color {
+        switch type {
+        case .added: Surface.diffAddedFill
+        case .deleted: Surface.diffDeletedFill
+        case nil, .some(.none): Surface.diffEmptyFill
+        default: .clear
+        }
+    }
+}
