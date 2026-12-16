@@ -164,6 +164,14 @@ struct ContentView: View {
                 }
             }
             }
+            // HSplitView draws its divider up behind the title bar, cutting through the toolbar and repository tabs.
+            // Cover it there: `.clipped()` would drop the safe area and slide the panes under the sidebar.
+            .overlay(alignment: .top) {
+                Color.clear
+                    .frame(height: 0)
+                    .background(Surface.titleBar, ignoresSafeAreaEdges: .top)
+                    .accessibilityHidden(true)
+            }
             .toolbar {
                 ToolbarSpacer(.flexible)
                 ToolbarItemGroup {

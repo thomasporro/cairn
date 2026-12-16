@@ -7,6 +7,9 @@ enum Surface {
     /// Text editing and code viewing background (commit message, diff, file lists in sheets).
     static let editor = Color(nsColor: .textBackgroundColor)
 
+    /// Behind the toolbar and repository tabs, so pane dividers stop below them.
+    static let titleBar = Color(nsColor: .windowBackgroundColor)
+
     /// Hairline border for custom text boxes and code wells.
     static let hairline = Color(
         light: 0x000000, dark: 0xFFFFFF,
