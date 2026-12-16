@@ -2,12 +2,38 @@ import AppKit
 import GitCore
 import SwiftUI
 
+/// Steps the file list beside a diff from the diff's own header.
+struct DiffFileNavigation {
+    let canGoBack: Bool
+    let canGoForward: Bool
+    let step: (Int) -> Void
+}
+
+/// Rows on screen. A class, so scrolling never re-renders the diff.
+@MainActor
+private final class DiffViewport {
+    var visibleRows: ClosedRange<Int>?
+
+    func update(_ ids: [Int]) {
+        guard let first = ids.min(), let last = ids.max() else { return }
+        visibleRows = first...last
+    }
+}
+
+/// A jump to the `@@` row of a hunk. `token` makes repeated jumps to one hunk scroll again.
+private struct HunkJump: Equatable {
+    let position: Int
+    let row: Int
+    let token: Int
+}
+
 struct DiffView: View {
     let target: DiffTarget?
     let repoURL: URL?
     @Binding var sideBySide: Bool
     var findModel: RepoModel? = nil
     var onWorkingCopyChanged: (() -> Void)? = nil
+    var fileNavigation: DiffFileNavigation? = nil
 
     @State private var result: DiffResult?
     @State private var sideBySideRows: [SideBySideRow] = []
@@ -24,6 +50,8 @@ struct DiffView: View {
     @State private var localFindQuery = ""
     @State private var localFindCaseSensitive = false
     @State private var currentMatchCursor = 0
+    @State private var hunkJump: HunkJump?
+    @State private var viewport = DiffViewport()
     @FocusState private var findFieldFocused: Bool
 
     private var isFinding: Bool {
@@ -141,6 +169,7 @@ struct DiffView: View {
             lastClickedIndex = nil
             patchError = nil
             currentMatchCursor = 0
+            resetHunkNavigation()
         }
         .onChange(of: activeFindQuery) { _, _ in
             currentMatchCursor = 0
@@ -150,6 +179,7 @@ struct DiffView: View {
         }
         .onChange(of: sideBySide) { _, _ in
             currentMatchCursor = 0
+            resetHunkNavigation()
         }
         .onChange(of: findModel?.focusDiffFindToken ?? 0) { _, _ in
             if isFinding {
@@ -161,6 +191,12 @@ struct DiffView: View {
         }
         .onChange(of: findModel?.diffFindPreviousToken ?? 0) { _, _ in
             stepMatch(delta: -1)
+        }
+        .onChange(of: findModel?.diffNextHunkToken ?? 0) { _, _ in
+            stepHunk(delta: 1)
+        }
+        .onChange(of: findModel?.diffPreviousHunkToken ?? 0) { _, _ in
+            stepHunk(delta: -1)
         }
         .task(id: loadKey) {
             await loadDiff()
@@ -191,6 +227,31 @@ struct DiffView: View {
         let count = matchIndices.count
         guard count > 0 else { return }
         currentMatchCursor = (currentMatchCursor + delta + count) % count
+    }
+
+    /// Row index of each hunk's `@@` line in the current layout.
+    private var hunkRows: [Int] {
+        if sideBySide {
+            return sideBySideRows.indices.filter { sideBySideRows[$0].old?.type == .indicator }
+        }
+        guard let lines = result?.textDiff?.lines else { return [] }
+        return lines.indices.filter { lines[$0].type == .indicator }
+    }
+
+    private func stepHunk(delta: Int) {
+        let rows = hunkRows
+        guard let position = HunkNavigation.step(
+            starts: rows,
+            active: hunkJump?.position,
+            visible: viewport.visibleRows,
+            delta: delta
+        ) else { return }
+        hunkJump = HunkJump(position: position, row: rows[position], token: (hunkJump?.token ?? 0) + 1)
+    }
+
+    private func resetHunkNavigation() {
+        hunkJump = nil
+        viewport.visibleRows = nil
     }
 
     private var findBar: some View {
@@ -276,13 +337,8 @@ struct DiffView: View {
                 .gridProbe("diffTitle", area: "diffHeader", edge: nil)
 
             if let textDiff = result?.textDiff {
-                HStack(spacing: Space.xs) {
-                    Text("+\(textDiff.addedLines)")
-                        .foregroundStyle(SemanticColor.added)
-                    Text("-\(textDiff.deletedLines)")
-                        .foregroundStyle(SemanticColor.deleted)
-                }
-                .font(.caption.monospacedDigit())
+                DiffStatLabel(added: textDiff.addedLines, deleted: textDiff.deletedLines)
+                    .fixedSize()
             }
 
             Spacer()
@@ -323,85 +379,95 @@ struct DiffView: View {
                 }
             }
 
-            GlassEffectContainer(spacing: Space.xs) {
-                HStack(spacing: Space.xs) {
-                    if result?.textDiff != nil {
-                        if isFinding {
-                            Button {
-                                closeFind()
-                            } label: {
-                                Image(systemName: "magnifyingglass")
-                            }
-                            .buttonStyle(.glassProminent)
-                            .controlSize(.small)
-                            .help("Close Find in Diff (Esc)")
-                            .accessibilityLabel("Find in Diff")
-                            .accessibilityAddTraits(.isSelected)
-                        } else {
-                            Button {
-                                openFind()
-                            } label: {
-                                Image(systemName: "magnifyingglass")
-                            }
-                            .buttonStyle(.glass)
-                            .controlSize(.small)
-                            .help("Find in diff (⌘⌥⇧F)")
-                            .accessibilityLabel("Find in Diff")
-                        }
-                    }
-
-                    if showWhitespaceChanges {
-                        Button {
-                            showWhitespaceChanges.toggle()
-                        } label: {
-                            Image(systemName: "paragraphsign")
-                        }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.small)
-                        .help("Show whitespace changes")
-                        .accessibilityLabel("Show whitespace changes")
-                        .accessibilityAddTraits(.isSelected)
-                    } else {
-                        Button {
-                            showWhitespaceChanges.toggle()
-                        } label: {
-                            Image(systemName: "paragraphsign")
-                        }
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
-                        .help("Show whitespace changes")
-                        .accessibilityLabel("Show whitespace changes")
-                    }
-
-                    if sideBySide {
-                        Button {
-                            sideBySide.toggle()
-                        } label: {
-                            Image(systemName: "rectangle.split.2x1")
-                        }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.small)
-                        .help("Show changes side by side")
-                        .accessibilityLabel("Show changes side by side")
-                        .accessibilityAddTraits(.isSelected)
-                    } else {
-                        Button {
-                            sideBySide.toggle()
-                        } label: {
-                            Image(systemName: "rectangle.split.2x1")
-                        }
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
-                        .help("Show changes side by side")
-                        .accessibilityLabel("Show changes side by side")
-                    }
-                }
-            }
+            headerControls(for: target)
         }
         .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.sm)
+        .padding(.vertical, Space.xs)
         .background(.bar)
         .gridArea("diffHeader", inset: Space.md)
+    }
+
+    private func headerControls(for target: DiffTarget) -> some View {
+        HStack(spacing: Space.sm) {
+            if let fileNavigation {
+                HStack(spacing: 0) {
+                    Button("Previous Changed File", systemImage: "chevron.left") { fileNavigation.step(-1) }
+                        .disabled(!fileNavigation.canGoBack)
+                        .help("Go to the previous changed file (⌃⌘←)")
+                    Button("Next Changed File", systemImage: "chevron.right") { fileNavigation.step(1) }
+                        .disabled(!fileNavigation.canGoForward)
+                        .help("Go to the next changed file (⌃⌘→)")
+                }
+            }
+
+            if result?.textDiff != nil {
+                HStack(spacing: 0) {
+                    Button("Previous Hunk", systemImage: "chevron.up") { stepHunk(delta: -1) }
+                        .help("Go to the previous hunk (⌥⌘↑)")
+                    Button("Next Hunk", systemImage: "chevron.down") { stepHunk(delta: 1) }
+                        .help("Go to the next hunk (⌥⌘↓)")
+                }
+                .disabled(hunkRows.count < 2)
+            }
+
+            HStack(spacing: 2) {
+                if result?.textDiff != nil {
+                    Toggle("Find in Diff", systemImage: "magnifyingglass", isOn: Binding(
+                        get: { isFinding },
+                        set: { $0 ? openFind() : closeFind() }
+                    ))
+                    .help(isFinding ? "Close Find in Diff (Esc)" : "Find in diff (⌘⌥⇧F)")
+                }
+                Toggle("Show Whitespace Changes", systemImage: "paragraphsign", isOn: $showWhitespaceChanges)
+                    .help(showWhitespaceChanges ? "Hide whitespace changes" : "Show whitespace changes")
+                Toggle("Show Side by Side", systemImage: "rectangle.split.2x1", isOn: $sideBySide)
+                    .help(sideBySide ? "Show changes in one column" : "Show changes side by side")
+                if let findModel {
+                    fileActionsMenu(for: target, model: findModel)
+                }
+            }
+            .toggleStyle(.quietIcon)
+        }
+        .buttonStyle(.quietIcon)
+        .fixedSize()
+    }
+
+    private func fileActionsMenu(for target: DiffTarget, model: RepoModel) -> some View {
+        let path = target.path
+        let blameRevision = Self.blameRevision(for: target)
+        let exists = model.fileExistsOnDisk(path)
+        let isUncommitted = if case .local(let change, _) = target { Self.isNewLocalFile(change) } else { false }
+        return QuietOverflowMenu(title: "File actions") {
+            Button("Blame") {
+                if let blameRevision { model.activeSheet = .blame(path: path, revision: blameRevision) }
+            }
+            .disabled(blameRevision == nil)
+            Button("File History") { model.activeSheet = .fileHistory(path: path, isDirectory: false) }
+                .disabled(isUncommitted)
+            Divider()
+            Button("Open File") { model.openFile(path) }
+                .disabled(!exists)
+            Button("Show in Finder") { model.revealFile(path) }
+                .disabled(!exists)
+            Divider()
+            Button("Copy Path") { model.copyToPasteboard(path) }
+        }
+    }
+
+    private static func isNewLocalFile(_ change: LocalChange) -> Bool {
+        change.index == .added || change.workTree == .untracked || change.workTree == .added
+    }
+
+    /// Revision to blame `target` at, or nil when the file does not exist there.
+    private static func blameRevision(for target: DiffTarget) -> String? {
+        switch target {
+        case .local(let change, _):
+            Self.isNewLocalFile(change) ? nil : "HEAD"
+        case .commit(let commit, let file):
+            file.status == "D" ? nil : commit.sha
+        case .revisions(_, let end, let file):
+            file.status == "D" || end.isEmpty ? nil : end
+        }
     }
 
     @ViewBuilder
@@ -433,7 +499,9 @@ struct DiffView: View {
                         rows: sideBySideRows,
                         highlightedLines: highlightedLines,
                         matchingRowIndices: matches,
-                        activeMatchRowIndex: activeMatchIndex
+                        activeMatchRowIndex: activeMatchIndex,
+                        hunkJump: hunkJump,
+                        viewport: viewport
                     )
                 } else {
                     UnifiedDiffBody(
@@ -441,6 +509,8 @@ struct DiffView: View {
                         highlightedLines: highlightedLines,
                         matchingLineIndices: matches,
                         activeMatchLineIndex: activeMatchIndex,
+                        hunkJump: hunkJump,
+                        viewport: viewport,
                         patchContext: localPatchContext,
                         selectedLineIndices: $selectedLineIndices,
                         lastClickedIndex: $lastClickedIndex,
@@ -500,6 +570,7 @@ struct DiffView: View {
         }
         guard !Task.isCancelled else { return }
         showLoading = false
+        resetHunkNavigation()
         result = loaded
         sideBySideRows = computedRows
         highlightedLines = computedHighlights
@@ -551,11 +622,26 @@ struct DiffView: View {
     }
 }
 
+/// Accent bar on the hunk the last jump landed on.
+private struct ActiveHunkMark: View {
+    let isActive: Bool
+
+    var body: some View {
+        if isActive {
+            Palette.accent
+                .frame(width: Space.xs)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 private struct UnifiedDiffBody: View {
     let diff: TextDiff
     let highlightedLines: [Int: AttributedString]
     let matchingLineIndices: Set<Int>
     let activeMatchLineIndex: Int?
+    let hunkJump: HunkJump?
+    let viewport: DiffViewport
     let patchContext: (change: LocalChange, isStaged: Bool)?
     @Binding var selectedLineIndices: Set<Int>
     @Binding var lastClickedIndex: Int?
@@ -602,17 +688,25 @@ private struct UnifiedDiffBody: View {
                                     }
                                 }
                             )
+                            .overlay(alignment: .leading) { ActiveHunkMark(isActive: hunkJump?.row == index) }
                             .id(index)
                         }
                     }
+                    .scrollTargetLayout()
                     .frame(minWidth: max(geo.size.width, Layout.diffMinWidth),
                            minHeight: geo.size.height,
                            alignment: .topLeading)
                 }
                 .defaultScrollAnchor(.topLeading)
+                .onScrollTargetVisibilityChange(idType: Int.self) { viewport.update($0) }
                 .onChange(of: activeMatchLineIndex) { _, target in
                     if let target {
                         proxy.scrollTo(target, anchor: .center)
+                    }
+                }
+                .onChange(of: hunkJump) { _, jump in
+                    if let jump {
+                        proxy.scrollTo(jump.row, anchor: .topLeading)
                     }
                 }
             }
@@ -776,6 +870,8 @@ private struct SideBySideDiffBody: View {
     let highlightedLines: [Int: AttributedString]
     let matchingRowIndices: Set<Int>
     let activeMatchRowIndex: Int?
+    let hunkJump: HunkJump?
+    let viewport: DiffViewport
 
     private var lineNumberWidth: CGFloat {
         let digits = max(3, String(diff.maxLineNumber).count)
@@ -799,6 +895,7 @@ private struct SideBySideDiffBody: View {
                                 Spacer()
                             }
                             .background(isActive ? Surface.warningFill : Surface.diffIndicatorFill)
+                            .overlay(alignment: .leading) { ActiveHunkMark(isActive: hunkJump?.row == index) }
                             .id(index)
                         } else {
                             HStack(spacing: 0) {
@@ -812,10 +909,17 @@ private struct SideBySideDiffBody: View {
                         }
                     }
                 }
+                .scrollTargetLayout()
             }
+            .onScrollTargetVisibilityChange(idType: Int.self) { viewport.update($0) }
             .onChange(of: activeMatchRowIndex) { _, target in
                 if let target {
                     proxy.scrollTo(target, anchor: .center)
+                }
+            }
+            .onChange(of: hunkJump) { _, jump in
+                if let jump {
+                    proxy.scrollTo(jump.row, anchor: .topLeading)
                 }
             }
         }

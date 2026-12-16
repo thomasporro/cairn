@@ -36,6 +36,7 @@ enum Snapshot {
         "history-filtered",
         "history-search",
         "commit-detail",
+        "commit-detail-merge",
         "commit-detail-signed",
         "working-copy",
         "working-copy-conflict",
@@ -131,6 +132,7 @@ enum Snapshot {
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "init-sheet" { await checkInit() }
                     if page == "submodules" { await checkOpenSubmodule(model: model) }
+                    if page == "revision-files", let main { await checkRevisionTree(model: model, window: main) }
                     if page == "command-log-sheet" { checkCommandLog(model: model) }
                     if page == "blame-sheet", let target = model.commits.last {
                         // Blame prints abbreviated SHAs; clicking one must select the full commit in History.
@@ -223,6 +225,65 @@ enum Snapshot {
         print("SELF opening a submodule opens it as a repo: \(ok ? "PASS" : "FAIL") [\(statuses)]")
         if opened !== model, let index = launcher.pages.firstIndex(where: { $0 === opened }) { launcher.close(at: index) }
         if let index = launcher.pages.firstIndex(where: { $0 === model }) { launcher.select(index) }
+    }
+
+    /// Real clicks and arrow keys in the commit Files tree: a click selects and toggles a folder, ←/→ walk it.
+    private static func checkRevisionTree(model: RepoModel, window: NSWindow) async {
+        func tables(in view: NSView?) -> [NSTableView] {
+            guard let view else { return [] }
+            return (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables)
+        }
+        // The sidebar is a table too; the Files tree is the one further right.
+        guard let tree = tables(in: window.contentView).max(by: {
+            $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX
+        }) else {
+            print("SELF commit Files tree: FAIL (no tree)")
+            return
+        }
+        func click(row: Int) async {
+            let rect = tree.convert(tree.rect(ofRow: row), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: rect.midX, y: rect.midY), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ) else { continue }
+                NSApp.postEvent(event, atStart: false)
+            }
+            try? await Task.sleep(for: .seconds(0.6))
+        }
+        func press(_ key: Int, code: UInt16) async {
+            let characters = String(UnicodeScalar(key)!)
+            if let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: code
+            ) {
+                window.sendEvent(event)
+            }
+            try? await Task.sleep(for: .seconds(0.4))
+        }
+        func state() -> String { "\(tree.numberOfRows) \(model.selectedRevisionFile ?? "-")" }
+
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        var seen: [String] = []
+        for step in ["click folder", "click folder", "click file", "left", "left", "right", "right"] {
+            switch step {
+            case "click folder": await click(row: 1)
+            case "click file": await click(row: 3)
+            case "left": await press(NSLeftArrowFunctionKey, code: 123)
+            default: await press(NSRightArrowFunctionKey, code: 124)
+            }
+            seen.append(state())
+        }
+        let file = "Sources/AppConfig.swift"
+        let expected = [
+            "4 Sources", "7 Sources", "7 Sources/DiffFormatting.swift",
+            "7 Sources", "4 Sources", "7 Sources", "7 \(file)",
+        ]
+        print("SELF commit Files tree clicks and arrow keys: \(seen == expected ? "PASS" : "FAIL \(seen)")")
     }
 
     /// Each Git.run shows up in the log sheet's feed with args, duration and exit code.
@@ -460,6 +521,16 @@ enum Snapshot {
             await model.reload()
             if let firstCommit = model.commits.first {
                 model.selectedCommit = firstCommit.id
+                await model.loadFiles()
+            }
+
+        case "commit-detail-merge":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
+            await model.reload()
+            if let merge = model.commits.first(where: \.isMerge) {
+                model.selectedCommit = merge.id
                 await model.loadFiles()
             }
 

@@ -19,6 +19,13 @@ public struct CommitDetails: Equatable, Sendable {
         authorName != committerName || authorEmail != committerEmail || authorDate != committerDate
     }
 
+    /// The message after its first paragraph (git's `%b`), empty for a subject-only commit.
+    public var body: String {
+        let lines = fullMessage.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let blank = lines.firstIndex(where: { $0.allSatisfy(\.isWhitespace) }) else { return "" }
+        return lines[blank...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     public init(
         sha: String,
         parents: [String],
@@ -103,6 +110,26 @@ public enum CommitDetailCommand {
         async let messageOut = Git.run(fullMessageArgs(for: sha), in: repo)
         let (meta, message) = try await (metaOut, messageOut)
         return parseSingleCommit(meta, fullMessage: message)
+    }
+
+    public static func subjectsArgs(for shas: [String]) -> [String] {
+        ["show", "--no-show-signature", "-s", "--format=%H%x00%s"] + shas
+    }
+
+    /// Subjects keyed by SHA, for parents that are not in the loaded history page.
+    public static func subjects(for shas: [String], in repo: URL) async throws -> [String: String] {
+        guard !shas.isEmpty else { return [:] }
+        return parseSubjects(try await Git.run(subjectsArgs(for: shas), in: repo))
+    }
+
+    public static func parseSubjects(_ output: String) -> [String: String] {
+        var result: [String: String] = [:]
+        for line in output.split(separator: "\n") {
+            let parts = line.split(separator: "\0", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { continue }
+            result[String(parts[0])] = String(parts[1])
+        }
+        return result
     }
 
     private static func splitUser(_ raw: String) -> (name: String, email: String) {

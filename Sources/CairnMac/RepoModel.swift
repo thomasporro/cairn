@@ -51,6 +51,8 @@ final class RepoModel {
         let details: CommitDetails?
         let signature: CommitSignature?
         let files: [FileChange]
+        let stat: DiffStat?
+        let parentSubjects: [String: String]
     }
 
     private struct InFlightLoad {
@@ -117,6 +119,10 @@ final class RepoModel {
     var scrollToCommitToken = 0
     var selectedCommitDetails: CommitDetails?
     var selectedCommitSignature: CommitSignature?
+    /// Line totals of the selected commit; nil until git has counted them.
+    var selectedCommitStat: DiffStat?
+    /// Subjects of the selected commit's parents that are missing from the loaded history page.
+    var selectedCommitParentSubjects: [String: String] = [:]
     var commitDetailTab: CommitDetailTab = .info
     var issueTrackerRules: [IssueTrackerRule] = []
     var files: [FileChange] = []
@@ -182,6 +188,10 @@ final class RepoModel {
     var focusDiffFindToken = 0
     var diffFindNextToken = 0
     var diffFindPreviousToken = 0
+    var diffNextHunkToken = 0
+    var diffPreviousHunkToken = 0
+    var nextCommitFileToken = 0
+    var previousCommitFileToken = 0
 
     var isQuickFetching = false
     var diffSideBySide = false
@@ -378,6 +388,7 @@ final class RepoModel {
         scrollToCommitToken = 0
         selectedCommitDetails = nil
         selectedCommitSignature = nil
+        selectedCommitStat = nil
         issueTrackerRules = []
         files = []
         localChanges = []
@@ -561,6 +572,7 @@ final class RepoModel {
             self.selectedCommit = nil
             self.selectedCommitDetails = nil
             self.selectedCommitSignature = nil
+            self.selectedCommitStat = nil
         }
     }
 
@@ -1154,6 +1166,7 @@ final class RepoModel {
             selectedCommitFile = nil
             selectedCommitDetails = nil
             selectedCommitSignature = nil
+            selectedCommitStat = nil
             loadedCommitKey = key
             return
         }
@@ -1164,6 +1177,8 @@ final class RepoModel {
             files = cached.files
             selectedCommitDetails = cached.details
             selectedCommitSignature = cached.signature
+            selectedCommitStat = cached.stat
+            selectedCommitParentSubjects = cached.parentSubjects
             if let current = selectedCommitFile, !files.contains(where: { $0.id == current }) {
                 selectedCommitFile = files.first?.id
             } else if selectedCommitFile == nil {
@@ -1176,6 +1191,9 @@ final class RepoModel {
             async let diffOut = Git.run(Diff.args(for: commit), in: url)
             async let detailOut = CommitDetailCommand.load(sha: commit.sha, in: url)
             async let sigOut = CommitSignatureCommand.load(sha: commit.sha, in: url)
+            async let statOut = Git.run(DiffStat.args(for: commit), in: url)
+            let unloadedParents = commit.parents.filter { commitIndexByID[$0] == nil }
+            async let subjectsOut = CommitDetailCommand.subjects(for: unloadedParents, in: url)
             let (out, details) = try await (diffOut, detailOut)
             let signature = await sigOut
             guard !Task.isCancelled, selectedCommit == selectedID else { return }
@@ -1183,18 +1201,32 @@ final class RepoModel {
                 Diff.parse(out)
             }.value
             guard !Task.isCancelled, selectedCommit == selectedID else { return }
-            await commitPayloadCache.set(
-                cacheKey,
-                value: CachedCommitPayload(details: details, signature: signature, files: parsedFiles)
-            )
             files = parsedFiles
             selectedCommitDetails = details
             selectedCommitSignature = signature
+            selectedCommitStat = nil
+            selectedCommitParentSubjects = [:]
             if let current = selectedCommitFile, !files.contains(where: { $0.id == current }) {
                 selectedCommitFile = files.first?.id
             } else if selectedCommitFile == nil {
                 selectedCommitFile = files.first?.id
             }
+            // Counting lines is slow on huge commits, so the files and details above show first.
+            let stat = (try? await statOut).map(DiffStat.parse)
+            let parentSubjects = (try? await subjectsOut) ?? [:]
+            guard !Task.isCancelled, selectedCommit == selectedID else { return }
+            selectedCommitStat = stat
+            selectedCommitParentSubjects = parentSubjects
+            await commitPayloadCache.set(
+                cacheKey,
+                value: CachedCommitPayload(
+                    details: details,
+                    signature: signature,
+                    files: parsedFiles,
+                    stat: stat,
+                    parentSubjects: parentSubjects
+                )
+            )
             loadedCommitKey = key
         } catch is CancellationError {
             return
@@ -1382,6 +1414,27 @@ final class RepoModel {
     func closeFindInDiff() {
         isFindingInDiff = false
         diffFindQuery = ""
+    }
+
+    func showCommitDetailTab(_ tab: CommitDetailTab) {
+        guard url != nil else { return }
+        if !isShowingHistory { showPage(.allBranches) }
+        commitDetailTab = tab
+    }
+
+    func requestStepHunk(delta: Int) {
+        if isShowingHistory { commitDetailTab = .changes }
+        if delta > 0 { diffNextHunkToken += 1 } else { diffPreviousHunkToken += 1 }
+    }
+
+    func requestStepCommitFile(delta: Int) {
+        guard isShowingHistory else { return }
+        commitDetailTab = .changes
+        if delta > 0 { nextCommitFileToken += 1 } else { previousCommitFileToken += 1 }
+    }
+
+    func parentSubject(_ sha: String) -> String? {
+        commitIndexByID[sha].map { commits[$0].subject } ?? selectedCommitParentSubjects[sha]
     }
 
     func requestFindNext() {
