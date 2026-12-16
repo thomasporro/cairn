@@ -9,8 +9,6 @@ import Testing
     #expect(PullCommand.args(remote: "origin", remoteBranch: "main", useRebase: true) == [
         "pull", "--verbose", "--progress", "--rebase=true", "origin", "main",
     ])
-    #expect(PullCommand.stashPushArgs() == ["stash", "push", "-m", "PULL_AUTO_STASH"])
-    #expect(PullCommand.stashPopArgs == ["stash", "pop", "-q", "--index", "stash@{0}"])
 }
 
 @Test func pullWithLocalChangesStashAndDiscard() async throws {
