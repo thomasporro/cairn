@@ -91,3 +91,26 @@ import Testing
     #expect(!workingAfterDiscard.contains("added B"))
     #expect(workingAfterDiscard.contains("added A"))
 }
+
+/// Partial staging must copy CRLF endings and non-UTF-8 bytes exactly.
+@Test func partialStagingKeepsRawBytes() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("raw-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init", "-q"], in: repo)
+    _ = try await Git.run(["config", "core.autocrlf", "false"], in: repo)
+    let file = repo.appendingPathComponent("a.txt")
+    try Data("one\r\ntwo\r\n".utf8).write(to: file)
+    _ = try await Git.run(["add", "a.txt"], in: repo)
+    try (Data("one\r\n".utf8) + Data([0xE9, 0x0D, 0x0A]) + Data("two\r\nthree\r\n".utf8)).write(to: file)
+
+    let change = LocalChange(index: .none, workTree: .modified, path: "a.txt")
+    let diff = try #require(await TextDiffCommand.load(for: .local(change, isStaged: false), in: repo).textDiff)
+    #expect(diff.addedLines == 2)
+    let first = try #require(diff.lines.firstIndex { $0.type == .added })
+    let patch = try #require(PatchGenerator.generate(path: "a.txt", diff: diff, selectedLineIndices: [first], revert: false))
+    try await ApplyCommand.apply(patch: patch, mode: .stage, in: repo)
+
+    let staged = try await Git.runCapture(["cat-file", "blob", ":a.txt"], in: repo).stdoutData
+    #expect(staged == Data("one\r\n".utf8) + Data([0xE9, 0x0D, 0x0A]) + Data("two\r\n".utf8))
+}

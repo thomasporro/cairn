@@ -54,10 +54,10 @@ public enum PatchGenerator {
         diff: TextDiff,
         selectedLineIndices: Set<Int>,
         revert: Bool
-    ) -> String? {
+    ) -> Data? {
         guard !selectedLineIndices.isEmpty else { return nil }
         let allHunks = hunks(in: diff)
-        var hunkOutputs: [String] = []
+        var hunkOutputs: [Data] = []
         var cumulativeDelta = 0
 
         for hunk in allHunks {
@@ -67,7 +67,7 @@ public enum PatchGenerator {
             let indicator = diff.lines[hunk.indicatorIndex]
             guard let (origOldStart, origNewStart) = parseHunkStarts(indicator.content) else { continue }
 
-            var bodyLines: [String] = []
+            var body = Data()
             var oldCount = 0
             var newCount = 0
 
@@ -78,17 +78,17 @@ public enum PatchGenerator {
 
                     switch line.type {
                     case .normal:
-                        bodyLines.append(formatLine(prefix: " ", line: line))
+                        appendLine(prefix: " ", line: line, to: &body)
                         oldCount += 1
                         newCount += 1
 
                     case .added:
                         if isSelected {
-                            bodyLines.append(formatLine(prefix: "+", line: line))
+                            appendLine(prefix: "+", line: line, to: &body)
                             newCount += 1
                         } else if revert {
                             // Unselected addition already exists in current (new) file -> keep as context
-                            bodyLines.append(formatLine(prefix: " ", line: line))
+                            appendLine(prefix: " ", line: line, to: &body)
                             oldCount += 1
                             newCount += 1
                         }
@@ -96,11 +96,11 @@ public enum PatchGenerator {
 
                     case .deleted:
                         if isSelected {
-                            bodyLines.append(formatLine(prefix: "-", line: line))
+                            appendLine(prefix: "-", line: line, to: &body)
                             oldCount += 1
                         } else if !revert {
                             // Unselected deletion still exists in current (old) file -> keep as context
-                            bodyLines.append(formatLine(prefix: " ", line: line))
+                            appendLine(prefix: " ", line: line, to: &body)
                             oldCount += 1
                             newCount += 1
                         }
@@ -125,9 +125,7 @@ public enum PatchGenerator {
             }
             cumulativeDelta += (newCount - oldCount)
 
-            var section = "@@ -\(oldStart),\(oldCount) +\(newStart),\(newCount) @@\n"
-            section += bodyLines.joined()
-            hunkOutputs.append(section)
+            hunkOutputs.append(Data("@@ -\(oldStart),\(oldCount) +\(newStart),\(newCount) @@\n".utf8) + body)
         }
 
         guard !hunkOutputs.isEmpty else { return nil }
@@ -140,16 +138,16 @@ public enum PatchGenerator {
             patch += "--- a/\(path)\n"
         }
         patch += "+++ b/\(path)\n"
-        patch += hunkOutputs.joined()
-        return patch
+        return hunkOutputs.reduce(into: Data(patch.utf8)) { $0.append($1) }
     }
 
-    private static func formatLine(prefix: String, line: TextDiffLine) -> String {
-        var out = "\(prefix)\(line.content)\n"
+    private static func appendLine(prefix: String, line: TextDiffLine, to body: inout Data) {
+        body.append(contentsOf: prefix.utf8)
+        body.append(line.raw ?? Data(line.content.utf8))
+        body.append(0x0A)
         if line.noNewLineEndOfFile {
-            out += "\\ No newline at end of file\n"
+            body.append(contentsOf: "\\ No newline at end of file\n".utf8)
         }
-        return out
     }
 
     private static func parseHunkStarts(_ header: String) -> (Int, Int)? {
@@ -184,10 +182,10 @@ public enum ApplyCommand {
         return result
     }
 
-    public static func apply(patch: String, mode: PatchApplyMode, in repo: URL) async throws {
+    public static func apply(patch: Data, mode: PatchApplyMode, in repo: URL) async throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("cairn-patch-\(UUID().uuidString).patch")
-        try patch.write(to: tmp, atomically: true, encoding: .utf8)
+        try patch.write(to: tmp)
         defer { try? FileManager.default.removeItem(at: tmp) }
         _ = try await Git.run(args(patchPath: tmp.path, mode: mode), in: repo)
     }

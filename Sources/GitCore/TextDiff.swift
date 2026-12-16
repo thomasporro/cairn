@@ -9,9 +9,12 @@ public enum TextDiffLineType: Hashable, Sendable {
 }
 
 public struct TextDiffLine: Identifiable, Hashable, Sendable {
-    public let id: Int
+    public internal(set) var id: Int
     public let type: TextDiffLineType
     public let content: String
+    /// Exact bytes of the line when `content` can't reproduce them (trailing CR, or not UTF-8).
+    /// Patches built from the diff must use these or they corrupt the file.
+    public let raw: Data?
     public let oldLineNumber: Int
     public let newLineNumber: Int
     public var noNewLineEndOfFile: Bool
@@ -32,6 +35,7 @@ public struct TextDiffLine: Identifiable, Hashable, Sendable {
         id: Int = 0,
         type: TextDiffLineType = .none,
         content: String = "",
+        raw: Data? = nil,
         oldLineNumber: Int = 0,
         newLineNumber: Int = 0,
         noNewLineEndOfFile: Bool = false
@@ -39,6 +43,7 @@ public struct TextDiffLine: Identifiable, Hashable, Sendable {
         self.id = id
         self.type = type
         self.content = content
+        self.raw = raw
         self.oldLineNumber = oldLineNumber
         self.newLineNumber = newLineNumber
         self.noNewLineEndOfFile = noNewLineEndOfFile
@@ -257,14 +262,16 @@ public enum TextDiffCommand {
     }
 
     public static func parse(_ output: String, maxBytes: Int? = defaultMaxBytes) -> DiffResult {
-        if let maxBytes, output.utf8.count > maxBytes {
+        parse(Data(output.utf8), maxBytes: maxBytes)
+    }
+
+    public static func parse(_ output: Data, maxBytes: Int? = defaultMaxBytes) -> DiffResult {
+        if let maxBytes, output.count > maxBytes {
             // Still check headers for binary files before declaring too large.
-            for line in output.prefix(4096).split(separator: "\n", omittingEmptySubsequences: false) {
-                if line.hasPrefix("Binary files ") {
-                    return DiffResult(isBinary: true)
-                }
-            }
-            return DiffResult(isTooLarge: true)
+            let head = String(decoding: output.prefix(4096), as: UTF8.self)
+            return head.gitLines().contains { $0.hasPrefix("Binary files ") }
+                ? DiffResult(isBinary: true)
+                : DiffResult(isTooLarge: true)
         }
 
         var result = DiffResult()
@@ -284,58 +291,32 @@ public enum TextDiffCommand {
         var lastTarget: LastTarget?
 
         func flushBuffers() {
-            if !deletedBuffer.isEmpty {
-                for var line in deletedBuffer {
-                    line = TextDiffLine(
-                        id: nextID,
-                        type: line.type,
-                        content: line.content,
-                        oldLineNumber: line.oldLineNumber,
-                        newLineNumber: line.newLineNumber,
-                        noNewLineEndOfFile: line.noNewLineEndOfFile
-                    )
-                    nextID += 1
-                    textDiff.lines.append(line)
-                }
-                deletedBuffer.removeAll(keepingCapacity: true)
+            for var line in deletedBuffer + addedBuffer {
+                line.id = nextID
+                nextID += 1
+                textDiff.lines.append(line)
             }
-            if !addedBuffer.isEmpty {
-                for var line in addedBuffer {
-                    line = TextDiffLine(
-                        id: nextID,
-                        type: line.type,
-                        content: line.content,
-                        oldLineNumber: line.oldLineNumber,
-                        newLineNumber: line.newLineNumber,
-                        noNewLineEndOfFile: line.noNewLineEndOfFile
-                    )
-                    nextID += 1
-                    textDiff.lines.append(line)
-                }
-                addedBuffer.removeAll(keepingCapacity: true)
-            }
+            deletedBuffer.removeAll(keepingCapacity: true)
+            addedBuffer.removeAll(keepingCapacity: true)
             lastTarget = nil
         }
 
-        let rawLines = output.split(separator: "\n", omittingEmptySubsequences: false)
-        for raw in rawLines {
-            var line = String(raw)
-            if line.hasSuffix("\r") {
-                line.removeLast()
-            }
-            if line.isEmpty {
-                continue
-            }
+        for rawLine in [UInt8](output).split(separator: 0x0A) {
+            let trimmed = rawLine.last == 0x0D ? rawLine.dropLast() : rawLine
+            guard let prefix = trimmed.first else { continue }
 
             if isInChunk {
-                let prefix = line[line.startIndex]
-                let content = String(line.dropFirst())
-                if prefix == "-" {
+                let text = trimmed.dropFirst()
+                let valid = String(validating: text, as: UTF8.self)
+                let content = valid ?? String(decoding: text, as: UTF8.self)
+                let raw = valid == nil || trimmed.count != rawLine.count ? Data(rawLine.dropFirst()) : nil
+                if prefix == UInt8(ascii: "-") {
                     textDiff.deletedLines += 1
                     deletedBuffer.append(TextDiffLine(
                         id: 0,
                         type: .deleted,
                         content: content,
+                        raw: raw,
                         oldLineNumber: oldLine,
                         newLineNumber: 0
                     ))
@@ -343,12 +324,13 @@ public enum TextDiffCommand {
                     oldLine += 1
                     continue
                 }
-                if prefix == "+" {
+                if prefix == UInt8(ascii: "+") {
                     textDiff.addedLines += 1
                     addedBuffer.append(TextDiffLine(
                         id: 0,
                         type: .added,
                         content: content,
+                        raw: raw,
                         oldLineNumber: 0,
                         newLineNumber: newLine
                     ))
@@ -356,12 +338,13 @@ public enum TextDiffCommand {
                     newLine += 1
                     continue
                 }
-                if prefix == " " {
+                if prefix == UInt8(ascii: " ") {
                     flushBuffers()
                     textDiff.lines.append(TextDiffLine(
                         id: nextID,
                         type: .normal,
                         content: content,
+                        raw: raw,
                         oldLineNumber: oldLine,
                         newLineNumber: newLine
                     ))
@@ -371,7 +354,7 @@ public enum TextDiffCommand {
                     newLine += 1
                     continue
                 }
-                if prefix == "\\" {
+                if prefix == UInt8(ascii: "\\") {
                     if content == " No newline at end of file" {
                         switch lastTarget {
                         case .main(let i):
@@ -391,6 +374,7 @@ public enum TextDiffCommand {
                 isInChunk = false
             }
 
+            let line = String(decoding: trimmed, as: UTF8.self)
             if let (startOld, startNew) = parseHunkHeader(line) {
                 oldLine = startOld
                 newLine = startNew
@@ -455,7 +439,7 @@ public enum TextDiffCommand {
         await immutableCache.removeAll()
     }
 
-    private static func isImmutableHexSHA(_ ref: String) -> Bool {
+    static func isImmutableHexSHA(_ ref: String) -> Bool {
         guard ref.count == 40 || ref.count == 64 else { return false }
         return ref.utf8.allSatisfy { b in
             (b >= 0x30 && b <= 0x39) || (b >= 0x61 && b <= 0x66) || (b >= 0x41 && b <= 0x46)
@@ -553,7 +537,7 @@ public enum TextDiffCommand {
 
         let maxBytes: Int? = allowLarge ? nil : defaultMaxBytes
         var result = await Task.detached(priority: .userInitiated) {
-            parse(output.stdout, maxBytes: maxBytes)
+            parse(output.stdoutData, maxBytes: maxBytes)
         }.value
         guard !Task.isCancelled else { return DiffResult() }
 
@@ -561,7 +545,7 @@ public enum TextDiffCommand {
             let sizes = await queryBinarySizes(for: target, in: repo)
             result.binaryInfo = sizes
         }
-        if let key, !Task.isCancelled {
+        if let key, output.exitCode <= 1, !Task.isCancelled {
             await immutableCache.set(key, value: result)
         }
         return result
