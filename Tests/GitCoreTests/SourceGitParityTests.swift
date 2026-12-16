@@ -203,6 +203,17 @@ struct SourceGitParityTests {
         #expect(RevisionFileNames.parse("a.swift\r\nb/c.swift\r\n") == ["a.swift", "b/c.swift"])
     }
 
+    @Test("The ASCII shortcut of NumericSort orders exactly like the character version")
+    func numericSortShortcut() {
+        var random = SystemRandomNumberGenerator()
+        let alphabet = Array("aAbZ019./_-[ ")
+        func name() -> String { String((0..<Int.random(in: 0...6, using: &random)).map { _ in alphabet.randomElement(using: &random)! }) }
+        for _ in 0..<5_000 {
+            let (l, r) = (name(), name())
+            #expect(NumericSort.compare(l, r).signum() == NumericSort.compareCharacters(l, r).signum(), "\(l) vs \(r)")
+        }
+    }
+
     // MARK: - WorkspaceStore (ViewModels/Workspace.cs)
 
     @Test("Workspace decodes legacy JSON and normalizes stale activeRepo")
