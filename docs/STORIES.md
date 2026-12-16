@@ -930,7 +930,7 @@ UX:
 - States: a refused force push says why and no longer suggests a force push
 - Words: "The remote branch has commits yours never included. Pull them first, so the force push doesn’t delete them."
 - Access: unchanged
-Status: todo
+Status: done
 
 ### S-069 No merge tool for conflicts with one side
 As the user, I am not offered a merge tool for a conflict where one side deleted the file.

@@ -88,3 +88,80 @@ import Testing
     #expect(after.upstream == "refs/remotes/origin/feat/test")
     #expect(after.ahead == 0)
 }
+
+/// A bare remote with one commit on `main`, and two clones of it.
+private func forcePushRepos(_ body: (_ mine: URL, _ theirs: URL) async throws -> Void) async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-force-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    _ = try await Git.run(["init", "--bare", "-b", "main", "remote.git"], in: root)
+    for name in ["theirs", "mine"] {
+        _ = try await Git.run(["clone", "remote.git", name], in: root)
+        let repo = root.appendingPathComponent(name)
+        for (key, value) in [("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")] {
+            try await GitConfig.set(key, value, scope: .local, in: repo)
+        }
+        if name == "theirs" {
+            _ = try await Git.run(["commit", "--allow-empty", "-m", "one"], in: repo)
+            _ = try await Git.run(["push", "origin", "HEAD:main"], in: repo)
+        }
+    }
+    try await body(root.appendingPathComponent("mine"), root.appendingPathComponent("theirs"))
+}
+
+private func amend(_ message: String, in repo: URL) async throws {
+    _ = try await Git.run(["commit", "--amend", "--allow-empty", "-m", message], in: repo)
+}
+
+private func forcePush(_ local: String = "main", to remoteBranch: String = "main", in repo: URL) async throws {
+    try await PushCommand.push(localBranch: local, remote: "origin", remoteBranch: remoteBranch, forceWithLease: true, in: repo)
+}
+
+@Test func forcePushAfterABackgroundFetchKeepsTheOtherCommit() async throws {
+    try await forcePushRepos { mine, theirs in
+        _ = try await Git.run(["commit", "--allow-empty", "-m", "theirs"], in: theirs)
+        _ = try await Git.run(["push", "origin", "HEAD:main"], in: theirs)
+        try await amend("mine", in: mine)
+        _ = try await Git.run(["fetch"], in: mine)
+
+        let error = await #expect(throws: GitError.self) { try await forcePush(in: mine) }
+        #expect(PushCommand.isNonFastForwardRejection(error?.message ?? ""))
+        #expect(try await Git.run(["ls-remote", "origin", "main"], in: mine).hasPrefix(
+            try await Git.run(["rev-parse", "HEAD"], in: theirs).trimmingCharacters(in: .newlines)
+        ))
+
+        // Seen and brought in: now it may go.
+        _ = try await Git.run(["pull", "--no-rebase", "--no-edit", "--allow-unrelated-histories"], in: mine)
+        try await amend("mine again", in: mine)
+        try await forcePush(in: mine)
+    }
+}
+
+@Test func forcePushWorksWithoutARemoteTrackingReflog() async throws {
+    try await forcePushRepos { mine, _ in
+        // Fresh clone: `origin/main` has no reflog yet.
+        try await amend("first", in: mine)
+        try await forcePush(in: mine)
+        // The push wrote one.
+        #expect(await PushCommand.canForceIfIncludes(localBranch: "main", remote: "origin", remoteBranch: "main", in: mine))
+        try await amend("second", in: mine)
+        try await forcePush(in: mine)
+
+        // Another name on the remote.
+        _ = try await Git.run(["checkout", "-b", "fix"], in: mine)
+        try await amend("third", in: mine)
+        try await forcePush("fix", to: "main", in: mine)
+
+        // Expired entries leave an empty reflog.
+        _ = try await Git.run(["checkout", "-B", "main"], in: mine)
+        _ = try await Git.run(["reflog", "expire", "--expire=now", "--all"], in: mine)
+        try await amend("fourth", in: mine)
+        try await forcePush(in: mine)
+    }
+    try await forcePushRepos { mine, _ in
+        try await GitConfig.set("core.logAllRefUpdates", "false", scope: .local, in: mine)
+        try FileManager.default.removeItem(at: mine.appendingPathComponent(".git/logs"))
+        try await amend("no logs", in: mine)
+        try await forcePush(in: mine)
+    }
+}

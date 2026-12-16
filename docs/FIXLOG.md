@@ -58,3 +58,8 @@ Rule: Report a failed action with `showFailure`, or inside the sheet that starte
 Cause: the reversed patch had no `deleted file mode` header, so git looked for a file that is not in the index; an added file without its lines was kept as an empty file.
 Fix: `PatchGenerator` writes the header, and `ApplyCommand.apply(lines:of:)` unstages the file when its last added line goes.
 Rule: Test hunk actions on added and deleted files, not only on modified ones.
+
+## 2026-12-16 A background fetch made force push overwrite unseen commits
+Cause: `--force-with-lease` compares with the remote-tracking branch, which any fetch moves.
+Fix: `--force-if-includes`, but only when the remote-tracking branch has a reflog and both branches have the same name: git refuses every push otherwise, also in a fresh clone.
+Rule: Test force push options in a fresh clone and with `core.logAllRefUpdates=false`.
