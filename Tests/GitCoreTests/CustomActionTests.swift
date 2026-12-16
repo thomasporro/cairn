@@ -39,3 +39,17 @@ import Testing
     #expect(result.exitCode == 0)
     #expect(result.combinedOutput == "hello main from abc1234")
 }
+
+@Test func customActionKeepsSpacesAndLargeErrorOutput() async throws {
+    let dir = FileManager.default.temporaryDirectory
+    let context = CustomActionContext(repoPath: "/tmp/my repo")
+    let echo = CustomAction(name: "e", executable: "/usr/bin/printf", arguments: #"'[%s]' ${REPO} "" $1"#)
+    let result = try await CustomActionRunner.run(echo, context: context, parameters: ["a b"], in: dir)
+    #expect(result.stdout == "[/tmp/my repo][][a][b]")
+
+    // More than a pipe buffer on stderr used to block forever.
+    let noisy = CustomAction(name: "n", executable: "sh", arguments: "-c 'head -c 300000 /dev/zero >&2; echo done'")
+    let loud = try await CustomActionRunner.run(noisy, context: context, in: dir)
+    #expect(loud.stdout == "done\n")
+    #expect(loud.stderr.utf8.count == 300_000)
+}

@@ -244,10 +244,12 @@ public enum StatisticsCommand {
         if let minDate = entries.map(\.date).min(), let maxDate = entries.map(\.date).max() {
             let startC = calendar.dateComponents([.year, .month], from: minDate)
             let endC = calendar.dateComponents([.year, .month], from: maxDate)
-            var cursor = calendar.date(from: startC) ?? minDate
             let end = calendar.date(from: endC) ?? maxDate
+            // At most the latest 10 years; older commits still count in the totals.
+            let oldest = calendar.date(byAdding: .month, value: -119, to: end) ?? end
+            var cursor = max(calendar.date(from: startC) ?? minDate, oldest)
             var list: [(String, String)] = []
-            while cursor <= end && list.count < 120 {
+            while cursor <= end {
                 let k = monthFmt.string(from: cursor)
                 list.append((k, k))
                 guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }
@@ -258,10 +260,8 @@ public enum StatisticsCommand {
             let k = monthFmt.string(from: today)
             allSpecs = [(k, k)]
         }
-        let allSet = Set(allSpecs.map(\.0))
         let allReport = buildReport(period: .all, bucketsSpec: allSpecs) { date in
-            let key = monthFmt.string(from: date)
-            return allSet.contains(key) ? key : nil
+            monthFmt.string(from: date)
         }
 
         return RepositoryStatistics(week: weekReport, month: monthReport, year: yearReport, all: allReport)

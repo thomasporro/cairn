@@ -86,6 +86,7 @@ public enum PushCommand {
                 noVerify: noVerify
             ),
             in: repo,
+            extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo),
             onOutput: onOutput
         )
     }

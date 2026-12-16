@@ -160,6 +160,8 @@ public enum Log {
             result.append("--skip=\(skip)")
         }
         result.append("--format=\(format)")
+        // A saved filter may name a deleted branch, and HEAD has no commit in a new repository.
+        result.append("--ignore-missing")
         result.append(contentsOf: refArgs)
         result.append("--")
         return result

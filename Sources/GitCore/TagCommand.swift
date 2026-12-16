@@ -127,14 +127,28 @@ public enum TagCommand {
     }
 
     public static func push(name: String, to remote: String, in repo: URL) async throws {
-        _ = try await Git.run(pushArgs(remote: remote, name: name), in: repo)
+        _ = try await Git.run(
+            pushArgs(remote: remote, name: name),
+            in: repo,
+            extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo)
+        )
     }
 
     public static func delete(name: String, fromRemotes remotes: [String], in repo: URL) async throws {
         _ = try await Git.run(deleteLocalArgs(name: name), in: repo)
+        var failure: (any Error)?
         for remote in remotes {
-            _ = try? await Git.run(deleteRemoteArgs(remote: remote, name: name), in: repo)
+            do {
+                _ = try await Git.run(
+                    deleteRemoteArgs(remote: remote, name: name),
+                    in: repo,
+                    extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo)
+                )
+            } catch {
+                failure = failure ?? error
+            }
         }
+        if let failure { throw failure }
     }
 
     private static func splitCreator(_ raw: String) -> (String, String) {

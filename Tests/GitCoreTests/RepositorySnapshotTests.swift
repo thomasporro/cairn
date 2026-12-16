@@ -152,3 +152,17 @@ import Testing
     #expect(snapshot.inProgress?.operation == .merge)
     #expect(snapshot.localChanges.contains(where: { $0.path == "shared.txt" && $0.isConflicted }))
 }
+
+/// A filter saved for a branch that is gone, or a repository without commits, must still open.
+@Test func snapshotLoadsWithStaleFilterAndUnbornHead() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("snap-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init", "-q"], in: repo)
+    #expect(try await RepositorySnapshot.load(in: repo, ref: nil, filters: [], limit: 10).commits.isEmpty)
+    for args in [["config", "user.name", "T"], ["config", "user.email", "t@example.com"], ["commit", "-q", "--allow-empty", "-m", "c"]] {
+        _ = try await Git.run(args, in: repo)
+    }
+    let gone = HistoryFilter(pattern: "refs/heads/gone", type: .localBranch, mode: .included)
+    _ = try await RepositorySnapshot.load(in: repo, ref: nil, filters: [gone], limit: 10)
+}

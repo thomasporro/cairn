@@ -139,7 +139,11 @@ public enum BranchCommand {
     }
 
     public static func deleteRemote(remote: String, branchName: String, in repo: URL) async throws {
-        _ = try await Git.run(deleteRemotePushArgs(remote: remote, branchName: branchName), in: repo)
+        _ = try await Git.run(
+            deleteRemotePushArgs(remote: remote, branchName: branchName),
+            in: repo,
+            extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo)
+        )
     }
 
     public static func setUpstream(branch: String, tracking: String?, in repo: URL) async throws {

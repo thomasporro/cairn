@@ -35,3 +35,12 @@ import Testing
     #expect(stats.all.total == 4)
     #expect(stats.all.authors.first?.count == 3)
 }
+
+@Test func allTimeStatisticsKeepRecentYears() throws {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let old = Int(now.timeIntervalSince1970) - 20 * 366 * 86_400
+    let stats = StatisticsCommand.parse("\(old)$A±a@x\n1700000000$A±a@x\n", now: now, calendar: Calendar(identifier: .gregorian))
+    #expect(stats.all.total == 2)
+    #expect(stats.all.buckets.count == 120)
+    #expect(stats.all.buckets.last?.total == 1)
+}

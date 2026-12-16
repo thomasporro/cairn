@@ -47,7 +47,7 @@ public enum ImageDiff {
         case .workTree(let path):
             return try? Data(contentsOf: repo.appendingPathComponent(path))
         case .blob(let spec):
-            let out = try? await Git.runCapture(["show", spec], in: repo)
+            let out = try? await Git.runCapture(["cat-file", "blob", spec], in: repo)
             return out?.exitCode == 0 ? out?.stdoutData : nil
         }
     }
