@@ -91,3 +91,21 @@ import Testing
     #expect(regexArgs.contains("--grep=^feat\\(.*\\):"))
     #expect(regexArgs.contains("-i"))
 }
+
+@Test func commitWarnsOnDetachedHeadAndFilesHiddenByTheFilter() {
+    let changes = [
+        LocalChange(index: .modified, workTree: .none, path: "a.swift"),
+        LocalChange(index: .modified, workTree: .none, path: "b.txt"),
+        // Staged and unstaged parts of one file count once.
+        LocalChange(index: .modified, workTree: .modified, path: "b.txt"),
+    ]
+    func messages(detached: Bool = false, _ filter: String) -> [String] {
+        CommitWarnings.messages(isDetachedHead: detached, changes: changes, filter: filter)
+    }
+    #expect(messages("").isEmpty)
+    #expect(messages("  ").isEmpty)
+    #expect(messages(".").isEmpty)
+    #expect(messages("swift") == ["The filter hides 1 of the 2 files in this commit. Hidden files will be committed too."])
+    #expect(messages(detached: true, "").count == 1)
+    #expect(messages(detached: true, "swift").count == 2)
+}

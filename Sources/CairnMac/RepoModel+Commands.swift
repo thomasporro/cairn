@@ -156,10 +156,7 @@ extension RepoModel {
             return
         }
         guard !isCommitting else { return }
-        await performCommit(stageAllFirst: autoStage)
-        if push, localChangesError == nil, !remotes.isEmpty {
-            activeSheet = .push
-        }
+        await confirmThenCommit(autoStage: autoStage, push: push)
     }
 
     /// ⌥↓ / ⌥↑ in History (C# Hotkeys.Repo.GoToParent / GoToChild).
