@@ -11,7 +11,10 @@ public struct RepoWatchEvent: OptionSet, Sendable {
 
 /// FSEvents-based repository file watcher, mirroring src/Models/Watcher.cs.
 public final class RepoWatcher: @unchecked Sendable {
-    private let rootPath: String
+    /// Watched folders with the prefix that turns their files into `classify` paths.
+    /// A linked worktree or submodule keeps its git dir outside the working folder.
+    private let roots: [(path: String, prefix: String, sharedOnly: Bool)]
+    private static let queueKey = DispatchSpecificKey<ObjectIdentifier>()
     private let queue = DispatchQueue(label: "it.thomasporro.cairn.repowatcher", qos: .utility)
     private let debounceInterval: TimeInterval
     private let onChange: @Sendable (RepoWatchEvent) -> Void
@@ -19,6 +22,7 @@ public final class RepoWatcher: @unchecked Sendable {
     private var stream: FSEventStreamRef?
     private var pendingEvents: RepoWatchEvent = []
     private var debounceWorkItem: DispatchWorkItem?
+    private var firstPending: Date?
     private var lockCount = 0
     private var stopped = false
 
@@ -27,10 +31,27 @@ public final class RepoWatcher: @unchecked Sendable {
         debounceInterval: TimeInterval = 0.3,
         onChange: @escaping @Sendable (RepoWatchEvent) -> Void
     ) {
-        let resolved = repoURL.resolvingSymlinksInPath().standardizedFileURL.path
-        self.rootPath = resolved.hasSuffix("/") ? String(resolved.dropLast()) : resolved
+        let root = Self.realPath(repoURL)
+        var roots = [(path: root, prefix: "", sharedOnly: false)]
+        func addOutside(_ dir: URL, sharedOnly: Bool) {
+            let path = Self.realPath(dir)
+            guard !roots.contains(where: { path == $0.path || path.hasPrefix($0.path + "/") }) else { return }
+            roots.append((path, ".git/", sharedOnly))
+        }
+        addOutside(InProgressCommand.resolveGitDir(in: repoURL), sharedOnly: false)
+        addOutside(InProgressCommand.resolveCommonDir(in: repoURL), sharedOnly: true)
+        // Longest first: a worktree's git dir sits inside the shared one.
+        self.roots = roots.sorted { $0.path.count > $1.path.count }
         self.debounceInterval = debounceInterval
         self.onChange = onChange
+        queue.setSpecific(key: Self.queueKey, value: ObjectIdentifier(self))
+    }
+
+    /// FSEvents reports real paths (`/private/var`, not `/var`).
+    private static func realPath(_ url: URL) -> String {
+        guard let real = realpath(url.path, nil) else { return url.standardizedFileURL.path }
+        defer { free(real) }
+        return String(cString: real)
     }
 
     deinit {
@@ -49,18 +70,21 @@ public final class RepoWatcher: @unchecked Sendable {
                 copyDescription: nil
             )
 
-            let paths = [rootPath] as CFArray
+            let paths = roots.map(\.path) as CFArray
             let flags = FSEventStreamCreateFlags(
                 kFSEventStreamCreateFlagFileEvents |
                 kFSEventStreamCreateFlagUseCFTypes |
                 kFSEventStreamCreateFlagNoDefer
             )
 
-            let callback: FSEventStreamCallback = { _, info, numEvents, eventPaths, _, _ in
+            let callback: FSEventStreamCallback = { _, info, numEvents, eventPaths, eventFlags, _ in
                 guard let info else { return }
                 let watcher = Unmanaged<RepoWatcher>.fromOpaque(info).takeUnretainedValue()
                 let paths = Unmanaged<CFArray>.fromOpaque(eventPaths).takeUnretainedValue() as? [String] ?? []
-                watcher.handlePaths(Array(paths.prefix(numEvents)))
+                // After an overflow the paths are only a folder to rescan, so refresh everything.
+                let overflow = UInt32(kFSEventStreamEventFlagMustScanSubDirs)
+                let dropped = (0..<numEvents).contains { eventFlags[$0] & overflow != 0 }
+                watcher.handle(dropped ? [.refs, .workingCopy] : watcher.events(for: paths))
             }
 
             guard let s = FSEventStreamCreate(
@@ -82,16 +106,23 @@ public final class RepoWatcher: @unchecked Sendable {
     }
 
     public func stop() {
-        queue.sync {
-            stopped = true
-            debounceWorkItem?.cancel()
-            debounceWorkItem = nil
-            if let s = stream {
-                FSEventStreamStop(s)
-                FSEventStreamInvalidate(s)
-                FSEventStreamRelease(s)
-                stream = nil
-            }
+        // `deinit` can run on our own queue, where `sync` would deadlock.
+        if DispatchQueue.getSpecific(key: Self.queueKey) == ObjectIdentifier(self) {
+            tearDown()
+        } else {
+            queue.sync { tearDown() }
+        }
+    }
+
+    private func tearDown() {
+        stopped = true
+        debounceWorkItem?.cancel()
+        debounceWorkItem = nil
+        if let s = stream {
+            FSEventStreamStop(s)
+            FSEventStreamInvalidate(s)
+            FSEventStreamRelease(s)
+            stream = nil
         }
     }
 
@@ -121,10 +152,14 @@ public final class RepoWatcher: @unchecked Sendable {
                 gitSub.hasPrefix("refs/heads/") ||
                 gitSub.hasPrefix("refs/remotes/") ||
                 gitSub.hasPrefix("refs/tags/") ||
+                gitSub == "refs/stash" ||
+                gitSub == "logs/refs/stash" ||
+                (gitSub.hasPrefix("worktrees/") && gitSub.hasSuffix("/HEAD")) ||
                 gitSub.hasPrefix("reftable/") {
                 return [.refs, .workingCopy]
             }
-            if gitSub == "index" || gitSub.hasPrefix("objects/") || gitSub == "MERGE_HEAD" || gitSub == "REBASE_HEAD" {
+            if gitSub == "index" || gitSub.hasPrefix("objects/") || gitSub == "MERGE_HEAD" || gitSub == "REBASE_HEAD" ||
+                (gitSub.hasPrefix("modules/") && (gitSub.hasSuffix("/HEAD") || gitSub.hasSuffix("/ORIG_HEAD"))) {
                 return [.workingCopy]
             }
             return []
@@ -133,29 +168,18 @@ public final class RepoWatcher: @unchecked Sendable {
         return [.workingCopy]
     }
 
-    private func handlePaths(_ paths: [String]) {
-        guard !stopped, lockCount == 0 else { return }
-
-        var events: RepoWatchEvent = []
-        for fullPath in paths {
-            let rel: String
-            if fullPath == rootPath {
-                continue
-            } else if fullPath.hasPrefix(rootPath + "/") {
-                rel = String(fullPath.dropFirst(rootPath.count + 1))
-            } else {
-                // Path may use a symlinked prefix (e.g. /var vs /private/var); compare resolved.
-                let resolved = URL(fileURLWithPath: fullPath).resolvingSymlinksInPath().path
-                if resolved.hasPrefix(rootPath + "/") {
-                    rel = String(resolved.dropFirst(rootPath.count + 1))
-                } else {
-                    continue
-                }
-            }
-            events.formUnion(Self.classify(relativePath: rel))
+    private func events(for paths: [String]) -> RepoWatchEvent {
+        paths.reduce(into: []) { events, path in
+            guard let root = roots.first(where: { path.hasPrefix($0.path + "/") }) else { return }
+            let sub = path.dropFirst(root.path.count + 1)
+            if root.sharedOnly, !sub.hasPrefix("refs/"), !sub.hasPrefix("reftable/"), sub != "packed-refs",
+               sub != "logs/refs/stash" { return }
+            events.formUnion(Self.classify(relativePath: root.prefix + sub))
         }
+    }
 
-        guard !events.isEmpty else { return }
+    private func handle(_ events: RepoWatchEvent) {
+        guard !stopped, lockCount == 0, !events.isEmpty else { return }
         pendingEvents.formUnion(events)
 
         debounceWorkItem?.cancel()
@@ -163,10 +187,14 @@ public final class RepoWatcher: @unchecked Sendable {
             guard let self, !self.stopped, self.lockCount == 0 else { return }
             let toFire = self.pendingEvents
             self.pendingEvents = []
+            self.firstPending = nil
             guard !toFire.isEmpty else { return }
             self.onChange(toFire)
         }
         debounceWorkItem = workItem
-        queue.asyncAfter(deadline: .now() + debounceInterval, execute: workItem)
+        // A build that writes all the time would push the refresh back forever; fire after 2 s at most.
+        let waited = -(firstPending ?? Date()).timeIntervalSinceNow
+        firstPending = firstPending ?? Date()
+        queue.asyncAfter(deadline: .now() + max(0, min(debounceInterval, 2 - waited)), execute: workItem)
     }
 }
