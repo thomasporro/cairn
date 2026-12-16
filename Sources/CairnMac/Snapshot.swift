@@ -41,6 +41,7 @@ enum Snapshot {
         "working-copy",
         "working-copy-amend",
         "working-copy-conflict",
+        "working-copy-conflict-deleted",
         "stashes",
         "diff-side-by-side",
         "discard-sheet",
@@ -597,11 +598,11 @@ enum Snapshot {
                 model.selectStaged([committed.id])
             }
 
-        case "working-copy-conflict":
+        case "working-copy-conflict", "working-copy-conflict-deleted":
             model.openRepository(SeedData.conflictRepoURL)
             model.sidebarSelection = .localChanges
             await model.reload()
-            if let conflicted = model.unstaged.first(where: \.isConflicted) {
+            if let conflicted = model.unstaged.first(where: { $0.isConflicted && $0.conflictReason.canUseMergeTool != page.hasSuffix("-deleted") }) {
                 model.selectUnstaged([conflicted.id])
             }
 

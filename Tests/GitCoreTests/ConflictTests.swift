@@ -91,3 +91,9 @@ import Testing
     try await InProgressCommand.continueOperation(.merge, in: repo)
     #expect(InProgressCommand.detect(in: repo) == nil)
 }
+
+@Test func onlyConflictsWithAFileOnBothSidesCanUseAMergeTool() {
+    let lines = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"].map { "\($0) file.txt" }.joined(separator: "\n")
+    let usable = LocalChanges.parse(lines).filter(\.conflictReason.canUseMergeTool)
+    #expect(usable.map(\.conflictReason) == [.bothAdded, .bothModified])
+}

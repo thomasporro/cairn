@@ -76,7 +76,7 @@ struct ConflictDetailView: View {
                         .disabled(isResolving)
                         .help("Keep local changes and stage the file (--ours)")
 
-                        if fileState != .unmergedBinary {
+                        if fileState != .unmergedBinary, change.conflictReason.canUseMergeTool {
                             Button("Open Merge Tool") {
                                 openMergeTool()
                             }

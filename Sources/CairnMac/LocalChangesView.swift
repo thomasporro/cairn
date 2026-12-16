@@ -501,12 +501,14 @@ struct LocalChangesView: View {
                     Button("Use Theirs") {
                         Task { await model.resolveConflict(targets, side: .theirs) }
                     }
-                    Button("Open Merge Tool") {
-                        Task {
-                            do {
-                                try await model.openExternalMergeTool(for: change)
-                            } catch {
-                                model.localChangesError = error.localizedDescription
+                    if change.conflictReason.canUseMergeTool {
+                        Button("Open Merge Tool") {
+                            Task {
+                                do {
+                                    try await model.openExternalMergeTool(for: change)
+                                } catch {
+                                    model.localChangesError = error.localizedDescription
+                                }
                             }
                         }
                     }
