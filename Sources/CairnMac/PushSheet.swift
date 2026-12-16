@@ -17,6 +17,7 @@ struct PushSheet: View {
     @State private var lastOutput = ""
     @State private var errorMessage: String?
     @State private var isRejected = false
+    @State private var rejectedForce = false
     @State private var runningTask: Task<Void, Never>?
 
     private var localBranches: [Branch] {
@@ -87,8 +88,11 @@ struct PushSheet: View {
                 HStack(alignment: .center, spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(SemanticColor.warning)
-                    Text("Remote has commits you don't have. Pull first, or force push.")
+                    Text(rejectedForce
+                         ? "The remote branch has commits yours never included. Pull them first, so the force push doesn’t delete them."
+                         : "Remote has commits you don't have. Pull first, or force push.")
                         .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("Pull…") {
                         onSwitchToPull()
@@ -196,6 +200,7 @@ struct PushSheet: View {
                 runningTask = nil
                 let msg = "\(error)"
                 isRejected = PushCommand.isNonFastForwardRejection(msg)
+                rejectedForce = force
                 errorMessage = msg
             }
         }

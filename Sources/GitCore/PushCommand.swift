@@ -16,6 +16,7 @@ public enum PushCommand {
         checkSubmodules: Bool = false,
         setUpstream: Bool = false,
         forceWithLease: Bool = false,
+        forceIfIncludes: Bool = false,
         noVerify: Bool = false
     ) -> [String] {
         var result = ["push", "--progress", "--verbose"]
@@ -30,6 +31,7 @@ public enum PushCommand {
         }
         if forceWithLease {
             result.append("--force-with-lease")
+            if forceIfIncludes { result.append("--force-if-includes") }
         }
         if noVerify {
             result.append("--no-verify")
@@ -62,6 +64,18 @@ public enum PushCommand {
             lower.contains("updates were rejected")
     }
 
+    /// Whether `--force-if-includes` (git 2.30) can judge this push. A lease only compares with the
+    /// remote-tracking branch, so a fetch in the background is enough to satisfy it; this option also wants
+    /// that commit in the reflog of the local branch. It refuses every push when the remote-tracking branch has
+    /// no reflog, as after a clone, but then no fetch has moved that branch either and the lease is enough.
+    /// shortcut: git looks up the local branch by the remote's name, so a push to another name keeps
+    /// only the lease. Compare the reflogs here if that is not enough.
+    static func canForceIfIncludes(localBranch: String, remote: String, remoteBranch: String, in repo: URL) async -> Bool {
+        guard localBranch == remoteBranch else { return false }
+        let args = ["log", "--walk-reflogs", "--max-count=1", "--format=%H", "refs/remotes/\(remote)/\(remoteBranch)", "--"]
+        return (try? await Git.run(args, in: repo))?.isEmpty == false
+    }
+
     public static func push(
         localBranch: String,
         remote: String,
@@ -74,6 +88,12 @@ public enum PushCommand {
         in repo: URL,
         onOutput: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws {
+        var forceIfIncludes = false
+        if forceWithLease {
+            forceIfIncludes = await canForceIfIncludes(
+                localBranch: localBranch, remote: remote, remoteBranch: remoteBranch, in: repo
+            )
+        }
         try await Git.runStreaming(
             args(
                 localBranch: localBranch,
@@ -83,6 +103,7 @@ public enum PushCommand {
                 checkSubmodules: checkSubmodules,
                 setUpstream: setUpstream,
                 forceWithLease: forceWithLease,
+                forceIfIncludes: forceIfIncludes,
                 noVerify: noVerify
             ),
             in: repo,
