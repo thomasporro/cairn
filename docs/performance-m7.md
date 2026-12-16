@@ -29,19 +29,19 @@ All timings and resident memory (RSS via `mach_task_basic_info`) were measured i
 
 ## What Changed
 
-1. **Lazy per-folder Revision Files tree (`Sources/GitCore/RevisionFiles.swift`, `Sources/SourceGitMac/RevisionFilesView.swift`)**
+1. **Lazy per-folder Revision Files tree (`Sources/GitCore/RevisionFiles.swift`, `Sources/CairnMac/RevisionFilesView.swift`)**
    - Replaced eager `git ls-tree -r -t <rev>` with on-demand `git ls-tree <rev> [<path>/]` per expanded directory while preserving identical folder-first + numeric sort ordering.
    - Auto-expands only the ancestor directories of `selectedRevisionFile` when stepping between commits.
    - Added an inline file filter bar that lazily fetches `git ls-tree -r --name-only <rev>` once per revision off the main actor when searching.
    - Replaced O(n log n * pathLen) slash-count sorting in `parseTree` with linear depth bucketing (4.5x faster when full tree parsing is used).
 
-2. **Commit parsing, graph layout, snapshot loading & paginated history (`Sources/GitCore/Models.swift`, `CommitGraph.swift`, `RepositorySnapshot.swift`, `BranchTree.swift`, `Sources/SourceGitMac/RepoModel.swift`, `HistoryView.swift`)**
+2. **Commit parsing, graph layout, snapshot loading & paginated history (`Sources/GitCore/Models.swift`, `CommitGraph.swift`, `RepositorySnapshot.swift`, `BranchTree.swift`, `Sources/CairnMac/RepoModel.swift`, `HistoryView.swift`)**
    - Rewrote `Log.parse` to scan UTF-8 NUL delimiters directly without intermediate array allocations and fast-path empty ref decorations (~95% of commits).
    - Replaced O(ended * unsolved) `firstIndex` + `remove(at:)` in `CommitGraph.generate` with single-pass `isEnded` compaction and added `CommitGraph.firstPointIndex(in:minY:)` binary search so `CommitGraphRowCanvas` draws each visible row in O(active lanes * log P) instead of O(active lanes * P).
    - Moved `Log.parse`, `CommitGraph.generate`, `Branches.parse`, `BranchTree.build`, and `LocalChanges.parse` off `@MainActor` inside `RepositorySnapshot.load`; removed duplicate `InProgressCommand.detect` and redundant `loadLocalChanges()` on `openRepository`.
    - Added paginated commit loading (`Log.args(..., skip:)` + `RepositorySnapshot.loadMoreCommits` + auto-load near scroll bottom) and eliminated per-render `Array(commits.enumerated())` copying and O(N) HEAD lookups in `HistoryView`.
 
-3. **Off-main-thread parsing, bounded LRU caching & process cancellation (`Sources/GitCore/LRUCache.swift`, `Git.swift`, `TextDiff.swift`, `Blame.swift`, `CommitSearch.swift`, `Sources/SourceGitMac/SyntaxHighlighter.swift`, `RevisionFilesView.swift`, `DiffView.swift`, `BlameSheet.swift`, `RepoModel.swift`)**
+3. **Off-main-thread parsing, bounded LRU caching & process cancellation (`Sources/GitCore/LRUCache.swift`, `Git.swift`, `TextDiff.swift`, `Blame.swift`, `CommitSearch.swift`, `Sources/CairnMac/SyntaxHighlighter.swift`, `RevisionFilesView.swift`, `DiffView.swift`, `BlameSheet.swift`, `RepoModel.swift`)**
    - Added O(1) `BoundedLRU<Key, Value>` and `AsyncLRUCache<Key, Value>` actor.
    - Wired `ProcessBox` + `withTaskCancellationHandler` into `Git.runCapture` so cancelling a stale Swift `Task` immediately terminates the child `git` process.
    - Added bounded LRU caches for immutable `TextDiff` (64), pinned-revision `Blame` (32), `CommitSearch` (32, cleared on `reload()`), commit details/file lists (64), and highlighted `RevisionFilePreview` text (48).
