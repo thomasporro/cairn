@@ -46,6 +46,7 @@ enum Snapshot {
         "diff-side-by-side",
         "discard-sheet",
         "checkout-sheet",
+        "checkout-overwrite-sheet",
         "checkout-error-toast",
         "create-branch-sheet",
         "delete-branch-sheet",
@@ -636,6 +637,15 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             if let branch = model.branches.first(where: { !$0.isRemote && !$0.isCurrent }) ?? model.branches.first(where: \.isRemote) {
+                model.activeSheet = .checkout(branch)
+            }
+
+        case "checkout-overwrite-sheet":
+            // Local main is ahead of origin/main, so its name is taken.
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            if let branch = model.branches.first(where: { $0.isRemote && $0.name == "origin/main" }) {
                 model.activeSheet = .checkout(branch)
             }
 

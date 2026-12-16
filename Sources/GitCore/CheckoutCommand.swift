@@ -219,12 +219,21 @@ public enum CommitCheckoutResolver {
     }
 }
 
-/// Commits that only a detached `HEAD` holds, mirrors the `Checkout.WarnLostCommits` check in `ViewModels/Checkout.cs`.
+/// Commits that a checkout would leave on no branch. The `HEAD` count mirrors the `Checkout.WarnLostCommits` check in `ViewModels/Checkout.cs`.
 public enum UnreachableCommits {
     /// How many commits of `HEAD` no branch, tag or `target` contains.
     public static func count(leavingFor target: String, in repo: URL) async throws -> Int {
         let out = try await Git.run(
             ["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes", target], in: repo
+        )
+        return Int(out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+
+    /// How many commits only local branch `name` holds, so moving it to `target` would lose them.
+    public static func count(overwriting name: String, with target: String, in repo: URL) async throws -> Int {
+        let out = try await Git.run(
+            ["rev-list", "--count", "refs/heads/\(name)", "--not", "--exclude=\(name)", "--branches", "--tags", "--remotes", target],
+            in: repo
         )
         return Int(out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
     }

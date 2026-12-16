@@ -30,6 +30,34 @@ extension RepoModel {
         alert.informativeText = "Your latest commits are not on any branch or tag. After this checkout you can only find them in the reflog. To keep them, cancel and create a branch first."
         alert.addButton(withTitle: "Checkout Anyway").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
+        return await confirm(alert)
+    }
+
+    /// Asks before overwriting local branch `name` would lose commits no other branch, tag or remote has.
+    func confirmOverwriting(branch name: String, with target: String) async -> Bool {
+        guard let url else { return true }
+        // Ask when git can't tell, too.
+        let count = try? await UnreachableCommits.count(overwriting: name, with: target, in: url)
+        guard count != 0 else { return true }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = switch count {
+        case 1: "Overwrite “\(name)” and Lose 1 Commit?"
+        case let count?: "Overwrite “\(name)” and Lose \(count) Commits?"
+        case nil: "Overwrite “\(name)” and Lose Its Commits?"
+        }
+        alert.informativeText = "Only your local “\(name)” has these commits. After this you can only find them in the reflog. To keep them, cancel and use another branch name."
+        let overwrite = alert.addButton(withTitle: "Overwrite Branch")
+        overwrite.hasDestructiveAction = true
+        // Return must not lose commits.
+        overwrite.keyEquivalent = ""
+        alert.addButton(withTitle: "Cancel")
+        return await confirm(alert)
+    }
+
+    /// True for the first button.
+    private func confirm(_ alert: NSAlert) async -> Bool {
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return alert.runModal() == .alertFirstButtonReturn }
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
