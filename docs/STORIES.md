@@ -851,6 +851,123 @@ UX:
 - Access: full keyboard flow (`⌘K`, `⌘F`, `⌘⇧F`, `⌘⌥F`, `⌘G`, `⌘⇧G`, `↑`/`↓`, `Return`, `Esc`); every icon-only button has `.help(...)` and `.accessibilityLabel(...)`
 Status: done
 
+## M7 Safer commits, remotes and checkouts
+
+### S-065 Amend shows the whole commit
+As the user, with Amend on I see in Staged everything the final commit will contain, not only what I staged since.
+Ref: Commands/QueryStagedChangesWithAmend.cs, Commands/UpdateIndexInfo.cs, ViewModels/WorkingCopy.cs (`_useAmend`)
+Swift: `Sources/GitCore/AmendedChanges.swift`, `Sources/GitCore/Staging.swift`, `Sources/GitCore/TextDiff.swift`, `Sources/CairnMac/RepoModel+LocalChanges.swift`
+Depends: S-005
+Screens: working-copy-amend
+Acceptance:
+- [unit] With Amend on, Staged lists the index compared with the first parent of HEAD; renames, deletions and paths with brackets or spaces included.
+- [unit] The first commit (no parent) lists every file as added; a merge commit is compared with its first parent.
+- [unit] The diff, image diff and Save as Patch of a staged file use the same parent.
+- [unit] Unstaging a file or a hunk that is already in HEAD takes it out of the commit and leaves the file on disk alone.
+- [unit] Amending after that writes exactly what Staged showed.
+- [self] Turning Amend off shows only the new changes again. Amend turns off when HEAD moves; a message the user edited stays.
+- [snap] `working-copy-amend` in light and dark.
+UX:
+- Flow: Amend checkbox -> Staged fills with the whole commit, message loads -> unstage what should not be in it -> Commit. Clearing the checkbox is the way back
+- Surface: inline, the existing Staged list and diff (changes what is already on screen)
+- States: "No commits to amend." when there is no commit; nothing left in Staged commits an empty commit, as before
+- Words: tooltip "Replace the last commit. Staged shows everything it will contain."
+- Access: no new control; the checkbox keeps its place in the focus order
+Status: todo
+
+### S-066 Turn commit signing off for one repository
+As the user, I stop signing commits in one repository while my global git setting signs them everywhere else.
+Ref: ViewModels/RepositoryConfigure.cs (`GPGCommitSigningEnabled`)
+Swift: `Sources/GitCore/RepositoryConfig.swift`, `Sources/CairnMac/RepositorySettingsSheet.swift`
+Depends: S-044
+Screens: repo-settings-sheet
+Acceptance:
+- [unit] Off writes `commit.gpgsign=false` locally, On writes `true`, Use Global Setting removes the key.
+- [unit] Every spelling git accepts is read (`yes`, `on`, `1`, a key with no value), and saving without a change writes nothing.
+- [unit] With a global `true` and a local Off, a commit succeeds without a signing key.
+- [snap] `repo-settings-sheet` in light and dark.
+UX:
+- Flow: Repository Settings > General > Signing -> pick On, Off or Use Global Setting -> Save. Escape cancels
+- Surface: inline pop-up menu in the existing form, in place of the checkbox (one value, three states)
+- States: the first choice names what it resolves to: "Use Global Setting (On)"
+- Words: "Sign commits with GPG", "Use Global Setting (On)", "Use Global Setting (Off)", "On", "Off"
+- Access: standard pop-up menu, read by VoiceOver with its label
+Status: todo
+
+### S-067 An SSH key per remote
+As the user, I choose the SSH key a remote uses, so two accounts on one host work side by side.
+Ref: ViewModels/AddRemote.cs, ViewModels/EditRemote.cs (`SSHKey`, `ValidateSSHKey`)
+Swift: `Sources/GitCore/RemoteCommand.swift`, `Sources/CairnMac/RemoteSheets.swift`
+Depends: S-021
+Screens: add-remote-sheet, edit-remote-sheet
+Acceptance:
+- [unit] The key is stored in `remote.<name>.sshkey`, the key SourceGit uses; `~` is written as a full path; an empty field removes it.
+- [unit] The key follows a renamed remote, and goes away when the URL is no longer SSH.
+- [unit] Add Remote stores the key before its first fetch.
+- [self] The field shows only for SSH URLs; a path with no file blocks the sheet with a message.
+- [snap] `edit-remote-sheet` with an SSH URL, light and dark.
+UX:
+- Flow: Add Remote / Edit Remote -> type an SSH URL -> SSH Key appears -> type a path or Choose… -> Add Remote / Save. Escape cancels
+- Surface: inline row in the two existing sheets (one value)
+- States: empty shows "Use default key"; missing file "No SSH key at this path." under the form; hidden for other URLs
+- Words: "SSH Key", "Use default key", "Choose…", tooltip "Choose a private key file"
+- Access: Tab moves URL -> SSH Key -> Choose…; the file panel opens in ~/.ssh with hidden files shown
+Status: todo
+
+### S-068 Safer force push
+As the user, my force push is refused when the remote has commits I fetched but never looked at.
+Ref: Commands/Push.cs
+Swift: `Sources/GitCore/PushCommand.swift`, `Sources/CairnMac/PushSheet.swift`
+Depends: S-009
+Screens: push-sheet
+Acceptance:
+- [unit] A force push after a background fetch of someone else's commit is refused; the remote keeps that commit.
+- [unit] Amend and force push works in a fresh clone (no reflog for `origin/main` yet), with `core.logAllRefUpdates=false`, and to a remote branch with another name.
+- [unit] After a pull that brings the commit in, the same force push works.
+UX:
+- Flow: Push -> Force push (with lease) -> Push -> refused: banner with Pull… -> Pull sheet
+- Surface: the existing banner in the Push sheet
+- States: a refused force push says why and no longer suggests a force push
+- Words: "The remote branch has commits yours never included. Pull them first, so the force push doesn’t delete them."
+- Access: unchanged
+Status: todo
+
+### S-069 No merge tool for conflicts with one side
+As the user, I am not offered a merge tool for a conflict where one side deleted the file.
+Ref: ViewModels/Conflict.cs (`BothAdded or BothModified`)
+Swift: `Sources/GitCore/LocalChanges.swift`, `Sources/CairnMac/ConflictDetailView.swift`, `Sources/CairnMac/LocalChangesView.swift`
+Depends: S-026
+Screens: working-copy-conflict
+Acceptance:
+- [unit] Only "both added" and "both modified" conflicts can use a merge tool.
+- [self] Open Merge Tool is missing from the conflict card and the context menu of the others; Use Mine and Use Theirs stay.
+UX:
+- Flow: select a deleted-file conflict -> Use Theirs or Use Mine
+- Surface: existing conflict card and context menu; the button is hidden, since it can never work there
+- Words: unchanged
+- Access: unchanged
+Status: todo
+
+### S-070 Overwrite a local branch when checking out a remote one
+As the user, I check out a remote branch over an existing local branch, and I am warned before commits are lost.
+Ref: ViewModels/CreateBranch.cs (`AllowOverwrite`)
+Swift: `Sources/GitCore/CheckoutCommand.swift`, `Sources/CairnMac/CheckoutSheet.swift`, `Sources/CairnMac/RepoModel+Checkout.swift`
+Depends: S-013
+Screens: checkout-sheet
+Acceptance:
+- [unit] The count of commits that would be lost leaves out those another branch, a tag or a remote holds.
+- [unit] Overwriting moves the branch to the remote one and sets its upstream, also when it is the current branch.
+- [self] With a name that is taken, Checkout is disabled until "Overwrite existing branch" is on; a new name turns it off again.
+- [self] When commits would be lost, a dialog says how many, and Cancel changes nothing.
+- [snap] `checkout-overwrite-sheet` in light and dark.
+UX:
+- Flow: double-click origin/x while x has its own commits -> Checkout sheet -> new name, or Overwrite existing branch -> Checkout -> dialog when commits would be lost -> done. Cancel at each step
+- Surface: checkbox in the existing sheet, shown only when the name is taken; alert for losing commits (rare action that destroys data)
+- States: "A local branch named "x" already exists." until the checkbox is on
+- Words: "Overwrite existing branch", "Overwrite “x” and Lose 2 Commits?", "Overwrite Branch", "Cancel"
+- Access: Return does not confirm the alert by accident: Cancel is the default button
+Status: todo
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.
@@ -869,7 +986,7 @@ As the user, I can inspect amend-mode staged diffs, single/two-version file-hist
 Ref: Commands/Diff.cs, Models/DiffOption.cs, Models/Change.cs (`ChangeDataForAmend`), Views/TextDiffView.axaml
 Swift: `Sources/GitCore/TextDiff.swift`, `Sources/GitCore/LocalChanges.swift`, `Sources/CairnMac/DiffView.swift`
 Acceptance:
-- [unit] Add amend-mode staged diff target (`--cached <parentSHA>`) and `FileHistory` `<sha>:<path>` diff target.
+- [unit] Amend-mode staged diff target: done in S-065. Add `FileHistory` `<sha>:<path>` diff target.
 - [unit] Preserve raw line bytes / CRLF endings on `TextDiffLine` for exact hunk/line patch generation.
 - [snap] Render `DiffResult.lfsDiff` (old/new OID and size) in `DiffView` instead of an empty diff placeholder.
 Status: todo
