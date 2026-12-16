@@ -72,6 +72,7 @@ final class RepoModel {
     @ObservationIgnored var commitIndexByID: [String: Int] = [:]
     @ObservationIgnored private var lastHighlightedExtraCommit: Commit.ID?
     var headCommitID: String?
+    var headSHA: String?
     var hasMoreCommits = false
     var isLoadingMoreCommits = false
     var commitGraph: CommitGraph = .empty
@@ -242,6 +243,14 @@ final class RepoModel {
         branches.first(where: { !$0.isRemote && $0.isCurrent })
     }
 
+    var headSubtitle: String {
+        HeadSubtitle.format(
+            currentBranch: currentBranch?.name,
+            headSHA: headSHA ?? headCommitID,
+            tags: tags
+        )
+    }
+
     var hasLocalBranches: Bool {
         branches.contains(where: { !$0.isRemote })
     }
@@ -346,6 +355,7 @@ final class RepoModel {
         commits = []
         commitIndexByID = [:]
         headCommitID = nil
+        headSHA = nil
         hasMoreCommits = false
         isLoadingMoreCommits = false
         commitGraph = .empty
@@ -520,6 +530,7 @@ final class RepoModel {
         }
         applyBranchTree(snapshot.branchTree)
         setCommits(snapshot.commits, graph: snapshot.commitGraph)
+        headSHA = snapshot.headSHA ?? headCommitID
         hasMoreCommits = snapshot.commits.count >= requestedLimit
         issueTrackerRules = snapshot.issueTrackerRules
         submodules = snapshot.submodules

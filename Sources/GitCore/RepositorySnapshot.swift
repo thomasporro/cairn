@@ -19,6 +19,8 @@ public struct RepositorySnapshot: Sendable {
     public var gitFlow: GitFlowConfig
     public var bisectState: BisectState?
     public var signingConfig: CommitSigningConfig
+    /// Current `HEAD` commit SHA, even when `HEAD` is detached or hidden by history filters.
+    public var headSHA: String?
 
     public init(
         branches: [Branch] = [],
@@ -36,7 +38,8 @@ public struct RepositorySnapshot: Sendable {
         isLFSEnabled: Bool = false,
         gitFlow: GitFlowConfig = .empty,
         bisectState: BisectState? = nil,
-        signingConfig: CommitSigningConfig = .disabled
+        signingConfig: CommitSigningConfig = .disabled,
+        headSHA: String? = nil
     ) {
         self.branches = branches
         self.remotes = remotes
@@ -54,6 +57,7 @@ public struct RepositorySnapshot: Sendable {
         self.gitFlow = gitFlow
         self.bisectState = bisectState
         self.signingConfig = signingConfig
+        self.headSHA = headSHA
     }
 
     /// Loads all repository sections concurrently and parses them off the main actor into one value.
@@ -122,6 +126,13 @@ public struct RepositorySnapshot: Sendable {
             let commitGraph = CommitGraph.generate(commits: commits)
             let localChanges = LocalChanges.parse(statusText)
             let here = (repo.path as NSString).resolvingSymlinksInPath
+            let currentWorktreeHead = loadedWorktrees
+                .first { ($0.path as NSString).resolvingSymlinksInPath == here }
+                .flatMap { wt -> String? in
+                    guard !wt.head.isEmpty, !wt.head.allSatisfy({ $0 == "0" }) else { return nil }
+                    return wt.head
+                }
+            let headSHA = currentWorktreeHead ?? commits.first(where: \.isCurrentHead)?.id
             let linkedWorktrees = loadedWorktrees.filter {
                 !$0.isBare && ($0.path as NSString).resolvingSymlinksInPath != here
             }
@@ -142,7 +153,8 @@ public struct RepositorySnapshot: Sendable {
                 isLFSEnabled: LFSCommand.isEnabled(in: repo),
                 gitFlow: loadedGitFlow,
                 bisectState: BisectCommand.detect(in: repo),
-                signingConfig: loadedSigningConfig
+                signingConfig: loadedSigningConfig,
+                headSHA: headSHA
             )
         }.value
     }

@@ -254,7 +254,7 @@ struct ContentView: View {
             }
         }
         .navigationTitle(model.url?.lastPathComponent ?? "Cairn")
-        .navigationSubtitle(model.currentBranch?.name ?? "")
+        .navigationSubtitle(model.headSubtitle)
         .environment(\.avatarHostingContext, model.primaryHostingContext)
         .environment(\.avatarRepoDirectory, model.url)
         .noInitialFocus()
