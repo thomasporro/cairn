@@ -177,7 +177,7 @@ struct PullSheet: View {
 
         runningTask = Task {
             do {
-                try await model.withWatcherSuspended {
+                try await model.withSubmodulesFollowing {
                     try await PullCommand.pull(
                         remote: remote,
                         remoteBranch: branchArg,

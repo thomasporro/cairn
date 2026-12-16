@@ -100,6 +100,20 @@ public enum Submodules {
         _ = try await Git.run(updateArgs(paths: paths, remote: remote), in: repo)
     }
 
+    /// Initialized submodules checked out at another commit than the one the repository asks for.
+    public static func outOfStep(in repo: URL) async throws -> Set<String> {
+        guard FileManager.default.fileExists(atPath: repo.appendingPathComponent(".gitmodules").path) else { return [] }
+        return Set(parseStatus(try await Git.run(statusArgs, in: repo)).filter { $0.status == .revisionChanged }.map(\.path))
+    }
+
+    /// Moves submodules to the commit a checkout or pull asks for (C# `Repository.AutoUpdateSubmodulesAsync`).
+    /// `before` is `outOfStep` from before it: those the user moved, so they stay. Nothing new is initialized.
+    public static func followParent(before: Set<String>, in repo: URL) async throws {
+        let paths = try await outOfStep(in: repo).subtracting(before).sorted()
+        guard !paths.isEmpty else { return }
+        _ = try await Git.run(updateArgs(paths: paths, initialize: false), in: repo)
+    }
+
     /// Same two steps as C# `DeleteSubmodule`: deinit, then `git rm`.
     public static func remove(path: String, in repo: URL) async throws {
         _ = try await Git.run(deinitArgs(path: path), in: repo)

@@ -299,7 +299,7 @@ struct ReflogSheet: View {
                 return
             }
             do {
-                try await model.withWatcherSuspended {
+                try await model.withSubmodulesFollowing {
                     try await CheckoutCommand.checkoutDetached(entry.sha, in: url)
                 }
                 await model.reload()
