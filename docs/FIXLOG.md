@@ -17,3 +17,24 @@ Symptom: expanding a folder in `SidebarView` snaps open without animating when t
 Cause: AppKit's `NSScrollView` backing SwiftUI `List` runs a synchronous `tile()` layout pass when toggling `hasVerticalScroller` from hidden to visible (especially with non-overlay/legacy scrollbars or when a mouse is connected), narrowing the `NSOutlineView` width mid-animation and aborting the in-flight disclosure slide.
 Mitigated: isolated `expandedNodes` / `collapsedSections` on `RepoModel` and `SectionCollapseAllButton` so expanding a folder no longer invalidates `SidebarView.body` or sibling folders.
 Next ideas: test forcing overlay scroller style or an AppKit `NSOutlineView` wrapper if/when we revisit sidebar scrolling; deferred for now to keep system scroll bars untouched (`mac-design`).
+
+## 2026-12-16 A diff on screen went stale when the file changed on disk
+Symptom: after editing a file outside the app, Stage Hunk worked from the old diff and failed or staged old lines.
+Cause: the diff reloaded only when the path or the status letter changed, and an edited file stays "M".
+Fix: `RepoModel.localChangesRevision` goes up on every status refresh and is part of the key for local diffs.
+Rule: Key a view of working-tree content on the refresh, not on the path.
+
+## 2026-12-16 Stage All marked files with conflict markers as resolved
+Cause: every unstaged file went to `git add`. SourceGit skips conflicted files until the markers are gone.
+Fix: `ConflictCommand.stageable`, used by every staging path; commit with auto-stage refuses while conflicts remain.
+Rule: `git add` on a conflicted file means "resolved". Check the file before adding it.
+
+## 2026-12-16 CRLF output was never split into lines
+Cause: Swift treats CRLF as one `Character`, so `split(separator: "\n")` finds nothing to split.
+Fix: `String.gitLines()` splits on bytes; hunks are applied from raw bytes.
+Rule: Parse git output with `gitLines()` and paths with `cUnquoted`, never with `split(separator: "\n")`.
+
+## 2026-12-16 Paths with brackets staged other files too
+Cause: git reads `[id].txt` as a pattern.
+Fix: `Staging.literal` (`--literal-pathspecs`) on every command that takes picked paths.
+Rule: A path the user picked is a name, not a pattern.
