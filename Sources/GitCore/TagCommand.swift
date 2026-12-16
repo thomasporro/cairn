@@ -73,8 +73,9 @@ public enum TagCommand {
         ["tag", "--no-sign", name, basedOn]
     }
 
-    public static func addAnnotatedArgs(name: String, basedOn: String, messageFile: String?, sign: Bool) -> [String] {
-        var args = ["tag", sign ? "--sign" : "--no-sign", "-a", name, basedOn]
+    /// `sign` nil follows `tag.gpgsign`, which Repository Settings can set.
+    public static func addAnnotatedArgs(name: String, basedOn: String, messageFile: String?, sign: Bool?) -> [String] {
+        var args = ["tag"] + (sign.map { [$0 ? "--sign" : "--no-sign"] } ?? []) + ["-a", name, basedOn]
         if let messageFile {
             args.append(contentsOf: ["-F", messageFile])
         } else {
@@ -106,7 +107,7 @@ public enum TagCommand {
         basedOn: String,
         annotated: Bool,
         message: String,
-        sign: Bool = false,
+        sign: Bool? = nil,
         in repo: URL
     ) async throws {
         if !annotated {

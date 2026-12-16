@@ -63,3 +63,8 @@ Rule: Test hunk actions on added and deleted files, not only on modified ones.
 Cause: `--force-with-lease` compares with the remote-tracking branch, which any fetch moves.
 Fix: `--force-if-includes`, but only when the remote-tracking branch has a reflog and both branches have the same name: git refuses every push otherwise, also in a fresh clone.
 Rule: Test force push options in a fresh clone and with `core.logAllRefUpdates=false`.
+
+## 2026-12-16 "Sign tags with GPG" did nothing for tags made in Cairn
+Cause: Create Tag always passed `--no-sign`, which beats `tag.gpgsign`.
+Fix: annotated tags pass no flag, so git follows the setting. Lightweight tags can't be signed.
+Rule: A flag on the command line beats the config. When the app has a setting for it, leave the flag out.

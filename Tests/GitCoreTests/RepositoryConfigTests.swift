@@ -63,6 +63,16 @@ import Testing
     #expect(await RepositoryConfig.load(in: repo).gpgSignCommits == nil)
 }
 
+@Test func tagSigningAndPruneCanBeTurnedOffToo() {
+    let old = RepositoryConfig.parse("")
+    var off = old
+    off.gpgSignTags = false
+    off.pruneOnFetch = false
+    #expect(off.changes(from: old).map { "\($0.key)=\($0.value)" } == ["tag.gpgsign=false", "fetch.prune=false"])
+    #expect(old.changes(from: off).map(\.value) == ["", ""])
+    #expect(RepositoryConfig.parse("tag.gpgsign=false\nfetch.prune=no\n") == off)
+}
+
 @Test func signingReadsEverySpellingGitAccepts() {
     for (line, expected) in [("=true", true), ("=Yes", true), ("=on", true), ("=1", true), ("", true),
                              ("=false", false), ("=no", false), ("=off", false), ("=0", false), ("=", false)] {
