@@ -589,7 +589,7 @@ struct RevisionFilePreview: View {
             do {
                 try await RevisionFiles.save(revision: revision, path: path, to: destination, in: url)
             } catch {
-                model.error = "\(error)"
+                model.showFailure("Couldn’t Save the File", error)
             }
         }
     }

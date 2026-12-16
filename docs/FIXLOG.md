@@ -43,3 +43,13 @@ Rule: A path the user picked is a name, not a pattern.
 Cause: the port left out two confirmations of C# `WorkingCopy.CommitAsync`.
 Fix: `CommitWarnings` + the "Commit Anyway?" dialog; the empty-commit dialog shows the same warnings.
 Rule: Commit from the UI through `confirmThenCommit`, never `performCommit` directly.
+
+## 2026-12-16 Checkouts left detached commits behind without asking
+Cause: the port left out the C# `Checkout.WarnLostCommits` check.
+Fix: `RepoModel.confirmLeavingCommits(for:)` before every checkout, including tags and the reflog.
+Rule: Call it before any new action that moves a detached HEAD.
+
+## 2026-12-16 Failed actions were only reported in History, and hid its commit list
+Cause: actions wrote to `RepoModel.error`, which only History shows, in place of the commits.
+Fix: `showFailure` puts up a toast over any page. `error` is only for a repository that can't load.
+Rule: Report a failed action with `showFailure`, or inside the sheet that started it.

@@ -234,6 +234,14 @@ final class RepoModel {
         }
     }
 
+    /// A failed action is reported here, over whichever page is open. `error` is only for a repository that can't load.
+    func showFailure(_ title: String, _ error: any Error) {
+        guard !(error is CancellationError) else { return }
+        let text = "\(error)".trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstLine = CheckoutErrorFormatter.firstMeaningfulLine(in: text) ?? "Git did not say why."
+        showToast(AppToast(title: title, message: firstLine, details: text.contains(where: \.isNewline) ? text : nil))
+    }
+
     func dismissToast(_ id: UUID) {
         toasts.removeAll { $0.id == id }
     }
@@ -276,6 +284,9 @@ final class RepoModel {
     var currentBranch: Branch? {
         branches.first(where: { !$0.isRemote && $0.isCurrent })
     }
+
+    /// False on a new repository with no commits.
+    var isDetachedHead: Bool { currentBranch == nil && headSHA != nil }
 
     var headSubtitle: String {
         HeadSubtitle.format(
@@ -460,11 +471,6 @@ final class RepoModel {
     }
 
     func reload() async {
-        await reload(keepingError: false)
-    }
-
-    /// `keepingError` refreshes after a failed command whose message must stay visible.
-    private func reload(keepingError: Bool) async {
         guard let url else { return }
         let key = historyKey
         let ticket = nextTicket()
@@ -482,7 +488,7 @@ final class RepoModel {
             apply(snapshot, requestedLimit: limit, ticket: ticket)
             loadedHistoryKey = key
             await CommitSearch.clearCache()
-            if !keepingError { error = nil }
+            error = nil
         } catch is CancellationError {
             return
         } catch {
@@ -618,7 +624,7 @@ final class RepoModel {
             }
             await reload()
         } catch {
-            self.error = "\(error)"
+            showFailure("Couldn’t Fetch", error)
         }
     }
 
@@ -632,7 +638,7 @@ final class RepoModel {
             }
             await reload()
         } catch {
-            self.error = "\(error)"
+            showFailure("Couldn’t Fetch", error)
         }
     }
 
@@ -644,7 +650,7 @@ final class RepoModel {
             }
             await reload()
         } catch {
-            self.error = "\(error)"
+            showFailure("Couldn’t Prune the Remote", error)
         }
     }
 
@@ -795,13 +801,24 @@ final class RepoModel {
 
     func popStash(_ stash: Stash) async {
         guard let url else { return }
+        let hadConflicts = hasConflicts
         do {
             try await withWatcherSuspended {
                 try await StashCommand.pop(name: stash.name, in: url)
             }
             await reload()
         } catch {
-            self.error = "\(error)"
+            // Git only says "Index was not unstashed." here.
+            if hasConflicts, !hadConflicts {
+                showToast(AppToast(
+                    kind: .warning,
+                    title: "Stash Popped with Conflicts",
+                    message: "Resolve them in Local Changes. The stash is kept, so drop it when you are done.",
+                    details: "\(error)"
+                ))
+            } else {
+                showFailure("Couldn’t Pop the Stash", error)
+            }
         }
     }
 
@@ -890,7 +907,7 @@ final class RepoModel {
         } catch {
             guard !Task.isCancelled, selectedCommit == selectedID else { return }
             files = []
-            self.error = "\(error)"
+            showFailure("Couldn’t Load the Commit", error)
         }
     }
 
@@ -905,7 +922,7 @@ final class RepoModel {
             // A failed command can still change things (a conflict, a hook, one of several remotes).
             watcher?.resume()
             // In its own task, because `operation` may have failed by being cancelled.
-            await Task { await reload(keepingError: true) }.value
+            await Task { await reload() }.value
             throw error
         }
     }

@@ -40,14 +40,14 @@ extension RepoModel {
     }
 
     func checkoutDetached(_ revision: String) async {
-        guard let url else { return }
+        guard let url, await confirmLeavingCommits(for: revision) else { return }
         do {
             try await withWatcherSuspended {
                 try await CheckoutCommand.checkoutDetached(revision, in: url)
             }
             await reload()
         } catch {
-            self.error = error.localizedDescription
+            showFailure("Couldn’t Checkout the Tag", error)
         }
     }
 
@@ -59,7 +59,7 @@ extension RepoModel {
             }
             await loadLocalChanges()
         } catch {
-            localChangesError = error.localizedDescription
+            showFailure("Couldn’t Restore the File", error)
         }
     }
 
@@ -161,7 +161,7 @@ extension RepoModel {
             bisectMessage = out.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
             await reload()
         } catch {
-            self.error = error.localizedDescription
+            showFailure("Couldn’t Start Bisect", error)
         }
     }
 
@@ -174,7 +174,7 @@ extension RepoModel {
             bisectMessage = out.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
             await reload()
         } catch {
-            self.error = error.localizedDescription
+            showFailure("Couldn’t Continue Bisect", error)
         }
     }
 
@@ -187,7 +187,7 @@ extension RepoModel {
             bisectMessage = out.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
             await reload()
         } catch {
-            self.error = error.localizedDescription
+            showFailure("Couldn’t Continue Bisect", error)
         }
     }
 
@@ -200,7 +200,7 @@ extension RepoModel {
             bisectMessage = out.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
             await reload()
         } catch {
-            self.error = error.localizedDescription
+            showFailure("Couldn’t Continue Bisect", error)
         }
     }
 
@@ -213,7 +213,7 @@ extension RepoModel {
             bisectMessage = ""
             await reload()
         } catch {
-            self.error = error.localizedDescription
+            showFailure("Couldn’t End Bisect", error)
         }
     }
 
@@ -226,7 +226,7 @@ extension RepoModel {
             }
             await reload()
         } catch {
-            self.error = error.localizedDescription
+            showFailure("Git LFS Failed", error)
         }
     }
 
@@ -239,7 +239,7 @@ extension RepoModel {
             do {
                 try await PatchArchiveCommand.formatPatch(commit: commit.id, saveTo: dest, in: repo)
             } catch {
-                self.error = error.localizedDescription
+                showFailure("Couldn’t Save the Patch", error)
             }
         }
     }

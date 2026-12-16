@@ -294,6 +294,10 @@ struct ReflogSheet: View {
         isRecovering = true
         errorMessage = nil
         Task {
+            guard await model.confirmLeavingCommits(for: entry.sha) else {
+                isRecovering = false
+                return
+            }
             do {
                 try await model.withWatcherSuspended {
                     try await CheckoutCommand.checkoutDetached(entry.sha, in: url)

@@ -219,6 +219,17 @@ public enum CommitCheckoutResolver {
     }
 }
 
+/// Commits that only a detached `HEAD` holds, mirrors the `Checkout.WarnLostCommits` check in `ViewModels/Checkout.cs`.
+public enum UnreachableCommits {
+    /// How many commits of `HEAD` no branch, tag or `target` contains.
+    public static func count(leavingFor target: String, in repo: URL) async throws -> Int {
+        let out = try await Git.run(
+            ["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes", target], in: repo
+        )
+        return Int(out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+}
+
 /// Formats the window subtitle describing the current `HEAD` (branch name, or detached tag / short SHA).
 public enum HeadSubtitle {
     public static func format(
@@ -358,7 +369,8 @@ public enum CheckoutErrorFormatter {
         return nil
     }
 
-    private static func firstMeaningfulLine(in text: String) -> String? {
+    /// First line of a git message, without `fatal:` or `error:`.
+    public static func firstMeaningfulLine(in text: String) -> String? {
         for rawLine in text.split(whereSeparator: \.isNewline) {
             var line = rawLine.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty else { continue }
