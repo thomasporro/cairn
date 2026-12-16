@@ -21,7 +21,7 @@ public enum BisectCommand {
     }
 
     public static func detect(in repo: URL) -> BisectState? {
-        let gitDir = resolveGitDir(for: repo)
+        let gitDir = InProgressCommand.resolveGitDir(in: repo)
         let startFile = gitDir.appendingPathComponent("BISECT_START")
         guard let raw = try? String(contentsOf: startFile, encoding: .utf8) else {
             return nil
@@ -60,24 +60,5 @@ public enum BisectCommand {
             throw GitError(message: combined.isEmpty ? "git bisect \(subcommand) exited with \(output.exitCode)" : combined)
         }
         return combined
-    }
-
-    private static func resolveGitDir(for repo: URL) -> URL {
-        let dotGit = repo.appendingPathComponent(".git")
-        var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: dotGit.path, isDirectory: &isDir), isDir.boolValue {
-            return dotGit
-        }
-        if let text = try? String(contentsOf: dotGit, encoding: .utf8),
-           let line = text.split(whereSeparator: \.isNewline).first,
-           line.hasPrefix("gitdir:")
-        {
-            let raw = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
-            if raw.hasPrefix("/") {
-                return URL(fileURLWithPath: raw, isDirectory: true)
-            }
-            return repo.appendingPathComponent(raw, isDirectory: true)
-        }
-        return dotGit
     }
 }

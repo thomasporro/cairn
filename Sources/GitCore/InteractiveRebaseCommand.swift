@@ -88,11 +88,7 @@ public enum InteractiveRebaseCommand {
         autoStash: Bool = true,
         noVerify: Bool = false
     ) -> [String] {
-        var result = [
-            "-c", "core.commentChar=^",
-            "-c", "core.commentString=±",
-            "rebase", "-i", "--autosquash",
-        ]
+        var result = commentArgs + ["rebase", "-i", "--autosquash"]
         if autoStash { result.append("--autostash") }
         if noVerify { result.append("--no-verify") }
         result.append(baseSHA)
@@ -193,54 +189,77 @@ public enum InteractiveRebaseCommand {
         in repo: URL
     ) async throws {
         let fm = FileManager.default
-        let tempDir = fm.temporaryDirectory.appendingPathComponent("cairn-ir-\(UUID().uuidString)")
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: tempDir) }
+        let dir = stateDirectory(in: repo)
+        try? fm.removeItem(at: dir)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { cleanUpIfFinished(in: repo) }
 
-        let todoFile = tempDir.appendingPathComponent("todo")
-        try generateTodo(jobs: jobs).write(to: todoFile, atomically: true, encoding: .utf8)
-
-        let msgDir = tempDir.appendingPathComponent("msgs")
-        try fm.createDirectory(at: msgDir, withIntermediateDirectories: true)
+        try generateTodo(jobs: jobs).write(to: dir.appendingPathComponent("todo"), atomically: true, encoding: .utf8)
         for job in jobs where !job.message.isEmpty && (job.action == .reword || job.action == .edit || job.action == .squash) {
-            let short = String(job.sha.prefix(7))
-            try job.message.write(to: msgDir.appendingPathComponent("\(short).msg"), atomically: true, encoding: .utf8)
-            try job.message.write(to: msgDir.appendingPathComponent("\(job.sha).msg"), atomically: true, encoding: .utf8)
+            try job.message.write(to: dir.appendingPathComponent("\(job.sha).msg"), atomically: true, encoding: .utf8)
         }
-
-        let gitDir = InProgressCommand.resolveGitDir(in: repo)
-        let seqScript = tempDir.appendingPathComponent("seq.sh")
-        let seqBody = "#!/bin/sh\ncp \"$SOURCEGIT_IR_TODO\" \"$1\"\n"
-        try seqBody.write(to: seqScript, atomically: true, encoding: .utf8)
-        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: seqScript.path)
-
-        let msgScript = tempDir.appendingPathComponent("msg.sh")
-        let msgBody = """
-        #!/bin/sh
-        DONE="$SOURCEGIT_IR_GITDIR/rebase-merge/done"
-        if [ -f "$DONE" ]; then
-          SHA=$(tail -n 1 "$DONE" | awk '{print $2}')
-          SHORT=$(echo "$SHA" | cut -c1-7)
-          if [ -f "$SOURCEGIT_IR_MSGDIR/$SHA.msg" ]; then
-            cp "$SOURCEGIT_IR_MSGDIR/$SHA.msg" "$1"
-          elif [ -f "$SOURCEGIT_IR_MSGDIR/$SHORT.msg" ]; then
-            cp "$SOURCEGIT_IR_MSGDIR/$SHORT.msg" "$1"
-          fi
-        fi
-        """
-        try msgBody.write(to: msgScript, atomically: true, encoding: .utf8)
-        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: msgScript.path)
+        try writeScript("cp \"$(dirname \"$0\")/todo\" \"$1\"", to: dir.appendingPathComponent("seq.sh"))
+        try writeScript("""
+        DIR=$(dirname "$0")
+        SHA=$(tail -n 1 "$DIR/../rebase-merge/done" | awk '{print $2}')
+        if [ -f "$DIR/$SHA.msg" ]; then cp "$DIR/$SHA.msg" "$1"; fi
+        """, to: dir.appendingPathComponent("msg.sh"))
 
         _ = try await Git.run(
             args(onto: baseSHA, autoStash: autoStash, noVerify: noVerify),
             in: repo,
             extraEnv: [
-                "GIT_SEQUENCE_EDITOR": seqScript.path,
-                "GIT_EDITOR": msgScript.path,
-                "SOURCEGIT_IR_TODO": todoFile.path,
-                "SOURCEGIT_IR_GITDIR": gitDir.path,
-                "SOURCEGIT_IR_MSGDIR": msgDir.path,
+                "GIT_SEQUENCE_EDITOR": shellQuoted(dir.appendingPathComponent("seq.sh").path),
+                "GIT_EDITOR": editor(in: repo),
             ]
         )
+    }
+
+    private static let commentArgs = ["-c", "core.commentChar=^", "-c", "core.commentString=±"]
+
+    /// Messages typed before the rebase live next to git's own state, because a conflict or an
+    /// `edit` stop ends this process step and later commits still need them.
+    private static func stateDirectory(in repo: URL) -> URL {
+        InProgressCommand.resolveGitDir(in: repo).appendingPathComponent("cairn-rebase")
+    }
+
+    private static func editor(in repo: URL) -> String {
+        let script = stateDirectory(in: repo).appendingPathComponent("msg.sh").path
+        return FileManager.default.fileExists(atPath: script) ? shellQuoted(script) : "true"
+    }
+
+    /// Runs `rebase --continue` / `--skip` with the stored messages.
+    /// - Parameter messageEdited: the user typed a new message for the stopped commit, so drop the stored one.
+    static func resume(_ args: [String], messageEdited: Bool, in repo: URL) async throws {
+        defer { cleanUpIfFinished(in: repo) }
+        let editor = editor(in: repo)
+        guard editor != "true" else {
+            _ = try await Git.run(args, in: repo, extraEnv: ["GIT_EDITOR": "true"])
+            return
+        }
+        if messageEdited {
+            let done = InProgressCommand.resolveGitDir(in: repo).appendingPathComponent("rebase-merge/done")
+            if let text = try? String(contentsOf: done, encoding: .utf8),
+               let sha = text.gitLines().last?.split(separator: " ").dropFirst().first {
+                try? FileManager.default.removeItem(at: stateDirectory(in: repo).appendingPathComponent("\(sha).msg"))
+            }
+        }
+        _ = try await Git.run(commentArgs + args, in: repo, extraEnv: ["GIT_EDITOR": editor])
+    }
+
+    static func cleanUpIfFinished(in repo: URL) {
+        let rebase = InProgressCommand.resolveGitDir(in: repo).appendingPathComponent("rebase-merge")
+        guard !FileManager.default.fileExists(atPath: rebase.path) else { return }
+        try? FileManager.default.removeItem(at: stateDirectory(in: repo))
+    }
+
+    private static func writeScript(_ body: String, to url: URL) throws {
+        try "#!/bin/sh\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+
+    /// Git hands the editor setting to a shell.
+    private static func shellQuoted(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 }

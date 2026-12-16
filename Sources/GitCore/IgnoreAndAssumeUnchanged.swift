@@ -45,7 +45,7 @@ public enum GitIgnoreHelper {
         }
 
         // 3. Local .git/info/exclude
-        let resolvedGitDir = gitDir ?? repo.appendingPathComponent(".git", isDirectory: true)
+        let resolvedGitDir = gitDir ?? InProgressCommand.resolveCommonDir(in: repo)
         targets.append(GitIgnoreTarget(
             displayName: ".git/info/exclude",
             fullPath: resolvedGitDir.appendingPathComponent("info/exclude"),

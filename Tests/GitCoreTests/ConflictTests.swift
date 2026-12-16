@@ -10,7 +10,7 @@ import Testing
         "--literal-pathspecs", "checkout", "--theirs", "--pathspec-from-file=/tmp/p", "--pathspec-file-nul",
     ])
     #expect(InProgressCommand.continueArgs(for: .merge) == ["-c", "core.editor=true", "merge", "--continue"])
-    #expect(InProgressCommand.continueArgs(for: .rebase) == ["-c", "core.editor=true", "rebase", "--continue"])
+    #expect(InProgressCommand.continueArgs(for: .rebase) == ["rebase", "--continue"])
     #expect(InProgressCommand.abortArgs(for: .cherryPick) == ["cherry-pick", "--abort"])
     #expect(InProgressCommand.skipArgs(for: .merge) == nil)
     #expect(InProgressCommand.skipArgs(for: .rebase) == ["rebase", "--skip"])

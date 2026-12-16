@@ -53,6 +53,6 @@ import Testing
         #expect(MergeCommand.isMergeInProgress(in: repo))
     }
 
-    try await MergeCommand.abort(in: repo)
+    try await InProgressCommand.abortOperation(.merge, in: repo)
     #expect(!MergeCommand.isMergeInProgress(in: repo))
 }

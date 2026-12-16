@@ -80,3 +80,46 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: repo.appendingPathComponent("c2.txt").path))
     #expect(!FileManager.default.fileExists(atPath: repo.appendingPathComponent("drop.txt").path))
 }
+
+/// A conflict stops the rebase; messages typed up front must still reach the commits after it.
+@Test func interactiveRebaseKeepsMessagesAfterConflict() async throws {
+    let repo = FileManager.default.temporaryDirectory
+        .appendingPathComponent("cairn ir's stop-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    func commit(_ text: String, _ message: String, file: String = "f") async throws {
+        try Data(text.utf8).write(to: repo.appendingPathComponent(file))
+        _ = try await Git.run(["add", "-A"], in: repo)
+        _ = try await Git.run(["commit", "-qm", message], in: repo)
+    }
+    _ = try await Git.run(["init", "-q", "-b", "main"], in: repo)
+    _ = try await Git.run(["config", "user.name", "T"], in: repo)
+    _ = try await Git.run(["config", "user.email", "t@example.com"], in: repo)
+    try await commit("base", "base")
+    let base = try await Git.run(["rev-parse", "HEAD"], in: repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    try await commit("one", "one")
+    try await commit("two", "two")
+    try await commit("x", "three", file: "g")
+
+    var items = try await InteractiveRebaseCommand.loadCommits(onto: base, in: repo)
+    items[2].action = .drop
+    for (i, message) in [(0, "# new three"), (1, "new two")] {
+        items[i].action = .reword
+        items[i].fullMessage = message
+    }
+    await #expect(throws: (any Error).self) {
+        try await InteractiveRebaseCommand.start(
+            onto: base, jobs: InteractiveRebaseCommand.buildJobs(from: items), in: repo)
+    }
+    #expect(InProgressCommand.detect(in: repo)?.operation == .rebase)
+    try await commitResolution()
+    let subjects = try await Git.run(["log", "--format=%s"], in: repo).split(separator: "\n")
+    #expect(subjects == ["# new three", "new two", "base"])
+    #expect(!FileManager.default.fileExists(atPath: repo.appendingPathComponent(".git/cairn-rebase").path))
+
+    func commitResolution() async throws {
+        try Data("two".utf8).write(to: repo.appendingPathComponent("f"))
+        _ = try await Git.run(["add", "f"], in: repo)
+        try await InProgressCommand.continueOperation(.rebase, in: repo)
+    }
+}
