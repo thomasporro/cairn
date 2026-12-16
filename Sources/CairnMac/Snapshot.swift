@@ -51,6 +51,7 @@ enum Snapshot {
         "create-tag-sheet",
         "merge-sheet",
         "add-remote-sheet",
+        "edit-remote-sheet",
         "set-upstream-sheet",
         "stash-sheet",
         "cherry-pick-sheet",
@@ -689,6 +690,17 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             model.activeSheet = .addRemote
+
+        case "edit-remote-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            if let url = model.url, let origin = model.remotes.first {
+                let key = "/tmp/Cairn-seed-key"
+                try? Data().write(to: URL(fileURLWithPath: key))
+                try? await GitConfig.set("remote.\(origin.name).sshkey", key, scope: .local, in: url)
+                model.activeSheet = .editRemote(Remote(name: origin.name, url: "git@github.com:myorg/app.git"))
+            }
 
         case "set-upstream-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

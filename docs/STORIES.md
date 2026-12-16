@@ -912,7 +912,7 @@ UX:
 - States: empty shows "Use default key"; missing file "No SSH key at this path." under the form; hidden for other URLs
 - Words: "SSH Key", "Use default key", "Choose…", tooltip "Choose a private key file"
 - Access: Tab moves URL -> SSH Key -> Choose…; the file panel opens in ~/.ssh with hidden files shown
-Status: todo
+Status: done
 
 ### S-068 Safer force push
 As the user, my force push is refused when the remote has commits I fetched but never looked at.

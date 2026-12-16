@@ -109,3 +109,37 @@ import Testing
     let afterDelete = Remotes.parse(try await Git.run(Remotes.args, in: localURL))
     #expect(afterDelete.isEmpty)
 }
+
+@Test func sshKeyPerRemoteIsStoredRenamedAndRemoved() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-sshkey-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init"], in: repo)
+
+    // The fetch fails, so a stored key proves it was written first.
+    await #expect(throws: GitError.self) {
+        try await RemoteCommand.add(name: "work", url: repo.path + "/missing.git", sshKey: "~/.ssh/id_contoso", in: repo)
+    }
+    let full = NSHomeDirectory() + "/.ssh/id_contoso"
+    #expect(try await Git.run(["config", "--local", "remote.work.sshkey"], in: repo) == full + "\n")
+
+    let work = Remote(name: "work", url: repo.path + "/missing.git")
+    try await RemoteCommand.edit(original: work, newName: "contoso.dev", newURL: "git@example.com:contoso/app.git", in: repo)
+    #expect(await RemoteCommand.sshKey(for: "contoso.dev", in: repo) == full)
+    #expect(await RemoteCommand.sshEnvironment(for: "contoso.dev", in: repo)["GIT_SSH_COMMAND"]?.contains("-i '\(full)'") == true)
+
+    let renamed = Remote(name: "contoso.dev", url: "git@example.com:contoso/app.git")
+    try await RemoteCommand.edit(original: renamed, newName: "contoso.dev", newURL: renamed.url, sshKey: "", in: repo)
+    #expect(await RemoteCommand.sshKey(for: "contoso.dev", in: repo) == "")
+}
+
+@Test func sshKeyPathMustBeAFile() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("cairn key \(UUID().uuidString)")
+    try Data().write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    #expect(RemoteCommand.isValidSSHKey(" "))
+    #expect(RemoteCommand.isValidSSHKey(file.path))
+    #expect(!RemoteCommand.isValidSSHKey(file.path + ".missing"))
+    #expect(!RemoteCommand.isValidSSHKey(file.deletingLastPathComponent().path))
+    #expect(!RemoteCommand.isValidSSHKey("id_contoso"))
+}
