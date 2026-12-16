@@ -885,6 +885,7 @@ Acceptance:
 - [unit] Off writes `commit.gpgsign=false` locally, On writes `true`, Use Global Setting removes the key.
 - [unit] Every spelling git accepts is read (`yes`, `on`, `1`, a key with no value), and saving without a change writes nothing.
 - [unit] With a global `true` and a local Off, a commit succeeds without a signing key.
+- [unit] "Sign tags with GPG" and "Prune remote branches on fetch" have the same three choices.
 - [snap] `repo-settings-sheet` in light and dark.
 UX:
 - Flow: Repository Settings > General > Signing -> pick On, Off or Use Global Setting -> Save. Escape cancels

@@ -18,6 +18,8 @@ struct RepositorySettingsSheet: View {
     @State private var globalName = ""
     @State private var globalEmail = ""
     @State private var globalSigning = false
+    @State private var globalTagSigning = false
+    @State private var globalPrune = false
     @State private var rules: [IssueTrackerRule] = []
     @State private var templates: [CommitTemplate] = []
     @State private var selectedTemplate: CommitTemplate.ID?
@@ -73,21 +75,25 @@ struct RepositorySettingsSheet: View {
                 TextField("Email", text: $config.userEmail, prompt: Text(globalEmail.isEmpty ? "Use global setting" : globalEmail))
             }
             Section("Signing") {
-                Picker("Sign commits with GPG", selection: $config.gpgSignCommits) {
-                    Text("Use Global Setting (\(globalSigning ? "On" : "Off"))").tag(Bool?.none)
-                    Divider()
-                    Text("On").tag(Bool?.some(true))
-                    Text("Off").tag(Bool?.some(false))
-                }
-                Toggle("Sign tags with GPG", isOn: $config.gpgSignTags)
+                overridePicker("Sign commits with GPG", selection: $config.gpgSignCommits, inherited: globalSigning)
+                overridePicker("Sign tags with GPG", selection: $config.gpgSignTags, inherited: globalTagSigning)
                 TextField("Signing Key", text: $config.signingKey, prompt: Text("Use global setting"))
             }
             Section("Network") {
                 TextField("HTTP Proxy", text: $config.httpProxy, prompt: Text("http://127.0.0.1:9090"))
-                Toggle("Prune remote branches on fetch", isOn: $config.pruneOnFetch)
+                overridePicker("Prune remote branches on fetch", selection: $config.pruneOnFetch, inherited: globalPrune)
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func overridePicker(_ title: String, selection: Binding<Bool?>, inherited: Bool) -> some View {
+        Picker(title, selection: selection) {
+            Text("Use Global Setting (\(inherited ? "On" : "Off"))").tag(Bool?.none)
+            Divider()
+            Text("On").tag(Bool?.some(true))
+            Text("Off").tag(Bool?.some(false))
+        }
     }
 
     private var templatesEditor: some View {
@@ -143,7 +149,10 @@ struct RepositorySettingsSheet: View {
         config = original
         globalName = await GitConfig.get("user.name", globalFile: AppSettings.shared.globalGitConfig)
         globalEmail = await GitConfig.get("user.email", globalFile: AppSettings.shared.globalGitConfig)
-        globalSigning = await GitConfig.inheritedBool("commit.gpgsign", in: url, globalFile: AppSettings.shared.globalGitConfig)
+        let globalFile = AppSettings.shared.globalGitConfig
+        globalSigning = await GitConfig.inheritedBool("commit.gpgsign", in: url, globalFile: globalFile)
+        globalTagSigning = await GitConfig.inheritedBool("tag.gpgsign", in: url, globalFile: globalFile)
+        globalPrune = await GitConfig.inheritedBool("fetch.prune", in: url, globalFile: globalFile)
         rules = model.issueTrackerRules
         templates = model.uiState.commitTemplates
         selectedTemplate = templates.first?.id

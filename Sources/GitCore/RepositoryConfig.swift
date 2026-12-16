@@ -4,12 +4,12 @@ import Foundation
 public struct RepositoryConfig: Equatable, Sendable {
     public var userName = ""
     public var userEmail = ""
-    /// nil follows the global setting.
+    // For these switches, nil follows the global setting.
     public var gpgSignCommits: Bool?
-    public var gpgSignTags = false
+    public var gpgSignTags: Bool?
     public var signingKey = ""
     public var httpProxy = ""
-    public var pruneOnFetch = false
+    public var pruneOnFetch: Bool?
 
     public init() {}
 
@@ -25,17 +25,18 @@ public struct RepositoryConfig: Equatable, Sendable {
         config.userName = values["user.name"] ?? ""
         config.userEmail = values["user.email"] ?? ""
         config.gpgSignCommits = values["commit.gpgsign"].map(GitConfig.bool)
-        config.gpgSignTags = values["tag.gpgsign"] == "true"
+        config.gpgSignTags = values["tag.gpgsign"].map(GitConfig.bool)
         config.signingKey = values["user.signingkey"] ?? ""
         config.httpProxy = values["http.proxy"] ?? ""
-        config.pruneOnFetch = values["fetch.prune"] == "true"
+        config.pruneOnFetch = values["fetch.prune"].map(GitConfig.bool)
         return config
     }
 
     private var entries: [(String, String)] {
-        [("user.name", userName), ("user.email", userEmail),
-         ("commit.gpgsign", gpgSignCommits.map { $0 ? "true" : "false" } ?? ""), ("tag.gpgsign", gpgSignTags ? "true" : ""),
-         ("user.signingkey", signingKey), ("http.proxy", httpProxy), ("fetch.prune", pruneOnFetch ? "true" : "")]
+        func text(_ value: Bool?) -> String { value.map { $0 ? "true" : "false" } ?? "" }
+        return [("user.name", userName), ("user.email", userEmail),
+         ("commit.gpgsign", text(gpgSignCommits)), ("tag.gpgsign", text(gpgSignTags)),
+         ("user.signingkey", signingKey), ("http.proxy", httpProxy), ("fetch.prune", text(pruneOnFetch))]
     }
 
     /// Keys whose value differs from `old`; an empty value means unset (falls back to global config).

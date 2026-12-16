@@ -58,3 +58,24 @@ import Testing
     let remoteTagsAfter = try await Git.run(["ls-remote", "--tags", "origin"], in: repo)
     #expect(!remoteTagsAfter.contains("refs/tags/v1.0"))
 }
+
+@Test func annotatedTagsFollowTheSigningSetting() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-tag-sign-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init"], in: repo)
+    // A key that can't exist, so a tag that tries to sign fails.
+    for (key, value) in [("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false"),
+                         ("gpg.format", "ssh"), ("user.signingkey", "/nonexistent/key"), ("tag.gpgsign", "true")] {
+        try await GitConfig.set(key, value, scope: .local, in: repo)
+    }
+    _ = try await Git.run(["commit", "--allow-empty", "-m", "one"], in: repo)
+    await #expect(throws: GitError.self) {
+        try await TagCommand.create(name: "v1", basedOn: "HEAD", annotated: true, message: "one", in: repo)
+    }
+    try await TagCommand.create(name: "light", basedOn: "HEAD", annotated: false, message: "", in: repo)
+
+    try await GitConfig.set("tag.gpgsign", "false", scope: .local, in: repo)
+    try await TagCommand.create(name: "v1", basedOn: "HEAD", annotated: true, message: "one", in: repo)
+    #expect(try await Git.run(["tag", "--list"], in: repo) == "light\nv1\n")
+}
