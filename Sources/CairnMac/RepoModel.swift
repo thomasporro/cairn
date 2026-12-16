@@ -217,6 +217,9 @@ final class RepoModel {
     var useAmend = false
     var commitValidationError: String?
     var showConfirmEmptyCommit = false
+    var showConfirmCommit = false
+    /// The commit waiting for an answer in the Commit Anyway? dialog.
+    @ObservationIgnored var pendingCommit = (autoStage: false, push: false)
     var focusCommitMessageToken = 0
     var localChangesError: String?
 
@@ -412,6 +415,7 @@ final class RepoModel {
         useAmend = false
         commitValidationError = nil
         showConfirmEmptyCommit = false
+        showConfirmCommit = false
         activeSheet = nil
         inProgressState = nil
         isLFSEnabled = false

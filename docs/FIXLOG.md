@@ -38,3 +38,8 @@ Rule: Parse git output with `gitLines()` and paths with `cUnquoted`, never with 
 Cause: git reads `[id].txt` as a pattern.
 Fix: `Staging.literal` (`--literal-pathspecs`) on every command that takes picked paths.
 Rule: A path the user picked is a name, not a pattern.
+
+## 2026-12-16 Commits took files hidden by the filter, or landed on no branch, without asking
+Cause: the port left out two confirmations of C# `WorkingCopy.CommitAsync`.
+Fix: `CommitWarnings` + the "Commit Anyway?" dialog; the empty-commit dialog shows the same warnings.
+Rule: Commit from the UI through `confirmThenCommit`, never `performCommit` directly.

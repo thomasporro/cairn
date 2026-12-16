@@ -184,7 +184,35 @@ extension RepoModel {
             return
         }
 
-        await performCommit(stageAllFirst: false)
+        await confirmThenCommit(autoStage: false, push: false)
+    }
+
+    func commitWarnings(autoStage: Bool) -> [String] {
+        CommitWarnings.messages(
+            isDetachedHead: currentBranch == nil && headSHA != nil,
+            changes: autoStage ? staged + unstaged : staged,
+            filter: localChangesFilter
+        )
+    }
+
+    /// Commits, or asks first when there is something to warn about.
+    func confirmThenCommit(autoStage: Bool, push: Bool) async {
+        pendingCommit = (autoStage, push)
+        // With conflicts, auto-stage is refused anyway: don't ask first.
+        if !commitWarnings(autoStage: autoStage).isEmpty, !(autoStage && hasConflicts) {
+            sidebarSelection = .localChanges
+            showConfirmCommit = true
+            return
+        }
+        await runPendingCommit()
+    }
+
+    func runPendingCommit() async {
+        let pending = pendingCommit
+        await performCommit(stageAllFirst: pending.autoStage)
+        if pending.push, localChangesError == nil, !remotes.isEmpty {
+            activeSheet = .push
+        }
     }
 
     func performCommit(stageAllFirst: Bool) async {

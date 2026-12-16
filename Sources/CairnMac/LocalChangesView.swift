@@ -158,7 +158,15 @@ struct LocalChangesView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("There are no staged changes to commit.")
+            Text((["There are no staged changes to commit."] + model.commitWarnings(autoStage: true)).joined(separator: "\n\n"))
+        }
+        .confirmationDialog("Commit Anyway?", isPresented: $model.showConfirmCommit) {
+            Button("Commit") {
+                Task { await model.runPendingCommit() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(model.commitWarnings(autoStage: model.pendingCommit.autoStage).joined(separator: "\n\n"))
         }
     }
 
