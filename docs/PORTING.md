@@ -11,15 +11,15 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 |---|---|
 | `src/Commands/*.cs` (git invocations + parsing) | `Sources/GitCore/` |
 | `src/Models/*.cs` | `Sources/GitCore/Models.swift` |
-| `src/ViewModels/*.cs` | `Sources/SourceGitMac/` (`@Observable` models) |
-| `src/Views/*.axaml(.cs)` | `Sources/SourceGitMac/` (SwiftUI views) |
+| `src/ViewModels/*.cs` | `Sources/CairnMac/` (`@Observable` models) |
+| `src/Views/*.axaml(.cs)` | `Sources/CairnMac/` (SwiftUI views) |
 | `src/Native/MacOS.cs` | macOS-only bits |
 | `src/Resources/Locales/` | not ported yet |
 
 ## Build & test
 
 - `swift build`, `swift test` (swift-testing)
-- `./bundle.sh` builds `build/SourceGit.app` (ad-hoc signed)
+- `./build.sh` builds Cairn and installs it in `~/Applications` (`./bundle.sh` only writes `build/Cairn.app`, without the icon)
 
 ## Ported so far
 
@@ -42,7 +42,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-035: Compare two revisions or a revision and the working tree (`GitCore/CompareRevisions.swift`, `CompareSheet.swift`).
 - S-036: Browse files at a revision (`GitCore/RevisionFiles.swift`, `RevisionFilesView.swift`, `SyntaxHighlighter.swift`).
 - S-037: Image diff, side by side / swipe / blend (`GitCore/ImageDiff.swift`, `ImageDiffView.swift`).
-- S-038: Menu commands and shortcuts matching the C# hotkey list (`SourceGitMacApp.swift`).
+- S-038: Menu commands and shortcuts matching the C# hotkey list (`CairnMacApp.swift`).
 - S-039: Clone sheet with live git output (`GitCore/CloneCommand.swift`, `CloneSheet.swift`).
 - S-040: Init a repository when opening a plain folder (`GitCore/InitCommand.swift`, `InitSheet.swift`).
 - S-041: Welcome page groups, drag into group, rename, scan folder (`GitCore/RepositoryGroups.swift`, `RepoModel+Groups.swift`, `WelcomeView.swift`).
