@@ -114,18 +114,16 @@ import Testing
 
     // Give FSEvents a brief moment to register the stream, then write a file.
     try await Task.sleep(for: .milliseconds(100))
-    let start = Date()
     try Data("hello".utf8).write(to: dir.appendingPathComponent("file.txt"))
 
+    // The timeout is the limit. Timing the whole test would also count its wait for a free thread.
     let waited = await withCheckedContinuation { cont in
         DispatchQueue.global().async {
             let result = semaphore.wait(timeout: .now() + 1.5)
             cont.resume(returning: result == .success)
         }
     }
-    let elapsed = Date().timeIntervalSince(start)
     #expect(waited)
-    #expect(elapsed < 1.5)
 }
 
 /// A linked worktree keeps HEAD and refs outside its folder; changes there must still be seen.
