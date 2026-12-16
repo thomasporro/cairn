@@ -22,7 +22,7 @@ public enum FileHistory {
 
     public static func parse(_ output: String) -> [FileVersion] {
         var versions: [FileVersion] = []
-        for raw in output.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+        for raw in output.gitLines() {
             let line = String(raw)
             if line.hasPrefix("@") {
                 let parts = line.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
@@ -38,7 +38,7 @@ public enum FileHistory {
                     subject: parts[4]
                 )))
             } else if let last = versions.indices.last, versions[last].change == nil {
-                let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+                let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(\.cUnquoted)
                 guard fields.count >= 2, let kind = fields[0].first, "MADTRC".contains(kind) else { continue }
                 // Renames and copies print `R100\told\tnew`.
                 versions[last].change = fields.count >= 3 && (kind == "R" || kind == "C")

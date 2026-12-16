@@ -68,10 +68,9 @@ public enum GitIgnoreHelper {
             return
         }
 
-        let existing = try String(contentsOf: fileURL, encoding: .utf8)
-        let prefix = existing.isEmpty || existing.hasSuffix("\n") ? "" : "\n"
-        let updated = existing + prefix + trimmed + "\n"
-        try updated.write(to: fileURL, atomically: true, encoding: .utf8)
+        let existing = try Data(contentsOf: fileURL)
+        let prefix = existing.isEmpty || existing.last == 0x0A ? "" : "\n"
+        try (existing + Data((prefix + trimmed + "\n").utf8)).write(to: fileURL, options: .atomic)
     }
 }
 
@@ -84,10 +83,10 @@ public enum AssumeUnchangedCommand {
     public static let listArgs: [String] = ["ls-files", "-v"]
 
     public static func parseList(_ output: String) -> [String] {
-        output.split(whereSeparator: \.isNewline).compactMap { raw in
+        output.gitLines().compactMap { raw in
             let line = String(raw)
             guard line.hasPrefix("h ") else { return nil }
-            let path = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+            let path = line.dropFirst(2).cUnquoted
             return path.isEmpty ? nil : path
         }
     }

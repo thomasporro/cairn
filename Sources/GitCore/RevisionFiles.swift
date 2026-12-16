@@ -54,11 +54,11 @@ public enum RevisionFiles {
     /// Folder nodes have `children == nil` until expanded on demand.
     public static func parseDirectory(_ output: String) -> [RevisionTreeNode] {
         var nodes: [RevisionTreeNode] = []
-        for line in output.split(separator: "\n") {
+        for line in output.gitLines() {
             guard let tab = line.firstIndex(of: "\t") else { continue }
             let meta = line[..<tab].split(separator: " ")
             guard meta.count >= 2, let kind = RevisionTreeNode.Kind(rawValue: String(meta[1])) else { continue }
-            let path = String(line[line.index(after: tab)...])
+            let path = line[line.index(after: tab)...].cUnquoted
             nodes.append(RevisionTreeNode(path: path, kind: kind, children: nil))
         }
         return sortNodes(nodes)
@@ -89,7 +89,7 @@ public enum RevisionFiles {
     /// Lists all file paths at `revision` for lazy search/filtering.
     public static func allFilePaths(revision: String, in repo: URL) async throws -> [String] {
         let out = try await Git.run(allFilePathsArgs(revision: revision), in: repo)
-        return out.split(separator: "\n").map(String.init)
+        return out.gitLines().map(\.cUnquoted)
     }
 
     /// Filters a cached list of file paths by case-insensitive substring match, prioritizing filename hits.
@@ -123,15 +123,15 @@ public enum RevisionFiles {
     /// Uses depth bucketing so building large trees is linear in entry count rather than O(n log n * pathLen).
     public static func parseTree(_ output: String) -> [RevisionTreeNode] {
         var entriesByDepth: [[(path: String, kind: RevisionTreeNode.Kind)]] = []
-        for line in output.split(separator: "\n") {
+        for line in output.gitLines() {
             guard let tab = line.firstIndex(of: "\t") else { continue }
             let meta = line[..<tab].split(separator: " ")
             guard meta.count >= 2, let kind = RevisionTreeNode.Kind(rawValue: String(meta[1])) else { continue }
-            let pathSlice = line[line.index(after: tab)...]
+            let path = line[line.index(after: tab)...].cUnquoted
             var depth = 0
-            for b in pathSlice.utf8 where b == UInt8(ascii: "/") { depth += 1 }
+            for b in path.utf8 where b == UInt8(ascii: "/") { depth += 1 }
             while entriesByDepth.count <= depth { entriesByDepth.append([]) }
-            entriesByDepth[depth].append((String(pathSlice), kind))
+            entriesByDepth[depth].append((path, kind))
         }
         guard !entriesByDepth.isEmpty else { return [] }
 
