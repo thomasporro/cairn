@@ -1612,7 +1612,8 @@ final class RepoModel {
         } catch {
             // A failed command can still change things (a conflict, a hook, one of several remotes).
             watcher?.resume()
-            await reload(keepingError: true)
+            // In its own task, because `operation` may have failed by being cancelled.
+            await Task { await reload(keepingError: true) }.value
             throw error
         }
     }

@@ -90,18 +90,21 @@ public enum BranchCommand {
             if branch.isLocal {
                 try await deleteLocal(name: branch.name, force: force, in: repo)
                 if deleteUpstream, let pair = branch.upstreamRemoteAndBranch {
-                    try await deleteRemote(remote: pair.remote, branchName: pair.branch, in: repo)
+                    try await deleteRemoteOrLeftover(remote: pair.remote, name: pair.branch, in: repo)
                 }
             } else if let pair = branch.remoteAndBranch {
-                do {
-                    try await deleteRemote(remote: pair.remote, branchName: pair.branch, in: repo)
-                } catch {
-                    _ = try await Git.run(
-                        deleteRemoteRefArgs(remote: pair.remote, name: pair.branch, force: force),
-                        in: repo
-                    )
-                }
+                try await deleteRemoteOrLeftover(remote: pair.remote, name: pair.branch, in: repo)
             }
+        }
+    }
+
+    /// Only a branch that is already gone on the server may fall back to dropping the local tracking ref;
+    /// after a network or permission error it would look deleted while it still exists.
+    private static func deleteRemoteOrLeftover(remote: String, name: String, in repo: URL) async throws {
+        do {
+            try await deleteRemote(remote: remote, branchName: name, in: repo)
+        } catch let error as GitError where error.message.contains("remote ref does not exist") {
+            _ = try await Git.run(deleteRemoteRefArgs(remote: remote, name: name, force: true), in: repo)
         }
     }
 

@@ -252,7 +252,8 @@ struct DeleteBranchesSheet: View {
         errorMessage = nil
         needsForcePrompt = false
 
-        let list = targets
+        // A first try may have deleted some before it stopped at an unmerged one.
+        let list = targets.filter { target in model.branches.contains { $0.ref == target.ref } }
         let removeUpstream = deleteUpstream
 
         Task {
