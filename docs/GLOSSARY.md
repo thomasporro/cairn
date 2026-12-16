@@ -11,7 +11,7 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Stage / Unstage | Move a file into / out of Staged | add, remove, track |
 | Commit (verb) | Record staged changes with a message | save, check in |
 | Commit (noun) | One entry in history | revision (except in "Compare Revisions"), changeset |
-| Amend | Replace the last commit with the staged changes and new message | edit commit, rewrite |
+| Amend | Replace the last commit. While it is on, Staged shows everything the new commit will contain | edit commit, rewrite |
 | Discard | Throw away local changes to files; cannot be undone | revert, reset, restore |
 | Diff | The line-by-line changes of one file | patch, delta |
 | History | The commit list with graph | log, timeline |
@@ -53,3 +53,6 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Open in SourceGit | Finder Services menu action that opens a selected folder (or a file's parent folder) as a Repository tab in SourceGit | send to SourceGit, open folder |
 | Command Palette | Quick-jump sheet (`⌘K`) for running actions, switching tabs or workspaces, checking out branches, and opening files or repositories | quick open, launcher modal |
 | Find in Diff | Inline search bar inside the Diff viewer (`⌘F` / `⌘G` / `⌘⇧G`) that highlights and steps through matching lines | diff search, grep diff |
+| Force Push | Push that replaces the remote branch, refused when the remote has commits yours never included | overwrite remote, push -f |
+| Overwrite | Move an existing local branch to another commit, dropping what only it held | replace, force, reset branch |
+| SSH Key | The private key file a Remote uses to sign in | identity, credential file |
