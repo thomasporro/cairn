@@ -484,6 +484,7 @@ struct DiffView: View {
         } else if let result {
             if result.isBinary, ImageDiff.isImage(target.path), let repoURL {
                 ImageDiffView(target: target, repoURL: repoURL)
+                    .id("\(result.oldHash)|\(result.newHash)")
             } else if result.isBinary {
                 let desc = binaryDescription(result.binaryInfo)
                 ContentUnavailableView(desc, systemImage: "doc.zipper")

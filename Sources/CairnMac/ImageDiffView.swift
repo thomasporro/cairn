@@ -33,7 +33,7 @@ struct ImageDiffView: View {
         let image: NSImage
         let bytes: Int
         var caption: String {
-            "\(Int(image.size.width)) × \(Int(image.size.height)) · \(RevisionFilePreview.format(bytes))"
+            "\(image.pixelDescription) · \(RevisionFilePreview.format(bytes))"
         }
     }
 
@@ -135,6 +135,7 @@ struct ImageDiffView: View {
         async let oldData = ImageDiff.load(sources.old, in: repoURL)
         async let newData = ImageDiff.load(sources.new, in: repoURL)
         let (o, n) = await (oldData, newData)
+        guard !Task.isCancelled else { return }
         old = o.flatMap { d in NSImage(data: d).map { LoadedImage(image: $0, bytes: d.count) } }
         new = n.flatMap { d in NSImage(data: d).map { LoadedImage(image: $0, bytes: d.count) } }
         loaded = true
