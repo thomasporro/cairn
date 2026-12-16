@@ -118,11 +118,81 @@ public enum InteractiveRebaseCommand {
         }
     }
 
-    /// Converts newest-first UI items into oldest-first execution jobs.
+    /// Converts newest-first UI items into oldest-first execution jobs. A commit with squashes on
+    /// top gets every message, target first. Git asks for that message on the last squash or fixup
+    /// of the chain, so each of them carries it.
     public static func buildJobs(from displayItems: [InteractiveRebaseItem]) -> [InteractiveRebaseJob] {
-        displayItems.reversed().map {
-            InteractiveRebaseJob(sha: $0.commit.sha, action: $0.action, message: $0.fullMessage)
+        let items = Array(displayItems.reversed())
+        var messages = items.map { $0.action == .reword || $0.action == .edit ? $0.fullMessage : $0.originalFullMessage }
+        var chain: [Int] = []
+        var combined = ""
+        var hasSquash = false
+
+        func closeChain() {
+            for i in chain { messages[i] = hasSquash ? combined : "" }
+            chain = []
+            hasSquash = false
         }
+        for (i, item) in items.enumerated() {
+            switch item.action {
+            case .drop:
+                continue
+            case .pick, .reword, .edit:
+                closeChain()
+                combined = messages[i]
+            case .squash, .fixup:
+                chain.append(i)
+                guard item.action == .squash else { continue }
+                hasSquash = true
+                var message = messages[i]
+                if message.hasPrefix("squash! ") {
+                    message = message.gitLines(omittingEmpty: false).dropFirst().joined(separator: "\n")
+                        .trimmingCharacters(in: .newlines)
+                }
+                if !message.isEmpty { combined += "\n\n" + message }
+            }
+        }
+        closeChain()
+        return zip(items, messages).map {
+            InteractiveRebaseJob(sha: $0.commit.sha, action: $0.action, message: $1)
+        }
+    }
+
+    /// Marks `fixup!` and `squash!` commits and moves each right above the commit it names.
+    /// One whose commit isn't in the list stays a pick in its original place.
+    static func autosquash(_ items: [InteractiveRebaseItem]) -> [InteractiveRebaseItem] {
+        var list: [InteractiveRebaseItem] = []
+        var pending: [(target: String, item: InteractiveRebaseItem)] = []
+        for var item in items {
+            let subject = item.commit.subject
+            let action: InteractiveRebaseAction? = subject.hasPrefix("fixup! ") ? .fixup
+                : subject.hasPrefix("squash! ") ? .squash : nil
+            if let action, item.originalOrder > 1 {
+                item.action = action
+                let target = subject.drop { $0 != " " }.trimmingCharacters(in: .whitespaces)
+                pending.append((target, item))
+            } else {
+                list.append(item)
+            }
+        }
+        for i in list.indices.reversed() {
+            let subject = list[i].commit.subject.trimmingCharacters(in: .whitespaces)
+            let matches = pending.filter { $0.target == subject && $0.item.originalOrder > list[i].originalOrder }
+            guard !matches.isEmpty else { continue }
+            let ids = Set(matches.map(\.item.id))
+            pending.removeAll { ids.contains($0.item.id) }
+            list.insert(contentsOf: matches.map(\.item), at: i)
+        }
+        for var item in pending.map(\.item) {
+            item.action = .pick
+            var position = 0
+            for (i, other) in list.enumerated() where other.action == .pick {
+                guard item.originalOrder < other.originalOrder else { break }
+                position = i + 1
+            }
+            list.insert(item, at: position)
+        }
+        return list
     }
 
     public static func loadCommits(onto baseSHA: String, in repo: URL) async throws -> [InteractiveRebaseItem] {
@@ -150,7 +220,8 @@ public enum InteractiveRebaseCommand {
             let email = String(fields[4])
             let timestamp = TimeInterval(fields[5]) ?? 0
             let subject = String(fields[6])
-            let fullMsg = String(fields[7]).trimmingCharacters(in: .newlines)
+            // `%x00` before the boundary is still at the end; git refuses a message with a NUL.
+            let fullMsg = String(fields[7]).trimmingCharacters(in: CharacterSet(charactersIn: "\0\r\n"))
             let commit = Commit(
                 sha: sha,
                 parents: parents,
@@ -164,19 +235,9 @@ public enum InteractiveRebaseCommand {
         }
 
         var items = parsed.enumerated().map { idx, pair in
-            var action: InteractiveRebaseAction = .pick
-            if pair.0.subject.hasPrefix("fixup! ") {
-                action = .fixup
-            } else if pair.0.subject.hasPrefix("squash! ") {
-                action = .squash
-            }
-            return InteractiveRebaseItem(
-                originalOrder: parsed.count - idx,
-                commit: pair.0,
-                action: action,
-                fullMessage: pair.1
-            )
+            InteractiveRebaseItem(originalOrder: parsed.count - idx, commit: pair.0, fullMessage: pair.1)
         }
+        items = autosquash(items)
         normalize(&items)
         return items
     }
@@ -195,7 +256,7 @@ public enum InteractiveRebaseCommand {
         defer { cleanUpIfFinished(in: repo) }
 
         try generateTodo(jobs: jobs).write(to: dir.appendingPathComponent("todo"), atomically: true, encoding: .utf8)
-        for job in jobs where !job.message.isEmpty && (job.action == .reword || job.action == .edit || job.action == .squash) {
+        for job in jobs where !job.message.isEmpty && job.action != .pick && job.action != .drop {
             try job.message.write(to: dir.appendingPathComponent("\(job.sha).msg"), atomically: true, encoding: .utf8)
         }
         try writeScript("cp \"$(dirname \"$0\")/todo\" \"$1\"", to: dir.appendingPathComponent("seq.sh"))
