@@ -51,6 +51,6 @@ public enum FileHistory {
 
     public static func load(path: String, head: String? = nil, isDirectory: Bool = false,
                             in repo: URL) async throws -> [FileVersion] {
-        parse(try await Git.run(args(path: path, head: head, isDirectory: isDirectory), in: repo))
+        parse(try await Git.run([Staging.literal] + args(path: path, head: head, isDirectory: isDirectory), in: repo))
     }
 }

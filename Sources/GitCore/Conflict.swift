@@ -190,10 +190,8 @@ public enum InProgressCommand {
 /// Conflict file state query, ours/theirs resolution, and external merge tool launcher.
 /// Mirrors src/ViewModels/WorkingCopy.cs (UseMine/UseTheirs), QueryConflictFileState.cs, and MergeTool.cs.
 public enum ConflictCommand {
-    public static func checkoutSideArgs(side: ConflictSide, paths: [String]) -> [String] {
-        var args = ["checkout", side == .mine ? "--ours" : "--theirs", "--"]
-        args.append(contentsOf: paths)
-        return args
+    public static func checkoutSideArgs(side: ConflictSide, pathspecFile: String) -> [String] {
+        [Staging.literal, "checkout", side == .mine ? "--ours" : "--theirs"] + Staging.pathspecFlags(pathspecFile)
     }
 
     public static func shouldDeleteOnResolve(reason: ConflictReason, side: ConflictSide) -> Bool {
@@ -211,10 +209,7 @@ public enum ConflictCommand {
 
         for change in changes where change.isConflicted {
             if shouldDeleteOnResolve(reason: change.conflictReason, side: side) {
-                let fileURL = repo.appendingPathComponent(change.path)
-                if FileManager.default.fileExists(atPath: fileURL.path) {
-                    try FileManager.default.removeItem(at: fileURL)
-                }
+                try DiscardCommand.removeIfPresent(repo.appendingPathComponent(change.path))
                 stagePaths.append(change.path)
             } else {
                 checkoutPaths.append(change.path)
@@ -222,19 +217,21 @@ public enum ConflictCommand {
         }
 
         if !checkoutPaths.isEmpty {
-            _ = try await Git.run(checkoutSideArgs(side: side, paths: checkoutPaths), in: repo)
+            try await Staging.withPathspecFile(paths: checkoutPaths) { file in
+                _ = try await Git.run(checkoutSideArgs(side: side, pathspecFile: file), in: repo)
+            }
             stagePaths.append(contentsOf: checkoutPaths)
         }
 
         if !stagePaths.isEmpty {
-            var addArgs = ["add", "--"]
-            addArgs.append(contentsOf: stagePaths)
-            _ = try await Git.run(addArgs, in: repo)
+            try await Staging.withPathspecFile(paths: stagePaths) { file in
+                _ = try await Git.run(Staging.stageArgs(pathspecFile: file), in: repo)
+            }
         }
     }
 
     public static func queryFileState(path: String, in repo: URL) async -> ConflictFileState {
-        let args = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", "--patch", "--", path]
+        let args = [Staging.literal, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", "--patch", "--", path]
         guard let output = try? await Git.run(args, in: repo) else {
             return .unknown
         }

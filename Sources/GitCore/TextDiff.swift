@@ -530,7 +530,7 @@ public enum TextDiffCommand {
             ignoreWhitespace: ignoreWhitespace,
             ignoreCRAtEOL: ignoreCRAtEOL
         )
-        guard let output = try? await Git.runCapture(cmdArgs, in: repo) else {
+        guard let output = try? await Git.runCapture([Staging.literal] + cmdArgs, in: repo) else {
             return DiffResult()
         }
         guard !Task.isCancelled else { return DiffResult() }

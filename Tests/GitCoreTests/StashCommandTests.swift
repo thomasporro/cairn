@@ -15,8 +15,9 @@ import Testing
     #expect(StashCommand.pushOnlyStagedArgs(message: "", keepIndex: true) == [
         "stash", "push", "--staged", "--keep-index",
     ])
-    #expect(StashCommand.pushPathsArgs(message: "subset", paths: ["a.txt", "b.txt"], keepIndex: false) == [
-        "stash", "push", "--include-untracked", "-m", "subset", "--", "a.txt", "b.txt",
+    #expect(StashCommand.pushPathsArgs(message: "subset", pathspecFile: "/tmp/p", keepIndex: false) == [
+        "--literal-pathspecs", "stash", "push", "--include-untracked", "-m", "subset",
+        "--pathspec-from-file=/tmp/p", "--pathspec-file-nul",
     ])
     #expect(StashCommand.applyArgs(name: "stash@{0}", restoreIndex: true) == [
         "stash", "apply", "-q", "--index", "stash@{0}",

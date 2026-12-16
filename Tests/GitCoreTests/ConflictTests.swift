@@ -3,11 +3,11 @@ import Testing
 @testable import GitCore
 
 @Test func conflictArgsAndStateParserMatchCSharp() {
-    #expect(ConflictCommand.checkoutSideArgs(side: .mine, paths: ["a.swift"]) == [
-        "checkout", "--ours", "--", "a.swift",
+    #expect(ConflictCommand.checkoutSideArgs(side: .mine, pathspecFile: "/tmp/p") == [
+        "--literal-pathspecs", "checkout", "--ours", "--pathspec-from-file=/tmp/p", "--pathspec-file-nul",
     ])
-    #expect(ConflictCommand.checkoutSideArgs(side: .theirs, paths: ["a.swift"]) == [
-        "checkout", "--theirs", "--", "a.swift",
+    #expect(ConflictCommand.checkoutSideArgs(side: .theirs, pathspecFile: "/tmp/p") == [
+        "--literal-pathspecs", "checkout", "--theirs", "--pathspec-from-file=/tmp/p", "--pathspec-file-nul",
     ])
     #expect(InProgressCommand.continueArgs(for: .merge) == ["-c", "core.editor=true", "merge", "--continue"])
     #expect(InProgressCommand.continueArgs(for: .rebase) == ["-c", "core.editor=true", "rebase", "--continue"])

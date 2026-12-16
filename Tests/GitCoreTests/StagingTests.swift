@@ -4,10 +4,10 @@ import Testing
 
 @Test func stageAndUnstageArgsMatchCSharp() {
     #expect(Staging.stageArgs(pathspecFile: "/tmp/spec.txt") == [
-        "add", "--force", "--verbose", "--pathspec-from-file=/tmp/spec.txt",
+        "--literal-pathspecs", "add", "--force", "--verbose", "--pathspec-from-file=/tmp/spec.txt", "--pathspec-file-nul",
     ])
     #expect(Staging.unstageArgs(pathspecFile: "/tmp/spec.txt") == [
-        "restore", "--staged", "--pathspec-from-file=/tmp/spec.txt",
+        "--literal-pathspecs", "restore", "--staged", "--pathspec-from-file=/tmp/spec.txt", "--pathspec-file-nul",
     ])
 }
 
