@@ -21,7 +21,7 @@ public struct CommitDetails: Equatable, Sendable {
 
     /// The message after its first paragraph (git's `%b`), empty for a subject-only commit.
     public var body: String {
-        let lines = fullMessage.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = fullMessage.gitLines(omittingEmpty: false)
         guard let blank = lines.firstIndex(where: { $0.allSatisfy(\.isWhitespace) }) else { return "" }
         return lines[blank...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -76,7 +76,7 @@ public enum CommitDetailCommand {
     }
 
     public static func parseSingleCommit(_ output: String, fullMessage: String = "") -> CommitDetails? {
-        let lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = output.gitLines(omittingEmpty: false).map(String.init)
         guard lines.count >= 8,
               let authorSeconds = TimeInterval(lines[4]),
               let committerSeconds = TimeInterval(lines[6]) else {
@@ -124,7 +124,7 @@ public enum CommitDetailCommand {
 
     public static func parseSubjects(_ output: String) -> [String: String] {
         var result: [String: String] = [:]
-        for line in output.split(separator: "\n") {
+        for line in output.gitLines() {
             let parts = line.split(separator: "\0", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2 else { continue }
             result[String(parts[0])] = String(parts[1])

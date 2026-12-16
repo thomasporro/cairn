@@ -203,13 +203,6 @@ public enum LocalChanges {
                 path = String(rawPath[range.upperBound...])
             }
         }
-        return (unquote(path), unquote(original))
-    }
-
-    private static func unquote(_ s: String) -> String {
-        if s.count >= 2 && s.hasPrefix("\"") && s.hasSuffix("\"") {
-            return String(s.dropFirst().dropLast())
-        }
-        return s
+        return (path.cUnquoted, original.cUnquoted)
     }
 }

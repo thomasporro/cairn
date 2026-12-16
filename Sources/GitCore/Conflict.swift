@@ -243,7 +243,7 @@ public enum ConflictCommand {
 
     public static func parseFileState(_ diffOutput: String) -> ConflictFileState {
         var markerCount = 0
-        for line in diffOutput.split(separator: "\n", omittingEmptySubsequences: false) {
+        for line in diffOutput.gitLines() {
             if line.hasPrefix("Binary files ") {
                 return .unmergedBinary
             }

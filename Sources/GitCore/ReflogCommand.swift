@@ -52,9 +52,8 @@ public enum ReflogCommand {
 
     public static func parse(_ output: String) -> [ReflogEntry] {
         var entries: [ReflogEntry] = []
-        for rawLine in output.split(separator: "\n", omittingEmptySubsequences: true) {
-            let line = rawLine.hasSuffix("\r") ? String(rawLine.dropLast()) : String(rawLine)
-            let fields = line.split(separator: separator, omittingEmptySubsequences: false).map(String.init)
+        for rawLine in output.gitLines() {
+            let fields = rawLine.split(separator: separator, omittingEmptySubsequences: false).map(String.init)
             guard fields.count >= 7 else { continue }
 
             let sha = fields[0]

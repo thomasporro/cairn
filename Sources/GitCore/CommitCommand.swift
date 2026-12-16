@@ -66,7 +66,7 @@ public enum CommitCommand {
     }
 
     public static func subjectLength(of message: String) -> Int {
-        guard let firstLine = message.split(separator: "\n", omittingEmptySubsequences: false).first else {
+        guard let firstLine = message.gitLines(omittingEmpty: false).first else {
             return 0
         }
         return firstLine.count

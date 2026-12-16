@@ -10,7 +10,7 @@ public struct Stash: Identifiable, Hashable, Sendable {
     public var id: String { sha }
 
     public var subject: String {
-        message.split(separator: "\n", maxSplits: 1).first.map {
+        message.gitLines().first.map {
             $0.trimmingCharacters(in: .whitespacesAndNewlines)
         } ?? ""
     }
