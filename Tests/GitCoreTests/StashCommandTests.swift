@@ -122,3 +122,21 @@ import Testing
     #expect(stashes[1].name == "stash@{1}")
     #expect(stashes[1].parents.count == 2)
 }
+
+@Test func keepAllWithNothingStashedLeavesOlderStash() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("keepall-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let file = repo.appendingPathComponent("a")
+    for args in [["init", "-q"], ["config", "user.name", "T"], ["config", "user.email", "t@example.com"]] {
+        _ = try await Git.run(args, in: repo)
+    }
+    try Data("old".utf8).write(to: file)
+    _ = try await Git.run(["add", "a"], in: repo)
+    _ = try await Git.run(["commit", "-qm", "c"], in: repo)
+    try Data("stashed".utf8).write(to: file)
+    _ = try await Git.run(["stash", "push"], in: repo)
+    try Data("x".utf8).write(to: repo.appendingPathComponent("new"))
+    try await StashCommand.push(message: "", includeUntracked: false, onlyStaged: false, afterMode: .keepAll, in: repo)
+    #expect(try String(contentsOf: file, encoding: .utf8) == "old")
+}

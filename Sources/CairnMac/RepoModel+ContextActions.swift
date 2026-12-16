@@ -126,9 +126,7 @@ extension RepoModel {
 
     func saveCustomActions(_ actions: [CustomAction]) {
         uiState.customActions = actions
-        if let path = url?.path {
-            try? uiStateStore.save(uiState, for: path)
-        }
+        persistUIState()
     }
 
     func customActionContext(

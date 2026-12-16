@@ -216,6 +216,7 @@ public enum StashCommand {
         in repo: URL
     ) async throws {
         let keepIndex = afterMode == .keepIndex
+        let before = try await topStash(in: repo)
         if let paths = selectedPaths, !paths.isEmpty {
             try await Staging.withPathspecFile(paths: paths) { file in
                 _ = try await Git.run(pushPathsArgs(message: message, pathspecFile: file, keepIndex: keepIndex), in: repo)
@@ -226,7 +227,8 @@ public enum StashCommand {
             _ = try await Git.run(pushArgs(message: message, includeUntracked: includeUntracked, keepIndex: keepIndex), in: repo)
         }
 
-        if afterMode == .keepAll {
+        // Git stashes nothing and succeeds when only untracked files changed; applying would bring back an older stash.
+        if afterMode == .keepAll, try await topStash(in: repo) != before {
             _ = try await Git.run(applyArgs(name: "stash@{0}", restoreIndex: true), in: repo)
         }
     }

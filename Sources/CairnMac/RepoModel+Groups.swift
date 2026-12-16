@@ -19,12 +19,14 @@ extension RepoModel {
     }
 
     func moveRecentRepository(path: String, toGroup group: String?) {
+        refreshWelcome()
         var entries = recentRepositories
         RepositoryGroups.move(path, toGroup: group, in: &entries)
         saveWelcome(entries: entries, groups: recentGroups)
     }
 
     func renameRecentRepository(path: String, to name: String) {
+        refreshWelcome()
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, let i = recentRepositories.firstIndex(where: { $0.path == path }) else { return }
         var entries = recentRepositories
@@ -33,11 +35,13 @@ extension RepoModel {
     }
 
     func createGroup(named name: String, in parent: String?) {
+        refreshWelcome()
         guard let path = groupPath(name, in: parent) else { return }
         saveWelcome(entries: recentRepositories, groups: recentGroups + [path])
     }
 
     func renameGroup(_ path: String, to name: String) {
+        refreshWelcome()
         guard let newPath = groupPath(name, in: RepositoryGroups.parentPath(of: path)), newPath != path else { return }
         var entries = recentRepositories
         var groups = allWelcomeGroups // implied groups must be stored to survive the rename
@@ -46,6 +50,7 @@ extension RepoModel {
     }
 
     func deleteGroup(_ path: String) {
+        refreshWelcome()
         var entries = recentRepositories
         var groups = recentGroups
         RepositoryGroups.deleteGroup(path, entries: &entries, groups: &groups)
@@ -57,6 +62,7 @@ extension RepoModel {
         let found = await Task.detached { RepositoryScanner.scan(folder) }.value
         guard !found.isEmpty else { return }
         let group = folder.lastPathComponent
+        refreshWelcome()
         var entries = recentRepositories
         for url in found where !entries.contains(where: { $0.path == url.path }) {
             var entry = RepositoryEntry(path: url.path)
@@ -70,6 +76,12 @@ extension RepoModel {
         let name = name.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-")
         guard !name.isEmpty else { return nil }
         return parent.map { "\($0)/\(name)" } ?? name
+    }
+
+    /// Every tab has its own copy of the list; edits start from the file so they keep what other tabs added.
+    private func refreshWelcome() {
+        recentRepositories = recentStore.load()
+        recentGroups = recentStore.loadGroups()
     }
 
     private func saveWelcome(entries: [RepositoryEntry], groups: [String]) {

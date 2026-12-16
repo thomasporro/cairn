@@ -1,8 +1,10 @@
 import Foundation
 
-public struct GitError: Error, CustomStringConvertible {
+public struct GitError: LocalizedError, CustomStringConvertible {
     public let message: String
     public var description: String { message }
+    /// Without this `localizedDescription` reads "The operation couldn't be completed".
+    public var errorDescription: String? { message }
 }
 
 private final class DataBox: @unchecked Sendable { var data = Data() }
