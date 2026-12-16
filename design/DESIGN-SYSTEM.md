@@ -31,7 +31,7 @@ Cairn keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped
 - Nested corners stay concentric: `inner = outer - inset`.
 
 ## Layout (`UI/Layout.swift`)
-- Shared split-column widths (`sidebarMin/Ideal`, `localChangesMin/Ideal`, `historyMin/Ideal`), table column widths, diff gutter/line-number sizing, and sheet widths (`compactSheetWidth 360`, `sheetWidth 480`, `wideSheetWidth 640`, `settingsWidth 520`).
+- Shared split-column widths (`sidebarMin/Ideal`, `localChangesMin/Ideal`, `historyMin/Ideal`), table column widths, diff gutter/line-number sizing, and sheet widths (`compactSheetWidth 360`, `sheetWidth 480`, `wideSheetWidth 640`).
 - Controls take their height from `.controlSize`, never fixed heights.
 
 ## Window Behavior (`UI/WindowBehavior.swift`)
