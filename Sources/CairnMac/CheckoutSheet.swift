@@ -7,12 +7,25 @@ struct CheckoutSheet: View {
     let onDismiss: () -> Void
 
     @State private var localBranchName = ""
+    @State private var allowOverwrite = false
     @State private var localChangesAction: DealWithLocalChanges = .stashAndReapply
     @State private var isRunning = false
     @State private var errorMessage: String?
 
     private var defaultLocalName: String {
         branch.remoteAndBranch?.branch ?? branch.name
+    }
+
+    private var targetLocal: String {
+        localBranchName.trimmingCharacters(in: .whitespaces)
+    }
+
+    private var isNameTaken: Bool {
+        branch.isRemote && model.branches.contains { $0.isLocal && $0.name == targetLocal }
+    }
+
+    private var message: String? {
+        isNameTaken && !allowOverwrite ? "A local branch named \"\(targetLocal)\" already exists." : errorMessage
     }
 
     var body: some View {
@@ -29,6 +42,12 @@ struct CheckoutSheet: View {
                     }
                     TextField("Local Branch", text: $localBranchName)
                         .disabled(isRunning)
+                        // The choice was about the old name.
+                        .onChange(of: targetLocal) { _, _ in allowOverwrite = false }
+                    if isNameTaken {
+                        Toggle("Overwrite existing branch", isOn: $allowOverwrite)
+                            .disabled(isRunning)
+                    }
                 } else {
                     LabeledContent("Branch") {
                         Text(branch.name)
@@ -50,11 +69,11 @@ struct CheckoutSheet: View {
             .fitsContent()
             .gridProbe("checkoutForm", area: "checkoutSheet")
 
-            if let errorMessage {
+            if let message {
                 HStack(alignment: .top, spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
+                    Text(message)
                         .font(.caption)
                         .foregroundStyle(SemanticColor.error)
                         .textSelection(.enabled)
@@ -74,7 +93,7 @@ struct CheckoutSheet: View {
                 }
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(isRunning || (branch.isRemote && localBranchName.trimmingCharacters(in: .whitespaces).isEmpty))
+                .disabled(isRunning || (branch.isRemote && targetLocal.isEmpty) || (isNameTaken && !allowOverwrite))
             }
             .gridProbe("checkoutActions", area: "checkoutSheet")
         }
@@ -95,10 +114,15 @@ struct CheckoutSheet: View {
         errorMessage = nil
 
         let action = model.localChanges.isEmpty ? DealWithLocalChanges.doNothing : localChangesAction
-        let targetLocal = localBranchName.trimmingCharacters(in: .whitespaces)
+        let targetLocal = targetLocal
+        let overwrite = isNameTaken && allowOverwrite
 
         Task {
-            guard await model.confirmLeavingCommits(for: branch.ref) else {
+            var confirmed = await model.confirmLeavingCommits(for: branch.ref)
+            if confirmed, overwrite {
+                confirmed = await model.confirmOverwriting(branch: targetLocal, with: branch.ref)
+            }
+            guard confirmed else {
                 isRunning = false
                 return
             }
@@ -109,6 +133,7 @@ struct CheckoutSheet: View {
                             localName: targetLocal,
                             remoteBranch: branch,
                             localChangesAction: action,
+                            allowOverwrite: overwrite,
                             in: url
                         )
                     } else {

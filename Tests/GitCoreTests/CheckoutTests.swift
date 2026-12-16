@@ -415,3 +415,51 @@ import Testing
     _ = try await Git.run(["tag", "keep"], in: repo)
     #expect(try await UnreachableCommits.count(leavingFor: "refs/heads/main", in: repo) == 0)
 }
+
+@Test func overwritingALocalBranchCountsWhatOnlyItHolds() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-overwrite-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    _ = try await Git.run(["init", "--bare", "-b", "main", "remote.git"], in: root)
+    _ = try await Git.run(["clone", "remote.git", "repo"], in: root)
+    let repo = root.appendingPathComponent("repo")
+    for (key, value) in [("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")] {
+        try await GitConfig.set(key, value, scope: .local, in: repo)
+    }
+    func commit(_ message: String) async throws {
+        _ = try await Git.run(["commit", "--allow-empty", "-m", message], in: repo)
+    }
+    _ = try await Git.run(["checkout", "-B", "fix/login"], in: repo)
+    try await commit("pushed")
+    _ = try await Git.run(["push", "origin", "fix/login"], in: repo)
+    let remote = Branch(ref: "refs/remotes/origin/fix/login", name: "origin/fix/login", isRemote: true, isCurrent: false)
+    func lost() async throws -> Int {
+        try await UnreachableCommits.count(overwriting: "fix/login", with: remote.ref, in: repo)
+    }
+    #expect(try await lost() == 0)
+
+    try await commit("tagged")
+    _ = try await Git.run(["tag", "v1"], in: repo)
+    try await commit("on another branch")
+    // A name that starts the same must not be left out with it.
+    _ = try await Git.run(["branch", "fix/login-2"], in: repo)
+    #expect(try await lost() == 0)
+    try await commit("only here 1")
+    try await commit("only here 2")
+    #expect(try await lost() == 2)
+
+    // Refused unless asked for.
+    await #expect(throws: GitError.self) {
+        try await CheckoutCommand.checkoutRemoteBranch(localName: "fix/login", remoteBranch: remote, in: repo)
+    }
+    #expect(try await lost() == 2)
+
+    // Also while it is the current branch, and with changes that come along.
+    try Data("draft\n".utf8).write(to: repo.appendingPathComponent("draft.txt"))
+    try await CheckoutCommand.checkoutRemoteBranch(
+        localName: "fix/login", remoteBranch: remote, localChangesAction: .stashAndReapply, allowOverwrite: true, in: repo
+    )
+    #expect(try await Git.run(["log", "--format=%s", "fix/login"], in: repo) == "pushed\n")
+    #expect(try await Git.run(["rev-parse", "--abbrev-ref", "HEAD@{upstream}"], in: repo) == "origin/fix/login\n")
+    #expect(FileManager.default.fileExists(atPath: repo.appendingPathComponent("draft.txt").path))
+}

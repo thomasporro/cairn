@@ -965,8 +965,8 @@ UX:
 - Surface: checkbox in the existing sheet, shown only when the name is taken; alert for losing commits (rare action that destroys data)
 - States: "A local branch named "x" already exists." until the checkbox is on
 - Words: "Overwrite existing branch", "Overwrite “x” and Lose 2 Commits?", "Overwrite Branch", "Cancel"
-- Access: Return does not confirm the alert by accident: Cancel is the default button
-Status: todo
+- Access: Return does nothing in the alert, so commits are never lost by accident; Escape cancels
+Status: done
 
 ## SourceGit Parity Follow-ups
 
