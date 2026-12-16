@@ -19,7 +19,7 @@ struct StashSheet: View {
     }
 
     private var validationError: String? {
-        if !hasSelectedFiles && onlyStaged && model.staged.isEmpty {
+        if !hasSelectedFiles && onlyStaged && !model.localChanges.contains(where: \.isStaged) {
             return "There are no staged changes to stash."
         }
         if !hasSelectedFiles && model.localChanges.isEmpty {

@@ -57,10 +57,11 @@ public enum PatchArchiveCommand {
         _ = try await Git.run(formatPatchArgs(commit: commit, saveTo: saveTo), in: repo)
     }
 
-    public static func saveLocalChangeDiffArgs(path: String, isStaged: Bool, isUntracked: Bool) -> [String] {
+    public static func saveLocalChangeDiffArgs(path: String, isStaged: Bool, isUntracked: Bool, amendParent: String? = nil) -> [String] {
         var args = ["diff", "--no-color", "--no-ext-diff", "--ignore-cr-at-eol", "--unified=4"]
         if isStaged {
             args.append("--cached")
+            if let amendParent { args.append(amendParent) }
             args.append("--")
             args.append(path)
         } else if isUntracked {
@@ -81,7 +82,9 @@ public enum PatchArchiveCommand {
         var combined = Data()
         for change in changes {
             let isUntracked = !isStaged && change.workTree == .untracked
-            let args = saveLocalChangeDiffArgs(path: change.path, isStaged: isStaged, isUntracked: isUntracked)
+            let args = saveLocalChangeDiffArgs(
+                path: change.path, isStaged: isStaged, isUntracked: isUntracked, amendParent: change.amendParent
+            )
             let result = try await Git.runCapture([Staging.literal] + args, in: repo)
             // `git diff --no-index` returns exit code 1 when files differ, which is expected.
             if result.exitCode != 0 && !(isUntracked && result.exitCode == 1) {

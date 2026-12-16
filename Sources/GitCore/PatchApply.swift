@@ -130,14 +130,17 @@ public enum PatchGenerator {
 
         guard !hunkOutputs.isEmpty else { return nil }
 
+        let isDeletedFile = revert && diff.newMode == 0 && diff.oldMode != 0
         var patch = "diff --git \"a/\(path)\" \"b/\(path)\"\n"
         if diff.oldMode == 0 && diff.newMode != 0 && !revert {
             patch += "new file mode \(diff.newMode)\n"
             patch += "--- /dev/null\n"
         } else {
+            // The new side has no file to patch: git must create it again.
+            if isDeletedFile { patch += "deleted file mode \(diff.oldMode)\n" }
             patch += "--- a/\(path)\n"
         }
-        patch += "+++ b/\(path)\n"
+        patch += isDeletedFile ? "+++ /dev/null\n" : "+++ b/\(path)\n"
         return hunkOutputs.reduce(into: Data(patch.utf8)) { $0.append($1) }
     }
 
@@ -180,6 +183,25 @@ public enum ApplyCommand {
         }
         result.append(patchPath)
         return result
+    }
+
+    /// Stages, unstages or discards the selected lines of `change`.
+    public static func apply(
+        lines: Set<Int>,
+        of change: LocalChange,
+        diff: TextDiff,
+        mode: PatchApplyMode,
+        in repo: URL
+    ) async throws {
+        // Without its last added line the file is gone, not empty.
+        if mode == .unstage, change.index == .added,
+           PatchGenerator.hunks(in: diff).allSatisfy({ $0.changedLineIndices.isSubset(of: lines) }) {
+            return try await Staging.unstage([change], in: repo)
+        }
+        guard let patch = PatchGenerator.generate(
+            path: change.path, diff: diff, selectedLineIndices: lines, revert: mode.isReverse
+        ) else { return }
+        try await apply(patch: patch, mode: mode, in: repo)
     }
 
     public static func apply(patch: Data, mode: PatchApplyMode, in repo: URL) async throws {

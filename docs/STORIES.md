@@ -873,7 +873,7 @@ UX:
 - States: "No commits to amend." when there is no commit; nothing left in Staged commits an empty commit, as before
 - Words: tooltip "Replace the last commit. Staged shows everything it will contain."
 - Access: no new control; the checkbox keeps its place in the focus order
-Status: todo
+Status: done
 
 ### S-066 Turn commit signing off for one repository
 As the user, I stop signing commits in one repository while my global git setting signs them everywhere else.

@@ -22,7 +22,7 @@ public enum ImageDiff {
         switch target {
         case .local(let change, let isStaged):
             if isStaged {
-                return (change.index == .added ? .none : .blob("HEAD:\(oldPath)"),
+                return (change.index == .added ? .none : .blob("\(change.amendParent ?? "HEAD"):\(oldPath)"),
                         change.index == .deleted ? .none : .blob(":\(change.path)"))
             }
             let isNew = change.workTree == .untracked || change.workTree == .added

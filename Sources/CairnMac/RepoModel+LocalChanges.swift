@@ -161,14 +161,23 @@ extension RepoModel {
         if enabled {
             do {
                 commitMessage = try await CommitCommand.loadFullMessage(in: url)
+                amendedMessage = commitMessage
                 commitValidationError = nil
+                await loadLocalChanges()
             } catch {
                 useAmend = false
                 localChangesError = "No commits to amend."
             }
         } else {
             commitMessage = ""
+            applyLocalChanges(localChanges)
         }
+    }
+
+    /// HEAD moved while amending. Keeps a message the user edited.
+    func stopAmending() {
+        useAmend = false
+        if commitMessage == amendedMessage { commitMessage = "" }
     }
 
     func requestCommit() async {

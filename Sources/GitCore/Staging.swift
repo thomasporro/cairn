@@ -14,8 +14,9 @@ public enum Staging {
         [literal, "add", "--force", "--verbose"] + pathspecFlags(pathspecFile)
     }
 
-    public static func unstageArgs(pathspecFile: String) -> [String] {
-        [literal, "restore", "--staged"] + pathspecFlags(pathspecFile)
+    /// `source` is the commit the index goes back to; nil is HEAD.
+    public static func unstageArgs(pathspecFile: String, source: String? = nil) -> [String] {
+        [literal, "restore", "--staged"] + (source.map { ["--source=\($0)"] } ?? []) + pathspecFlags(pathspecFile)
     }
 
     public static func stage(_ changes: [LocalChange], in repo: URL) async throws {
@@ -35,8 +36,10 @@ public enum Staging {
             }
         }
         guard !paths.isEmpty else { return }
+        // While amending, every staged file carries the same parent.
+        let source = changes.first?.amendParent
         try await withPathspecFile(paths: paths) { pathspecFile in
-            let output = try await Git.runCapture(unstageArgs(pathspecFile: pathspecFile), in: repo)
+            let output = try await Git.runCapture(unstageArgs(pathspecFile: pathspecFile, source: source), in: repo)
             if output.exitCode == 0 { return }
             if output.stderr.localizedCaseInsensitiveContains("could not resolve HEAD") {
                 _ = try await Git.run([literal, "rm", "--cached", "--force"] + pathspecFlags(pathspecFile), in: repo)
