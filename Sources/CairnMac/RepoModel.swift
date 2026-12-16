@@ -183,7 +183,6 @@ final class RepoModel {
     var focusStashesFilterToken = 0
     var focusSidebarFilterToken = 0
     var commitFilesFilter = ""
-    var focusCommitFilesFilterToken = 0
 
     var isFindingInDiff = false {
         didSet {
@@ -891,10 +890,6 @@ final class RepoModel {
             return "Invalid regular expression"
         }
         return "Unable to search commits"
-    }
-
-    func abortMerge() async {
-        await abortInProgress()
     }
 
     func continueInProgress() async {

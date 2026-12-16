@@ -298,12 +298,6 @@ final class LauncherModel {
         save()
     }
 
-    /// "Show Welcome Page": the active tab goes back to the welcome page.
-    func showWelcome() {
-        active.closeRepository()
-        save()
-    }
-
     func select(_ index: Int) {
         guard pages.indices.contains(index), index != activeIndex else { return }
         activeIndex = index

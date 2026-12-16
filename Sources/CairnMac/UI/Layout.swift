@@ -73,7 +73,6 @@ enum Layout {
     static let toastCloseButtonSize: CGFloat = 24
     static let sheetWidth: CGFloat = 480
     static let wideSheetWidth: CGFloat = 640
-    static let settingsWidth: CGFloat = 520
     static let settingsWindowWidth: CGFloat = 720
     static let settingsWindowHeight: CGFloat = 520
     static let settingsSidebarWidth: CGFloat = 200
@@ -89,11 +88,7 @@ enum Layout {
     static let avatarSize: CGFloat = 16
     static let graphMinWidth: CGFloat = 24
     static let graphMaxWidth: CGFloat = 220
-    static let subjectColumnMin: CGFloat = 180
-    static let subjectColumnIdeal: CGFloat = 240
-    static let authorColumnMin: CGFloat = 112
     static let authorColumnIdeal: CGFloat = 148
-    static let dateColumnMin: CGFloat = 112
     static let dateColumnIdeal: CGFloat = 132
     static let shaColumnWidth: CGFloat = 80
 
