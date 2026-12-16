@@ -33,81 +33,89 @@ struct StashSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text(hasSelectedFiles ? "Stash Selected Files" : "Stash Changes")
-                .font(.headline)
-                .gridProbe("stashTitle", area: "stashSheet")
-
-            Form {
+        SheetShell(
+            title: hasSelectedFiles ? "Stash Selected Files" : "Stash Changes",
+            subtitle: "Temporarily shelve uncommitted work for later",
+            symbol: "tray.and.arrow.down.fill",
+            gridArea: "stashSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Stash") {
                 if let selectedChanges, !selectedChanges.isEmpty {
-                    LabeledContent("Files") {
+                    SheetRow("Files") {
                         Text("\(selectedChanges.count) \(selectedChanges.count == 1 ? "file" : "files") selected")
                             .foregroundStyle(.secondary)
                     }
+                    SheetRowDivider()
                 }
 
-                Picker("After Stashing", selection: $afterMode) {
-                    ForEach(StashAfterMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
+                SheetRow("After Stashing") {
+                    Picker("After Stashing", selection: $afterMode) {
+                        ForEach(StashAfterMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
                     }
-                }
-                .disabled(isRunning)
-
-                TextField("Message", text: $message, prompt: Text("Optional stash description"))
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
                     .disabled(isRunning)
+                }
 
-                if !hasSelectedFiles {
-                    Toggle("Only staged changes", isOn: $onlyStaged)
+                SheetRowDivider()
+
+                SheetRow("Message") {
+                    TextField("Message", text: $message, prompt: Text("Optional stash description"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 240)
                         .disabled(isRunning)
-                        .help("Stash only changes currently in the index (--staged)")
+                }
+            }
+
+            if !hasSelectedFiles {
+                SheetSection("Options") {
+                    SheetToggleRow(
+                        "Only staged changes",
+                        subtitle: "Stash only changes currently in the index (--staged)",
+                        isOn: $onlyStaged,
+                        disabled: isRunning
+                    )
 
                     if !onlyStaged {
-                        Toggle("Include untracked files", isOn: $includeUntracked)
-                            .disabled(isRunning)
-                            .help("Include untracked files in the stash (--include-untracked)")
+                        SheetRowDivider()
+                        SheetToggleRow(
+                            "Include untracked files",
+                            subtitle: "Also save new untracked files (--include-untracked)",
+                            isOn: $includeUntracked,
+                            disabled: isRunning
+                        )
                     }
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("stashForm", area: "stashSheet")
 
             if let msg = validationError ?? errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("stashError", area: "stashSheet")
+                SheetBanner(kind: .error, message: msg)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Stash") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSubmit)
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
             }
-            .gridProbe("stashActions", area: "stashSheet")
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Stash") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("stashSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {
@@ -155,70 +163,67 @@ struct ApplyStashSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Apply Stash")
-                .font(.headline)
-                .gridProbe("applyStashTitle", area: "applyStashSheet")
-
-            Form {
-                LabeledContent("Stash") {
-                    VStack(alignment: .trailing, spacing: Space.xs) {
-                        Text(stash.subject.isEmpty ? stash.name : stash.subject)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Text(stash.name)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
+        SheetShell(
+            title: "Apply Stash",
+            subtitle: "Reapply saved changes to your working tree",
+            symbol: "tray.and.arrow.up.fill",
+            gridArea: "applyStashSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Stash") {
+                SheetRow("Message") {
+                    Text(stash.subject.isEmpty ? stash.name : stash.subject)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
 
-                Toggle("Restore index", isOn: $restoreIndex)
-                    .disabled(isRunning)
-                    .help("Restore previously staged changes to the index (--index)")
+                SheetRowDivider()
 
-                Toggle("Drop after applying", isOn: $dropAfterApply)
-                    .disabled(isRunning)
+                SheetRow("Reference") {
+                    RefBadgeView(name: stash.name, kind: .stash)
+                }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("applyStashForm", area: "applyStashSheet")
+
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Restore index",
+                    subtitle: "Restore previously staged changes to the index (--index)",
+                    isOn: $restoreIndex,
+                    disabled: isRunning
+                )
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Drop after applying",
+                    isOn: $dropAfterApply,
+                    disabled: isRunning
+                )
+            }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("applyStashError", area: "applyStashSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Apply") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning)
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
             }
-            .gridProbe("applyStashActions", area: "applyStashSheet")
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Apply") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("applyStashSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {
@@ -256,62 +261,47 @@ struct DropStashSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Drop Stash")
-                .font(.headline)
-                .gridProbe("dropStashTitle", area: "dropStashSheet")
-
-            Form {
-                LabeledContent("Stash") {
+        SheetShell(
+            title: "Drop Stash",
+            subtitle: "Dropping this stash permanently removes it.",
+            symbol: "trash.fill",
+            tone: .destructive,
+            gridArea: "dropStashSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Stash") {
+                SheetRow("Message") {
                     Text(stash.subject.isEmpty ? stash.name : stash.subject)
                         .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
                 }
-                LabeledContent("Reference") {
-                    Text(stash.name)
-                        .font(.callout.monospaced())
-                        .foregroundStyle(.secondary)
+
+                SheetRowDivider()
+
+                SheetRow("Reference") {
+                    RefBadgeView(name: stash.name, kind: .stash)
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("dropStashForm", area: "dropStashSheet")
-
-            Text("Dropping this stash permanently removes it. You can't undo this action.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Drop", role: .destructive) {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .tint(SemanticColor.error)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("dropStashActions", area: "dropStashSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Drop", role: .destructive) {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.red)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("dropStashSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {
@@ -343,51 +333,33 @@ struct ClearStashesSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            HStack(alignment: .top, spacing: Space.md) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.title2)
-                    .foregroundStyle(SemanticColor.warning)
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Text("Clear All Stashes?")
-                        .font(.headline)
-                    Text("This permanently deletes all \(model.stashes.count) stashes in this repository. You can't undo this action.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .gridProbe("clearStashesHeader", area: "clearStashesSheet")
-
+        SheetShell(
+            title: "Clear All Stashes?",
+            subtitle: "Permanently deletes all \(model.stashes.count) stashes. This can’t be undone.",
+            symbol: "trash.fill",
+            tone: .destructive,
+            gridArea: "clearStashesSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Clear All", role: .destructive) {
-                    submit()
-                }
-                .disabled(isRunning)
-
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("clearStashesActions", area: "clearStashesSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Clear All", role: .destructive) {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.red)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("clearStashesSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {

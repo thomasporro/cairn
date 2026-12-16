@@ -20,66 +20,57 @@ struct AddToIgnoreSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Add to .gitignore")
-                .font(.headline)
-                .gridProbe("ignoreTitle", area: "addToIgnoreSheet")
-
-            Form {
-                Picker("Ignore File", selection: $selectedTargetID) {
-                    ForEach(targets) { target in
-                        Text(target.displayName).tag(target.id)
+        SheetShell(
+            title: "Add to .gitignore",
+            subtitle: "Exclude matching files from Git tracking",
+            symbol: "eye.slash.fill",
+            gridArea: "addToIgnoreSheet",
+            onCancel: onDismiss
+        ) {
+            SheetSection("Rule") {
+                SheetRow("Ignore File", caption: selectedTarget?.isLocalOnly == true ? "Stored in .git/info/exclude for this clone only." : nil) {
+                    Picker("Ignore File", selection: $selectedTargetID) {
+                        ForEach(targets) { target in
+                            Text(target.displayName).tag(target.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .onChange(of: selectedTargetID) { _, newID in
+                        if let target = targets.first(where: { $0.id == newID }) {
+                            pattern = target.pattern
+                        }
                     }
                 }
-                .onChange(of: selectedTargetID) { _, newID in
-                    if let target = targets.first(where: { $0.id == newID }) {
-                        pattern = target.pattern
-                    }
-                }
 
-                TextField("Pattern", text: $pattern)
-                    .font(.system(.body, design: .monospaced))
+                SheetRowDivider()
 
-                if selectedTarget?.isLocalOnly == true {
-                    Text("Stored in .git/info/exclude for this clone only; not committed.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                SheetRow("Pattern") {
+                    TextField("Pattern", text: $pattern)
+                        .labelsHidden()
+                        .font(.system(.body, design: .monospaced))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("ignoreForm", area: "addToIgnoreSheet")
 
             if let errorMessage {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.errorFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                SheetBanner(kind: .error, message: errorMessage)
             }
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) { onDismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
 
-            HStack {
-                Spacer()
-                Button("Cancel") { onDismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Add") {
-                    Task { await submit() }
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(trimmedPattern.isEmpty || selectedTarget == nil)
+            Button("Add") {
+                Task { await submit() }
             }
-            .gridProbe("ignoreActions", area: "addToIgnoreSheet")
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(trimmedPattern.isEmpty || selectedTarget == nil)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
-        .gridArea("addToIgnoreSheet", inset: Space.margin)
         .onAppear {
             if let repo = model.url {
                 targets = GitIgnoreHelper.supportedTargets(repo: repo, pattern: initialPattern)
@@ -116,18 +107,19 @@ struct AssumeUnchangedSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            HStack {
-                Text("Assume-Unchanged Files")
-                    .font(.headline)
-                Spacer()
-                Text("\(files.count)")
-                    .font(.caption.monospacedDigit())
-                    .padding(.horizontal, Space.sm)
-                    .padding(.vertical, 2)
-                    .background(Surface.countFill, in: Capsule())
-            }
-
+        SheetShell(
+            title: "Assume-Unchanged Files",
+            subtitle: "Tracked files temporarily ignored by Git status",
+            symbol: "eye.slash.circle.fill",
+            gridArea: "assumeUnchangedSheet",
+            onCancel: onDismiss
+        ) {
+            Text("\(files.count)")
+                .font(.caption.monospacedDigit().weight(.medium))
+                .padding(.horizontal, Space.sm)
+                .padding(.vertical, 2)
+                .background(Surface.countFill, in: Capsule())
+        } content: {
             if isLoading {
                 ProgressView("Loading…")
                     .frame(maxWidth: .infinity, minHeight: 160)
@@ -139,42 +131,44 @@ struct AssumeUnchangedSheet: View {
                 )
                 .frame(maxWidth: .infinity, minHeight: 160)
             } else {
-                List(files, id: \.self) { path in
-                    HStack(spacing: Space.sm) {
-                        Text(path)
-                            .font(.system(.callout, design: .monospaced))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .help(path)
-                        Spacer()
-                        Button("Track Again") {
-                            Task { await remove(path) }
+                SheetSection {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(files.enumerated()), id: \.element) { index, path in
+                                if index > 0 {
+                                    SheetRowDivider()
+                                }
+                                HStack(spacing: Space.sm) {
+                                    Text(path)
+                                        .font(.system(.callout, design: .monospaced))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                        .help(path)
+                                    Spacer()
+                                    Button("Track Again") {
+                                        Task { await remove(path) }
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .controlSize(.small)
+                                }
+                                .padding(.horizontal, Space.md)
+                                .padding(.vertical, Space.sm)
+                            }
                         }
-                        .buttonStyle(.borderless)
-                        .controlSize(.small)
                     }
+                    .frame(minHeight: 160, maxHeight: 280)
                 }
-                .listStyle(.inset)
-                .frame(minHeight: 160, maxHeight: 280)
-                .overlay(RoundedRectangle(cornerRadius: Radius.xs).stroke(Surface.hairline, lineWidth: 1))
             }
 
             if let errorMessage {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(SemanticColor.error)
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack {
-                Spacer()
-                Button("Done") { onDismiss() }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.cancelAction)
-            }
+        } footer: {
+            Spacer()
+            Button("Done") { onDismiss() }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.cancelAction)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
         .task { await load() }
     }
 

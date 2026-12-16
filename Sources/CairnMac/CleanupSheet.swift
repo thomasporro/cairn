@@ -17,84 +17,55 @@ struct CleanupSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Cleanup Repository")
-                .font(.headline)
-                .gridProbe("cleanupTitle", area: "cleanupSheet")
-
-            VStack(alignment: .leading, spacing: Space.sm) {
-                Text("Pack objects and prune unreachable data in “\(repoName)”.")
-                    .fixedSize(horizontal: false, vertical: true)
+        SheetShell(
+            title: "Cleanup Repository",
+            subtitle: "Pack objects and prune unreachable data in “\(repoName)”",
+            symbol: "sparkles.rectangle.stack.fill",
+            gridArea: "cleanupSheet",
+            onCancel: cancel
+        ) {
+            SheetSection("Command") {
                 Text("git gc --prune=now")
                     .font(.callout.monospaced())
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, Space.sm)
-                    .padding(.vertical, Space.xs)
-                    .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.xs).strokeBorder(Surface.hairline, lineWidth: 1))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Space.md)
             }
-            .gridProbe("cleanupMessage", area: "cleanupSheet")
 
             if isRunning {
-                HStack(spacing: Space.sm) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(lastOutput.isEmpty ? "Cleaning up repository…" : lastOutput)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .gridProbe("cleanupProgress", area: "cleanupSheet")
+                SheetProgressStrip(text: lastOutput.isEmpty ? "Cleaning up repository…" : lastOutput)
             }
 
             if isCompleted {
-                Label("Repository cleanup completed.", systemImage: "checkmark.circle.fill")
-                    .font(.callout)
-                    .foregroundStyle(SemanticColor.added)
-                    .gridProbe("cleanupCompleted", area: "cleanupSheet")
+                SheetBanner(kind: .info, message: "Repository cleanup completed.")
             }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("cleanupError", area: "cleanupSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                if isCompleted {
-                    Button("Done") {
-                        onDismiss()
-                    }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                } else {
-                    Button("Cancel", role: .cancel) {
-                        cancel()
-                    }
-                    .keyboardShortcut(.cancelAction)
-
-                    Button("Clean Up") {
-                        startCleanup()
-                    }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isRunning || model.url == nil)
+        } footer: {
+            Spacer()
+            if isCompleted {
+                Button("Done") {
+                    onDismiss()
                 }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+            } else {
+                Button("Cancel", role: .cancel) {
+                    cancel()
+                }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+
+                Button("Clean Up") {
+                    startCleanup()
+                }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isRunning || model.url == nil)
             }
-            .gridProbe("cleanupActions", area: "cleanupSheet")
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("cleanupSheet", inset: Space.margin)
-        .noInitialFocus()
         .onDisappear {
             runningTask?.cancel()
         }

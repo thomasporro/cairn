@@ -17,6 +17,34 @@ enum Surface {
         alpha: 0.16, darkAlpha: 0.22, highContrastAlpha: 0.48
     )
 
+    /// Subtle inset card fill inside modal sheets.
+    static let sheetSectionFill = Color(
+        light: 0x000000, dark: 0xFFFFFF,
+        highContrastLight: 0x000000, highContrastDark: 0xFFFFFF,
+        alpha: 0.03, darkAlpha: 0.045, highContrastAlpha: 0.07
+    )
+
+    /// Crisp 1 pt border framing inset cards inside modal sheets.
+    static let sheetSectionBorder = Color(
+        light: 0x000000, dark: 0xFFFFFF,
+        highContrastLight: 0x000000, highContrastDark: 0xFFFFFF,
+        alpha: 0.09, darkAlpha: 0.11, highContrastAlpha: 0.30
+    )
+
+    /// Soft 1 pt separator between rows or sections inside modal sheets.
+    static let sheetDivider = Color(
+        light: 0x000000, dark: 0xFFFFFF,
+        highContrastLight: 0x000000, highContrastDark: 0xFFFFFF,
+        alpha: 0.07, darkAlpha: 0.09, highContrastAlpha: 0.24
+    )
+
+    /// Whisper-subtle wash anchoring the bottom action bar of modal sheets.
+    static let sheetFooterFill = Color(
+        light: 0x000000, dark: 0xFFFFFF,
+        highContrastLight: 0x000000, highContrastDark: 0xFFFFFF,
+        alpha: 0.025, darkAlpha: 0.03, highContrastAlpha: 0.06
+    )
+
     /// Neutral translucent capsule fill (counts in sidebar, badges).
     static let countFill = Color(
         light: 0x000000, dark: 0xFFFFFF,

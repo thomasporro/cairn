@@ -32,75 +32,71 @@ struct SetUpstreamSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Set Upstream")
-                .font(.headline)
-                .gridProbe("setUpstreamTitle", area: "setUpstreamSheet")
-
-            Form {
-                LabeledContent("Local Branch") {
-                    Label(localBranch.name, systemImage: "arrow.triangle.branch")
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+        SheetShell(
+            title: "Set Upstream",
+            subtitle: "Choose the remote branch tracked by this local branch",
+            symbol: "link.circle.fill",
+            gridArea: "setUpstreamSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Tracking") {
+                SheetRow("Local Branch") {
+                    RefBadgeView(name: localBranch.name, kind: localBranch.isCurrent ? .head : .localBranch)
                 }
 
+                SheetRowDivider()
+
                 if remoteBranches.isEmpty {
-                    LabeledContent("Upstream") {
+                    SheetRow("Upstream") {
                         Text("No remote branches available")
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Picker("Upstream", selection: $selectedRemoteRef) {
-                        ForEach(remoteBranches) { branch in
-                            Text(branch.name).tag(branch.ref)
+                    SheetRow("Upstream") {
+                        Picker("Upstream", selection: $selectedRemoteRef) {
+                            ForEach(remoteBranches) { branch in
+                                Text(branch.name).tag(branch.ref)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        .disabled(isRunning || unsetUpstream)
                     }
-                    .disabled(isRunning || unsetUpstream)
                 }
 
-                Toggle("Unset upstream", isOn: $unsetUpstream)
-                    .disabled(isRunning || localBranch.upstream.isEmpty)
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Unset upstream",
+                    isOn: $unsetUpstream,
+                    disabled: isRunning || localBranch.upstream.isEmpty
+                )
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("setUpstreamForm", area: "setUpstreamSheet")
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("setUpstreamError", area: "setUpstreamSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Save") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSubmit)
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
             }
-            .gridProbe("setUpstreamActions", area: "setUpstreamSheet")
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Save") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("setUpstreamSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             if !localBranch.upstream.isEmpty,
                let existing = remoteBranches.first(where: { $0.ref == localBranch.upstream })

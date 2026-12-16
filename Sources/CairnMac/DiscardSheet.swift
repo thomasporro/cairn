@@ -14,64 +14,90 @@ struct DiscardSheet: View {
             : "Discard Changes to \(changes.count) Files?"
     }
 
+    private var sectionTitle: String {
+        changes.count == 1 ? "Affected File" : "Affected Files (\(changes.count))"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            HStack(spacing: Space.md) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.title2)
-                    .foregroundStyle(SemanticColor.warning)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.headline)
-                    Text("You can't undo this action.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+        SheetShell(
+            title: title,
+            subtitle: "Uncommitted changes will be permanently lost.",
+            symbol: "trash.fill",
+            tone: .destructive,
+            gridArea: "discardSheet",
+            onCancel: onCancel
+        ) {
+            SheetSection(sectionTitle) {
+                VStack(alignment: .leading, spacing: 0) {
+                    let listed = Array(changes.prefix(Self.maxListedFiles))
+                    ForEach(Array(listed.enumerated()), id: \.element.id) { index, change in
+                        if index > 0 {
+                            SheetRowDivider()
+                        }
+                        discardFileRow(change)
+                    }
+                    if changes.count > Self.maxListedFiles {
+                        SheetRowDivider()
+                        Text("and \(changes.count - Self.maxListedFiles) more files")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, Space.md)
+                            .padding(.vertical, Space.sm)
+                    }
                 }
             }
-            .gridProbe("discardHeader", area: "discardSheet")
+        } footer: {
+            Spacer()
 
-            VStack(alignment: .leading, spacing: Space.xs) {
-                ForEach(changes.prefix(Self.maxListedFiles)) { change in
-                    Text(change.path)
-                        .font(.system(.caption, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(change.path)
-                }
-                if changes.count > Self.maxListedFiles {
-                    Text("and \(changes.count - Self.maxListedFiles) more")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 2)
-                }
+            Button("Cancel", role: .cancel) {
+                onCancel()
             }
-            .padding(Space.md)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
-                    .strokeBorder(Surface.hairline, lineWidth: 1)
-            )
-            .gridProbe("discardList", area: "discardSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
 
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Discard", role: .destructive) {
-                    onDiscard()
-                }
-                Button("Cancel", role: .cancel) {
-                    onCancel()
-                }
-                .keyboardShortcut(.defaultAction)
+            Button("Discard Changes", role: .destructive) {
+                onDiscard()
             }
-            .gridProbe("discardActions", area: "discardSheet")
+            .buttonStyle(.glassProminent)
+            .tint(.red)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("discardSheet", inset: Space.margin)
-        .noInitialFocus()
-        .onExitCommand {
-            onCancel()
+    }
+
+    private func discardFileRow(_ change: LocalChange) -> some View {
+        let state = change.workTree != .none ? change.workTree : change.index
+        let color = badgeColor(for: state)
+        return HStack(spacing: Space.sm) {
+            Text(state.badge)
+                .font(.caption.monospaced().bold())
+                .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
+                .background(
+                    SemanticColor.badgeFill(for: color),
+                    in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
+                )
+                .foregroundStyle(color)
+
+            Text(change.path)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(change.path)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, Space.sm)
+    }
+
+    private func badgeColor(for state: ChangeState) -> Color {
+        switch state {
+        case .added: SemanticColor.added
+        case .deleted: SemanticColor.deleted
+        case .modified, .typeChanged: SemanticColor.modified
+        case .renamed, .copied: SemanticColor.renamed
+        case .untracked: SemanticColor.untracked
+        case .conflicted: SemanticColor.warning
+        case .none: .secondary
         }
     }
 }

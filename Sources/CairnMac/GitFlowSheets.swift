@@ -24,55 +24,90 @@ struct GitFlowInitSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Initialize Git Flow")
-                .font(.headline)
-                .gridProbe("gitflowTitle", area: "gitFlowSheet")
+        SheetShell(
+            title: "Initialize Git Flow",
+            subtitle: "Configure branch names and prefixes for Git Flow",
+            symbol: "point.3.connected.trianglepath.dotted",
+            gridArea: "gitFlowSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Branches") {
+                SheetRow("Production Branch") {
+                    TextField("Production Branch", text: $production)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 224)
+                        .disabled(isRunning)
+                }
 
-            Form {
-                TextField("Production Branch", text: $production)
-                TextField("Development Branch", text: $develop)
-                TextField("Feature Prefix", text: $feature)
-                TextField("Release Prefix", text: $release)
-                TextField("Hotfix Prefix", text: $hotfix)
-                TextField("Version Tag Prefix", text: $versionTag, prompt: Text("Optional (e.g. v)"))
+                SheetRowDivider()
+
+                SheetRow("Development Branch") {
+                    TextField("Development Branch", text: $develop)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 224)
+                        .disabled(isRunning)
+                }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("gitflowForm", area: "gitFlowSheet")
+
+            SheetSection("Prefixes") {
+                SheetRow("Feature Prefix") {
+                    TextField("Feature Prefix", text: $feature)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 224)
+                        .disabled(isRunning)
+                }
+
+                SheetRowDivider()
+
+                SheetRow("Release Prefix") {
+                    TextField("Release Prefix", text: $release)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 224)
+                        .disabled(isRunning)
+                }
+
+                SheetRowDivider()
+
+                SheetRow("Hotfix Prefix") {
+                    TextField("Hotfix Prefix", text: $hotfix)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 224)
+                        .disabled(isRunning)
+                }
+
+                SheetRowDivider()
+
+                SheetRow("Version Tag Prefix") {
+                    TextField("Version Tag Prefix", text: $versionTag, prompt: Text("Optional (e.g. v)"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 224)
+                        .disabled(isRunning)
+                }
+            }
 
             if let errorMessage {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.errorFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack {
-                if isRunning { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel") { onDismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Initialize") {
-                    Task { await submit() }
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSubmit)
+        } footer: {
+            if isRunning { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel", role: .cancel) { onDismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            Button("Initialize") {
+                Task { await submit() }
             }
-            .gridProbe("gitflowActions", area: "gitFlowSheet")
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
-        .gridArea("gitFlowSheet", inset: Space.margin)
         .onAppear {
             if let current = model.currentBranch?.name, !current.isEmpty {
                 production = current
@@ -123,51 +158,48 @@ struct GitFlowStartSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Start \(type.title)")
-                .font(.headline)
-
-            Form {
-                LabeledContent("Prefix") {
+        SheetShell(
+            title: "Start \(type.title)",
+            subtitle: "Create and switch to a new Git Flow \(type.title.lowercased()) branch",
+            symbol: "play.circle.fill",
+            gridArea: "gitFlowStartSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Branch") {
+                SheetRow("Prefix") {
                     Text(prefix)
                         .font(.system(.callout, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
-                TextField("Name", text: $name, prompt: Text(type == .feature ? "new-feature" : "1.0.0"))
+
+                SheetRowDivider()
+
+                SheetRow("Name") {
+                    TextField("Name", text: $name, prompt: Text(type == .feature ? "new-feature" : "1.0.0"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 240)
+                        .disabled(isRunning)
+                }
             }
-            .formStyle(.grouped)
-            .fitsContent()
 
             if let errorMessage {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.errorFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack {
-                if isRunning { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel") { onDismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Start") {
-                    Task { await submit() }
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(trimmedName.isEmpty || isRunning)
+        } footer: {
+            if isRunning { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel", role: .cancel) { onDismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            Button("Start") {
+                Task { await submit() }
             }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(trimmedName.isEmpty || isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
     }
 
     private func submit() async {
@@ -200,54 +232,61 @@ struct GitFlowFinishSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Finish \(type.title)")
-                .font(.headline)
-
-            Form {
-                LabeledContent("Branch") {
-                    Text(branch.name)
-                        .font(.system(.callout, design: .monospaced))
+        SheetShell(
+            title: "Finish \(type.title)",
+            subtitle: "Merge and clean up this Git Flow branch",
+            symbol: "checkmark.circle.fill",
+            gridArea: "gitFlowFinishSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Branch") {
+                SheetRow("Target") {
+                    RefBadgeView(name: branch.name, kind: branch.isCurrent ? .head : .localBranch)
                 }
-                if type == .feature {
-                    Toggle("Rebase before merging (--rebase)", isOn: $rebaseBeforeMerging)
-                }
-                Toggle("Squash commits (--squash)", isOn: $squash)
-                Toggle("Keep branch after finishing (--keep)", isOn: $keepBranch)
             }
-            .formStyle(.grouped)
-            .fitsContent()
+
+            SheetSection("Options") {
+                if type == .feature {
+                    SheetToggleRow(
+                        "Rebase before merging (--rebase)",
+                        isOn: $rebaseBeforeMerging,
+                        disabled: isRunning
+                    )
+                    SheetRowDivider()
+                }
+
+                SheetToggleRow(
+                    "Squash commits (--squash)",
+                    isOn: $squash,
+                    disabled: isRunning
+                )
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Keep branch after finishing (--keep)",
+                    isOn: $keepBranch,
+                    disabled: isRunning
+                )
+            }
 
             if let errorMessage {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.errorFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack {
-                if isRunning { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel") { onDismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Finish") {
-                    Task { await submit() }
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+        } footer: {
+            if isRunning { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel", role: .cancel) { onDismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
+            Button("Finish") {
+                Task { await submit() }
             }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
     }
 
     private func submit() async {

@@ -80,77 +80,108 @@ struct CreateBranchSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Create Branch")
-                .font(.headline)
-                .gridProbe("createBranchTitle", area: "createBranchSheet")
-
-            Form {
-                LabeledContent("Based On") {
-                    Label(base.label, systemImage: base.iconName)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(base.label)
+        SheetShell(
+            title: "Create Branch",
+            subtitle: "Start a new branch from the selected reference",
+            symbol: "arrow.triangle.branch",
+            gridArea: "createBranchSheet",
+            onCancel: onDismiss
+        ) {
+            SheetSection("Branch") {
+                SheetRow("Based On") {
+                    baseView
                 }
 
-                TextField("Name", text: $name, prompt: Text("feature/my-branch"))
-                    .disabled(isRunning)
+                SheetRowDivider()
 
-                Toggle("Checkout after creating", isOn: $checkoutAfterCreated)
-                    .disabled(isRunning)
+                SheetRow("Name") {
+                    TextField("Name", text: $name, prompt: Text("feature/my-branch"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 240)
+                        .disabled(isRunning)
+                }
+            }
 
-                Toggle("Overwrite existing branch", isOn: $allowOverwrite)
-                    .disabled(isRunning)
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Checkout after creating",
+                    isOn: $checkoutAfterCreated,
+                    disabled: isRunning
+                )
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Overwrite existing branch",
+                    warning: isNameTaken ? "Replaces the existing branch at “\(trimmedName)”." : nil,
+                    isOn: $allowOverwrite,
+                    disabled: isRunning
+                )
 
                 if checkoutAfterCreated && !model.localChanges.isEmpty {
-                    Picker("Local Changes", selection: $localChangesAction) {
-                        Text("Leave Changes").tag(DealWithLocalChanges.doNothing)
-                        Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
-                        Text("Discard").tag(DealWithLocalChanges.discard)
+                    SheetRowDivider()
+                    SheetRow("Local Changes") {
+                        Picker("Local Changes", selection: $localChangesAction) {
+                            Text("Leave Changes").tag(DealWithLocalChanges.doNothing)
+                            Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
+                            Text("Discard").tag(DealWithLocalChanges.discard)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        .disabled(isRunning)
                     }
-                    .pickerStyle(.radioGroup)
-                    .disabled(isRunning)
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("createBranchForm", area: "createBranchSheet")
 
             if let msg = validationError ?? errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("createBranchError", area: "createBranchSheet")
+                SheetBanner(kind: .error, message: msg)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Create") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSubmit)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("createBranchActions", area: "createBranchSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Create") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("createBranchSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             if case .branch(let b) = base, b.isRemote, name.isEmpty {
                 name = b.remoteAndBranch?.branch ?? b.name
             }
+        }
+    }
+
+    @ViewBuilder
+    private var baseView: some View {
+        switch base {
+        case .branch(let branch):
+            RefBadgeView(name: branch.name, kind: branch.isRemote ? .remoteBranch : (branch.isCurrent ? .head : .localBranch))
+        case .tag(let tagName, _):
+            RefBadgeView(name: tagName, kind: .tag)
+        case .commit(let commit):
+            HStack(spacing: Space.sm) {
+                Text(commit.shortSHA)
+                    .font(.system(.callout, design: .monospaced))
+                    .foregroundStyle(Palette.accentText)
+                Text(commit.subject)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(commit.subject)
+            }
+        case .revision(let label, _):
+            Label(label, systemImage: base.iconName)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(label)
         }
     }
 

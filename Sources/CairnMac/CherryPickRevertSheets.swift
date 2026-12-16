@@ -25,88 +25,90 @@ struct CherryPickSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text(commits.count > 1 ? "Cherry-Pick \(commits.count) Commits" : "Cherry-Pick Commit")
-                .font(.headline)
-                .gridProbe("cherryPickTitle", area: "cherryPickSheet")
-
-            Form {
+        SheetShell(
+            title: commits.count > 1 ? "Cherry-Pick \(commits.count) Commits" : "Cherry-Pick Commit",
+            subtitle: "Apply changes from selected commits onto your current branch",
+            symbol: "sparkles",
+            gridArea: "cherryPickSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Target") {
                 if let first = commits.first, commits.count == 1 {
-                    LabeledContent("Commit") {
+                    SheetRow("Commit") {
                         HStack(spacing: Space.xs) {
                             Text(first.shortSHA)
                                 .font(.callout.monospaced())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Palette.accentText)
                             Text(first.subject)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
+                                .help(first.subject)
                         }
                     }
                 } else {
-                    LabeledContent("Commits") {
+                    SheetRow("Commits") {
                         Text("\(commits.count) selected")
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 if let merge = mergeTarget {
-                    Picker("Mainline", selection: $mainline) {
-                        ForEach(Array(merge.parents.enumerated()), id: \.offset) { idx, parentSHA in
-                            Text(parentLabel(for: parentSHA, index: idx + 1)).tag(idx + 1)
+                    SheetRowDivider()
+                    SheetRow("Mainline", caption: "Parent to treat as mainline (-m)") {
+                        Picker("Mainline", selection: $mainline) {
+                            ForEach(Array(merge.parents.enumerated()), id: \.offset) { idx, parentSHA in
+                                Text(parentLabel(for: parentSHA, index: idx + 1)).tag(idx + 1)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: 224)
+                        .disabled(isRunning)
                     }
-                    .disabled(isRunning)
-                    .help("Select which parent to treat as mainline (-m)")
                 }
-
-                Toggle("Append source commit SHA", isOn: $appendSourceToMessage)
-                    .disabled(isRunning)
-                    .help("Append '(cherry picked from commit …)' to the commit message (-x)")
-
-                Toggle("Auto-commit changes", isOn: $autoCommit)
-                    .disabled(isRunning)
-                    .help("Commit automatically unless conflicts occur; turn off to stage changes only (-n)")
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("cherryPickForm", area: "cherryPickSheet")
+
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Append source commit SHA",
+                    subtitle: "Append “(cherry picked from commit …)” to message (-x)",
+                    isOn: $appendSourceToMessage,
+                    disabled: isRunning
+                )
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Auto-commit changes",
+                    subtitle: "Turn off to stage changes without committing (-n)",
+                    isOn: $autoCommit,
+                    disabled: isRunning
+                )
+            }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("cherryPickError", area: "cherryPickSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Cherry-Pick") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning || commits.isEmpty)
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
             }
-            .gridProbe("cherryPickActions", area: "cherryPickSheet")
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Cherry-Pick") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning || commits.isEmpty)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("cherryPickSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {
@@ -168,76 +170,74 @@ struct RevertSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Revert Commit")
-                .font(.headline)
-                .gridProbe("revertTitle", area: "revertSheet")
-
-            Form {
-                LabeledContent("Commit") {
+        SheetShell(
+            title: "Revert Commit",
+            subtitle: "Create a new commit that undoes the selected commit",
+            symbol: "arrow.uturn.backward.circle.fill",
+            gridArea: "revertSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Target") {
+                SheetRow("Commit") {
                     HStack(spacing: Space.xs) {
                         Text(commit.shortSHA)
                             .font(.callout.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.accentText)
                         Text(commit.subject)
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .help(commit.subject)
                     }
                 }
 
                 if isMerge {
-                    Picker("Mainline", selection: $mainline) {
-                        ForEach(Array(commit.parents.enumerated()), id: \.offset) { idx, parentSHA in
-                            Text(parentLabel(for: parentSHA, index: idx + 1)).tag(idx + 1)
+                    SheetRowDivider()
+                    SheetRow("Mainline") {
+                        Picker("Mainline", selection: $mainline) {
+                            ForEach(Array(commit.parents.enumerated()), id: \.offset) { idx, parentSHA in
+                                Text(parentLabel(for: parentSHA, index: idx + 1)).tag(idx + 1)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: 224)
+                        .disabled(isRunning)
                     }
-                    .disabled(isRunning)
                 }
-
-                Toggle("Auto-commit changes", isOn: $autoCommit)
-                    .disabled(isRunning)
-                    .help("Commit the revert automatically; turn off to stage changes only (--no-commit)")
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("revertForm", area: "revertSheet")
+
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Auto-commit changes",
+                    subtitle: "Turn off to stage revert changes without committing (--no-commit)",
+                    isOn: $autoCommit,
+                    disabled: isRunning
+                )
+            }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("revertError", area: "revertSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Revert") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning)
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
             }
-            .gridProbe("revertActions", area: "revertSheet")
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Revert") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("revertSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {

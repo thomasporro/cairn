@@ -18,40 +18,48 @@ struct AddSubmoduleSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Add Submodule")
-                .font(.headline)
-                .gridProbe("title", area: "addSubmoduleSheet")
+        SheetShell(
+            title: "Add Submodule",
+            subtitle: "Embed another Git repository inside a subfolder",
+            symbol: "shippingbox.fill",
+            gridArea: "addSubmoduleSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Submodule") {
+                SheetRow("URL") {
+                    TextField("URL", text: $remoteURL, prompt: Text("https://github.com/org/repo.git"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                        .disabled(isRunning)
+                }
 
-            Form {
-                TextField("URL", text: $remoteURL, prompt: Text("https://github.com/org/repo.git"))
-                TextField("Path", text: $path, prompt: Text(defaultPath.isEmpty ? "vendor/repo" : defaultPath))
+                SheetRowDivider()
+
+                SheetRow("Path") {
+                    TextField("Path", text: $path, prompt: Text(defaultPath.isEmpty ? "vendor/repo" : defaultPath))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                        .disabled(isRunning)
+                }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("form", area: "addSubmoduleSheet")
-            .disabled(isRunning)
 
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(SemanticColor.error)
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel", role: .cancel, action: onDismiss)
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Add Submodule") { Task { await submit() } }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isRunning || !RemoteCommand.isValidURL(remoteURL.trimmingCharacters(in: .whitespaces)) || targetPath.isEmpty)
-            }
-            .gridProbe("actions", area: "addSubmoduleSheet")
+        } footer: {
+            if isRunning { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel", role: .cancel, action: onDismiss)
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            Button("Add Submodule") { Task { await submit() } }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isRunning || !RemoteCommand.isValidURL(remoteURL.trimmingCharacters(in: .whitespaces)) || targetPath.isEmpty)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("addSubmoduleSheet", inset: Space.margin)
     }
 
     private func submit() async {
@@ -79,47 +87,49 @@ struct RemoveSubmoduleSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Remove Submodule")
-                .font(.headline)
-                .gridProbe("title", area: "removeSubmoduleSheet")
-
-            Form {
-                LabeledContent("Path") { Text(submodule.path).lineLimit(1).truncationMode(.middle) }
+        SheetShell(
+            title: "Remove Submodule",
+            subtitle: "Uncommitted work inside the submodule folder will be lost.",
+            symbol: "trash.fill",
+            tone: .destructive,
+            gridArea: "removeSubmoduleSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Submodule") {
+                SheetRow("Path") {
+                    Text(submodule.path)
+                        .font(.callout.monospaced())
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(submodule.path)
+                }
                 if !submodule.url.isEmpty {
-                    LabeledContent("URL") {
-                        Text(submodule.url).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(submodule.url)
+                    SheetRowDivider()
+                    SheetRow("URL") {
+                        Text(submodule.url)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(submodule.url)
                     }
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("form", area: "removeSubmoduleSheet")
-
-            Text("The submodule folder and its entry in .gitmodules are removed and staged. Uncommitted work inside it is lost.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
 
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(SemanticColor.error)
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel, action: onDismiss)
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Remove Submodule", role: .destructive) { Task { await submit() } }
-                    .buttonStyle(.glassProminent)
-                    .tint(SemanticColor.error)
-                    .disabled(isRunning)
-            }
-            .gridProbe("actions", area: "removeSubmoduleSheet")
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel, action: onDismiss)
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            Button("Remove Submodule", role: .destructive) { Task { await submit() } }
+                .buttonStyle(.glassProminent)
+                .tint(.red)
+                .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("removeSubmoduleSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() async {

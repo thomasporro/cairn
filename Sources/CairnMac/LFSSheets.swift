@@ -16,48 +16,49 @@ struct LFSTrackSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Track with Git LFS")
-                .font(.headline)
+        SheetShell(
+            title: "Track with Git LFS",
+            subtitle: "Store large files matching this pattern in Git LFS",
+            symbol: "externaldrive.fill.badge.plus",
+            gridArea: "lfsTrackSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Pattern") {
+                SheetRow("Pattern") {
+                    TextField("Pattern", text: $pattern, prompt: Text("*.psd"))
+                        .labelsHidden()
+                        .font(.system(.body, design: .monospaced))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                        .disabled(isRunning)
+                }
 
-            Form {
-                TextField("Pattern", text: $pattern, prompt: Text("*.psd"))
-                    .font(.system(.body, design: .monospaced))
-                Toggle("Match literal filename (--filename)", isOn: $isFilenameMode)
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Match literal filename (--filename)",
+                    isOn: $isFilenameMode,
+                    disabled: isRunning
+                )
             }
-            .formStyle(.grouped)
-            .fitsContent()
 
             if let errorMessage {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.errorFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack {
-                if isRunning { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel") { onDismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Track") {
-                    Task { await submit() }
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(trimmedPattern.isEmpty || isRunning)
+        } footer: {
+            if isRunning { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel", role: .cancel) { onDismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            Button("Track") {
+                Task { await submit() }
             }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(trimmedPattern.isEmpty || isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
         .onAppear { pattern = initialPattern }
     }
 
@@ -89,16 +90,15 @@ struct LFSLocksSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
+        SheetShell(
+            title: "Git LFS Locks",
+            subtitle: "\(locks.count) active lock\(locks.count == 1 ? "" : "s") on \(selectedRemote.isEmpty ? "remote" : selectedRemote)",
+            symbol: "lock.fill",
+            width: Layout.wideSheetWidth,
+            gridArea: "lfsLocksSheet",
+            onCancel: onDismiss
+        ) {
             HStack(spacing: Space.sm) {
-                Text("Git LFS Locks")
-                    .font(.headline)
-                Text("\(locks.count)")
-                    .font(.caption.monospacedDigit())
-                    .padding(.horizontal, Space.sm)
-                    .padding(.vertical, 2)
-                    .background(Surface.countFill, in: Capsule())
-                Spacer()
                 if !model.remotes.isEmpty {
                     Picker("Remote", selection: $selectedRemote) {
                         ForEach(model.remotes) { remote in
@@ -106,7 +106,8 @@ struct LFSLocksSheet: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 140)
+                    .pickerStyle(.menu)
+                    .fixedSize()
                     .onChange(of: selectedRemote) { _, _ in
                         Task { await loadLocks() }
                     }
@@ -114,88 +115,75 @@ struct LFSLocksSheet: View {
                 Button {
                     Task { await loadLocks() }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
+                    Label("Reload LFS locks", systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.quietIcon)
                 .help("Reload LFS locks")
-                .accessibilityLabel("Reload LFS locks")
             }
-            .gridProbe("lfsLocksHeader", area: "lfsLocksSheet")
-
-            Group {
-                if isLoading {
-                    ProgressView("Loading locks…")
-                        .frame(maxWidth: .infinity, minHeight: 220)
-                } else if locks.isEmpty {
-                    ContentUnavailableView(
-                        "No LFS Locks",
-                        systemImage: "lock.open",
-                        description: Text("Locked LFS files on the selected remote appear here.")
-                    )
+        } content: {
+            if isLoading {
+                ProgressView("Loading locks…")
                     .frame(maxWidth: .infinity, minHeight: 220)
-                } else {
-                    List(locks) { lock in
-                        HStack(spacing: Space.md) {
-                            Image(systemName: "lock.fill")
-                                .foregroundStyle(SemanticColor.warning)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(lock.path)
-                                    .font(.system(.callout, design: .monospaced))
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                    .help(lock.path)
-                                if !lock.ownerName.isEmpty {
-                                    Text("Locked by \(lock.ownerName) · #\(lock.id)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+            } else if locks.isEmpty {
+                ContentUnavailableView(
+                    "No LFS Locks",
+                    systemImage: "lock.open",
+                    description: Text("Locked LFS files on the selected remote appear here.")
+                )
+                .frame(maxWidth: .infinity, minHeight: 220)
+            } else {
+                SheetSection {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(locks.enumerated()), id: \.element.id) { index, lock in
+                                if index > 0 {
+                                    SheetRowDivider()
                                 }
+                                HStack(spacing: Space.md) {
+                                    Image(systemName: "lock.fill")
+                                        .foregroundStyle(SemanticColor.warning)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(lock.path)
+                                            .font(.system(.callout, design: .monospaced))
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                            .help(lock.path)
+                                        if !lock.ownerName.isEmpty {
+                                            Text("Locked by \(lock.ownerName) · #\(lock.id)")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    Button("Unlock") {
+                                        Task { await unlock(lock, force: false) }
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .controlSize(.small)
+                                    Button("Force Unlock", role: .destructive) {
+                                        Task { await unlock(lock, force: true) }
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .controlSize(.small)
+                                }
+                                .padding(.horizontal, Space.md)
+                                .padding(.vertical, Space.sm)
                             }
-                            Spacer()
-                            Button("Unlock") {
-                                Task { await unlock(lock, force: false) }
-                            }
-                            .buttonStyle(.borderless)
-                            .controlSize(.small)
-                            Button("Force Unlock", role: .destructive) {
-                                Task { await unlock(lock, force: true) }
-                            }
-                            .buttonStyle(.borderless)
-                            .controlSize(.small)
                         }
-                        .padding(.vertical, Space.xs)
                     }
-                    .listStyle(.inset)
                     .frame(minHeight: 220, maxHeight: 320)
-                    .overlay(RoundedRectangle(cornerRadius: Radius.xs).stroke(Surface.hairline, lineWidth: 1))
                 }
             }
-            .gridProbe("lfsLocksList", area: "lfsLocksSheet")
 
             if let errorMessage {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.errorFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack {
-                Spacer()
-                Button("Done") { onDismiss() }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.cancelAction)
-            }
-            .gridProbe("lfsLocksActions", area: "lfsLocksSheet")
+        } footer: {
+            Spacer()
+            Button("Done") { onDismiss() }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.cancelAction)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.wideSheetWidth)
-        .noInitialFocus()
-        .gridArea("lfsLocksSheet", inset: Space.margin)
         .task {
             selectedRemote = model.remotes.first?.name ?? "origin"
             if let previewLocks {

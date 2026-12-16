@@ -15,15 +15,19 @@ struct BlameSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Space.sm) {
-                Image(systemName: "person.text.rectangle").foregroundStyle(.secondary)
-                Text(path).font(.headline).lineLimit(1).truncationMode(.middle).help(path)
-                Text(String(revision.prefix(10))).font(.callout.monospaced()).foregroundStyle(.secondary)
-                Spacer()
-                Toggle("Ignore Whitespace", isOn: $ignoreWhitespace)
-                    .toggleStyle(.checkbox)
-                Button("Done", action: onDismiss)
-                    .keyboardShortcut(.cancelAction)
+            SheetHeader(
+                title: path,
+                subtitle: "Blame at \(String(revision.prefix(10)))",
+                symbol: "person.text.rectangle.fill"
+            ) {
+                HStack(spacing: Space.md) {
+                    Toggle("Ignore Whitespace", isOn: $ignoreWhitespace)
+                        .toggleStyle(.checkbox)
+                    Button("Done", action: onDismiss)
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.capsule)
+                        .keyboardShortcut(.cancelAction)
+                }
             }
             .padding(Space.margin)
             .gridProbe("blameHeader", area: "blameSheet")

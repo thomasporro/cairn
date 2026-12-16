@@ -11,47 +11,47 @@ struct InitSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Initialize Repository")
-                .font(.headline)
-                .gridProbe("initTitle", area: "initSheet")
+        SheetShell(
+            title: "Initialize Repository",
+            subtitle: "Create a new Git repository in “\(folder.lastPathComponent)”",
+            symbol: "folder.badge.plus",
+            gridArea: "initSheet",
+            onCancel: { dismiss() }
+        ) {
+            SheetSection("Folder") {
+                SheetRow("Location") {
+                    Text(folder.path)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(folder.path)
+                }
 
-            VStack(alignment: .leading, spacing: Space.sm) {
-                Text("“\(folder.lastPathComponent)” is not a Git repository. Create an empty repository in this folder?")
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(folder.path)
-                    .font(.callout.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(folder.path)
-                Text(reason)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                if !reason.isEmpty {
+                    SheetRowDivider()
+                    Text(reason)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, Space.md)
+                        .padding(.vertical, Space.sm)
+                }
             }
-            .gridProbe("initMessage", area: "initSheet")
 
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(SemanticColor.error)
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Initialize") { Task { await initialize() } }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isRunning)
-            }
-            .gridProbe("initActions", area: "initSheet")
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+            Button("Initialize") { Task { await initialize() } }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("initSheet", inset: Space.margin)
     }
 
     private func initialize() async {

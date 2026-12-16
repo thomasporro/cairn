@@ -45,11 +45,18 @@ struct CommandLogSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
-            HStack {
-                Text("Command Log").font(.headline)
-                Spacer()
-                Toggle("Failed only", isOn: $failedOnly).toggleStyle(.checkbox)
-                Button("Clear") { feed.clear() }
+            SheetHeader(
+                title: "Command Log",
+                subtitle: "\(entries.count) recorded Git command\(entries.count == 1 ? "" : "s")",
+                symbol: "terminal.fill"
+            ) {
+                HStack(spacing: Space.md) {
+                    Toggle("Failed only", isOn: $failedOnly).toggleStyle(.checkbox)
+                    Button("Clear") { feed.clear() }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                }
             }
             .gridProbe("header", area: "commandLog")
 
@@ -97,7 +104,10 @@ struct CommandLogSheet: View {
             HStack {
                 Text("\(entries.count) commands").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Done", action: onDismiss).keyboardShortcut(.defaultAction)
+                Button("Done", action: onDismiss)
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .keyboardShortcut(.defaultAction)
             }
             .gridProbe("actions", area: "commandLog")
         }

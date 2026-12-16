@@ -15,75 +15,75 @@ struct FetchSheet: View {
     @State private var runningTask: Task<Void, Never>?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Fetch Remote Changes")
-                .font(.headline)
-                .gridProbe("fetchTitle", area: "fetchSheet")
-
-            Form {
-                Picker("Remote", selection: $selectedRemote) {
-                    ForEach(model.remotes) { remote in
-                        Text(remote.name).tag(remote.name)
+        SheetShell(
+            title: "Fetch Remote Changes",
+            subtitle: "Download updates from remote repositories without merging",
+            symbol: "arrow.down.circle.fill",
+            gridArea: "fetchSheet",
+            onCancel: cancel
+        ) {
+            SheetSection("Source") {
+                SheetRow("Remote") {
+                    Picker("Remote", selection: $selectedRemote) {
+                        ForEach(model.remotes) { remote in
+                            Text(remote.name).tag(remote.name)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .disabled(fetchAllRemotes || isRunning || model.remotes.isEmpty)
                 }
-                .disabled(fetchAllRemotes || isRunning || model.remotes.isEmpty)
 
-                Toggle("Fetch all remotes", isOn: $fetchAllRemotes)
-                    .disabled(isRunning)
-                Toggle("Prune deleted remote branches", isOn: $prune)
-                    .disabled(isRunning)
-                Toggle("Don't fetch tags", isOn: $noTags)
-                    .disabled(isRunning)
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Fetch all remotes",
+                    isOn: $fetchAllRemotes,
+                    disabled: isRunning
+                )
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("fetchForm", area: "fetchSheet")
+
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Prune deleted remote branches",
+                    subtitle: "Remove stale remote-tracking references",
+                    isOn: $prune,
+                    disabled: isRunning
+                )
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Don’t fetch tags",
+                    isOn: $noTags,
+                    disabled: isRunning
+                )
+            }
 
             if isRunning {
-                HStack(spacing: Space.sm) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(lastOutput.isEmpty ? "Fetching…" : lastOutput)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .gridProbe("fetchProgress", area: "fetchSheet")
+                SheetProgressStrip(text: lastOutput.isEmpty ? "Fetching…" : lastOutput)
             }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("fetchError", area: "fetchSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
+        } footer: {
+            Spacer()
 
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    cancel()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Fetch") {
-                    startFetch()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning || (!fetchAllRemotes && selectedRemote.isEmpty))
+            Button("Cancel", role: .cancel) {
+                cancel()
             }
-            .gridProbe("fetchActions", area: "fetchSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Fetch") {
+                startFetch()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning || (!fetchAllRemotes && selectedRemote.isEmpty))
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("fetchSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             if selectedRemote.isEmpty {
                 selectedRemote = model.defaultRemoteName

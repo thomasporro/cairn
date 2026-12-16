@@ -18,10 +18,11 @@ struct StatisticsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            HStack(spacing: Space.md) {
-                Text("Repository Statistics")
-                    .font(.headline)
-                Spacer()
+            SheetHeader(
+                title: "Repository Statistics",
+                subtitle: model.url?.lastPathComponent,
+                symbol: "chart.bar.fill"
+            ) {
                 GlassSegmentedControl(
                     options: StatisticsPeriod.allCases,
                     selection: $period
@@ -83,6 +84,7 @@ struct StatisticsSheet: View {
                 Spacer()
                 Button("Done") { onDismiss() }
                     .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
                     .keyboardShortcut(.cancelAction)
             }
             .gridProbe("statsFooter", area: "statisticsSheet")

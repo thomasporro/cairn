@@ -71,6 +71,7 @@ enum Layout {
     static let toastWidth: CGFloat = 392
     static let toastIconBadgeSize: CGFloat = 28
     static let toastCloseButtonSize: CGFloat = 24
+    static let sheetIconBadgeSize: CGFloat = 36
     static let sheetWidth: CGFloat = 480
     static let wideSheetWidth: CGFloat = 640
     static let settingsWindowWidth: CGFloat = 720

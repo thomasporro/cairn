@@ -30,29 +30,64 @@ struct CloneSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Clone Repository")
-                .font(.headline)
-                .gridProbe("cloneTitle", area: "cloneSheet")
+        SheetShell(
+            title: "Clone Repository",
+            subtitle: "Download a remote repository and open it in Cairn",
+            symbol: "square.and.arrow.down.on.square.fill",
+            gridArea: "cloneSheet",
+            onCancel: cancel
+        ) {
+            SheetSection("Repository") {
+                SheetRow("Repository URL") {
+                    TextField("Repository URL", text: $url, prompt: Text("https://github.com/owner/repo.git"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                        .disabled(isRunning)
+                }
 
-            Form {
-                TextField("Repository URL", text: $url, prompt: Text("https://github.com/owner/repo.git"))
-                LabeledContent("Parent Folder") {
+                SheetRowDivider()
+
+                SheetRow("Parent Folder") {
                     HStack(spacing: Space.sm) {
-                        Text(parentFolder).lineLimit(1).truncationMode(.middle).help(parentFolder)
-                            .foregroundStyle(parentExists ? .primary : SemanticColor.error)
+                        Text(parentFolder)
+                            .font(.callout.monospaced())
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(parentFolder)
+                            .foregroundStyle(parentExists ? .secondary : SemanticColor.error)
+                            .frame(maxWidth: 168, alignment: .trailing)
                         Button("Choose…", action: chooseFolder)
+                            .controlSize(.small)
+                            .disabled(isRunning)
                     }
                 }
-                TextField("Local Name", text: $localName,
-                          prompt: Text(CloneCommand.defaultFolderName(for: trimmedURL).isEmpty
-                                       ? "Optional" : CloneCommand.defaultFolderName(for: trimmedURL)))
-                TextField("Extra Arguments", text: $extraArgs, prompt: Text("Optional, e.g. --depth 1"))
+
+                SheetRowDivider()
+
+                SheetRow("Local Name") {
+                    TextField(
+                        "Local Name",
+                        text: $localName,
+                        prompt: Text(CloneCommand.defaultFolderName(for: trimmedURL).isEmpty
+                            ? "Optional" : CloneCommand.defaultFolderName(for: trimmedURL))
+                    )
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 248)
+                    .disabled(isRunning)
+                }
+
+                SheetRowDivider()
+
+                SheetRow("Extra Arguments") {
+                    TextField("Extra Arguments", text: $extraArgs, prompt: Text("Optional, e.g. --depth 1"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                        .disabled(isRunning)
+                }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .disabled(isRunning)
-            .gridProbe("cloneForm", area: "cloneSheet")
 
             if !output.isEmpty {
                 ScrollViewReader { proxy in
@@ -66,36 +101,29 @@ struct CloneSheet: View {
                         Color.clear.frame(height: 1).id("end")
                     }
                     .frame(height: Layout.cloneLogHeight)
-                    .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.xs).strokeBorder(Surface.hairline))
+                    .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).strokeBorder(Surface.hairline))
                     .onChange(of: output.count) { proxy.scrollTo("end") }
                 }
-                .gridProbe("cloneOutput", area: "cloneSheet")
             }
 
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(SemanticColor.error)
-                    .textSelection(.enabled)
-                    .gridProbe("cloneError", area: "cloneSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel", role: .cancel, action: cancel)
-                    .keyboardShortcut(.cancelAction)
-                Button("Clone", action: start)
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isRunning || !urlIsValid || !parentExists)
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
             }
-            .gridProbe("cloneActions", area: "cloneSheet")
+            Spacer()
+            Button("Cancel", role: .cancel, action: cancel)
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+            Button("Clone", action: start)
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isRunning || !urlIsValid || !parentExists)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("cloneSheet", inset: Space.margin)
         .onAppear { if startImmediately { start() } }
         .onDisappear { runningTask?.cancel() }
     }
