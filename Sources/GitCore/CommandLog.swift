@@ -37,8 +37,10 @@ public final class CommandLog: @unchecked Sendable {
 
     @discardableResult
     public func record(args: [String], directory: URL, start: Date, exitCode: Int32, stdout: String, stderr: String) -> CommandLogEntry {
-        let raw = stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? stdout : stderr
-        let output = raw.count > Self.outputLimit ? String(raw.prefix(Self.outputLimit)) + "\n…" : raw
+        let raw = stderr.allSatisfy(\.isWhitespace) ? stdout : stderr
+        // `prefix` stops at the limit; counting every character of a 20 MB diff takes 14 ms.
+        let head = raw.prefix(Self.outputLimit)
+        let output = head.endIndex < raw.endIndex ? head + "\n…" : raw
         lock.lock()
         let entry = CommandLogEntry(id: nextID, args: args, directory: directory.path, start: start,
                                     duration: Date().timeIntervalSince(start), exitCode: exitCode, output: output)

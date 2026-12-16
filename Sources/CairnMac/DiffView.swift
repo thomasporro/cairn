@@ -20,6 +20,29 @@ private final class DiffViewport {
     }
 }
 
+/// Find matches for the current query. The body reads them several times per render, and scanning a
+/// 5,000-line diff takes 10 ms each time.
+@MainActor
+private final class DiffMatchCache {
+    struct Key: Equatable {
+        let diffToken: Int
+        let sideBySide: Bool
+        let query: String
+        let caseSensitive: Bool
+    }
+
+    private var key: Key?
+    private var indices: [Int] = []
+
+    func indices(for key: Key, compute: () -> [Int]) -> [Int] {
+        if key != self.key {
+            indices = compute()
+            self.key = key
+        }
+        return indices
+    }
+}
+
 /// A jump to the `@@` row of a hunk. `token` makes repeated jumps to one hunk scroll again.
 private struct HunkJump: Equatable {
     let position: Int
@@ -53,6 +76,9 @@ struct DiffView: View {
     @State private var currentMatchCursor = 0
     @State private var hunkJump: HunkJump?
     @State private var viewport = DiffViewport()
+    @State private var matchCache = DiffMatchCache()
+    /// Goes up with every diff shown, so cached matches never belong to an older one.
+    @State private var diffToken = 0
     @FocusState private var findFieldFocused: Bool
 
     private var isFinding: Bool {
@@ -89,18 +115,17 @@ struct DiffView: View {
 
     private var matchIndices: [Int] {
         guard isFinding, !activeFindQuery.isEmpty, let textDiff = result?.textDiff else { return [] }
-        if sideBySide {
-            return DiffSearch.matchingSideBySideRowIndices(
-                in: sideBySideRows,
-                query: activeFindQuery,
-                caseSensitive: activeFindCaseSensitive
-            )
-        }
-        return DiffSearch.matchingLineIndices(
-            in: textDiff,
+        let key = DiffMatchCache.Key(
+            diffToken: diffToken,
+            sideBySide: sideBySide,
             query: activeFindQuery,
             caseSensitive: activeFindCaseSensitive
         )
+        return matchCache.indices(for: key) {
+            sideBySide
+                ? DiffSearch.matchingSideBySideRowIndices(in: sideBySideRows, query: key.query, caseSensitive: key.caseSensitive)
+                : DiffSearch.matchingLineIndices(in: textDiff, query: key.query, caseSensitive: key.caseSensitive)
+        }
     }
 
     private var activeMatchIndex: Int? {
@@ -587,6 +612,7 @@ struct DiffView: View {
         resetHunkNavigation()
         result = loaded
         loadedKey = key
+        diffToken += 1
         sideBySideRows = computedRows
         highlightedLines = computedHighlights
         selectedLineIndices = []
