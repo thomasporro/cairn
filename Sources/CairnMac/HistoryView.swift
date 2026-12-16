@@ -93,6 +93,7 @@ struct HistoryView: View {
                                 commit: commit,
                                 index: index,
                                 graph: model.commitGraph,
+                                isGraphHighlightingActive: model.isGraphHighlightingActive,
                                 classifier: classifier,
                                 useCompactBranchNames: settings.value.useCompactBranchNamesInGraph,
                                 isSelected: model.selectedCommit == commit.id,
@@ -489,6 +490,7 @@ private struct CommitHistoryRow: View {
     let commit: Commit
     let index: Int
     let graph: CommitGraph
+    let isGraphHighlightingActive: Bool
     let classifier: CommitRefResolver
     let useCompactBranchNames: Bool
     let isSelected: Bool
@@ -506,12 +508,16 @@ private struct CommitHistoryRow: View {
         rowLayout?.isHighlighted ?? commit.isMerged
     }
 
-    private var isProminent: Bool {
-        isHighlighted || isSelected
+    /// Mirrors SourceGit (`Histories.axaml`): graph curves/dots and ref badges follow
+    /// `isHighlighted` (current branch + selected commit ancestry), while row text opacity
+    /// stays anchored to `commit.isMerged` (plus the actively selected row) so moving off
+    /// an unmerged commit doesn't leave non-merged rows looking like active branch commits.
+    private var isTextProminent: Bool {
+        !isGraphHighlightingActive || commit.isMerged || isSelected
     }
 
     private var contentOpacity: Double {
-        let base: Double = isProminent ? 1 : 0.55
+        let base: Double = isTextProminent ? 1 : 0.65
         if isSearchActive && !isSearchMatch && !isSelected {
             return min(base, 0.42)
         }
@@ -519,7 +525,7 @@ private struct CommitHistoryRow: View {
     }
 
     private var badgeOpacity: Double {
-        let base: Double = isProminent ? 1 : 0.82
+        let base: Double = isHighlighted ? 1 : 0.82
         if isSearchActive && !isSearchMatch && !isSelected {
             return min(base, 0.65)
         }
@@ -551,7 +557,7 @@ private struct CommitHistoryRow: View {
                         RefBadgeView(badge: badge, actionHint: badgeActionHint(badge))
                             // Long ref names (CI branches) shrink before they can push the fixed columns.
                             .layoutPriority(1)
-                            .saturation(isProminent ? 1 : 0.15)
+                            .saturation(isHighlighted ? 1 : 0.15)
                             .opacity(badgeOpacity)
                             .onTapGesture(count: 2) {
                                 onDoubleClickBadge(badge)
