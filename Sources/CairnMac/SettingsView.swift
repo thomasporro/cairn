@@ -305,7 +305,8 @@ struct GitSettings: View {
     @Bindable private var settings = AppSettings.shared
     @State private var userName = ""
     @State private var userEmail = ""
-    @State private var loaded = false
+    /// What the config file holds, so leaving the page never rewrites values nobody edited.
+    @State private var saved: (name: String, email: String)?
     @State private var error: String?
 
     var body: some View {
@@ -338,18 +339,20 @@ struct GitSettings: View {
         .task {
             userName = await GitConfig.get("user.name", globalFile: settings.globalGitConfig)
             userEmail = await GitConfig.get("user.email", globalFile: settings.globalGitConfig)
-            loaded = true
+            saved = (userName, userEmail)
         }
         .onDisappear(perform: save)
     }
 
     private func save() {
-        guard loaded else { return }
+        guard let saved else { return }
         let (name, email, file) = (userName, userEmail, settings.globalGitConfig)
+        guard saved != (name, email) else { return }
         Task {
             do {
-                try await GitConfig.set("user.name", name, globalFile: file)
-                try await GitConfig.set("user.email", email, globalFile: file)
+                if name != saved.name { try await GitConfig.set("user.name", name, globalFile: file) }
+                if email != saved.email { try await GitConfig.set("user.email", email, globalFile: file) }
+                self.saved = (name, email)
                 error = nil
             } catch {
                 self.error = "\(error)"

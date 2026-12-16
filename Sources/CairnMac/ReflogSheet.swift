@@ -283,6 +283,7 @@ struct ReflogSheet: View {
         }
         fullCommitMessage = entry.commitSubject
         if let msg = try? await Git.run(CommitDetailCommand.fullMessageArgs(for: entry.sha), in: url),
+           !Task.isCancelled,
            !msg.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             fullCommitMessage = msg.trimmingCharacters(in: .whitespacesAndNewlines)
         }
