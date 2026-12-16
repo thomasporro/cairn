@@ -171,19 +171,17 @@ public enum StashCommand {
 
     public static func pushPathsArgs(
         message: String = "",
-        paths: [String],
+        pathspecFile: String,
         keepIndex: Bool = false
     ) -> [String] {
-        var args = ["stash", "push", "--include-untracked"]
+        var args = [Staging.literal, "stash", "push", "--include-untracked"]
         if keepIndex { args.append("--keep-index") }
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             args.append("-m")
             args.append(trimmed)
         }
-        args.append("--")
-        args.append(contentsOf: paths)
-        return args
+        return args + Staging.pathspecFlags(pathspecFile)
     }
 
     public static func applyArgs(name: String, restoreIndex: Bool = true) -> [String] {
@@ -219,7 +217,9 @@ public enum StashCommand {
     ) async throws {
         let keepIndex = afterMode == .keepIndex
         if let paths = selectedPaths, !paths.isEmpty {
-            _ = try await Git.run(pushPathsArgs(message: message, paths: paths, keepIndex: keepIndex), in: repo)
+            try await Staging.withPathspecFile(paths: paths) { file in
+                _ = try await Git.run(pushPathsArgs(message: message, pathspecFile: file, keepIndex: keepIndex), in: repo)
+            }
         } else if onlyStaged {
             _ = try await Git.run(pushOnlyStagedArgs(message: message, keepIndex: keepIndex), in: repo)
         } else {

@@ -185,7 +185,7 @@ public enum CheckoutCommand {
     }
 
     public static func fileArgs(revision: String, path: String) -> [String] {
-        ["checkout", revision, "--", path]
+        [Staging.literal, "checkout", "--no-overlay", revision, "--", path]
     }
 
     public static func checkoutFile(_ path: String, at revision: String, in repo: URL) async throws {

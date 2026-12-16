@@ -4,7 +4,7 @@ import Testing
 
 @Test func discardArgsMatchCSharp() {
     #expect(DiscardCommand.restoreArgs(pathspecFile: "/tmp/p.txt") == [
-        "restore", "--progress", "--worktree", "--recurse-submodules", "--pathspec-from-file=/tmp/p.txt",
+        "--literal-pathspecs", "restore", "--progress", "--worktree", "--recurse-submodules", "--pathspec-from-file=/tmp/p.txt", "--pathspec-file-nul",
     ])
     #expect(DiscardCommand.cleanArgs(includeUntracked: true, includeIgnored: false) == ["clean", "-qfd"])
     #expect(DiscardCommand.cleanArgs(includeUntracked: false, includeIgnored: true) == ["clean", "-qfdX"])

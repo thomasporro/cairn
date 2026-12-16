@@ -22,7 +22,7 @@ import Testing
 
 @Test func checkoutDetachedAndFileArgsMatchCSharp() {
     #expect(CheckoutCommand.detachedArgs(revision: "abc1234") == ["checkout", "--detach", "--progress", "abc1234"])
-    #expect(CheckoutCommand.fileArgs(revision: "abc1234", path: "README.md") == ["checkout", "abc1234", "--", "README.md"])
+    #expect(CheckoutCommand.fileArgs(revision: "abc1234", path: "README.md") == ["--literal-pathspecs", "checkout", "--no-overlay", "abc1234", "--", "README.md"])
 }
 
 @Test func checkoutDetachedAndCheckoutFileWorkInGitRepo() async throws {

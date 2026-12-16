@@ -2,12 +2,20 @@ import Foundation
 
 /// Stage and unstage commands, mirrors src/Commands/Add.cs, Restore.cs and WorkingCopy.cs.
 public enum Staging {
+    /// Paths picked in the app are exact names: without this git reads `[id].txt` as a glob and
+    /// also touches `i.txt`.
+    static let literal = "--literal-pathspecs"
+
+    static func pathspecFlags(_ file: String) -> [String] {
+        ["--pathspec-from-file=\(file)", "--pathspec-file-nul"]
+    }
+
     public static func stageArgs(pathspecFile: String) -> [String] {
-        ["add", "--force", "--verbose", "--pathspec-from-file=\(pathspecFile)"]
+        [literal, "add", "--force", "--verbose"] + pathspecFlags(pathspecFile)
     }
 
     public static func unstageArgs(pathspecFile: String) -> [String] {
-        ["restore", "--staged", "--pathspec-from-file=\(pathspecFile)"]
+        [literal, "restore", "--staged"] + pathspecFlags(pathspecFile)
     }
 
     public static func stage(_ changes: [LocalChange], in repo: URL) async throws {
@@ -31,7 +39,7 @@ public enum Staging {
             let output = try await Git.runCapture(unstageArgs(pathspecFile: pathspecFile), in: repo)
             if output.exitCode == 0 { return }
             if output.stderr.localizedCaseInsensitiveContains("could not resolve HEAD") {
-                _ = try await Git.run(["rm", "--cached", "--pathspec-from-file=\(pathspecFile)"], in: repo)
+                _ = try await Git.run([literal, "rm", "--cached", "--force"] + pathspecFlags(pathspecFile), in: repo)
                 return
             }
             let msg = output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,8 +67,7 @@ public enum Staging {
     static func withPathspecFile<T>(paths: [String], _ body: (String) async throws -> T) async throws -> T {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("cairn-pathspec-\(UUID().uuidString).txt")
-        let content = paths.joined(separator: "\n") + "\n"
-        try Data(content.utf8).write(to: tmp, options: .atomic)
+        try Data(paths.joined(separator: "\0").utf8).write(to: tmp, options: .atomic)
         defer { try? FileManager.default.removeItem(at: tmp) }
         return try await body(tmp.path)
     }

@@ -78,22 +78,22 @@ public enum PatchArchiveCommand {
         saveTo: URL,
         in repo: URL
     ) async throws {
-        var combined = ""
+        var combined = Data()
         for change in changes {
             let isUntracked = !isStaged && change.workTree == .untracked
             let args = saveLocalChangeDiffArgs(path: change.path, isStaged: isStaged, isUntracked: isUntracked)
-            let result = try await Git.runCapture(args, in: repo)
+            let result = try await Git.runCapture([Staging.literal] + args, in: repo)
             // `git diff --no-index` returns exit code 1 when files differ, which is expected.
             if result.exitCode != 0 && !(isUntracked && result.exitCode == 1) {
                 let msg = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
                 throw GitError(message: msg.isEmpty ? "git diff exited with \(result.exitCode)" : msg)
             }
-            combined.append(result.stdout)
-            if !combined.isEmpty && !combined.hasSuffix("\n") {
-                combined.append("\n")
+            combined.append(result.stdoutData)
+            if !combined.isEmpty && combined.last != 0x0A {
+                combined.append(0x0A)
             }
         }
-        try combined.write(to: saveTo, atomically: true, encoding: .utf8)
+        try combined.write(to: saveTo, options: .atomic)
     }
 
     public static func archiveArgs(revision: String, saveTo: URL) -> [String] {

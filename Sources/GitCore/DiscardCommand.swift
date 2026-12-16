@@ -3,7 +3,7 @@ import Foundation
 /// Discard local changes commands, mirrors src/Commands/Discard.cs, Restore.cs and Clean.cs.
 public enum DiscardCommand {
     public static func restoreArgs(pathspecFile: String) -> [String] {
-        ["restore", "--progress", "--worktree", "--recurse-submodules", "--pathspec-from-file=\(pathspecFile)"]
+        [Staging.literal, "restore", "--progress", "--worktree", "--recurse-submodules"] + Staging.pathspecFlags(pathspecFile)
     }
 
     public static func cleanArgs(includeUntracked: Bool, includeIgnored: Bool) -> [String]? {
@@ -23,10 +23,7 @@ public enum DiscardCommand {
 
         for change in changes {
             if change.workTree == .untracked || change.workTree == .added {
-                let fullURL = repo.appendingPathComponent(change.path)
-                if FileManager.default.fileExists(atPath: fullURL.path) {
-                    try FileManager.default.removeItem(at: fullURL)
-                }
+                try removeIfPresent(repo.appendingPathComponent(change.path))
             } else {
                 restores.append(change.path)
             }
@@ -39,6 +36,13 @@ public enum DiscardCommand {
         }
     }
 
+    /// `fileExists` follows links, so it would leave a dangling symlink behind.
+    static func removeIfPresent(_ url: URL) throws {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {}
+    }
+
     /// Discards all local changes in the repository.
     public static func discardAll(
         includeModified: Bool = true,
@@ -46,6 +50,16 @@ public enum DiscardCommand {
         includeIgnored: Bool = false,
         in repo: URL
     ) async throws {
+        if includeUntracked {
+            // `git clean` skips untracked folders that hold their own `.git`.
+            for change in LocalChanges.parse(try await Git.run(LocalChanges.args(), in: repo))
+            where change.workTree == .untracked || change.workTree == .added || change.index == .added {
+                let url = repo.appendingPathComponent(change.path)
+                if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                    try FileManager.default.removeItem(at: url)
+                }
+            }
+        }
         if let clean = cleanArgs(includeUntracked: includeUntracked, includeIgnored: includeIgnored) {
             _ = try await Git.run(clean, in: repo)
         }
