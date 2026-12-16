@@ -14,7 +14,7 @@ Cairn keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped
 - Mark custom pages, panels, and sheets with `.gridArea` and their main parts with `.gridProbe` so `tools/check-layout.swift` validates alignment in snapshot mode.
 
 ## Surfaces & Semantic Colors (`UI/Surfaces.swift`)
-- `Surface.editor` for code wells, diffs, and text editors; `Surface.hairline` for subtle 1 pt borders.
+- `Surface.editor` for code wells, diffs, and text editors; `Surface.hairline` for subtle 1 pt borders. `Surface.titleBar` sits behind the toolbar and repository tabs so pane dividers stop below them.
 - `Surface.countFill` for translucent neutral count capsules; `Surface.refFill` for accent-tinted branch/tag pills; `Surface.headRowFill` and `Surface.headRowBorder` for the warm wash and hairline frame on the current HEAD commit row.
 - `Surface.warningFill` and `Surface.errorFill` for inline banners (conflicts, git errors, push rejections).
 - `Surface.diffAddedFill`, `Surface.diffDeletedFill`, `Surface.diffIndicatorFill`, `Surface.diffEmptyFill` for diff rows.
@@ -45,5 +45,6 @@ Cairn keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped
 ## General Rules
 - One primary (`.borderedProminent`) button per page or sheet.
 - Style custom controls with `ButtonStyle` / `ToggleStyle`, never raw shapes.
+- Icon buttons and toggles in dense content headers (commit detail, diff, file preview) use `.quietIcon`; `QuietOverflowMenu` is their `…` menu and `CopyButton` their copy button. "On" is a neutral fill, never the accent, so the diff keeps the strongest color. Switching between tabs of a pane uses a segmented `Picker`.
 - Never animate a view's first layout, search results, or switchers. Respect Reduce Motion.
 - Truncate long paths in the middle with full path in `.help(...)`.

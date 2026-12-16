@@ -54,6 +54,14 @@ enum Layout {
     static let commitFilesMinWidth: CGFloat = 220
     static let commitFilesIdealWidth: CGFloat = 280
     static let commitFilesMaxWidth: CGFloat = 400
+    /// Width from which the commit Info tab puts metadata beside the message.
+    static let commitInfoTwoColumnWidth: CGFloat = 760
+    static let commitInfoMetadataWidth: CGFloat = 360
+    static let commitHeaderHeight: CGFloat = 36
+    static let commitSummaryMinWidth: CGFloat = 160
+    static let diffStatBarWidth: CGFloat = 120
+    static let headerIconWidth: CGFloat = 24
+    static let headerIconHeight: CGFloat = 20
     static let commitDiffMinHeight: CGFloat = 240
     static let commitEditorMinHeight: CGFloat = 72
     static let commitEditorMaxHeight: CGFloat = 120

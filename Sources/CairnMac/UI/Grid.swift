@@ -93,19 +93,35 @@ private struct GridProbeModifier: ViewModifier {
     let edge: String?
     let inset: CGFloat
     @State private var owner = UUID()
+    @State private var frame: CGRect?
+    /// `ViewThatFits` measures candidates it never shows: they report a frame but never disappear.
+    @State private var isOnScreen = false
 
     func body(content: Content) -> some View {
         if GridProbes.enabled {
             content
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                    GridProbes.shared.update(.init(kind: kind, name: name, area: area, edge: edge, inset: inset,
-                                                   x: frame.minX, y: frame.minY,
-                                                   width: frame.width, height: frame.height), owner: owner)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { newFrame in
+                    frame = newFrame
+                    record()
                 }
-                .onDisappear { GridProbes.shared.remove(kind: kind, name: name, owner: owner) }
+                .onAppear {
+                    isOnScreen = true
+                    record()
+                }
+                .onDisappear {
+                    isOnScreen = false
+                    GridProbes.shared.remove(kind: kind, name: name, owner: owner)
+                }
         } else {
             content
         }
+    }
+
+    private func record() {
+        guard isOnScreen, let frame else { return }
+        GridProbes.shared.update(.init(kind: kind, name: name, area: area, edge: edge, inset: inset,
+                                       x: frame.minX, y: frame.minY,
+                                       width: frame.width, height: frame.height), owner: owner)
     }
 }
 

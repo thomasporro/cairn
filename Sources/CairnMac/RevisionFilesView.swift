@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct RevisionFilesView: View {
     @Bindable var model: RepoModel
     let revision: String
+    let isVerticalSplit: Bool
 
     private struct TreeRow: Identifiable {
         let node: RevisionTreeNode
@@ -25,6 +26,7 @@ struct RevisionFilesView: View {
     @State private var cachedAllPaths: [String]?
     @State private var isLoadingSearch = false
     @State private var filteredNodes: [RevisionTreeNode] = []
+    @FocusState private var isTreeFocused: Bool
 
     private var isFiltering: Bool {
         !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -65,22 +67,32 @@ struct RevisionFilesView: View {
     }
 
     var body: some View {
-        VSplitView {
-            VStack(spacing: 0) {
-                filterBar
-                Divider()
-                treeList
-            }
-            .frame(minHeight: Layout.commitFilesMinHeight, idealHeight: Layout.commitFilesIdealHeight)
-            Group {
-                if let node = selectedNode, node.kind != .tree {
-                    RevisionFilePreview(model: model, revision: revision, node: node)
-                        .id("\(revision):\(node.path)")
-                } else {
-                    ContentUnavailableView("No File Selected", systemImage: "doc")
+        Group {
+            if isVerticalSplit {
+                HSplitView {
+                    filePane
+                        .frame(
+                            minWidth: Layout.commitFilesMinWidth,
+                            idealWidth: Layout.commitFilesIdealWidth,
+                            maxWidth: Layout.commitFilesMaxWidth,
+                            maxHeight: .infinity
+                        )
+                    previewPane
+                        .frame(minWidth: Layout.diffMinWidth, maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VSplitView {
+                    filePane
+                        .frame(
+                            minHeight: Layout.commitFilesMinHeight,
+                            idealHeight: Layout.commitFilesIdealHeight,
+                            maxHeight: Layout.commitFilesMaxHeight
+                        )
+                    previewPane
+                        .frame(minHeight: Layout.commitDiffMinHeight, maxHeight: .infinity)
                 }
             }
-            .frame(minHeight: Layout.commitDiffMinHeight, maxHeight: .infinity)
         }
         .task(id: revision) { await loadRoot() }
         .task(id: "\(revision)|\(searchQuery)") { await updateFilter() }
@@ -91,6 +103,25 @@ struct RevisionFilesView: View {
                let node = selectedNode, node.kind == .blob, let repoURL = model.url {
                 QuickLookController.shared.updateRevisionFileIfVisible(revision: revision, path: node.path, in: repoURL)
             }
+        }
+    }
+
+    private var filePane: some View {
+        VStack(spacing: 0) {
+            filterBar
+            Divider()
+            treeList
+        }
+    }
+
+    @ViewBuilder
+    private var previewPane: some View {
+        if let node = selectedNode, node.kind != .tree {
+            RevisionFilePreview(model: model, revision: revision, node: node)
+                .id("\(revision):\(node.path)")
+        } else {
+            ContentUnavailableView("No File Selected", systemImage: "doc")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -118,6 +149,8 @@ struct RevisionFilesView: View {
                 .accessibilityLabel("Clear file filter")
             }
         }
+        // Same height as the Changes filter bar, so switching tabs does not move the list.
+        .frame(minHeight: Layout.headerIconHeight)
         .padding(.horizontal, Space.sm)
         .padding(.vertical, Space.xs)
         .background(.bar)
@@ -152,6 +185,9 @@ struct RevisionFilesView: View {
                         }
                 }
                 .listStyle(.inset)
+                .focused($isTreeFocused)
+                .onKeyPress(.rightArrow) { moveIntoFolder() }
+                .onKeyPress(.leftArrow) { moveOutOfFolder() }
                 .onKeyPress(.space) {
                     guard !QuickLookController.isTextInputFocused() else { return .ignored }
                     guard let node = selectedNode, node.kind == .blob, let repoURL = model.url else {
@@ -208,12 +244,40 @@ struct RevisionFilesView: View {
                 .help(node.path)
         }
         .padding(.leading, CGFloat(row.depth) * Space.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
-            if node.kind == .tree {
+        // Files keep the list's own click handling; a tap gesture on them would swallow selection.
+        .gesture(
+            TapGesture().onEnded {
                 toggleFolder(node.path)
-            }
+                isTreeFocused = true
+            },
+            isEnabled: node.kind == .tree
+        )
+    }
+
+    /// →: expands the selected folder, or moves to its first child when it is already open.
+    private func moveIntoFolder() -> KeyPress.Result {
+        guard !isFiltering, let node = selectedNode, node.kind == .tree else { return .ignored }
+        if expandedFolders.contains(node.path) {
+            if let child = childrenByFolder[node.path]?.first { model.selectedRevisionFile = child.path }
+        } else {
+            toggleFolder(node.path)
         }
+        return .handled
+    }
+
+    /// ←: collapses the selected folder, or moves to the parent folder.
+    private func moveOutOfFolder() -> KeyPress.Result {
+        guard !isFiltering, let node = selectedNode else { return .ignored }
+        if node.kind == .tree, expandedFolders.contains(node.path) {
+            toggleFolder(node.path)
+        } else {
+            let parent = parentDirectory(of: node.path)
+            guard !parent.isEmpty else { return .ignored }
+            model.selectedRevisionFile = parent
+        }
+        return .handled
     }
 
     private func icon(for node: RevisionTreeNode, isExpanded: Bool) -> String {
@@ -334,8 +398,15 @@ struct RevisionFilePreview: View {
     let revision: String
     let node: RevisionTreeNode
 
+    private struct TextPreview: Sendable {
+        let text: AttributedString
+        let lineNumbers: String
+        let lineCount: Int
+        let bytes: Int
+    }
+
     private enum Content {
-        case text(AttributedString)
+        case text(TextPreview)
         case image(NSImage, bytes: Int)
         case binary(bytes: Int)
         case submodule
@@ -346,17 +417,7 @@ struct RevisionFilePreview: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: Space.sm) {
-                Text(node.path).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle).help(node.path)
-                Spacer()
-                if node.kind == .blob {
-                    Button("Save As…") { Self.saveAs(model: model, revision: revision, path: node.path) }
-                }
-            }
-            .padding(.horizontal, Space.md)
-            .padding(.vertical, Space.sm)
-            .background(.bar)
-            .overlay(alignment: .bottom) { Divider() }
+            header
             body(for: content)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Surface.editor)
@@ -364,16 +425,82 @@ struct RevisionFilePreview: View {
         .task { await load() }
     }
 
+    private var header: some View {
+        HStack(spacing: Space.sm) {
+            Text(node.path)
+                .font(.headline)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(node.path)
+                .gridProbe("previewTitle", area: "previewHeader", edge: nil)
+            if let metadata {
+                Text(metadata)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 2) {
+                if node.kind == .blob {
+                    Button("Quick Look", systemImage: "eye") { quickLook() }
+                        .buttonStyle(.quietIcon)
+                        .help("Preview this file in Quick Look (Space)")
+                }
+                CopyButton(title: "Copy Path", text: node.path)
+                if node.kind == .blob {
+                    QuietOverflowMenu(title: "File actions") {
+                        Button("Blame") { model.activeSheet = .blame(path: node.path, revision: revision) }
+                        Button("File History") { model.activeSheet = .fileHistory(path: node.path, isDirectory: false) }
+                        Divider()
+                        Button("Save As…") { Self.saveAs(model: model, revision: revision, path: node.path) }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, Space.xs)
+        .background(.bar)
+        .gridArea("previewHeader", inset: Space.md)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var metadata: String? {
+        switch content {
+        case .text(let preview):
+            "\(preview.lineCount.formatted()) \(preview.lineCount == 1 ? "line" : "lines") · \(Self.format(preview.bytes))"
+        case .image(_, let bytes), .binary(let bytes):
+            Self.format(bytes)
+        case .submodule, nil:
+            nil
+        }
+    }
+
+    private func quickLook() {
+        guard let repoURL = model.url else { return }
+        QuickLookController.shared.previewRevisionFile(revision: revision, path: node.path, in: repoURL)
+    }
+
     @ViewBuilder
     private func body(for content: Content?) -> some View {
         switch content {
-        case .text(let text):
+        case .text(let preview):
             ScrollView([.vertical, .horizontal]) {
-                Text(text)
-                    .font(.body.monospaced())
-                    .textSelection(.enabled)
-                    .fixedSize()
-                    .padding(Space.md)
+                HStack(alignment: .top, spacing: Space.md) {
+                    Text(preview.lineNumbers)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                        .frame(minWidth: Space.xxl, alignment: .trailing)
+                        .fixedSize()
+                        .accessibilityHidden(true)
+                    Text(preview.text)
+                        .textSelection(.enabled)
+                        .fixedSize()
+                }
+                .font(AppSettings.shared.codeFont)
+                // Fixed, so a line with emoji or CJK text stays level with its number.
+                .lineHeight(.multiple(factor: 1.3))
+                .padding(.horizontal, Space.md)
+                .padding(.vertical, Space.sm)
             }
             .defaultScrollAnchor(.topLeading)
         case .image(let image, let bytes):
@@ -400,7 +527,7 @@ struct RevisionFilePreview: View {
         }
     }
 
-    private static let textPreviewCache = AsyncLRUCache<String, AttributedString>(capacity: 48)
+    private static let textPreviewCache = AsyncLRUCache<String, TextPreview>(capacity: 48)
 
     private func load() async {
         guard let url = model.url else { return }
@@ -423,12 +550,19 @@ struct RevisionFilePreview: View {
                 content = .binary(bytes: data.count)
             } else {
                 let filePath = node.path
-                let highlighted = await Task.detached(priority: .userInitiated) {
-                    SyntaxHighlighter.highlight(String(decoding: data, as: UTF8.self), path: filePath)
+                let preview = await Task.detached(priority: .userInitiated) {
+                    let text = String(decoding: data, as: UTF8.self)
+                    let lineCount = RevisionFiles.lineCount(of: text)
+                    return TextPreview(
+                        text: SyntaxHighlighter.highlight(text, path: filePath),
+                        lineNumbers: (0..<lineCount).map { String($0 + 1) }.joined(separator: "\n"),
+                        lineCount: lineCount,
+                        bytes: data.count
+                    )
                 }.value
                 guard !Task.isCancelled else { return }
-                await Self.textPreviewCache.set(cacheKey, value: highlighted)
-                content = .text(highlighted)
+                await Self.textPreviewCache.set(cacheKey, value: preview)
+                content = .text(preview)
             }
         } catch {
             guard !Task.isCancelled else { return }

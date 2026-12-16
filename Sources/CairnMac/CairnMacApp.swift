@@ -278,6 +278,29 @@ private struct AppMenuCommands: Commands {
 
             Divider()
 
+            ForEach(CommitDetailTab.allCases) { tab in
+                Button("Commit \(tab.title)") { launcher.activeRepoForMenuCommand?.showCommitDetailTab(tab) }
+                    .keyboardShortcut(tab.key, modifiers: [.command, .option])
+                    .disabled(!canActOnRepo)
+            }
+
+            Divider()
+
+            Button("Next Hunk") { launcher.activeRepoForMenuCommand?.requestStepHunk(delta: 1) }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .disabled(!canActOnRepo)
+            Button("Previous Hunk") { launcher.activeRepoForMenuCommand?.requestStepHunk(delta: -1) }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                .disabled(!canActOnRepo)
+            Button("Next Changed File") { launcher.activeRepoForMenuCommand?.requestStepCommitFile(delta: 1) }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .control])
+                .disabled(!canActOnRepo)
+            Button("Previous Changed File") { launcher.activeRepoForMenuCommand?.requestStepCommitFile(delta: -1) }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .control])
+                .disabled(!canActOnRepo)
+
+            Divider()
+
             Button("Focus Commit Message") { launcher.activeRepoForMenuCommand?.requestFocusCommitMessage() }
                 .disabled(!canActOnRepo)
             Button("Search Commits…") { launcher.activeRepoForMenuCommand?.requestSearchCommits() }

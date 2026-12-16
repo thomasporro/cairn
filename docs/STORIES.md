@@ -902,6 +902,21 @@ Acceptance:
 - [self] File tree views expose a `compactFolders` toggle backed by preferences.
 Status: todo
 
+### S-064 Commit detail pane: one header, two-column Info, hunk and file navigation
+As the user, I can read a commit, review its changes and browse its files without wasted space or reaching for the mouse.
+Swift: `Sources/CairnMac/CommitDetailView.swift`, `Sources/CairnMac/RevisionFilesView.swift`, `Sources/CairnMac/DiffView.swift`, `Sources/CairnMac/UI/GlassControls.swift`, `Sources/GitCore/DiffStat.swift`
+Acceptance:
+- [unit] Commit line totals, message body, parent subjects, line count and hunk stepping (`CommitDetailPaneTests.swift`).
+- [self] Clicking a folder in Files toggles it; ← and → collapse, expand and move between parent and child.
+- [snap] `commit-detail`, `commit-detail-merge`, `history`, `revision-files` in light and dark.
+UX:
+- Flow: select a commit -> Info (⌥⌘1), Changes (⌥⌘2), Files (⌥⌘3) -> ⌥⌘↓/↑ steps hunks, ⌃⌘→/← steps changed files
+- Surface: inline in the detail pane; commit and file actions in a `…` menu that opens the existing sheets
+- States: line totals appear once git has counted them; a parent missing from a shallow clone shows its SHA only; no hunk buttons for binary files
+- Words: "View Changes", "Next Hunk", "Next Changed File", "Expand All", "Collapse All"
+- Access: every icon has a label and tooltip; `+`/`-` signs accompany the colors; copying shows a checkmark
+Status: done
+
 ## Later
 
 - Workspaces (ConfigureWorkspace): separate sets of open tabs.

@@ -171,6 +171,13 @@ public enum RevisionFiles {
         try await data(revision: revision, path: path, in: repo).write(to: destination, options: .atomic)
     }
 
+    /// Lines as an editor numbers them: a final newline ends the last line instead of starting another.
+    public static func lineCount(of text: String) -> Int {
+        guard let last = text.utf8.last else { return 0 }
+        let newline = UInt8(ascii: "\n")
+        return text.utf8.reduce(last == newline ? 0 : 1) { $1 == newline ? $0 + 1 : $0 }
+    }
+
     /// Git's own heuristic: a NUL byte in the first 8000 bytes means binary.
     public static func isBinary(_ data: Data) -> Bool {
         data.prefix(8000).contains(0)
