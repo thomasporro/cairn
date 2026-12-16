@@ -63,6 +63,11 @@ public enum ConflictReason: String, Hashable, Sendable {
         }
     }
 
+    /// A merge tool needs a file on both sides.
+    public var canUseMergeTool: Bool {
+        self == .bothAdded || self == .bothModified
+    }
+
     public var description: String {
         switch self {
         case .none: ""

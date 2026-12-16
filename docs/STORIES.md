@@ -937,7 +937,7 @@ As the user, I am not offered a merge tool for a conflict where one side deleted
 Ref: ViewModels/Conflict.cs (`BothAdded or BothModified`)
 Swift: `Sources/GitCore/LocalChanges.swift`, `Sources/CairnMac/ConflictDetailView.swift`, `Sources/CairnMac/LocalChangesView.swift`
 Depends: S-026
-Screens: working-copy-conflict
+Screens: working-copy-conflict, working-copy-conflict-deleted
 Acceptance:
 - [unit] Only "both added" and "both modified" conflicts can use a merge tool.
 - [self] Open Merge Tool is missing from the conflict card and the context menu of the others; Use Mine and Use Theirs stay.
@@ -946,7 +946,7 @@ UX:
 - Surface: existing conflict card and context menu; the button is hidden, since it can never work there
 - Words: unchanged
 - Access: unchanged
-Status: todo
+Status: done
 
 ### S-070 Overwrite a local branch when checking out a remote one
 As the user, I check out a remote branch over an existing local branch, and I am warned before commits are lost.
