@@ -959,6 +959,7 @@ Acceptance:
 - [unit] Overwriting moves the branch to the remote one and sets its upstream, also when it is the current branch.
 - [self] With a name that is taken, Checkout is disabled until "Overwrite existing branch" is on; a new name turns it off again.
 - [self] When commits would be lost, a dialog says how many, and Cancel changes nothing.
+- [self] Create Branch shows the same dialog when "Overwrite existing branch" would lose commits.
 - [snap] `checkout-overwrite-sheet` in light and dark.
 UX:
 - Flow: double-click origin/x while x has its own commits -> Checkout sheet -> new name, or Overwrite existing branch -> Checkout -> dialog when commits would be lost -> done. Cancel at each step

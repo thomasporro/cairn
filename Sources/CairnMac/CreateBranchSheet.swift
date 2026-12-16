@@ -60,12 +60,16 @@ struct CreateBranchSheet: View {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var isNameTaken: Bool {
+        model.branches.contains { $0.isLocal && $0.name == trimmedName }
+    }
+
     private var validationError: String? {
         guard !trimmedName.isEmpty else { return nil }
         if !RefName.isValidBranchName(trimmedName) {
             return "Invalid branch name format."
         }
-        if !allowOverwrite && model.branches.contains(where: { !$0.isRemote && $0.name == trimmedName }) {
+        if !allowOverwrite && isNameTaken {
             return "A local branch named \"\(trimmedName)\" already exists."
         }
         return nil
@@ -159,10 +163,18 @@ struct CreateBranchSheet: View {
         let revision = base.revision
         let shouldCheckout = checkoutAfterCreated
         let overwrite = allowOverwrite
+        let replacesBranch = overwrite && isNameTaken
         let action = model.localChanges.isEmpty ? DealWithLocalChanges.doNothing : localChangesAction
 
         Task {
-            if shouldCheckout, await !model.confirmLeavingCommits(for: revision) {
+            var confirmed = true
+            if shouldCheckout {
+                confirmed = await model.confirmLeavingCommits(for: revision)
+            }
+            if confirmed, replacesBranch {
+                confirmed = await model.confirmOverwriting(branch: branchName, with: revision)
+            }
+            guard confirmed else {
                 isRunning = false
                 return
             }
