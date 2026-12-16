@@ -4,7 +4,8 @@ import Foundation
 public struct RepositoryConfig: Equatable, Sendable {
     public var userName = ""
     public var userEmail = ""
-    public var gpgSignCommits = false
+    /// nil follows the global setting.
+    public var gpgSignCommits: Bool?
     public var gpgSignTags = false
     public var signingKey = ""
     public var httpProxy = ""
@@ -17,12 +18,13 @@ public struct RepositoryConfig: Equatable, Sendable {
         var values: [String: String] = [:]
         for line in list.split(whereSeparator: \.isNewline) {
             let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            values[String(parts[0])] = parts.count > 1 ? String(parts[1]) : ""
+            // A key without `=` means true.
+            values[String(parts[0])] = parts.count > 1 ? String(parts[1]) : "true"
         }
         var config = RepositoryConfig()
         config.userName = values["user.name"] ?? ""
         config.userEmail = values["user.email"] ?? ""
-        config.gpgSignCommits = values["commit.gpgsign"] == "true"
+        config.gpgSignCommits = values["commit.gpgsign"].map(GitConfig.bool)
         config.gpgSignTags = values["tag.gpgsign"] == "true"
         config.signingKey = values["user.signingkey"] ?? ""
         config.httpProxy = values["http.proxy"] ?? ""
@@ -32,7 +34,7 @@ public struct RepositoryConfig: Equatable, Sendable {
 
     private var entries: [(String, String)] {
         [("user.name", userName), ("user.email", userEmail),
-         ("commit.gpgsign", gpgSignCommits ? "true" : ""), ("tag.gpgsign", gpgSignTags ? "true" : ""),
+         ("commit.gpgsign", gpgSignCommits.map { $0 ? "true" : "false" } ?? ""), ("tag.gpgsign", gpgSignTags ? "true" : ""),
          ("user.signingkey", signingKey), ("http.proxy", httpProxy), ("fetch.prune", pruneOnFetch ? "true" : "")]
     }
 
