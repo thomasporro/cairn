@@ -20,46 +20,77 @@ struct CustomActionsSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            HStack {
-                Text("Custom Actions")
-                    .font(.headline)
-                Text("\(actions.count)")
-                    .font(.caption.monospacedDigit())
-                    .padding(.horizontal, Space.sm)
-                    .padding(.vertical, 2)
-                    .background(Surface.countFill, in: Capsule())
-                Spacer()
-                Button(isAdding ? "Cancel New" : "New Action…") {
-                    isAdding.toggle()
-                    if isAdding {
-                        draftName = ""
-                        draftScope = .repository
-                        draftExecutable = ""
-                        draftArguments = ""
-                        draftWaitForExit = true
-                    }
+        SheetShell(
+            title: "Custom Actions",
+            subtitle: "\(actions.count) configured command\(actions.count == 1 ? "" : "s")",
+            symbol: "terminal.fill",
+            width: Layout.wideSheetWidth,
+            gridArea: "customActionSheet",
+            onCancel: onDismiss
+        ) {
+            Button(isAdding ? "Cancel New" : "New Action…") {
+                isAdding.toggle()
+                if isAdding {
+                    draftName = ""
+                    draftScope = .repository
+                    draftExecutable = ""
+                    draftArguments = ""
+                    draftWaitForExit = true
                 }
-                .controlSize(.small)
             }
-            .gridProbe("customActionsHeader", area: "customActionSheet")
-
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+        } content: {
             if isAdding {
-                Form {
-                    TextField("Name", text: $draftName, prompt: Text("Run Tests"))
-                    Picker("Scope", selection: $draftScope) {
-                        ForEach(CustomActionScope.allCases) { scope in
-                            Text(scope.title).tag(scope)
-                        }
+                SheetSection("New Action") {
+                    SheetRow("Name") {
+                        TextField("Name", text: $draftName, prompt: Text("Run Tests"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 280)
                     }
-                    TextField("Executable", text: $draftExecutable, prompt: Text("/usr/bin/swift"))
-                        .font(.system(.body, design: .monospaced))
-                    TextField("Arguments", text: $draftArguments, prompt: Text("test --package-path ${REPO}"))
-                        .font(.system(.body, design: .monospaced))
-                    Toggle("Wait for command to finish", isOn: $draftWaitForExit)
+
+                    SheetRowDivider()
+
+                    SheetRow("Scope") {
+                        Picker("Scope", selection: $draftScope) {
+                            ForEach(CustomActionScope.allCases) { scope in
+                                Text(scope.title).tag(scope)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                    }
+
+                    SheetRowDivider()
+
+                    SheetRow("Executable") {
+                        TextField("Executable", text: $draftExecutable, prompt: Text("/usr/bin/swift"))
+                            .labelsHidden()
+                            .font(.system(.body, design: .monospaced))
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 280)
+                    }
+
+                    SheetRowDivider()
+
+                    SheetRow("Arguments") {
+                        TextField("Arguments", text: $draftArguments, prompt: Text("test --package-path ${REPO}"))
+                            .labelsHidden()
+                            .font(.system(.body, design: .monospaced))
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 280)
+                    }
+
+                    SheetRowDivider()
+
+                    SheetToggleRow(
+                        "Wait for command to finish",
+                        isOn: $draftWaitForExit
+                    )
                 }
-                .formStyle(.grouped)
-                .fitsContent()
 
                 HStack {
                     Text("Placeholders: ${REPO}, ${BRANCH}, ${SHA}, ${TAG}, ${REMOTE}, ${FILE}")
@@ -79,6 +110,7 @@ struct CustomActionsSheet: View {
                         isAdding = false
                     }
                     .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
                     .controlSize(.small)
                     .disabled(!canAddDraft)
                 }
@@ -89,67 +121,65 @@ struct CustomActionsSheet: View {
                     description: Text("Define shell commands with placeholders like ${REPO}, ${BRANCH}, or ${SHA} to run from menus.")
                 )
                 .frame(maxWidth: .infinity, minHeight: 200)
-                .gridProbe("customActionsList", area: "customActionSheet")
             } else {
-                List(actions, selection: $selectedID) { action in
-                    HStack(spacing: Space.md) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: Space.sm) {
-                                Text(action.name)
-                                    .fontWeight(.medium)
-                                Text(action.scope.title)
-                                    .font(.caption2)
-                                    .padding(.horizontal, Space.sm)
-                                    .padding(.vertical, 1)
-                                    .background(Surface.refFill, in: Capsule())
-                                    .foregroundStyle(Palette.accentText)
+                SheetSection {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                                if index > 0 {
+                                    SheetRowDivider()
+                                }
+                                HStack(spacing: Space.md) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: Space.sm) {
+                                            Text(action.name)
+                                                .fontWeight(.medium)
+                                            Text(action.scope.title)
+                                                .font(.caption2)
+                                                .padding(.horizontal, Space.sm)
+                                                .padding(.vertical, 1)
+                                                .background(Surface.refFill, in: Capsule())
+                                                .foregroundStyle(Palette.accentText)
+                                        }
+                                        Text("\(action.executable) \(action.arguments)".trimmingCharacters(in: .whitespaces))
+                                            .font(.system(.caption, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                    }
+                                    Spacer()
+                                    if action.scope == .repository {
+                                        Button("Run") {
+                                            model.runCustomAction(action, context: model.customActionContext())
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .controlSize(.small)
+                                    }
+                                    Button("Delete", role: .destructive) {
+                                        actions.removeAll { $0.id == action.id }
+                                        model.saveCustomActions(actions)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .controlSize(.small)
+                                }
+                                .padding(.horizontal, Space.md)
+                                .padding(.vertical, Space.sm)
                             }
-                            Text("\(action.executable) \(action.arguments)".trimmingCharacters(in: .whitespaces))
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
                         }
-                        Spacer()
-                        if action.scope == .repository {
-                            Button("Run") {
-                                model.runCustomAction(action, context: model.customActionContext())
-                            }
-                            .buttonStyle(.borderless)
-                            .controlSize(.small)
-                        }
-                        Button("Delete", role: .destructive) {
-                            actions.removeAll { $0.id == action.id }
-                            model.saveCustomActions(actions)
-                        }
-                        .buttonStyle(.borderless)
-                        .controlSize(.small)
                     }
-                    .padding(.vertical, Space.xs)
-                    .tag(action.id)
+                    .frame(minHeight: 200, maxHeight: 300)
                 }
-                .listStyle(.inset)
-                .frame(minHeight: 200, maxHeight: 300)
-                .overlay(RoundedRectangle(cornerRadius: Radius.xs).stroke(Surface.hairline, lineWidth: 1))
-                .gridProbe("customActionsList", area: "customActionSheet")
             }
-
-            HStack {
-                Text("Placeholders: ${REPO}, ${BRANCH}, ${SHA}, ${TAG}, ${REMOTE}, ${FILE}")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .opacity(isAdding ? 0 : 1)
-                Spacer()
-                Button("Done") { onDismiss() }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.cancelAction)
-            }
-            .gridProbe("customActionsFooter", area: "customActionSheet")
+        } footer: {
+            Text("Placeholders: ${REPO}, ${BRANCH}, ${SHA}, ${TAG}, ${REMOTE}, ${FILE}")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .opacity(isAdding ? 0 : 1)
+            Spacer()
+            Button("Done") { onDismiss() }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.cancelAction)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.wideSheetWidth)
-        .noInitialFocus()
-        .gridArea("customActionSheet", inset: Space.margin)
         .onAppear {
             actions = model.uiState.customActions
         }
@@ -173,77 +203,63 @@ struct ExecuteCustomActionSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            HStack {
-                Text(action.name)
-                    .font(.headline)
-                Spacer()
-                if let exitCode {
-                    Text("Exit \(exitCode)")
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .padding(.horizontal, Space.sm)
-                        .padding(.vertical, 2)
-                        .background(exitCode == 0 ? Surface.refFill : Surface.errorFill, in: Capsule())
-                        .foregroundStyle(exitCode == 0 ? Palette.accentText : SemanticColor.error)
+        SheetShell(
+            title: action.name,
+            subtitle: "Run custom shell action in this repository",
+            symbol: "terminal.fill",
+            gridArea: "executeCustomActionSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            if let exitCode {
+                Text("Exit \(exitCode)")
+                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .padding(.horizontal, Space.sm)
+                    .padding(.vertical, 2)
+                    .background(exitCode == 0 ? Surface.refFill : Surface.errorFill, in: Capsule())
+                    .foregroundStyle(exitCode == 0 ? Palette.accentText : SemanticColor.error)
+            }
+        } content: {
+            SheetSection("Command") {
+                Text("$ \(commandPreview)")
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Space.md)
+            }
+
+            if !output.isEmpty {
+                SheetSection("Output") {
+                    ScrollView {
+                        Text(output)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Space.md)
+                    }
+                    .frame(minHeight: 120, maxHeight: 240)
                 }
             }
 
-            Text("$ \(commandPreview)")
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).stroke(Surface.hairline, lineWidth: 1))
-
-            if !output.isEmpty {
-                ScrollView {
-                    Text(output)
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Space.sm)
-                }
-                .frame(minHeight: 120, maxHeight: 240)
-                .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).stroke(Surface.hairline, lineWidth: 1))
+            if isRunning {
+                SheetProgressStrip(text: "Running…")
             }
 
             if let errorMessage {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.errorFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack {
-                if isRunning {
-                    ProgressView().controlSize(.small)
-                    Text("Running…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(exitCode == nil ? "Cancel" : "Close") { onDismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Run") {
-                    Task { await execute() }
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+        } footer: {
+            Spacer()
+            Button(exitCode == nil ? "Cancel" : "Close", role: .cancel) { onDismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
+            Button("Run") {
+                Task { await execute() }
             }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
     }
 
     private func execute() async {

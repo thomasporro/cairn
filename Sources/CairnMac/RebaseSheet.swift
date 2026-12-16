@@ -45,75 +45,80 @@ struct RebaseSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Rebase Current Branch")
-                .font(.headline)
-                .gridProbe("rebaseTitle", area: "rebaseSheet")
-
-            Form {
-                if let current = model.currentBranch {
-                    LabeledContent("Branch") {
-                        Label(current.name, systemImage: "arrow.triangle.branch")
+        SheetShell(
+            title: "Rebase Current Branch",
+            subtitle: "Replay your current branch commits onto a new base",
+            symbol: "arrow.triangle.pull",
+            gridArea: "rebaseSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            if case .branch(let targetBranch) = target, let current = model.currentBranch {
+                SheetRefFlowCard(
+                    sourceLabel: "Branch",
+                    sourceName: current.name,
+                    sourceKind: .head,
+                    targetLabel: "Onto",
+                    targetName: targetBranch.name,
+                    targetKind: targetBranch.isRemote ? .remoteBranch : .localBranch
+                )
+            } else {
+                SheetSection("Target") {
+                    if let current = model.currentBranch {
+                        SheetRow("Branch") {
+                            RefBadgeView(name: current.name, kind: .head)
+                        }
+                        SheetRowDivider()
+                    }
+                    SheetRow("Onto") {
+                        Label(target.label, systemImage: target.iconName)
                             .lineLimit(1)
-                            .truncationMode(.middle)
+                            .truncationMode(.tail)
+                            .help(target.label)
                     }
                 }
-
-                LabeledContent("Onto") {
-                    Label(target.label, systemImage: target.iconName)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(target.label)
-                }
-
-                Toggle("Auto-stash local changes", isOn: $autoStash)
-                    .disabled(isRunning)
-                    .help("Automatically stash and reapply uncommitted changes (--autostash)")
-
-                Toggle("Bypass hooks", isOn: $noVerify)
-                    .disabled(isRunning)
-                    .help("Skip pre-rebase git hooks (--no-verify)")
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("rebaseForm", area: "rebaseSheet")
+
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Auto-stash local changes",
+                    subtitle: "Automatically stash and reapply uncommitted changes (--autostash)",
+                    isOn: $autoStash,
+                    disabled: isRunning
+                )
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Bypass hooks",
+                    subtitle: "Skip pre-rebase git hooks (--no-verify)",
+                    isOn: $noVerify,
+                    disabled: isRunning
+                )
+            }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("rebaseError", area: "rebaseSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Rebase") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning)
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
             }
-            .gridProbe("rebaseActions", area: "rebaseSheet")
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Rebase") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("rebaseSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {

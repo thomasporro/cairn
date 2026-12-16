@@ -26,64 +26,86 @@ struct AddWorktreeSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Add Worktree")
-                .font(.headline)
-                .gridProbe("title", area: "addWorktreeSheet")
-
-            Form {
-                LabeledContent("Folder") {
+        SheetShell(
+            title: "Add Worktree",
+            subtitle: "Check out another branch in a linked working folder",
+            symbol: "square.split.2x1.fill",
+            gridArea: "addWorktreeSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Worktree") {
+                SheetRow("Folder") {
                     HStack(spacing: Space.sm) {
-                        TextField("Folder", text: $path).labelsHidden()
+                        TextField("Folder", text: $path)
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 184)
+                            .disabled(isRunning)
                         Button("Choose…", action: choose)
+                            .controlSize(.small)
+                            .disabled(isRunning)
                     }
                 }
-                Picker("Branch", selection: $createBranch) {
-                    Text("New branch").tag(true)
-                    Text("Existing branch").tag(false)
+
+                SheetRowDivider()
+
+                SheetRow("Branch") {
+                    Picker("Branch", selection: $createBranch) {
+                        Text("New branch").tag(true)
+                        Text("Existing branch").tag(false)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 224)
+                    .disabled(isRunning)
                 }
-                .pickerStyle(.radioGroup)
+
+                SheetRowDivider()
+
                 if createBranch {
-                    TextField("Name", text: $newBranch, prompt: Text("feature/name"))
-                        .onChange(of: newBranch) { old, new in
-                            // Keep the folder name following the branch until the user edits it.
-                            if path == suggestedPath(for: old) { path = suggestedPath(for: new) }
-                        }
-                } else {
-                    Picker("Name", selection: $existingBranch) {
-                        ForEach(freeBranches, id: \.self) { Text($0).tag($0) }
+                    SheetRow("Name") {
+                        TextField("Name", text: $newBranch, prompt: Text("feature/name"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 248)
+                            .disabled(isRunning)
+                            .onChange(of: newBranch) { old, new in
+                                // Keep the folder name following the branch until the user edits it.
+                                if path == suggestedPath(for: old) { path = suggestedPath(for: new) }
+                            }
                     }
-                    .disabled(freeBranches.isEmpty)
+                } else {
+                    SheetRow("Name") {
+                        Picker("Name", selection: $existingBranch) {
+                            ForEach(freeBranches, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        .disabled(isRunning || freeBranches.isEmpty)
+                    }
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("form", area: "addWorktreeSheet")
-            .disabled(isRunning)
 
             if FileManager.default.fileExists(atPath: path) {
-                Text("A file or folder already exists at this path.").font(.caption).foregroundStyle(SemanticColor.warning)
-            }
-            if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(SemanticColor.error)
+                SheetBanner(kind: .warning, message: "A file or folder already exists at this path.")
             }
 
-            HStack(spacing: Space.sm) {
-                if isRunning { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel", role: .cancel, action: onDismiss)
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Add Worktree") { Task { await submit() } }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!canSubmit)
+            if let errorMessage {
+                SheetBanner(kind: .error, message: errorMessage)
             }
-            .gridProbe("actions", area: "addWorktreeSheet")
+        } footer: {
+            if isRunning { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel", role: .cancel, action: onDismiss)
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            Button("Add Worktree") { Task { await submit() } }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("addWorktreeSheet", inset: Space.margin)
         .onAppear {
             path = suggestedPath(for: newBranch)
             existingBranch = freeBranches.first ?? ""
@@ -134,44 +156,57 @@ struct RemoveWorktreeSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Remove Worktree")
-                .font(.headline)
-                .gridProbe("title", area: "removeWorktreeSheet")
+        SheetShell(
+            title: "Remove Worktree",
+            subtitle: "The folder is deleted. Its branch stays in this repository.",
+            symbol: "trash.fill",
+            tone: .destructive,
+            gridArea: "removeWorktreeSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Worktree") {
+                SheetRow("Folder") {
+                    Text(worktree.path)
+                        .font(.callout.monospaced())
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(worktree.path)
+                }
 
-            Form {
-                LabeledContent("Folder") { Text(worktree.path).lineLimit(1).truncationMode(.middle).help(worktree.path) }
-                LabeledContent("Branch") { Text(worktree.isDetached ? "Detached" : worktree.branchName) }
-                Toggle("Remove even with uncommitted or untracked files", isOn: $force)
+                SheetRowDivider()
+
+                SheetRow("Branch") {
+                    if worktree.isDetached {
+                        Text("Detached")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        RefBadgeView(name: worktree.branchName, kind: .localBranch)
+                    }
+                }
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Remove even with uncommitted or untracked files",
+                    isOn: $force,
+                    disabled: isRunning
+                )
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("form", area: "removeWorktreeSheet")
-
-            Text("The folder is deleted. Its branch stays in this repository.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
 
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(SemanticColor.error)
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel, action: onDismiss)
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Remove Worktree", role: .destructive) { Task { await submit() } }
-                    .buttonStyle(.glassProminent)
-                    .tint(SemanticColor.error)
-                    .disabled(isRunning)
-            }
-            .gridProbe("actions", area: "removeWorktreeSheet")
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel, action: onDismiss)
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            Button("Remove Worktree", role: .destructive) { Task { await submit() } }
+                .buttonStyle(.glassProminent)
+                .tint(.red)
+                .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("removeWorktreeSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() async {

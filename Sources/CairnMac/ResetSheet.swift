@@ -12,101 +12,88 @@ struct ResetSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Reset Current Branch")
-                .font(.headline)
-                .gridProbe("resetTitle", area: "resetSheet")
-
-            Form {
+        SheetShell(
+            title: "Reset Current Branch",
+            subtitle: "Move the current branch pointer to a different commit",
+            symbol: "arrow.counterclockwise.circle.fill",
+            tone: mode == .hard ? .destructive : .warning,
+            gridArea: "resetSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Target") {
                 if let current = model.currentBranch {
-                    LabeledContent("Branch") {
-                        Label(current.name, systemImage: "arrow.triangle.branch")
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                    SheetRow("Branch") {
+                        RefBadgeView(name: current.name, kind: .head)
                     }
+                    SheetRowDivider()
                 }
 
-                LabeledContent("Move To") {
+                SheetRow("Move To") {
                     HStack(spacing: Space.xs) {
                         Text(targetCommit.shortSHA)
                             .font(.callout.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.accentText)
                         Text(targetCommit.subject)
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .help(targetCommit.subject)
                     }
                 }
 
-                Picker("Mode", selection: $mode) {
-                    ForEach(ResetMode.allCases) { item in
-                        Text("\(item.title) — \(item.summary)").tag(item)
+                SheetRowDivider()
+
+                SheetRow("Mode", caption: mode.summary) {
+                    Picker("Mode", selection: $mode) {
+                        ForEach(ResetMode.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .disabled(isRunning)
                 }
-                .disabled(isRunning)
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("resetForm", area: "resetSheet")
 
             if mode == .hard {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.warning)
-                    Text("Hard reset permanently discards all uncommitted staged and working tree changes. You can't undo this action.")
-                        .font(.caption)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.warningFill, in: RoundedRectangle(cornerRadius: Radius.sm))
-                .gridProbe("resetWarning", area: "resetSheet")
+                SheetBanner(
+                    kind: .warning,
+                    message: "Hard reset permanently discards all uncommitted staged and working tree changes. You can’t undo this action."
+                )
             }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("resetError", area: "resetSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
 
-            HStack(spacing: Space.sm) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
+            if mode == .hard {
+                Button("Hard Reset", role: .destructive) {
+                    submit()
                 }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.glassProminent)
+                .tint(.red)
                 .disabled(isRunning)
-
-                if mode == .hard {
-                    Button("Reset", role: .destructive) {
-                        submit()
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(SemanticColor.error)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isRunning)
-                } else {
-                    Button("Reset") {
-                        submit()
-                    }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isRunning)
+            } else {
+                Button("Reset") {
+                    submit()
                 }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isRunning)
             }
-            .gridProbe("resetActions", area: "resetSheet")
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("resetSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             mode = initialMode
         }

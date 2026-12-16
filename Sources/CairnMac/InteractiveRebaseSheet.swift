@@ -21,18 +21,14 @@ struct InteractiveRebaseSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
-            HStack(spacing: Space.sm) {
-                Text("Interactive Rebase")
-                    .font(.headline)
-                Spacer()
+            SheetHeader(
+                title: "Interactive Rebase",
+                subtitle: "Reorder, squash, reword, or drop commits onto \(baseCommit.shortSHA)",
+                symbol: "list.bullet.indent"
+            ) {
                 if let current = model.currentBranch {
-                    Label(current.name, systemImage: "arrow.triangle.branch")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    RefBadgeView(name: current.name, kind: .head)
                 }
-                Text("onto \(baseCommit.shortSHA)")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
             }
             .gridProbe("irTitle", area: "interactiveRebaseSheet")
 
@@ -132,13 +128,7 @@ struct InteractiveRebaseSheet: View {
             }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
+                SheetBanner(kind: .error, message: errorMessage)
             }
 
             HStack(spacing: Space.md) {
@@ -156,18 +146,24 @@ struct InteractiveRebaseSheet: View {
                         .controlSize(.small)
                 }
 
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
+                GlassEffectContainer(spacing: Space.sm) {
+                    HStack(spacing: Space.sm) {
+                        Button("Cancel", role: .cancel) {
+                            onDismiss()
+                        }
+                        .buttonStyle(.glass)
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(isRunning)
 
-                Button("Start Rebase") {
-                    submit()
+                        Button("Start Rebase") {
+                            submit()
+                        }
+                        .buttonStyle(.glassProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(isRunning || isLoading || items.isEmpty)
+                    }
                 }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning || isLoading || items.isEmpty)
+                .buttonBorderShape(.capsule)
             }
             .gridProbe("irActions", area: "interactiveRebaseSheet")
         }

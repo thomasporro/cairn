@@ -20,17 +20,31 @@ struct CompareSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: Space.sm) {
+            HStack(spacing: Space.md) {
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(SheetTone.neutral.tint)
+                    .frame(width: Layout.sheetIconBadgeSize, height: Layout.sheetIconBadgeSize)
+                    .glassEffect(.regular.tint(SheetTone.neutral.glassTint), in: .circle)
+
                 revisionLabel(start)
                 Button("Swap", systemImage: "arrow.left.arrow.right") { swap(&start, &end) }
                     .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.small)
                     .help("Swap the compare direction")
                 revisionLabel(end)
                 Spacer()
                 if let files {
-                    Text("\(files.count) \(files.count == 1 ? "file" : "files")").foregroundStyle(.secondary)
+                    Text("\(files.count) \(files.count == 1 ? "file" : "files")")
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
-                Button("Done", action: onDismiss).keyboardShortcut(.cancelAction)
+                Button("Done", action: onDismiss)
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .keyboardShortcut(.cancelAction)
             }
             .padding(Space.margin)
             .gridProbe("compareHeader", area: "compareSheet")

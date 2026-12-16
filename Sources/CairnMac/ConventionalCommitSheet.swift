@@ -34,72 +34,99 @@ struct ConventionalCommitSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Conventional Commit")
-                .font(.headline)
-                .gridProbe("convTitle", area: "conventionalCommitSheet")
-
-            Form {
-                Picker("Type", selection: $selectedType) {
-                    ForEach(types) { item in
-                        Text("\(item.type) — \(item.name)").tag(item.type)
+        SheetShell(
+            title: "Conventional Commit",
+            subtitle: "Compose a structured commit message",
+            symbol: "text.badge.checkmark",
+            gridArea: "conventionalCommitSheet",
+            onCancel: onDismiss
+        ) {
+            SheetSection("Message") {
+                SheetRow("Type", caption: currentType?.description) {
+                    Picker("Type", selection: $selectedType) {
+                        ForEach(types) { item in
+                            Text("\(item.type) — \(item.name)").tag(item.type)
+                        }
                     }
-                }
-                if let desc = currentType?.description {
-                    Text(desc)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
                 }
 
-                TextField("Scope", text: $scope, prompt: Text("Optional (e.g. ui, parser)"))
-                TextField("Description", text: $descriptionText, prompt: Text("Short summary of the change"))
-                TextField("Detail", text: $detail, prompt: Text("Optional body"), axis: .vertical)
-                    .lineLimit(2...4)
-                TextField("Breaking Changes", text: $breakingChanges, prompt: Text("Optional (adds ! and BREAKING CHANGE:)"))
-                TextField("Closed Issue", text: $closedIssue, prompt: Text("Optional (e.g. #42)"))
+                SheetRowDivider()
+
+                SheetRow("Scope") {
+                    TextField("Scope", text: $scope, prompt: Text("Optional (e.g. ui, parser)"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                }
+
+                SheetRowDivider()
+
+                SheetRow("Description") {
+                    TextField("Description", text: $descriptionText, prompt: Text("Short summary of the change"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                }
+
+                SheetRowDivider()
+
+                SheetRow("Detail") {
+                    TextField("Detail", text: $detail, prompt: Text("Optional body"), axis: .vertical)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(2...4)
+                        .frame(width: 248)
+                }
+
+                SheetRowDivider()
+
+                SheetRow("Breaking Changes") {
+                    TextField("Breaking Changes", text: $breakingChanges, prompt: Text("Optional (adds ! and footer)"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                }
+
+                SheetRowDivider()
+
+                SheetRow("Closed Issue") {
+                    TextField("Closed Issue", text: $closedIssue, prompt: Text("Optional (e.g. #42)"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("convForm", area: "conventionalCommitSheet")
 
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text("Preview")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+            SheetSection("Preview") {
                 Text(preview)
                     .font(.system(.callout, design: .monospaced))
                     .foregroundStyle(trimmedDescription.isEmpty ? .secondary : .primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Space.sm)
-                    .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).stroke(Surface.hairline, lineWidth: 1))
+                    .padding(Space.md)
             }
-            .gridProbe("convPreview", area: "conventionalCommitSheet")
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) { onDismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
 
-            HStack {
-                Spacer()
-                Button("Cancel") { onDismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Apply") {
-                    model.commitMessage = ConventionalCommitMessage(
-                        type: selectedType,
-                        scope: scope,
-                        description: descriptionText,
-                        detail: detail,
-                        breakingChanges: breakingChanges,
-                        closedIssue: closedIssue
-                    ).format()
-                    onDismiss()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(trimmedDescription.isEmpty)
+            Button("Apply") {
+                model.commitMessage = ConventionalCommitMessage(
+                    type: selectedType,
+                    scope: scope,
+                    description: descriptionText,
+                    detail: detail,
+                    breakingChanges: breakingChanges,
+                    closedIssue: closedIssue
+                ).format()
+                onDismiss()
             }
-            .gridProbe("convActions", area: "conventionalCommitSheet")
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(trimmedDescription.isEmpty)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
-        .gridArea("conventionalCommitSheet", inset: Space.margin)
     }
 }

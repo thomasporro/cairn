@@ -256,22 +256,30 @@ struct WelcomeView: View {
     }
 
     private func namePromptSheet(_ prompt: NamePrompt) -> some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text(prompt.title).font(.headline)
-            TextField("Name", text: $promptText)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { commit(prompt) }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { self.prompt = nil }
-                    .keyboardShortcut(.cancelAction)
-                Button("OK") { commit(prompt) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(promptText.trimmingCharacters(in: .whitespaces).isEmpty)
+        SheetShell(
+            title: prompt.title,
+            symbol: "pencil.circle.fill",
+            width: Layout.compactSheetWidth,
+            gridArea: "namePromptSheet",
+            onCancel: { self.prompt = nil }
+        ) {
+            SheetSection {
+                TextField("Name", text: $promptText)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { commit(prompt) }
+                    .padding(Space.md)
             }
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) { self.prompt = nil }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+            Button("Save") { commit(prompt) }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(promptText.trimmingCharacters(in: .whitespaces).isEmpty)
         }
-        .padding(Space.xl)
-        .frame(width: Layout.namePromptWidth)
     }
 
     private func ask(_ prompt: NamePrompt, text: String = "") {

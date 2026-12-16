@@ -31,105 +31,101 @@ struct PullSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Pull")
-                .font(.headline)
-                .gridProbe("pullTitle", area: "pullSheet")
-
+        SheetShell(
+            title: "Pull",
+            subtitle: "Fetch and integrate remote commits into your current branch",
+            symbol: "arrow.down.to.line.circle.fill",
+            gridArea: "pullSheet",
+            onCancel: cancel
+        ) {
             if !hasUpstream {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "info.circle.fill")
-                        .foregroundStyle(SemanticColor.warning)
-                    Text("This branch has no upstream.")
-                        .font(.caption)
-                }
-                .gridProbe("pullUpstreamNotice", area: "pullSheet")
+                SheetBanner(kind: .warning, message: "This branch has no upstream configured.")
             }
 
-            Form {
-                LabeledContent("Into") {
-                    Text(currentBranch?.name ?? "HEAD")
-                        .fontWeight(.medium)
+            SheetSection("Target") {
+                SheetRow("Into") {
+                    RefBadgeView(name: currentBranch?.name ?? "HEAD", kind: .head)
                 }
 
-                Picker("Remote", selection: $selectedRemote) {
-                    ForEach(model.remotes) { remote in
-                        Text(remote.name).tag(remote.name)
+                SheetRowDivider()
+
+                SheetRow("Remote") {
+                    Picker("Remote", selection: $selectedRemote) {
+                        ForEach(model.remotes) { remote in
+                            Text(remote.name).tag(remote.name)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .disabled(isRunning || model.remotes.isEmpty)
+                    .onChange(of: selectedRemote) { _, _ in
+                        syncSelectedRemoteBranch()
                     }
                 }
-                .disabled(isRunning || model.remotes.isEmpty)
-                .onChange(of: selectedRemote) { _, _ in
-                    syncSelectedRemoteBranch()
-                }
 
-                Picker("Remote Branch", selection: $selectedRemoteBranch) {
-                    ForEach(remoteBranchesForSelectedRemote, id: \.self) { name in
-                        Text(name).tag(name)
+                SheetRowDivider()
+
+                SheetRow("Remote Branch") {
+                    Picker("Remote Branch", selection: $selectedRemoteBranch) {
+                        ForEach(remoteBranchesForSelectedRemote, id: \.self) { name in
+                            Text(name).tag(name)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .disabled(isRunning || remoteBranchesForSelectedRemote.isEmpty)
                 }
-                .disabled(isRunning || remoteBranchesForSelectedRemote.isEmpty)
+            }
 
-                Toggle("Use rebase instead of merge", isOn: $useRebase)
-                    .disabled(isRunning)
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Use rebase instead of merge",
+                    subtitle: "Replay local commits on top of the fetched branch",
+                    isOn: $useRebase,
+                    disabled: isRunning
+                )
 
                 if !model.localChanges.isEmpty {
-                    Picker("Local Changes", selection: $localChangesAction) {
-                        Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
-                        Text("Discard").tag(DealWithLocalChanges.discard)
+                    SheetRowDivider()
+
+                    SheetRow("Local Changes") {
+                        Picker("Local Changes", selection: $localChangesAction) {
+                            Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
+                            Text("Discard").tag(DealWithLocalChanges.discard)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        .disabled(isRunning)
                     }
-                    .pickerStyle(.radioGroup)
-                    .disabled(isRunning)
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("pullForm", area: "pullSheet")
 
             if isRunning {
-                HStack(spacing: Space.sm) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(lastOutput.isEmpty ? "Pulling…" : lastOutput)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .gridProbe("pullProgress", area: "pullSheet")
+                SheetProgressStrip(text: lastOutput.isEmpty ? "Pulling…" : lastOutput)
             }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("pullError", area: "pullSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
+        } footer: {
+            Spacer()
 
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    cancel()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Pull") {
-                    startPull()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning || selectedRemote.isEmpty || selectedRemoteBranch.isEmpty)
+            Button("Cancel", role: .cancel) {
+                cancel()
             }
-            .gridProbe("pullActions", area: "pullSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Pull") {
+                startPull()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning || selectedRemote.isEmpty || selectedRemoteBranch.isEmpty)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("pullSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             initializeSelection()
         }

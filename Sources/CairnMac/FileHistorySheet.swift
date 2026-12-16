@@ -19,12 +19,15 @@ struct FileHistorySheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: Space.sm) {
-                Image(systemName: isDirectory ? "folder" : "clock.arrow.circlepath").foregroundStyle(.secondary)
-                Text(isDirectory ? "Folder History" : "File History").font(.headline)
-                Text(path).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(path)
-                Spacer()
-                Button("Done", action: onDismiss).keyboardShortcut(.cancelAction)
+            SheetHeader(
+                title: isDirectory ? "Folder History" : "File History",
+                subtitle: path,
+                symbol: isDirectory ? "folder.fill" : "clock.arrow.circlepath"
+            ) {
+                Button("Done", action: onDismiss)
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .keyboardShortcut(.cancelAction)
             }
             .padding(Space.margin)
             .gridProbe("fileHistoryHeader", area: "fileHistorySheet")

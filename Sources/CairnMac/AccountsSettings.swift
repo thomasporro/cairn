@@ -191,87 +191,107 @@ private struct AccountEditorSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                Section {
+        SheetShell(
+            title: existing == nil ? "Add Hosting Account" : "Edit Hosting Account",
+            subtitle: "Authenticate with Git hosting APIs for avatars and metadata",
+            symbol: "person.badge.key.fill",
+            gridArea: "accountEditorSheet",
+            onCancel: { dismiss() }
+        ) {
+            SheetSection("Account") {
+                SheetRow("Service") {
                     Picker("Service", selection: $provider) {
                         ForEach(HostingAccount.supportedProviders, id: \.self) { item in
                             Text(HostingAccount.displayName(for: item)).tag(item)
                         }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
                     .onChange(of: provider) { oldValue, newValue in
                         if host.isEmpty || host == HostingAccount.defaultHost(for: oldValue) {
                             host = HostingAccount.defaultHost(for: newValue)
                         }
                         testResult = nil
                     }
+                }
 
+                SheetRowDivider()
+
+                SheetRow("Host") {
                     TextField("Host", text: $host, prompt: Text(HostingAccount.defaultHost(for: provider)))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                }
 
-                    if provider == .azureDevOps {
+                if provider == .azureDevOps {
+                    SheetRowDivider()
+                    SheetRow("Organization") {
                         TextField("Organization", text: $organization, prompt: Text("e.g. Contoso (optional)"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 248)
                     }
+                }
 
+                SheetRowDivider()
+
+                SheetRow("Username") {
                     TextField("Username", text: $username, prompt: Text("Optional (email or username)"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                }
 
+                SheetRowDivider()
+
+                SheetRow("Personal Access Token", caption: HostingAccount.tokenHelp(for: provider)) {
                     SecureField(
                         "Personal Access Token",
                         text: $token,
-                        prompt: Text(existing == nil ? "Paste token" : "Leave blank to keep existing token")
+                        prompt: Text(existing == nil ? "Paste token" : "Keep existing")
                     )
-
-                    Text(HostingAccount.tokenHelp(for: provider))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let testResult {
-                    Section {
-                        switch testResult {
-                        case .success(let message):
-                            Label(message, systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(SemanticColor.added)
-                                .font(.caption)
-                        case .failure(let error):
-                            Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(SemanticColor.warning)
-                                .font(.caption)
-                        }
-                    }
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 196)
                 }
             }
-            .formStyle(.grouped)
 
-            Divider()
-
-            HStack(spacing: Space.sm) {
-                Button("Test Connection") {
-                    runConnectionTest()
+            if let testResult {
+                switch testResult {
+                case .success(let message):
+                    SheetBanner(kind: .info, message: message)
+                case .failure(let error):
+                    SheetBanner(kind: .warning, message: error.localizedDescription)
                 }
-                .disabled(isTesting || (token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing == nil))
-
-                if isTesting {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-
-                Spacer()
-
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-
-                Button(existing == nil ? "Add Account" : "Save") {
-                    onSave(provider, host, organization, username, token)
-                    dismiss()
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSave)
             }
-            .padding(Space.md)
+        } footer: {
+            Button("Test Connection") {
+                runConnectionTest()
+            }
+            .buttonStyle(.glass)
+            .disabled(isTesting || (token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing == nil))
+
+            if isTesting {
+                ProgressView()
+                    .controlSize(.small)
+            }
+
+            Spacer()
+
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+
+            Button(existing == nil ? "Add Account" : "Save") {
+                onSave(provider, host, organization, username, token)
+                dismiss()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSave)
         }
-        .frame(width: Layout.sheetWidth)
     }
 
     private func runConnectionTest() {

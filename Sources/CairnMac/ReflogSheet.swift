@@ -40,15 +40,8 @@ struct ReflogSheet: View {
                 .gridProbe("reflogDetail", area: "reflogSheet")
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("reflogError", area: "reflogSheet")
+                SheetBanner(kind: .error, message: errorMessage)
+                    .gridProbe("reflogError", area: "reflogSheet")
             }
 
             footer
@@ -63,28 +56,19 @@ struct ReflogSheet: View {
     }
 
     private var header: some View {
-        HStack(spacing: Space.sm) {
-            Text("Reflog")
-                .font(.headline)
-            if !entries.isEmpty {
-                Text("\(filteredEntries.count)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, Space.xs)
-                    .padding(.vertical, 2)
-                    .background(Surface.countFill, in: Capsule())
-            }
-            Spacer()
+        SheetHeader(
+            title: "Reflog",
+            subtitle: entries.isEmpty ? "HEAD reference history" : "\(filteredEntries.count) entr\(filteredEntries.count == 1 ? "y" : "ies")",
+            symbol: "clock.arrow.2.circlepath"
+        ) {
             Button {
                 Task { await loadReflog() }
             } label: {
-                Image(systemName: "arrow.clockwise")
+                Label("Reload reflog entries", systemImage: "arrow.clockwise")
             }
-            .buttonStyle(.borderless)
-            .controlSize(.small)
+            .buttonStyle(.quietIcon)
             .disabled(isLoading)
             .help("Reload reflog entries")
-            .accessibilityLabel("Reload reflog entries")
         }
     }
 
@@ -234,25 +218,30 @@ struct ReflogSheet: View {
     }
 
     private var footer: some View {
-        HStack(spacing: Space.sm) {
-            Button("Checkout (Detached)") {
-                performDetachedCheckout()
-            }
-            .disabled(selectedEntry == nil || isRecovering)
+        GlassEffectContainer(spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                Button("Checkout (Detached)") {
+                    performDetachedCheckout()
+                }
+                .buttonStyle(.glass)
+                .disabled(selectedEntry == nil || isRecovering)
 
-            Button("Create Branch Here…") {
-                openCreateBranch()
-            }
-            .buttonStyle(.glassProminent)
-            .disabled(selectedEntry == nil || isRecovering)
+                Button("Create Branch Here…") {
+                    openCreateBranch()
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(selectedEntry == nil || isRecovering)
 
-            Spacer()
+                Spacer()
 
-            Button("Done") {
-                onDismiss()
+                Button("Done") {
+                    onDismiss()
+                }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
             }
-            .keyboardShortcut(.cancelAction)
         }
+        .buttonBorderShape(.capsule)
     }
 
     private func loadReflog() async {

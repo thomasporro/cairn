@@ -32,28 +32,50 @@ struct CreateTagSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Create Tag")
-                .font(.headline)
-                .gridProbe("createTagTitle", area: "createTagSheet")
-
-            Form {
-                LabeledContent("Based On") {
-                    Label("\(commit.shortSHA) \(commit.subject)", systemImage: "circle.fill")
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+        SheetShell(
+            title: "Create Tag",
+            subtitle: "Mark this commit with a named release or milestone",
+            symbol: "tag.fill",
+            gridArea: "createTagSheet",
+            onCancel: onDismiss
+        ) {
+            SheetSection("Tag") {
+                SheetRow("Based On") {
+                    HStack(spacing: Space.sm) {
+                        Text(commit.shortSHA)
+                            .font(.system(.callout, design: .monospaced))
+                            .foregroundStyle(Palette.accentText)
+                        Text(commit.subject)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(commit.subject)
+                    }
                 }
 
-                TextField("Name", text: $name, prompt: Text("v1.0.0"))
-                    .disabled(isRunning)
+                SheetRowDivider()
 
-                Toggle("Annotated tag", isOn: $isAnnotated)
-                    .disabled(isRunning)
+                SheetRow("Name") {
+                    TextField("Name", text: $name, prompt: Text("v1.0.0"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 240)
+                        .disabled(isRunning)
+                }
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Annotated tag",
+                    subtitle: "Store tagger metadata and an optional message",
+                    isOn: $isAnnotated,
+                    disabled: isRunning
+                )
 
                 if isAnnotated {
+                    SheetRowDivider()
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text("Message")
-                            .font(.caption)
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                         TextEditor(text: $message)
                             .font(.system(.body, design: .monospaced))
@@ -67,43 +89,28 @@ struct CreateTagSheet: View {
                             )
                             .disabled(isRunning)
                     }
+                    .padding(Space.md)
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("createTagForm", area: "createTagSheet")
 
             if let msg = validationError ?? errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("createTagError", area: "createTagSheet")
+                SheetBanner(kind: .error, message: msg)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Create") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSubmit)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("createTagActions", area: "createTagSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Create") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("createTagSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {
@@ -147,58 +154,51 @@ struct PushTagSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Push Tag")
-                .font(.headline)
-                .gridProbe("pushTagTitle", area: "pushTagSheet")
+        SheetShell(
+            title: "Push Tag",
+            subtitle: "Publish this tag to a remote repository",
+            symbol: "arrow.up.circle.fill",
+            gridArea: "pushTagSheet",
+            onCancel: onDismiss
+        ) {
+            SheetSection("Destination") {
+                SheetRow("Tag") {
+                    RefBadgeView(name: tag.name, kind: .tag)
+                }
 
-            Form {
-                LabeledContent("Tag") {
-                    Label(tag.name, systemImage: "tag")
-                        .fontWeight(.medium)
-                }
-                Picker("Remote", selection: $selectedRemote) {
-                    ForEach(model.remotes) { remote in
-                        Text(remote.name).tag(remote.name)
+                SheetRowDivider()
+
+                SheetRow("Remote") {
+                    Picker("Remote", selection: $selectedRemote) {
+                        ForEach(model.remotes) { remote in
+                            Text(remote.name).tag(remote.name)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .disabled(isRunning || model.remotes.isEmpty)
                 }
-                .disabled(isRunning || model.remotes.isEmpty)
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("pushTagForm", area: "pushTagSheet")
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("pushTagError", area: "pushTagSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Push") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning || selectedRemote.isEmpty)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("pushTagActions", area: "pushTagSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Push") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning || selectedRemote.isEmpty)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("pushTagSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             if selectedRemote.isEmpty {
                 selectedRemote = model.defaultRemoteName
@@ -237,56 +237,46 @@ struct DeleteTagSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Delete Tag")
-                .font(.headline)
-                .gridProbe("deleteTagTitle", area: "deleteTagSheet")
-
-            Form {
-                LabeledContent("Tag") {
-                    Label(tag.name, systemImage: "tag")
-                        .fontWeight(.medium)
+        SheetShell(
+            title: "Delete Tag",
+            subtitle: "Remove this tag from your local repository",
+            symbol: "trash.fill",
+            tone: .destructive,
+            gridArea: "deleteTagSheet",
+            onCancel: onDismiss
+        ) {
+            SheetSection("Tag") {
+                SheetRow("Target") {
+                    RefBadgeView(name: tag.name, kind: .tag)
                 }
+
                 if !model.remotes.isEmpty {
-                    Toggle("Also delete from all remotes", isOn: $deleteFromRemotes)
-                        .disabled(isRunning)
+                    SheetRowDivider()
+                    SheetToggleRow(
+                        "Also delete from all remotes",
+                        isOn: $deleteFromRemotes,
+                        disabled: isRunning
+                    )
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("deleteTagForm", area: "deleteTagSheet")
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("deleteTagError", area: "deleteTagSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Delete", role: .destructive) {
-                    submit()
-                }
-                .disabled(isRunning)
-
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.defaultAction)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("deleteTagActions", area: "deleteTagSheet")
-        }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("deleteTagSheet", inset: Space.margin)
-        .noInitialFocus()
-        .onExitCommand {
-            onDismiss()
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Delete", role: .destructive) {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.red)
+            .disabled(isRunning)
         }
     }
 

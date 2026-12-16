@@ -4,15 +4,20 @@ import SwiftUI
 /// Form row for the key file of an SSH remote (C# `AddRemote.SSHKey`).
 private struct SSHKeyRow: View {
     @Binding var path: String
+    var disabled: Bool = false
 
     var body: some View {
-        LabeledContent("SSH Key") {
+        SheetRow("SSH Key") {
             HStack(spacing: Space.sm) {
                 TextField("SSH Key", text: $path, prompt: Text("Use default key"))
                     .labelsHidden()
-                    .multilineTextAlignment(.trailing)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 184)
                     .help(path)
+                    .disabled(disabled)
                 Button("Choose…", action: choose)
+                    .controlSize(.small)
+                    .disabled(disabled)
                     .help("Choose a private key file")
             }
         }
@@ -75,71 +80,78 @@ struct AddRemoteSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Add Remote")
-                .font(.headline)
-                .gridProbe("addRemoteTitle", area: "addRemoteSheet")
+        SheetShell(
+            title: "Add Remote",
+            subtitle: "Connect another Git server to this repository",
+            symbol: "network",
+            gridArea: "addRemoteSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Remote Details") {
+                SheetRow("Name") {
+                    TextField("Name", text: $name, prompt: Text("upstream"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                        .disabled(isRunning)
+                }
 
-            Form {
-                TextField("Name", text: $name, prompt: Text("upstream"))
-                    .disabled(isRunning)
+                SheetRowDivider()
 
-                TextField("URL", text: $remoteURL, prompt: Text("https://github.com/org/repo.git"))
-                    .disabled(isRunning)
+                SheetRow("URL") {
+                    TextField("URL", text: $remoteURL, prompt: Text("https://github.com/org/repo.git"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                        .disabled(isRunning)
+                }
 
                 if RemoteCommand.isSSH(trimmedURL) {
-                    SSHKeyRow(path: $sshKey)
-                        .disabled(isRunning)
+                    SheetRowDivider()
+                    SSHKeyRow(path: $sshKey, disabled: isRunning)
                 }
+            }
 
-                Toggle("Fetch immediately", isOn: $fetchImmediately)
-                    .disabled(isRunning)
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Fetch immediately",
+                    isOn: $fetchImmediately,
+                    disabled: isRunning
+                )
 
                 if fetchImmediately {
-                    Toggle("Without tags", isOn: $fetchWithoutTags)
-                        .disabled(isRunning)
+                    SheetRowDivider()
+                    SheetToggleRow(
+                        "Without tags",
+                        isOn: $fetchWithoutTags,
+                        disabled: isRunning
+                    )
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("addRemoteForm", area: "addRemoteSheet")
 
             if let msg = validationError ?? errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("addRemoteError", area: "addRemoteSheet")
+                SheetBanner(kind: .error, message: msg)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Add Remote") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSubmit)
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
             }
-            .gridProbe("addRemoteActions", area: "addRemoteSheet")
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Add Remote") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("addRemoteSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {
@@ -238,69 +250,71 @@ struct EditRemoteSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Edit Remote")
-                .font(.headline)
-                .gridProbe("editRemoteTitle", area: "editRemoteSheet")
+        SheetShell(
+            title: "Edit Remote",
+            subtitle: "Update the name, URL, or SSH key for “\(remote.name)”",
+            symbol: "pencil.circle.fill",
+            gridArea: "editRemoteSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Remote Details") {
+                SheetRow("Name") {
+                    TextField("Name", text: $name)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                        .disabled(isRunning)
+                }
 
-            Form {
-                TextField("Name", text: $name)
-                    .disabled(isRunning)
+                SheetRowDivider()
 
-                TextField("URL", text: $remoteURL)
-                    .disabled(isRunning)
+                SheetRow("URL") {
+                    TextField("URL", text: $remoteURL)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 248)
+                        .disabled(isRunning)
+                }
 
                 if RemoteCommand.isSSH(trimmedURL) {
-                    SSHKeyRow(path: $sshKey)
-                        .disabled(isRunning || storedSSHKey == nil)
+                    SheetRowDivider()
+                    SSHKeyRow(path: $sshKey, disabled: isRunning || storedSSHKey == nil)
                 }
 
                 if let pushURL = remote.pushURL, !pushURL.isEmpty {
-                    Toggle("Reset custom push URL", isOn: $resetPushURL)
-                        .disabled(isRunning)
-                        .help(pushURL)
+                    SheetRowDivider()
+                    SheetToggleRow(
+                        "Reset custom push URL",
+                        subtitle: pushURL,
+                        isOn: $resetPushURL,
+                        disabled: isRunning
+                    )
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("editRemoteForm", area: "editRemoteSheet")
 
             if let msg = validationError ?? errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("editRemoteError", area: "editRemoteSheet")
+                SheetBanner(kind: .error, message: msg)
             }
-
-            HStack(spacing: Space.sm) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Save") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSubmit)
+        } footer: {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
             }
-            .gridProbe("editRemoteActions", area: "editRemoteSheet")
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Save") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("editRemoteSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             name = remote.name
             remoteURL = remote.url
@@ -354,66 +368,53 @@ struct DeleteRemoteSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Delete Remote")
-                .font(.headline)
-                .gridProbe("deleteRemoteTitle", area: "deleteRemoteSheet")
-
-            Form {
-                LabeledContent("Remote") {
+        SheetShell(
+            title: "Delete Remote",
+            subtitle: "Remove configuration and remote-tracking branches locally",
+            symbol: "trash.fill",
+            tone: .destructive,
+            gridArea: "deleteRemoteSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Remote") {
+                SheetRow("Name") {
                     Label(remote.name, systemImage: "network")
+                        .font(.body.weight(.medium))
                         .lineLimit(1)
                 }
-                LabeledContent("URL") {
+
+                SheetRowDivider()
+
+                SheetRow("URL") {
                     Text(remote.url)
+                        .font(.callout.monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(remote.url)
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("deleteRemoteForm", area: "deleteRemoteSheet")
-
-            Text("Deleting this remote removes its configuration and remote-tracking branches from your local repository.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .gridProbe("deleteRemoteInfo", area: "deleteRemoteSheet")
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("deleteRemoteError", area: "deleteRemoteSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                .disabled(isRunning)
-
-                Button("Delete Remote", role: .destructive) {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .tint(SemanticColor.error)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("deleteRemoteActions", area: "deleteRemoteSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isRunning)
+
+            Button("Delete Remote", role: .destructive) {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.red)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("deleteRemoteSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func submit() {

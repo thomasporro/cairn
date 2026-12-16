@@ -24,118 +24,126 @@ struct PushSheet: View {
         model.branches.filter { !$0.isRemote }
     }
 
+    private var canSubmit: Bool {
+        !isRunning
+            && !selectedLocalBranch.isEmpty
+            && !selectedRemote.isEmpty
+            && !remoteBranch.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Push")
-                .font(.headline)
-                .gridProbe("pushTitle", area: "pushSheet")
-
-            Form {
-                Picker("Local Branch", selection: $selectedLocalBranch) {
-                    ForEach(localBranches) { branch in
-                        Text(branch.name).tag(branch.name)
+        SheetShell(
+            title: "Push",
+            subtitle: "Upload local commits to a remote repository",
+            symbol: "arrow.up.circle.fill",
+            tone: forceWithLease ? .warning : .neutral,
+            gridArea: "pushSheet",
+            onCancel: cancel
+        ) {
+            SheetSection("Destination") {
+                SheetRow("Local Branch") {
+                    Picker("Local Branch", selection: $selectedLocalBranch) {
+                        ForEach(localBranches) { branch in
+                            Text(branch.name).tag(branch.name)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .disabled(isRunning || localBranches.isEmpty)
+                    .onChange(of: selectedLocalBranch) { _, _ in
+                        applyDefaultsForLocalBranch()
                     }
                 }
-                .disabled(isRunning || localBranches.isEmpty)
-                .onChange(of: selectedLocalBranch) { _, _ in
-                    applyDefaultsForLocalBranch()
-                }
 
-                Picker("Remote", selection: $selectedRemote) {
-                    ForEach(model.remotes) { remote in
-                        Text(remote.name).tag(remote.name)
+                SheetRowDivider()
+
+                SheetRow("Remote") {
+                    Picker("Remote", selection: $selectedRemote) {
+                        ForEach(model.remotes) { remote in
+                            Text(remote.name).tag(remote.name)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .disabled(isRunning || model.remotes.isEmpty)
                 }
-                .disabled(isRunning || model.remotes.isEmpty)
 
-                TextField("Remote Branch", text: $remoteBranch)
-                    .disabled(isRunning)
+                SheetRowDivider()
 
-                Toggle("Set as upstream", isOn: $setUpstream)
-                    .disabled(isRunning)
-
-                Toggle("Push all tags", isOn: $pushAllTags)
-                    .disabled(isRunning)
-
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Toggle("Force push (with lease)", isOn: $forceWithLease)
+                SheetRow("Remote Branch") {
+                    TextField("Branch name", text: $remoteBranch)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 224)
                         .disabled(isRunning)
-                    if forceWithLease {
-                        Label("Warning: Force push rewrites remote history.", systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundStyle(SemanticColor.warning)
-                    }
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("pushForm", area: "pushSheet")
+
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Set as upstream",
+                    subtitle: "Track this remote branch for future pulls",
+                    isOn: $setUpstream,
+                    disabled: isRunning
+                )
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Push all tags",
+                    isOn: $pushAllTags,
+                    disabled: isRunning
+                )
+
+                SheetRowDivider()
+
+                SheetToggleRow(
+                    "Force push (with lease)",
+                    warning: "Warning: Force push rewrites remote history.",
+                    isOn: $forceWithLease,
+                    disabled: isRunning
+                )
+            }
 
             if isRunning {
-                HStack(spacing: Space.sm) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(lastOutput.isEmpty ? "Pushing…" : lastOutput)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .gridProbe("pushProgress", area: "pushSheet")
+                SheetProgressStrip(text: lastOutput.isEmpty ? "Pushing…" : lastOutput)
             }
 
             if isRejected {
-                HStack(alignment: .center, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.warning)
-                    Text(rejectedForce
-                         ? "The remote branch has commits yours never included. Pull them first, so the force push doesn’t delete them."
-                         : "Remote has commits you don't have. Pull first, or force push.")
-                        .font(.caption)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
+                SheetBanner(
+                    kind: .warning,
+                    message: rejectedForce
+                        ? "The remote branch has commits yours never included. Pull them first, so the force push doesn’t delete them."
+                        : "Remote has commits you don't have. Pull first, or force push."
+                ) {
                     Button("Pull…") {
                         onSwitchToPull()
                     }
                     .controlSize(.small)
                 }
-                .padding(Space.sm)
-                .background(Surface.warningFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-                .gridProbe("pushRejected", area: "pushSheet")
             }
 
             if let errorMessage, !isRejected {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("pushError", area: "pushSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
+        } footer: {
+            Spacer()
 
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    cancel()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Push") {
-                    startPush()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning || selectedLocalBranch.isEmpty || selectedRemote.isEmpty || remoteBranch.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {
+                cancel()
             }
-            .gridProbe("pushActions", area: "pushSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button(forceWithLease ? "Force Push" : "Push") {
+                startPush()
+            }
+            .buttonStyle(.glassProminent)
+            .tint(forceWithLease ? SemanticColor.warning : nil)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("pushSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             if selectedLocalBranch.isEmpty {
                 selectedLocalBranch = model.currentBranch?.name ?? localBranches.first?.name ?? ""

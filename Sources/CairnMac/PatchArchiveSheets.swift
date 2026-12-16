@@ -18,72 +18,70 @@ struct ApplyPatchSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Apply Patch")
-                .font(.headline)
-                .gridProbe("applyTitle", area: "applySheet")
-
-            Form {
-                LabeledContent("Patch File") {
+        SheetShell(
+            title: "Apply Patch",
+            subtitle: "Apply changes from a .patch or .diff file to your working tree",
+            symbol: "bandage.fill",
+            gridArea: "applySheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Patch") {
+                SheetRow("Patch File") {
                     HStack(spacing: Space.sm) {
                         TextField("", text: $patchPath, prompt: Text("/path/to/changes.patch"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
+                            .frame(width: 184)
+                            .disabled(isRunning)
                         Button("Choose…") { choosePatchFile() }
                             .controlSize(.small)
+                            .disabled(isRunning)
                     }
                 }
 
-                Toggle("Ignore whitespace changes", isOn: $ignoreWhitespace)
+                SheetRowDivider()
 
-                Picker("Whitespace", selection: $whitespaceMode) {
-                    ForEach(ApplyWhitespaceMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
+                SheetToggleRow(
+                    "Ignore whitespace changes",
+                    isOn: $ignoreWhitespace,
+                    disabled: isRunning
+                )
+
+                SheetRowDivider()
+
+                SheetRow("Whitespace") {
+                    Picker("Whitespace", selection: $whitespaceMode) {
+                        ForEach(ApplyWhitespaceMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .disabled(ignoreWhitespace || isRunning)
                 }
-                .disabled(ignoreWhitespace)
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("applyForm", area: "applySheet")
+
+            if isRunning {
+                SheetProgressStrip(text: "Applying patch…")
+            }
 
             if let errorMessage {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.errorFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack {
-                if isRunning {
-                    ProgressView().controlSize(.small)
-                    Text("Applying patch…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Cancel") { onDismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Apply") {
-                    Task { await runApply() }
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(trimmedPath.isEmpty || isRunning)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) { onDismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            Button("Apply") {
+                Task { await runApply() }
             }
-            .gridProbe("applyActions", area: "applySheet")
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(trimmedPath.isEmpty || isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
-        .gridArea("applySheet", inset: Space.margin)
     }
 
     private func choosePatchFile() {
@@ -135,66 +133,57 @@ struct ArchiveSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Export Archive")
-                .font(.headline)
-
-            Form {
-                LabeledContent("Revision") {
+        SheetShell(
+            title: "Export Archive",
+            subtitle: "Create a compressed snapshot of this revision",
+            symbol: "archivebox.fill",
+            gridArea: "archiveSheet",
+            onCancel: { if !isRunning { onDismiss() } }
+        ) {
+            SheetSection("Archive") {
+                SheetRow("Revision") {
                     Text(label)
                         .font(.system(.callout, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
 
-                LabeledContent("Save To") {
+                SheetRowDivider()
+
+                SheetRow("Save To") {
                     HStack(spacing: Space.sm) {
                         TextField("", text: $outputPath, prompt: Text("archive.zip"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
+                            .frame(width: 184)
+                            .disabled(isRunning)
                         Button("Choose…") { chooseDestination() }
                             .controlSize(.small)
+                            .disabled(isRunning)
                     }
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
+
+            if isRunning {
+                SheetProgressStrip(text: "Creating archive…")
+            }
 
             if let errorMessage {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .textSelection(.enabled)
-                }
-                .padding(Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Surface.errorFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack {
-                if isRunning {
-                    ProgressView().controlSize(.small)
-                    Text("Creating archive…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Cancel") { onDismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRunning)
-                Button("Export Archive") {
-                    Task { await runArchive() }
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(trimmedPath.isEmpty || isRunning)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) { onDismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
+            Button("Export Archive") {
+                Task { await runArchive() }
             }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(trimmedPath.isEmpty || isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .noInitialFocus()
         .onAppear {
             if outputPath.isEmpty, let repo = model.url {
                 let sanitized = label.replacingOccurrences(of: "/", with: "-")

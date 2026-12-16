@@ -30,54 +30,47 @@ struct RenameBranchSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Rename Branch")
-                .font(.headline)
-                .gridProbe("renameTitle", area: "renameBranchSheet")
-
-            Form {
-                LabeledContent("Current Name") {
-                    Text(branch.name)
-                        .fontWeight(.medium)
+        SheetShell(
+            title: "Rename Branch",
+            subtitle: "Update the local name for this branch",
+            symbol: "pencil.circle.fill",
+            gridArea: "renameBranchSheet",
+            onCancel: onDismiss
+        ) {
+            SheetSection("Branch") {
+                SheetRow("Current Name") {
+                    RefBadgeView(name: branch.name, kind: branch.isCurrent ? .head : .localBranch)
                 }
-                TextField("New Name", text: $newName)
-                    .disabled(isRunning)
+
+                SheetRowDivider()
+
+                SheetRow("New Name") {
+                    TextField("New Name", text: $newName)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 240)
+                        .disabled(isRunning)
+                }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("renameForm", area: "renameBranchSheet")
 
             if let msg = validationError ?? errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                }
-                .gridProbe("renameError", area: "renameBranchSheet")
+                SheetBanner(kind: .error, message: msg)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Rename") {
-                    submit()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSubmit)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("renameActions", area: "renameBranchSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Rename") {
+                submit()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSubmit)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("renameBranchSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             if newName.isEmpty {
                 newName = branch.name
@@ -151,98 +144,107 @@ struct DeleteBranchesSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text(title)
-                .font(.headline)
-                .gridProbe("deleteBranchTitle", area: "deleteBranchSheet")
-
-            Form {
-                if request.allowMultiSelect {
-                    Section("Branches") {
-                        ForEach(candidates) { branch in
-                            Toggle(isOn: Binding(
-                                get: { selectedRefs.contains(branch.ref) },
-                                set: { checked in
-                                    if checked { selectedRefs.insert(branch.ref) } else { selectedRefs.remove(branch.ref) }
+        SheetShell(
+            title: title,
+            subtitle: "Removed branches can still be recovered from the reflog",
+            symbol: "trash.fill",
+            tone: .destructive,
+            gridArea: "deleteBranchSheet",
+            onCancel: onDismiss
+        ) {
+            if request.allowMultiSelect {
+                SheetSection("Branches") {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(candidates.enumerated()), id: \.element.id) { index, branch in
+                                if index > 0 {
+                                    SheetRowDivider()
                                 }
-                            )) {
-                                Label(branch.name, systemImage: branch.isRemote ? "network" : "arrow.triangle.branch")
+                                HStack(spacing: Space.sm) {
+                                    Toggle(isOn: Binding(
+                                        get: { selectedRefs.contains(branch.ref) },
+                                        set: { checked in
+                                            if checked { selectedRefs.insert(branch.ref) } else { selectedRefs.remove(branch.ref) }
+                                        }
+                                    )) {
+                                        RefBadgeView(
+                                            name: branch.name,
+                                            kind: branch.isRemote ? .remoteBranch : .localBranch
+                                        )
+                                    }
+                                    .toggleStyle(.checkbox)
+                                    .disabled(isRunning)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, Space.md)
+                                .padding(.vertical, Space.sm)
                             }
-                            .disabled(isRunning)
                         }
                     }
-                } else if let single = targets.first {
-                    LabeledContent("Branch") {
-                        Label(single.name, systemImage: single.isRemote ? "network" : "arrow.triangle.branch")
-                            .fontWeight(.medium)
+                    .frame(maxHeight: 200)
+                }
+            } else if let single = targets.first {
+                SheetSection("Branch") {
+                    SheetRow("Target") {
+                        RefBadgeView(
+                            name: single.name,
+                            kind: single.isRemote ? .remoteBranch : .localBranch
+                        )
                     }
                 }
+            }
 
-                Toggle("Force delete", isOn: $forceDelete)
-                    .disabled(isRunning)
+            SheetSection("Options") {
+                SheetToggleRow(
+                    "Force delete",
+                    subtitle: "Delete even if commits have not been merged",
+                    isOn: $forceDelete,
+                    disabled: isRunning
+                )
 
                 if hasTrackableUpstream {
-                    Toggle("Also delete remote tracking branch", isOn: $deleteUpstream)
-                        .disabled(isRunning)
+                    SheetRowDivider()
+                    SheetToggleRow(
+                        "Also delete remote tracking branch",
+                        isOn: $deleteUpstream,
+                        disabled: isRunning
+                    )
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent(max: 320)
-            .gridProbe("deleteBranchForm", area: "deleteBranchSheet")
 
             if needsForcePrompt {
-                HStack(alignment: .center, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.warning)
-                    Text("This branch is not fully merged. Force delete to remove it anyway.")
-                        .font(.caption)
-                    Spacer()
+                SheetBanner(
+                    kind: .warning,
+                    message: "This branch is not fully merged. Force delete to remove it anyway."
+                ) {
                     Button("Force Delete", role: .destructive) {
                         forceDelete = true
                         submit(forceOverride: true)
                     }
                     .controlSize(.small)
                 }
-                .padding(Space.sm)
-                .background(Surface.warningFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-                .gridProbe("deleteBranchWarning", area: "deleteBranchSheet")
             }
 
             if let errorMessage, !needsForcePrompt {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("deleteBranchError", area: "deleteBranchSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Delete", role: .destructive) {
-                    submit(forceOverride: forceDelete)
-                }
-                .disabled(isRunning || targets.isEmpty)
-
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.defaultAction)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("deleteBranchActions", area: "deleteBranchSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Delete", role: .destructive) {
+                submit(forceOverride: forceDelete)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.red)
+            .disabled(isRunning || targets.isEmpty)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("deleteBranchSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             selectedRefs = Set(request.branches.map(\.ref))
-        }
-        .onExitCommand {
-            onDismiss()
         }
     }
 

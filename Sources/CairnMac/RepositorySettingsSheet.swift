@@ -29,9 +29,12 @@ struct RepositorySettingsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Repository Settings")
-                .font(.headline)
-                .gridProbe("title", area: "repoSettings")
+            SheetHeader(
+                title: "Repository Settings",
+                subtitle: model.url?.lastPathComponent,
+                symbol: "gearshape.fill"
+            )
+            .gridProbe("title", area: "repoSettings")
 
             GlassSegmentedControl(
                 options: Tab.allCases,
@@ -49,17 +52,22 @@ struct RepositorySettingsSheet: View {
             .disabled(!loaded || isSaving)
 
             if let errorMessage {
-                Text(errorMessage).font(.caption).foregroundStyle(SemanticColor.error)
+                SheetBanner(kind: .error, message: errorMessage)
             }
 
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel, action: onDismiss)
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { Task { await save() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!loaded || isSaving)
+            GlassEffectContainer(spacing: Space.sm) {
+                HStack(spacing: Space.sm) {
+                    Spacer()
+                    Button("Cancel", role: .cancel, action: onDismiss)
+                        .buttonStyle(.glass)
+                        .keyboardShortcut(.cancelAction)
+                    Button("Save") { Task { await save() } }
+                        .buttonStyle(.glassProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!loaded || isSaving)
+                }
             }
+            .buttonBorderShape(.capsule)
             .gridProbe("actions", area: "repoSettings")
         }
         .padding(Space.xl)

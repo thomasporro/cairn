@@ -26,17 +26,11 @@ struct WorkspaceSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            HStack(spacing: Space.sm) {
-                Text("Configure Workspaces")
-                    .font(.headline)
-                Spacer()
-                Text("\(launcher.workspaces.count)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, Space.xs)
-                    .padding(.vertical, 2)
-                    .background(Surface.countFill, in: Capsule())
-            }
+            SheetHeader(
+                title: "Configure Workspaces",
+                subtitle: "\(launcher.workspaces.count) saved workspace\(launcher.workspaces.count == 1 ? "" : "s")",
+                symbol: "square.grid.2x2.fill"
+            )
             .gridProbe("workspacesHeader", area: "workspacesSheet")
 
             HStack(alignment: .top, spacing: Space.lg) {
@@ -50,20 +44,24 @@ struct WorkspaceSheet: View {
             }
             .frame(height: Layout.commitDiffMinHeight)
 
-            HStack(spacing: Space.sm) {
-                if let selected = selectedWorkspace, selected.id != launcher.activeWorkspaceID {
-                    Button("Switch to Workspace") {
-                        launcher.switchWorkspace(to: selected.id)
+            GlassEffectContainer(spacing: Space.sm) {
+                HStack(spacing: Space.sm) {
+                    if let selected = selectedWorkspace, selected.id != launcher.activeWorkspaceID {
+                        Button("Switch to Workspace") {
+                            launcher.switchWorkspace(to: selected.id)
+                            dismiss()
+                        }
+                        .buttonStyle(.glass)
+                    }
+                    Spacer()
+                    Button("Done") {
                         dismiss()
                     }
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
                 }
-                Spacer()
-                Button("Done") {
-                    dismiss()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
             }
+            .buttonBorderShape(.capsule)
             .gridProbe("workspacesFooter", area: "workspacesSheet")
         }
         .padding(Space.margin)

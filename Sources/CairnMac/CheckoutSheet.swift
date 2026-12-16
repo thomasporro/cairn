@@ -29,78 +29,82 @@ struct CheckoutSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text(branch.isRemote ? "Checkout Remote Branch" : "Checkout Branch")
-                .font(.headline)
-                .gridProbe("checkoutTitle", area: "checkoutSheet")
-
-            Form {
+        SheetShell(
+            title: branch.isRemote ? "Checkout Remote Branch" : "Checkout Branch",
+            subtitle: branch.isRemote
+                ? "Create a local tracking branch and switch to it"
+                : "Switch your working tree to this branch",
+            symbol: "arrow.triangle.branch",
+            gridArea: "checkoutSheet",
+            onCancel: onDismiss
+        ) {
+            SheetSection("Branch") {
                 if branch.isRemote {
-                    LabeledContent("Tracking") {
-                        Text(branch.name)
-                            .fontWeight(.medium)
+                    SheetRow("Tracking") {
+                        RefBadgeView(name: branch.name, kind: .remoteBranch)
                     }
-                    TextField("Local Branch", text: $localBranchName)
-                        .disabled(isRunning)
-                        // The choice was about the old name.
-                        .onChange(of: targetLocal) { _, _ in allowOverwrite = false }
-                    if isNameTaken {
-                        Toggle("Overwrite existing branch", isOn: $allowOverwrite)
+
+                    SheetRowDivider()
+
+                    SheetRow("Local Branch") {
+                        TextField("Local Branch", text: $localBranchName)
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 224)
                             .disabled(isRunning)
+                            // The choice was about the old name.
+                            .onChange(of: targetLocal) { _, _ in allowOverwrite = false }
+                    }
+
+                    if isNameTaken {
+                        SheetRowDivider()
+                        SheetToggleRow(
+                            "Overwrite existing branch",
+                            warning: "Replaces the existing local branch pointer.",
+                            isOn: $allowOverwrite,
+                            disabled: isRunning
+                        )
                     }
                 } else {
-                    LabeledContent("Branch") {
-                        Text(branch.name)
-                            .fontWeight(.medium)
+                    SheetRow("Branch") {
+                        RefBadgeView(name: branch.name, kind: .localBranch)
                     }
                 }
 
                 if !model.localChanges.isEmpty {
-                    Picker("Local Changes", selection: $localChangesAction) {
-                        Text("Leave Changes").tag(DealWithLocalChanges.doNothing)
-                        Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
-                        Text("Discard").tag(DealWithLocalChanges.discard)
+                    SheetRowDivider()
+                    SheetRow("Local Changes") {
+                        Picker("Local Changes", selection: $localChangesAction) {
+                            Text("Leave Changes").tag(DealWithLocalChanges.doNothing)
+                            Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
+                            Text("Discard").tag(DealWithLocalChanges.discard)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        .disabled(isRunning)
                     }
-                    .pickerStyle(.radioGroup)
-                    .disabled(isRunning)
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("checkoutForm", area: "checkoutSheet")
 
             if let message {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("checkoutError", area: "checkoutSheet")
+                SheetBanner(kind: .error, message: message)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Checkout") {
-                    performCheckout()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning || (branch.isRemote && targetLocal.isEmpty) || (isNameTaken && !allowOverwrite))
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("checkoutActions", area: "checkoutSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Checkout") {
+                performCheckout()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning || (branch.isRemote && targetLocal.isEmpty) || (isNameTaken && !allowOverwrite))
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("checkoutSheet", inset: Space.margin)
-        .noInitialFocus()
         .onAppear {
             if branch.isRemote && localBranchName.isEmpty {
                 localBranchName = defaultLocalName
@@ -166,84 +170,58 @@ struct CheckoutAndFastForwardSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Checkout and Fast-Forward")
-                .font(.headline)
-                .gridProbe("checkoutFFTitle", area: "checkoutFFSheet")
+        SheetShell(
+            title: "Checkout and Fast-Forward",
+            subtitle: localBranch.behind > 0
+                ? "Switch to this branch and fast-forward \(localBranch.behind) commit\(localBranch.behind == 1 ? "" : "s")"
+                : "Switch to this branch and fast-forward to its remote",
+            symbol: "forward.fill",
+            gridArea: "checkoutFFSheet",
+            onCancel: onDismiss
+        ) {
+            SheetRefFlowCard(
+                sourceLabel: "Branch",
+                sourceName: localBranch.name,
+                sourceKind: .localBranch,
+                targetLabel: "Fast-Forward to",
+                targetName: remoteBranch.name,
+                targetKind: .remoteBranch
+            )
 
-            Form {
-                LabeledContent("Branch") {
-                    HStack(spacing: Space.sm) {
-                        Label(localBranch.name, systemImage: "arrow.triangle.branch")
-                            .fontWeight(.medium)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .help(localBranch.name)
-                        if localBranch.behind > 0 {
-                            Text("↓\(localBranch.behind)")
-                                .font(.caption2.monospacedDigit().weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, Space.xs)
-                                .padding(.vertical, 2)
-                                .background(Surface.countFill, in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
+            if !model.localChanges.isEmpty {
+                SheetSection("Working Tree") {
+                    SheetRow("Local Changes") {
+                        Picker("Local Changes", selection: $localChangesAction) {
+                            Text("Leave Changes").tag(DealWithLocalChanges.doNothing)
+                            Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
+                            Text("Discard").tag(DealWithLocalChanges.discard)
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        .disabled(isRunning)
                     }
-                }
-
-                LabeledContent("Fast-Forward to") {
-                    Label(remoteBranch.name, systemImage: "cloud")
-                        .fontWeight(.medium)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(remoteBranch.name)
-                }
-
-                if !model.localChanges.isEmpty {
-                    Picker("Local Changes", selection: $localChangesAction) {
-                        Text("Leave Changes").tag(DealWithLocalChanges.doNothing)
-                        Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
-                        Text("Discard").tag(DealWithLocalChanges.discard)
-                    }
-                    .pickerStyle(.radioGroup)
-                    .disabled(isRunning)
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("checkoutFFForm", area: "checkoutFFSheet")
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("checkoutFFError", area: "checkoutFFSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Checkout & Fast-Forward") {
-                    performFastForward()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("checkoutFFActions", area: "checkoutFFSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Checkout & Fast-Forward") {
+                performFastForward()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("checkoutFFSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func performFastForward() {
@@ -289,13 +267,16 @@ struct CheckoutDetachedSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            Text("Checkout Detached HEAD")
-                .font(.headline)
-                .gridProbe("checkoutDetachedTitle", area: "checkoutDetachedSheet")
-
-            Form {
-                LabeledContent("Commit") {
+        SheetShell(
+            title: "Checkout Detached HEAD",
+            subtitle: "Inspect this commit without moving any branch",
+            symbol: "point.topleft.down.to.point.bottomright.curvepath",
+            tone: .warning,
+            gridArea: "checkoutDetachedSheet",
+            onCancel: onDismiss
+        ) {
+            SheetSection("Target") {
+                SheetRow("Commit") {
                     HStack(spacing: Space.sm) {
                         Text(commit.shortSHA)
                             .font(.system(.callout, design: .monospaced))
@@ -308,64 +289,44 @@ struct CheckoutDetachedSheet: View {
                 }
 
                 if !model.localChanges.isEmpty {
-                    Picker("Local Changes", selection: $localChangesAction) {
-                        Text("Leave Changes").tag(DealWithLocalChanges.doNothing)
-                        Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
-                        Text("Discard").tag(DealWithLocalChanges.discard)
+                    SheetRowDivider()
+                    SheetRow("Local Changes") {
+                        Picker("Local Changes", selection: $localChangesAction) {
+                            Text("Leave Changes").tag(DealWithLocalChanges.doNothing)
+                            Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
+                            Text("Discard").tag(DealWithLocalChanges.discard)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        .disabled(isRunning)
                     }
-                    .pickerStyle(.radioGroup)
-                    .disabled(isRunning)
                 }
             }
-            .formStyle(.grouped)
-            .fitsContent()
-            .gridProbe("checkoutDetachedForm", area: "checkoutDetachedSheet")
 
-            HStack(alignment: .top, spacing: Space.sm) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(SemanticColor.warning)
-                Text("You will be in a detached HEAD state. New commits will not belong to any branch unless you create one.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(Space.sm)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Surface.warningFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-            .gridProbe("checkoutDetachedWarning", area: "checkoutDetachedSheet")
+            SheetBanner(
+                kind: .warning,
+                message: "You will be in a detached HEAD state. New commits will not belong to any branch unless you create one."
+            )
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("checkoutDetachedError", area: "checkoutDetachedSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Checkout") {
-                    performCheckout()
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(isRunning)
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) {
+                onDismiss()
             }
-            .gridProbe("checkoutDetachedActions", area: "checkoutDetachedSheet")
+            .buttonStyle(.glass)
+            .keyboardShortcut(.cancelAction)
+
+            Button("Checkout") {
+                performCheckout()
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("checkoutDetachedSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func performCheckout() {

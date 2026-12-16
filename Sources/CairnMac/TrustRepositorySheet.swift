@@ -17,86 +17,66 @@ struct TrustRepositorySheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            HStack(spacing: Space.sm) {
-                Image(systemName: "exclamationmark.shield.fill")
-                    .foregroundStyle(SemanticColor.warning)
-                Text("Untrusted Repository")
-                    .font(.headline)
-            }
-            .gridProbe("trustTitle", area: "trustRepoSheet")
-
-            VStack(alignment: .leading, spacing: Space.sm) {
-                Text("Git refused to open “\(folder.lastPathComponent)” because it is owned by another user.")
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text(folder.path)
-                    .font(.callout.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(folder.path)
-
-                if !reason.isEmpty {
-                    HStack(alignment: .top, spacing: Space.sm) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(SemanticColor.warning)
-                        Text(reason)
-                            .font(.caption)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.enabled)
-                    }
-                    .padding(Space.sm)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Surface.warningFill, in: RoundedRectangle(cornerRadius: Radius.xs))
+        SheetShell(
+            title: "Untrusted Repository",
+            subtitle: "“\(folder.lastPathComponent)” is owned by another user",
+            symbol: "exclamationmark.shield.fill",
+            tone: .warning,
+            gridArea: "trustRepoSheet",
+            onCancel: { dismiss() }
+        ) {
+            SheetSection("Repository") {
+                SheetRow("Location") {
+                    Text(folder.path)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(folder.path)
                 }
-
-                Text("Trusting adds this path to your global Git configuration:")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, Space.xs)
-
-                Text(commandPreview)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-                    .help(commandPreview)
-                    .padding(Space.sm)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.xs).strokeBorder(Surface.hairline, lineWidth: 1))
             }
-            .gridProbe("trustMessage", area: "trustRepoSheet")
+
+            if !reason.isEmpty {
+                SheetBanner(kind: .warning, message: reason)
+            }
+
+            SheetSection("Global Git Configuration") {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Trusting adds this path to your global safe directories:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(commandPreview)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .help(commandPreview)
+                        .padding(Space.sm)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
+                                .strokeBorder(Surface.hairline, lineWidth: 1)
+                        )
+                }
+                .padding(Space.md)
+            }
 
             if let errorMessage {
-                HStack(alignment: .top, spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.error)
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(SemanticColor.error)
-                        .textSelection(.enabled)
-                }
-                .gridProbe("trustError", area: "trustRepoSheet")
+                SheetBanner(kind: .error, message: errorMessage)
             }
-
-            HStack(spacing: Space.sm) {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Trust Repository") { Task { await trustAndOpen() } }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(isRunning)
-            }
-            .gridProbe("trustActions", area: "trustRepoSheet")
+        } footer: {
+            Spacer()
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+            Button("Trust Repository") { Task { await trustAndOpen() } }
+                .buttonStyle(.glassProminent)
+                .tint(SemanticColor.warning)
+                .keyboardShortcut(.defaultAction)
+                .disabled(isRunning)
         }
-        .padding(Space.margin)
-        .frame(width: Layout.sheetWidth)
-        .gridArea("trustRepoSheet", inset: Space.margin)
-        .noInitialFocus()
     }
 
     private func trustAndOpen() async {
