@@ -265,4 +265,24 @@ import Testing
     let headSHA = try await Git.run(["rev-parse", "HEAD"], in: repoA).trimmingCharacters(in: .whitespacesAndNewlines)
     #expect(headSHA == localMainBefore.head)
     #expect(try String(contentsOf: fileA, encoding: .utf8) == "v1\n")
+
+    // Tag the detached commit and verify RepositorySnapshot populates headSHA and HeadSubtitle formats it
+    _ = try await Git.run(["tag", "--no-sign", "0.0.1(261123011)", headSHA], in: repoA)
+    let snapshot = try await RepositorySnapshot.load(in: repoA)
+    #expect(snapshot.headSHA == headSHA)
+    #expect(HeadSubtitle.format(currentBranch: nil, headSHA: snapshot.headSHA, tags: snapshot.tags) == "Detached · 0.0.1(261123011)")
+}
+
+@Test func headSubtitleFormatsBranchDetachedAndTags() {
+    let sha = "abcdef1234567890abcdef1234567890abcdef12"
+    let tag1 = Tag(name: "0.0.1(261123011)", sha: sha)
+    let tag2 = Tag(name: "v0.0.1", sha: sha)
+    let otherTag = Tag(name: "v0.0.0", sha: "1111111222222233333334444444555555566666")
+
+    #expect(HeadSubtitle.format(currentBranch: "main", headSHA: sha, tags: [tag1]) == "main")
+    #expect(HeadSubtitle.format(currentBranch: nil, headSHA: sha, tags: [otherTag]) == "Detached · abcdef1")
+    #expect(HeadSubtitle.format(currentBranch: nil, headSHA: sha, tags: [tag1, otherTag]) == "Detached · 0.0.1(261123011)")
+    #expect(HeadSubtitle.format(currentBranch: nil, headSHA: sha, tags: [tag1, tag2, otherTag]) == "Detached · 0.0.1(261123011) (+1)")
+    #expect(HeadSubtitle.format(currentBranch: nil, headSHA: "0000000000000000000000000000000000000000", tags: [tag1]) == "")
+    #expect(HeadSubtitle.format(currentBranch: nil, headSHA: nil, tags: [tag1]) == "")
 }

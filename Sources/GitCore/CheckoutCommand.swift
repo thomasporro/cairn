@@ -306,3 +306,27 @@ public enum CommitCheckoutResolver {
         return .checkoutDetached(commit)
     }
 }
+
+/// Formats the window subtitle describing the current `HEAD` (branch name, or detached tag / short SHA).
+public enum HeadSubtitle {
+    public static func format(
+        currentBranch: String?,
+        headSHA: String?,
+        tags: [Tag] = []
+    ) -> String {
+        if let branch = currentBranch, !branch.isEmpty {
+            return branch
+        }
+        guard let sha = headSHA, !sha.isEmpty, !sha.allSatisfy({ $0 == "0" }) else {
+            return ""
+        }
+        let matchingTags = tags.filter { $0.sha == sha }
+        if matchingTags.count == 1 {
+            return "Detached · \(matchingTags[0].name)"
+        }
+        if matchingTags.count > 1 {
+            return "Detached · \(matchingTags[0].name) (+\(matchingTags.count - 1))"
+        }
+        return "Detached · \(String(sha.prefix(7)))"
+    }
+}
