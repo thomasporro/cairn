@@ -126,6 +126,7 @@ struct FileHistorySheet: View {
         guard isDirectory, let url = model.url, let version else { return }
         let prefix = path.hasSuffix("/") ? path : path + "/"
         let out = (try? await Git.run(Diff.args(for: version.commit), in: url)) ?? ""
+        guard !Task.isCancelled else { return }
         folderFiles = Diff.parse(out).filter { $0.path.hasPrefix(prefix) }
         selectedFolderFile = folderFiles.first?.id
     }

@@ -130,11 +130,14 @@ struct CompareSheet: View {
         guard let url = model.url else { return }
         do {
             let loaded = try await CompareRevisions.load(start: start, end: end, in: url)
+            guard !Task.isCancelled else { return }
+            errorMessage = nil
             files = loaded
             if selectedFile == nil || !loaded.contains(where: { $0.id == selectedFile }) {
                 selectedFile = loaded.first?.id
             }
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = "\(error)"
         }
     }
