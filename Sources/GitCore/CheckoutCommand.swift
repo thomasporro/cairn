@@ -330,3 +330,147 @@ public enum HeadSubtitle {
         return "Detached · \(String(sha.prefix(7)))"
     }
 }
+
+/// User-facing presentation for a failed branch checkout that kept HEAD unchanged.
+public struct CheckoutErrorPresentation: Equatable, Sendable {
+    public let title: String
+    public let message: String
+    public let details: String?
+
+    public init(title: String, message: String, details: String? = nil) {
+        self.title = title
+        self.message = message
+        self.details = details
+    }
+}
+
+/// Formats checkout failures into calm, actionable copy that confirms HEAD did not move.
+public enum CheckoutErrorFormatter {
+    public static func worktreeOccupied(
+        branchName: String,
+        worktreePath: String,
+        currentBranch: String?,
+        rawError: String? = nil,
+        homeDirectory: String = NSHomeDirectory()
+    ) -> CheckoutErrorPresentation {
+        let displayPath = abbreviatePath(worktreePath, homeDirectory: homeDirectory)
+        let staying = stayingSentence(currentBranch: currentBranch)
+        let trimmedDetails = rawError?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return CheckoutErrorPresentation(
+            title: "Unable to Checkout “\(branchName)”",
+            message: "Already checked out in worktree \(displayPath). \(staying)",
+            details: trimmedDetails?.isEmpty == true ? nil : trimmedDetails
+        )
+    }
+
+    public static func format(
+        branchName: String,
+        currentBranch: String?,
+        rawError: String,
+        homeDirectory: String = NSHomeDirectory()
+    ) -> CheckoutErrorPresentation {
+        let trimmed = rawError.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = "Unable to Checkout “\(branchName)”"
+        let staying = stayingSentence(currentBranch: currentBranch)
+
+        if let worktreePath = parseWorktreePath(from: trimmed) {
+            return worktreeOccupied(
+                branchName: branchName,
+                worktreePath: worktreePath,
+                currentBranch: currentBranch,
+                rawError: trimmed,
+                homeDirectory: homeDirectory
+            )
+        }
+
+        let lowered = trimmed.lowercased()
+        if lowered.contains("untracked working tree files would be overwritten by checkout") {
+            return CheckoutErrorPresentation(
+                title: title,
+                message: "Untracked files would be overwritten. Move or remove them, then try again. \(staying)",
+                details: trimmed
+            )
+        }
+
+        if lowered.contains("local changes to the following files would be overwritten by checkout") {
+            return CheckoutErrorPresentation(
+                title: title,
+                message: "Local changes would be overwritten. Commit, stash, or discard them, then try again. \(staying)",
+                details: trimmed
+            )
+        }
+
+        if lowered.contains("index.lock") || lowered.contains("another git process seems to be running") {
+            return CheckoutErrorPresentation(
+                title: title,
+                message: "Another Git process is using this repository. Wait for it to finish, then try again. \(staying)",
+                details: trimmed
+            )
+        }
+
+        let summaryLine = firstMeaningfulLine(in: trimmed)
+        let message: String
+        if let summaryLine, !summaryLine.isEmpty {
+            let punctuated = summaryLine.hasSuffix(".") ? summaryLine : "\(summaryLine)."
+            message = "\(punctuated) \(staying)"
+        } else {
+            message = "Checkout did not complete. \(staying)"
+        }
+
+        let details: String? = (trimmed.isEmpty || trimmed == summaryLine) ? nil : trimmed
+        return CheckoutErrorPresentation(title: title, message: message, details: details)
+    }
+
+    private static func stayingSentence(currentBranch: String?) -> String {
+        if let currentBranch, !currentBranch.isEmpty {
+            return "You are still on \(currentBranch)."
+        }
+        return "HEAD was not moved."
+    }
+
+    private static func parseWorktreePath(from errorText: String) -> String? {
+        let markers = [
+            "is already used by worktree at '",
+            "is already checked out at '"
+        ]
+        for marker in markers {
+            guard let startRange = errorText.range(of: marker) else { continue }
+            let tail = errorText[startRange.upperBound...]
+            if let endQuote = tail.firstIndex(of: "'") {
+                let path = String(tail[..<endQuote])
+                if !path.isEmpty {
+                    return path
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func firstMeaningfulLine(in text: String) -> String? {
+        for rawLine in text.split(whereSeparator: \.isNewline) {
+            var line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
+            for prefix in ["fatal: ", "error: "] {
+                if line.hasPrefix(prefix) {
+                    line = String(line.dropFirst(prefix.count))
+                }
+            }
+            if !line.isEmpty {
+                return line.prefix(1).uppercased() + line.dropFirst()
+            }
+        }
+        return nil
+    }
+
+    private static func abbreviatePath(_ path: String, homeDirectory: String) -> String {
+        guard !homeDirectory.isEmpty else { return path }
+        let normalizedHome = homeDirectory.hasSuffix("/") ? String(homeDirectory.dropLast()) : homeDirectory
+        if path == normalizedHome {
+            return "~"
+        }
+        if path.hasPrefix(normalizedHome + "/") {
+            return "~" + String(path.dropFirst(normalizedHome.count))
+        }
+        return path
+    }
+}

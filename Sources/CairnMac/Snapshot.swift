@@ -43,6 +43,7 @@ enum Snapshot {
         "diff-side-by-side",
         "discard-sheet",
         "checkout-sheet",
+        "checkout-error-toast",
         "create-branch-sheet",
         "delete-branch-sheet",
         "create-tag-sheet",
@@ -294,6 +295,7 @@ enum Snapshot {
         model.closeCommitSearch()
         model.bisectState = nil
         model.bisectMessage = ""
+        model.toasts = []
     }
 
     private static func ensureRepoOpen(model: RepoModel, seedRepoURL: URL?) async {
@@ -530,6 +532,21 @@ enum Snapshot {
             if let branch = model.branches.first(where: { !$0.isRemote && !$0.isCurrent }) ?? model.branches.first(where: \.isRemote) {
                 model.activeSheet = .checkout(branch)
             }
+
+        case "checkout-error-toast":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            model.showToast(
+                AppToast(
+                    checkoutError: CheckoutErrorFormatter.worktreeOccupied(
+                        branchName: "feature/worktree-demo",
+                        worktreePath: "\(NSHomeDirectory())/code/cairn-worktree-demo",
+                        currentBranch: model.currentBranch?.name ?? "main",
+                        rawError: "fatal: 'feature/worktree-demo' is already used by worktree at '\(NSHomeDirectory())/code/cairn-worktree-demo'"
+                    )
+                )
+            )
 
         case "create-branch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

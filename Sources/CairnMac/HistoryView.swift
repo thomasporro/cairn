@@ -183,7 +183,7 @@ struct HistoryView: View {
                                                 }
                                             case .checkoutAndFastForward(let local, let remote):
                                                 Button("Checkout & Fast-Forward \(local.name)…") {
-                                                    model.activeSheet = .checkoutAndFastForward(local: local, remote: remote)
+                                                    model.requestCheckoutAndFastForward(local: local, remote: remote)
                                                 }
                                             case .createFromRemote(let remote):
                                                 Button("Checkout \(remote.name)…") {

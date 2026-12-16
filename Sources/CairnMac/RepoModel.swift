@@ -203,6 +203,19 @@ final class RepoModel {
     var localChangesError: String?
 
     var error: String?
+    var toasts: [AppToast] = []
+
+    func showToast(_ toast: AppToast) {
+        toasts.removeAll { $0.title == toast.title && $0.message == toast.message }
+        toasts.append(toast)
+        if toasts.count > 3 {
+            toasts.removeFirst(toasts.count - 3)
+        }
+    }
+
+    func dismissToast(_ id: UUID) {
+        toasts.removeAll { $0.id == id }
+    }
 
     static var isStoreOverridden: Bool {
         if let path = ProcessInfo.processInfo.environment["APP_STORE"], !path.isEmpty {
@@ -314,6 +327,7 @@ final class RepoModel {
         sidebarFilter = ""
         sidebarSelection = .allBranches
         scrollToCommitToken = 0
+        toasts = []
         url = normalized
         uiState = uiStateStore.load(for: normalized.path)
         expandedNodes = uiState.expandedNodes
@@ -348,6 +362,7 @@ final class RepoModel {
         stashes = []
         submodules = []
         worktrees = []
+        toasts = []
         selectedStash = nil
         stashChanges = []
         selectedStashChange = nil
@@ -904,6 +919,10 @@ final class RepoModel {
         }
     }
 
+    private func linkedWorktree(forBranch branchName: String) -> Worktree? {
+        worktrees.first(where: { !$0.isDetached && $0.branchName == branchName })
+    }
+
     func requestCheckout(_ branch: Branch) {
         if branch.isRemote {
             let target = CommitCheckoutResolver.resolve(remoteBranch: branch, branches: branches)
@@ -911,19 +930,41 @@ final class RepoModel {
             return
         }
         guard !branch.isCurrent else { return }
+        if let occupied = linkedWorktree(forBranch: branch.name) {
+            showToast(
+                AppToast(
+                    checkoutError: CheckoutErrorFormatter.worktreeOccupied(
+                        branchName: branch.name,
+                        worktreePath: occupied.path,
+                        currentBranch: currentBranch?.name
+                    )
+                )
+            )
+            return
+        }
         if !localChanges.isEmpty {
             activeSheet = .checkout(branch)
             return
         }
         guard let url else { return }
+        let targetBranchName = branch.name
+        let stayingBranchName = currentBranch?.name
         Task {
             do {
                 try await withWatcherSuspended {
-                    try await CheckoutCommand.checkoutBranch(branch.name, in: url)
+                    try await CheckoutCommand.checkoutBranch(targetBranchName, in: url)
                 }
                 await reload()
             } catch {
-                self.error = "\(error)"
+                showToast(
+                    AppToast(
+                        checkoutError: CheckoutErrorFormatter.format(
+                            branchName: targetBranchName,
+                            currentBranch: stayingBranchName,
+                            rawError: "\(error)"
+                        )
+                    )
+                )
             }
         }
     }
@@ -951,6 +992,22 @@ final class RepoModel {
         }
     }
 
+    func requestCheckoutAndFastForward(local: Branch, remote: Branch) {
+        if let occupied = linkedWorktree(forBranch: local.name) {
+            showToast(
+                AppToast(
+                    checkoutError: CheckoutErrorFormatter.worktreeOccupied(
+                        branchName: local.name,
+                        worktreePath: occupied.path,
+                        currentBranch: currentBranch?.name
+                    )
+                )
+            )
+            return
+        }
+        activeSheet = .checkoutAndFastForward(local: local, remote: remote)
+    }
+
     private func applyCheckoutTarget(_ target: CommitCheckoutTarget) {
         switch target {
         case .noAction:
@@ -958,7 +1015,7 @@ final class RepoModel {
         case .checkoutLocal(let branch):
             requestCheckout(branch)
         case .checkoutAndFastForward(let local, let remote):
-            activeSheet = .checkoutAndFastForward(local: local, remote: remote)
+            requestCheckoutAndFastForward(local: local, remote: remote)
         case .createFromRemote(let remote):
             activeSheet = .checkout(remote)
         case .checkoutDetached(let commit):
