@@ -1,12 +1,39 @@
 import GitCore
 import SwiftUI
 
+/// Form row for the key file of an SSH remote (C# `AddRemote.SSHKey`).
+private struct SSHKeyRow: View {
+    @Binding var path: String
+
+    var body: some View {
+        LabeledContent("SSH Key") {
+            HStack(spacing: Space.sm) {
+                TextField("SSH Key", text: $path, prompt: Text("Use default key"))
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .help(path)
+                Button("Choose…", action: choose)
+                    .help("Choose a private key file")
+            }
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.showsHiddenFiles = true
+        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh")
+        if panel.runModal() == .OK, let url = panel.url { path = url.path }
+    }
+}
+
 struct AddRemoteSheet: View {
     @Bindable var model: RepoModel
     let onDismiss: () -> Void
 
     @State private var name = ""
     @State private var remoteURL = ""
+    @State private var sshKey = ""
     @State private var fetchImmediately = true
     @State private var fetchWithoutTags = false
     @State private var isRunning = false
@@ -37,6 +64,9 @@ struct AddRemoteSheet: View {
                 return "A remote with this URL already exists."
             }
         }
+        if RemoteCommand.isSSH(trimmedURL), !RemoteCommand.isValidSSHKey(sshKey) {
+            return "No SSH key at this path."
+        }
         return nil
     }
 
@@ -56,6 +86,11 @@ struct AddRemoteSheet: View {
 
                 TextField("URL", text: $remoteURL, prompt: Text("https://github.com/org/repo.git"))
                     .disabled(isRunning)
+
+                if RemoteCommand.isSSH(trimmedURL) {
+                    SSHKeyRow(path: $sshKey)
+                        .disabled(isRunning)
+                }
 
                 Toggle("Fetch immediately", isOn: $fetchImmediately)
                     .disabled(isRunning)
@@ -116,6 +151,7 @@ struct AddRemoteSheet: View {
         let urlString = trimmedURL
         let shouldFetch = fetchImmediately
         let noTags = fetchWithoutTags
+        let key = RemoteCommand.isSSH(urlString) ? sshKey : ""
 
         Task {
             do {
@@ -125,6 +161,7 @@ struct AddRemoteSheet: View {
                         url: urlString,
                         fetch: shouldFetch,
                         noTags: noTags,
+                        sshKey: key,
                         in: url
                     )
                 }
@@ -146,6 +183,9 @@ struct EditRemoteSheet: View {
 
     @State private var name = ""
     @State private var remoteURL = ""
+    @State private var sshKey = ""
+    /// nil until read from git config.
+    @State private var storedSSHKey: String?
     @State private var resetPushURL = true
     @State private var isRunning = false
     @State private var errorMessage: String?
@@ -175,11 +215,22 @@ struct EditRemoteSheet: View {
                 return "A remote with this URL already exists."
             }
         }
+        if RemoteCommand.isSSH(trimmedURL), !RemoteCommand.isValidSSHKey(sshKey) {
+            return "No SSH key at this path."
+        }
         return nil
+    }
+
+    /// The key to write, or nil when it stays as it is. Other URLs can't use one, so it is removed.
+    private var changedSSHKey: String? {
+        guard let storedSSHKey else { return nil }
+        let key = RemoteCommand.isSSH(trimmedURL) ? sshKey.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        return key == storedSSHKey ? nil : key
     }
 
     private var hasChanges: Bool {
         trimmedName != remote.name || trimmedURL != remote.url || (remote.pushURL != nil && resetPushURL)
+            || changedSSHKey != nil
     }
 
     private var canSubmit: Bool {
@@ -198,6 +249,11 @@ struct EditRemoteSheet: View {
 
                 TextField("URL", text: $remoteURL)
                     .disabled(isRunning)
+
+                if RemoteCommand.isSSH(trimmedURL) {
+                    SSHKeyRow(path: $sshKey)
+                        .disabled(isRunning || storedSSHKey == nil)
+                }
 
                 if let pushURL = remote.pushURL, !pushURL.isEmpty {
                     Toggle("Reset custom push URL", isOn: $resetPushURL)
@@ -249,6 +305,11 @@ struct EditRemoteSheet: View {
             name = remote.name
             remoteURL = remote.url
         }
+        .task {
+            guard let url = model.url else { return }
+            sshKey = await RemoteCommand.sshKey(for: remote.name, in: url)
+            storedSSHKey = sshKey
+        }
     }
 
     private func submit() {
@@ -259,6 +320,7 @@ struct EditRemoteSheet: View {
         let newName = trimmedName
         let newURL = trimmedURL
         let resetPush = resetPushURL
+        let newSSHKey = changedSSHKey
 
         Task {
             do {
@@ -268,6 +330,7 @@ struct EditRemoteSheet: View {
                         newName: newName,
                         newURL: newURL,
                         resetPushURL: resetPush,
+                        sshKey: newSSHKey,
                         in: url
                     )
                 }

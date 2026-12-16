@@ -41,12 +41,29 @@ public enum RemoteCommand {
         return FileManager.default.fileExists(atPath: trimmed, isDirectory: &isDir) && isDir.boolValue
     }
 
-    /// Uses the key SourceGit stores per remote (`remote.<name>.sshkey`).
+    /// The SSH key file SourceGit stores per remote (`remote.<name>.sshkey`), "" when there is none.
+    public static func sshKey(for remote: String, in repo: URL) async -> String {
+        let out = try? await Git.run(["config", "--get", "remote.\(remote).sshkey"], in: repo)
+        return out?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    /// An empty `path` goes back to the default key. `~` is expanded: SourceGit looks the path up as it is.
+    static func setSSHKey(_ path: String, for remote: String, in repo: URL) async throws {
+        let path = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        try await GitConfig.set("remote.\(remote).sshkey", (path as NSString).expandingTildeInPath, scope: .local, in: repo)
+    }
+
+    /// True for an empty path, which means the default key.
+    public static func isValidSSHKey(_ path: String) -> Bool {
+        let path = (path.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
+        if path.isEmpty { return true }
+        var isDirectory: ObjCBool = false
+        return path.hasPrefix("/") && FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
+    }
+
     static func sshEnvironment(for remote: String?, in repo: URL) async -> [String: String] {
-        guard let remote, !remote.isEmpty, ProcessInfo.processInfo.environment["GIT_SSH_COMMAND"] == nil,
-              let out = try? await Git.run(["config", "--get", "remote.\(remote).sshkey"], in: repo)
-        else { return [:] }
-        let key = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let remote, !remote.isEmpty, ProcessInfo.processInfo.environment["GIT_SSH_COMMAND"] == nil else { return [:] }
+        let key = await sshKey(for: remote, in: repo)
         guard !key.isEmpty else { return [:] }
         let quoted = key.replacingOccurrences(of: "'", with: "'\\''")
         return ["GIT_SSH_COMMAND": "ssh -i '\(quoted)' -o AddKeysToAgent=yes"]
@@ -82,19 +99,24 @@ public enum RemoteCommand {
         url: String,
         fetch: Bool = true,
         noTags: Bool = false,
+        sshKey: String = "",
         in repo: URL
     ) async throws {
         _ = try await Git.run(addArgs(name: name, url: url), in: repo)
+        // Before the fetch, which needs it.
+        if !sshKey.isEmpty { try await setSSHKey(sshKey, for: name, in: repo) }
         if fetch {
             try await FetchCommand.fetch(remote: name, noTags: noTags, in: repo)
         }
     }
 
+    /// `sshKey` nil leaves the stored key alone.
     public static func edit(
         original: Remote,
         newName: String,
         newURL: String,
         resetPushURL: Bool = true,
+        sshKey: String? = nil,
         in repo: URL
     ) async throws {
         var activeName = original.name
@@ -108,6 +130,7 @@ public enum RemoteCommand {
         if resetPushURL, let pushURL = original.pushURL, !pushURL.isEmpty {
             _ = try await Git.run(setURLArgs(name: activeName, url: pushURL, isDelete: true, isPush: true), in: repo)
         }
+        if let sshKey { try await setSSHKey(sshKey, for: activeName, in: repo) }
     }
 
     public static func delete(name: String, in repo: URL) async throws {
