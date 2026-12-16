@@ -286,3 +286,75 @@ import Testing
     #expect(HeadSubtitle.format(currentBranch: nil, headSHA: "0000000000000000000000000000000000000000", tags: [tag1]) == "")
     #expect(HeadSubtitle.format(currentBranch: nil, headSHA: nil, tags: [tag1]) == "")
 }
+
+@Test func checkoutErrorFormatterExplainsCauseAndConfirmsHeadStayedPut() {
+    let home = "/Users/tester"
+
+    // Pre-detected worktree conflict
+    let occupied = CheckoutErrorFormatter.worktreeOccupied(
+        branchName: "feature/auth",
+        worktreePath: "/Users/tester/code/cairn-auth",
+        currentBranch: "main",
+        homeDirectory: home
+    )
+    #expect(occupied.title == "Unable to Checkout “feature/auth”")
+    #expect(occupied.message == "Already checked out in worktree ~/code/cairn-auth. You are still on main.")
+    #expect(occupied.details == nil)
+
+    // Git stderr worktree conflict (newer Git wording)
+    let worktreeStderr = "fatal: 'feature/auth' is already used by worktree at '/Users/tester/code/cairn-auth'"
+    let parsedWorktree = CheckoutErrorFormatter.format(
+        branchName: "feature/auth",
+        currentBranch: "main",
+        rawError: worktreeStderr,
+        homeDirectory: home
+    )
+    #expect(parsedWorktree.title == "Unable to Checkout “feature/auth”")
+    #expect(parsedWorktree.message == "Already checked out in worktree ~/code/cairn-auth. You are still on main.")
+    #expect(parsedWorktree.details == worktreeStderr)
+
+    // Untracked files overwrite while detached
+    let untrackedStderr = """
+    error: The following untracked working tree files would be overwritten by checkout:
+    \tREADME.md
+    Please move or remove them before you switch branches.
+    """
+    let untracked = CheckoutErrorFormatter.format(
+        branchName: "release/1.0",
+        currentBranch: nil,
+        rawError: untrackedStderr,
+        homeDirectory: home
+    )
+    #expect(untracked.title == "Unable to Checkout “release/1.0”")
+    #expect(untracked.message == "Untracked files would be overwritten. Move or remove them, then try again. HEAD was not moved.")
+    #expect(untracked.details == untrackedStderr)
+
+    // Local changes overwrite
+    let localChangesStderr = "error: Your local changes to the following files would be overwritten by checkout:\n\tPackage.swift"
+    let localChanges = CheckoutErrorFormatter.format(
+        branchName: "develop",
+        currentBranch: "main",
+        rawError: localChangesStderr,
+        homeDirectory: home
+    )
+    #expect(localChanges.message == "Local changes would be overwritten. Commit, stash, or discard them, then try again. You are still on main.")
+
+    // Repository lock
+    let lockStderr = "fatal: Unable to create '/tmp/repo/.git/index.lock': File exists."
+    let lock = CheckoutErrorFormatter.format(
+        branchName: "develop",
+        currentBranch: "main",
+        rawError: lockStderr,
+        homeDirectory: home
+    )
+    #expect(lock.message == "Another Git process is using this repository. Wait for it to finish, then try again. You are still on main.")
+
+    // Generic fallback
+    let generic = CheckoutErrorFormatter.format(
+        branchName: "ghost",
+        currentBranch: "main",
+        rawError: "error: pathspec 'ghost' did not match any file(s) known to git",
+        homeDirectory: home
+    )
+    #expect(generic.message == "Pathspec 'ghost' did not match any file(s) known to git. You are still on main.")
+}

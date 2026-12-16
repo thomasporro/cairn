@@ -60,6 +60,9 @@ enum Layout {
 
     // Sheets and windows (layout-grid rule: 360, 480, or 640 wide)
     static let compactSheetWidth: CGFloat = 360
+    static let toastWidth: CGFloat = 392
+    static let toastIconBadgeSize: CGFloat = 28
+    static let toastCloseButtonSize: CGFloat = 24
     static let sheetWidth: CGFloat = 480
     static let wideSheetWidth: CGFloat = 640
     static let settingsWidth: CGFloat = 520

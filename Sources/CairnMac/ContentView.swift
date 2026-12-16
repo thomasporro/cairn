@@ -261,5 +261,13 @@ struct ContentView: View {
         .sheet(item: $model.activeSheet) { sheet in
             RepoSheetContent(sheet: sheet, model: model)
         }
+        .overlay(alignment: .bottomTrailing) {
+            if !model.toasts.isEmpty {
+                ToastOverlayView(toasts: model.toasts) { id in
+                    model.dismissToast(id)
+                }
+                .gridArea("toastOverlay", inset: Space.lg)
+            }
+        }
     }
 }
