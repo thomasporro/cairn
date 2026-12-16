@@ -127,3 +127,28 @@ import Testing
     #expect(waited)
     #expect(elapsed < 1.5)
 }
+
+/// A linked worktree keeps HEAD and refs outside its folder; changes there must still be seen.
+@Test func watcherSeesRefsOfLinkedWorktree() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-wt-\(UUID().uuidString)")
+    let main = base.appendingPathComponent("main"), linked = base.appendingPathComponent("linked")
+    try FileManager.default.createDirectory(at: main, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: base) }
+    for args in [["init", "-q"], ["config", "user.name", "T"], ["config", "user.email", "t@example.com"],
+                 ["commit", "-q", "--allow-empty", "-m", "c"], ["worktree", "add", "-q", linked.path]] {
+        _ = try await Git.run(args, in: main)
+    }
+    #expect(InProgressCommand.resolveCommonDir(in: linked).resolvingSymlinksInPath().path
+        == main.appendingPathComponent(".git").resolvingSymlinksInPath().path)
+
+    let (events, continuation) = AsyncStream.makeStream(of: RepoWatchEvent.self)
+    let watcher = RepoWatcher(repoURL: linked, debounceInterval: 0.1) { continuation.yield($0) }
+    watcher.start()
+    defer { watcher.stop() }
+    try await Task.sleep(for: .milliseconds(300))
+    _ = try await Git.run(["branch", "made-in-main"], in: main)
+    Task { try? await Task.sleep(for: .seconds(5)); continuation.finish() }
+    var sawRefs = false
+    for await event in events where event.contains(.refs) { sawRefs = true; break }
+    #expect(sawRefs)
+}
