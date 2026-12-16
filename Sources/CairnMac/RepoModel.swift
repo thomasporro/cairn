@@ -66,6 +66,13 @@ final class RepoModel {
     @ObservationIgnored private var loadedHistoryKey: String?
     @ObservationIgnored private var loadedCommitKey: String?
     @ObservationIgnored private var inFlightLoad: InFlightLoad?
+    /// Numbers every refresh by start time, so an older result never lands on top of a newer one.
+    @ObservationIgnored private var lastTicket = 0
+    @ObservationIgnored private var appliedReload = 0
+    @ObservationIgnored private var appliedLocalChanges = 0
+    @ObservationIgnored private var statusError: String?
+    /// Every tab writes the same file, so saves run one at a time and in order.
+    private static let uiStateQueue = DispatchQueue(label: "it.thomasporro.cairn.uistate", qos: .utility)
     private(set) var refClassifier = CommitRefResolver(branches: [], tags: [], remotesCount: 0)
 
     private static let graphHighlightingDefaultsKey = "cairn.graphHighlighting"
@@ -327,6 +334,8 @@ final class RepoModel {
 
     func openRepository(_ repoURL: URL) {
         let normalized = repoURL.standardizedFileURL
+        // Nothing of the previous repository may stay: its commits, selection or commit message.
+        if let url, url != normalized { closeRepository() }
         stopWatcher()
         inFlightLoad?.task.cancel()
         inFlightLoad = nil
@@ -389,6 +398,8 @@ final class RepoModel {
         selectedCommitDetails = nil
         selectedCommitSignature = nil
         selectedCommitStat = nil
+        selectedCommitParentSubjects = [:]
+        selectedCommitFile = nil
         issueTrackerRules = []
         files = []
         localChanges = []
@@ -407,10 +418,7 @@ final class RepoModel {
         signingConfig = .disabled
         bisectState = nil
         bisectMessage = ""
-        isSearchingCommits = false
-        searchQuery = ""
-        searchResults = []
-        hasRunCommitSearch = false
+        closeCommitSearch()
         localChangesFilter = ""
         commitFilesFilter = ""
         isFindingInDiff = false
@@ -447,8 +455,14 @@ final class RepoModel {
     }
 
     func reload() async {
+        await reload(keepingError: false)
+    }
+
+    /// `keepingError` refreshes after a failed command whose message must stay visible.
+    private func reload(keepingError: Bool) async {
         guard let url else { return }
         let key = historyKey
+        let ticket = nextTicket()
         let limit = max(Self.commitPageSize, commits.count)
         do {
             let snapshot = try await RepositorySnapshot.load(
@@ -457,14 +471,24 @@ final class RepoModel {
                 filters: uiState.historyFilters,
                 limit: limit
             )
-            guard !Task.isCancelled else { return }
-            apply(snapshot, requestedLimit: limit)
+            // Reloads overlap; one that started earlier must not replace newer state.
+            guard !Task.isCancelled, historyKey == key, ticket > appliedReload else { return }
+            appliedReload = ticket
+            apply(snapshot, requestedLimit: limit, ticket: ticket)
             loadedHistoryKey = key
             await CommitSearch.clearCache()
-            error = nil
+            if !keepingError { error = nil }
+        } catch is CancellationError {
+            return
         } catch {
+            guard historyKey == key else { return }
             self.error = "\(error)"
         }
+    }
+
+    private func nextTicket() -> Int {
+        lastTicket += 1
+        return lastTicket
     }
 
     func loadMoreCommits() async {
@@ -543,7 +567,7 @@ final class RepoModel {
         )
     }
 
-    private func apply(_ snapshot: RepositorySnapshot, requestedLimit: Int) {
+    private func apply(_ snapshot: RepositorySnapshot, requestedLimit: Int, ticket: Int) {
         branches = snapshot.branches
         remotes = snapshot.remotes
         tags = snapshot.tags
@@ -561,13 +585,16 @@ final class RepoModel {
         issueTrackerRules = snapshot.issueTrackerRules
         submodules = snapshot.submodules
         worktrees = snapshot.worktrees
-        inProgressState = snapshot.inProgress
         isLFSEnabled = snapshot.isLFSEnabled
         gitFlow = snapshot.gitFlow
         signingConfig = snapshot.signingConfig
         bisectState = snapshot.bisectState
         if bisectState == nil { bisectMessage = "" }
-        applyLocalChanges(snapshot.localChanges)
+        if ticket > appliedLocalChanges {
+            appliedLocalChanges = ticket
+            inProgressState = snapshot.inProgress
+            applyLocalChanges(snapshot.localChanges)
+        }
         if let selectedCommit, commitIndexByID[selectedCommit] == nil {
             self.selectedCommit = nil
             self.selectedCommitDetails = nil
@@ -621,13 +648,22 @@ final class RepoModel {
             applyLocalChanges([])
             return
         }
+        let ticket = nextTicket()
         do {
             let out = try await Git.run(LocalChanges.args(), in: url)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, self.url == url, ticket > appliedLocalChanges else { return }
+            appliedLocalChanges = ticket
+            inProgressState = InProgressCommand.detect(in: url)
             applyLocalChanges(LocalChanges.parse(out))
-            localChangesError = nil
+            // A refresh must not wipe the message of a failed command, only its own.
+            if localChangesError == statusError { localChangesError = nil }
+            statusError = nil
+        } catch is CancellationError {
+            return
         } catch {
-            localChangesError = "\(error)"
+            guard self.url == url else { return }
+            statusError = "\(error)"
+            localChangesError = statusError
         }
     }
 
@@ -705,10 +741,11 @@ final class RepoModel {
         var state = uiState
         state.expandedNodes = expandedNodes
         state.collapsedSections = collapsedSections
+        let saved = state
         let store = uiStateStore
         let path = url.path
-        Task.detached(priority: .utility) {
-            try? store.save(state, for: path)
+        Self.uiStateQueue.async {
+            try? store.save(saved, for: path)
         }
     }
 
@@ -926,7 +963,7 @@ final class RepoModel {
     func requestCreateBranchFromHead() {
         if let current = currentBranch {
             activeSheet = .createBranch(.branch(current))
-        } else if let headCommit = commits.first {
+        } else if let headCommit = headSHA.flatMap({ commitIndexByID[$0] }).map({ commits[$0] }) ?? commits.first {
             activeSheet = .createBranch(.commit(headCommit))
         }
     }
@@ -1170,6 +1207,8 @@ final class RepoModel {
             loadedCommitKey = key
             return
         }
+        // From here `files` may hold another commit's list, also when this load is cancelled halfway.
+        loadedCommitKey = nil
         let commit = commits[idx]
         let cacheKey = "\(url.path)|\(commit.sha)"
         if let cached = await commitPayloadCache.get(cacheKey) {
@@ -1231,7 +1270,8 @@ final class RepoModel {
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, selectedCommit == selectedID else { return }
+            files = []
             self.error = "\(error)"
         }
     }
@@ -1517,6 +1557,12 @@ final class RepoModel {
             return
         }
         commitValidationError = nil
+        if !useAmend, staged.isEmpty, !(autoStage && !unstaged.isEmpty) {
+            sidebarSelection = .localChanges
+            showConfirmEmptyCommit = true
+            return
+        }
+        guard !isCommitting else { return }
         await performCommit(stageAllFirst: autoStage)
         if push, localChangesError == nil, !remotes.isEmpty {
             activeSheet = .push
@@ -1557,9 +1603,18 @@ final class RepoModel {
     }
 
     func withWatcherSuspended<T>(_ operation: () async throws -> T) async rethrows -> T {
+        let watcher = watcher
         watcher?.suspend()
-        defer { watcher?.resume() }
-        return try await operation()
+        do {
+            let result = try await operation()
+            watcher?.resume()
+            return result
+        } catch {
+            // A failed command can still change things (a conflict, a hook, one of several remotes).
+            watcher?.resume()
+            await reload(keepingError: true)
+            throw error
+        }
     }
 
     private func applyLocalChanges(_ parsed: [LocalChange]) {
