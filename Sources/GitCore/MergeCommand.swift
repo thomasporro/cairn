@@ -53,17 +53,12 @@ public enum MergeCommand {
         _ = try await Git.run(args(source: source, mode: mode, edit: false), in: repo)
     }
 
-    public static func abort(in repo: URL) async throws {
-        _ = try await Git.run(["merge", "--abort"], in: repo)
-    }
-
     public static func isMergeInProgress(in repo: URL) -> Bool {
-        let mergeHead = repo.appendingPathComponent(".git/MERGE_HEAD")
-        return FileManager.default.fileExists(atPath: mergeHead.path)
+        InProgressCommand.hasStateFile("MERGE_HEAD", in: repo)
     }
 
     public static func readSquashMessage(in repo: URL) -> String? {
-        let squashMsg = repo.appendingPathComponent(".git/SQUASH_MSG")
+        let squashMsg = InProgressCommand.resolveGitDir(in: repo).appendingPathComponent("SQUASH_MSG")
         return try? String(contentsOf: squashMsg, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }

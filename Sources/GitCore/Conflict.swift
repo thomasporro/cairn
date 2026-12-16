@@ -83,6 +83,21 @@ public enum InProgressCommand {
         return dotGit
     }
 
+    /// The folder shared by all worktrees (config, info/exclude, hooks, refs); the git dir itself in a normal clone.
+    public static func resolveCommonDir(in repo: URL) -> URL {
+        let gitDir = resolveGitDir(in: repo)
+        let common = readTrimmed(gitDir.appendingPathComponent("commondir"))
+        if common.isEmpty { return gitDir }
+        return common.hasPrefix("/")
+            ? URL(fileURLWithPath: common)
+            : gitDir.appendingPathComponent(common).standardizedFileURL
+    }
+
+    /// Whether git left `name` (such as `MERGE_HEAD`) in the git dir.
+    static func hasStateFile(_ name: String, in repo: URL) -> Bool {
+        FileManager.default.fileExists(atPath: resolveGitDir(in: repo).appendingPathComponent(name).path)
+    }
+
     public static func detect(in repo: URL) -> InProgressState? {
         let gitDir = resolveGitDir(in: repo)
         let fm = FileManager.default
@@ -134,7 +149,7 @@ public enum InProgressCommand {
     public static func continueArgs(for operation: InProgressOperation) -> [String] {
         switch operation {
         case .merge: ["-c", "core.editor=true", "merge", "--continue"]
-        case .rebase: ["-c", "core.editor=true", "rebase", "--continue"]
+        case .rebase: ["rebase", "--continue"]
         case .cherryPick: ["-c", "core.editor=true", "cherry-pick", "--continue"]
         case .revert: ["-c", "core.editor=true", "revert", "--continue"]
         case .applyPatch: ["am", "--continue"]
@@ -162,24 +177,28 @@ public enum InProgressCommand {
     }
 
     public static func continueOperation(_ operation: InProgressOperation, commitMessage: String? = nil, in repo: URL) async throws {
-        let gitDir = resolveGitDir(in: repo)
-        let mergeMsgFile = gitDir.appendingPathComponent("MERGE_MSG")
-        if let msg = commitMessage?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !msg.isEmpty,
-           FileManager.default.fileExists(atPath: mergeMsgFile.path)
-        {
+        let mergeMsgFile = resolveGitDir(in: repo).appendingPathComponent("MERGE_MSG")
+        let msg = commitMessage?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !msg.isEmpty, FileManager.default.fileExists(atPath: mergeMsgFile.path) {
             try msg.write(to: mergeMsgFile, atomically: true, encoding: .utf8)
+        }
+        if operation == .rebase {
+            return try await InteractiveRebaseCommand.resume(continueArgs(for: operation), messageEdited: !msg.isEmpty, in: repo)
         }
         _ = try await Git.run(continueArgs(for: operation), in: repo, extraEnv: ["GIT_EDITOR": "true"])
     }
 
     public static func skipOperation(_ operation: InProgressOperation, in repo: URL) async throws {
         guard let args = skipArgs(for: operation) else { return }
-        _ = try await Git.run(args, in: repo)
+        if operation == .rebase {
+            return try await InteractiveRebaseCommand.resume(args, messageEdited: false, in: repo)
+        }
+        _ = try await Git.run(args, in: repo, extraEnv: ["GIT_EDITOR": "true"])
     }
 
     public static func abortOperation(_ operation: InProgressOperation, in repo: URL) async throws {
         _ = try await Git.run(abortArgs(for: operation), in: repo)
+        InteractiveRebaseCommand.cleanUpIfFinished(in: repo)
     }
 
     private static func readTrimmed(_ url: URL) -> String {

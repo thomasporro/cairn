@@ -25,7 +25,7 @@ public struct LFSLock: Identifiable, Hashable, Codable, Sendable {
 /// Git LFS commands and detection, mirroring C# `Commands/LFS.cs` and `Repository.IsLFSEnabled()`.
 public enum LFSCommand {
     public static func isEnabled(in repo: URL) -> Bool {
-        let hookURL = repo.appendingPathComponent(".git/hooks/pre-push")
+        let hookURL = InProgressCommand.resolveCommonDir(in: repo).appendingPathComponent("hooks/pre-push")
         if let content = try? String(contentsOf: hookURL, encoding: .utf8),
            content.contains("git lfs pre-push")
         {

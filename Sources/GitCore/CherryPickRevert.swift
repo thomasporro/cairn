@@ -33,15 +33,7 @@ public enum CherryPickCommand {
     }
 
     public static func isInProgress(in repo: URL) -> Bool {
-        FileManager.default.fileExists(atPath: repo.appendingPathComponent(".git/CHERRY_PICK_HEAD").path)
-    }
-
-    public static func continueRun(in repo: URL) async throws {
-        _ = try await Git.run(["-c", "core.editor=true", "cherry-pick", "--continue"], in: repo)
-    }
-
-    public static func abort(in repo: URL) async throws {
-        _ = try await Git.run(["cherry-pick", "--abort"], in: repo)
+        InProgressCommand.hasStateFile("CHERRY_PICK_HEAD", in: repo)
     }
 }
 
@@ -78,14 +70,6 @@ public enum RevertCommand {
     }
 
     public static func isInProgress(in repo: URL) -> Bool {
-        FileManager.default.fileExists(atPath: repo.appendingPathComponent(".git/REVERT_HEAD").path)
-    }
-
-    public static func continueRun(in repo: URL) async throws {
-        _ = try await Git.run(["-c", "core.editor=true", "revert", "--continue"], in: repo)
-    }
-
-    public static func abort(in repo: URL) async throws {
-        _ = try await Git.run(["revert", "--abort"], in: repo)
+        InProgressCommand.hasStateFile("REVERT_HEAD", in: repo)
     }
 }
