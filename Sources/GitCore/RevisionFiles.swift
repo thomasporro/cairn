@@ -159,7 +159,7 @@ public enum RevisionFiles {
 
     /// Raw bytes of `path` at `revision`.
     public static func data(revision: String, path: String, in repo: URL) async throws -> Data {
-        let out = try await Git.runCapture(["show", "\(revision):\(path)"], in: repo)
+        let out = try await Git.runCapture(["cat-file", "blob", "\(revision):\(path)"], in: repo)
         guard out.exitCode == 0 else {
             throw GitError(message: out.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
         }

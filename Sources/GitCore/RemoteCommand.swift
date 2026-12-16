@@ -41,6 +41,17 @@ public enum RemoteCommand {
         return FileManager.default.fileExists(atPath: trimmed, isDirectory: &isDir) && isDir.boolValue
     }
 
+    /// Uses the key SourceGit stores per remote (`remote.<name>.sshkey`).
+    static func sshEnvironment(for remote: String?, in repo: URL) async -> [String: String] {
+        guard let remote, !remote.isEmpty, ProcessInfo.processInfo.environment["GIT_SSH_COMMAND"] == nil,
+              let out = try? await Git.run(["config", "--get", "remote.\(remote).sshkey"], in: repo)
+        else { return [:] }
+        let key = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return [:] }
+        let quoted = key.replacingOccurrences(of: "'", with: "'\\''")
+        return ["GIT_SSH_COMMAND": "ssh -i '\(quoted)' -o AddKeysToAgent=yes"]
+    }
+
     public static func addArgs(name: String, url: String) -> [String] {
         ["remote", "add", name, url]
     }
@@ -104,6 +115,6 @@ public enum RemoteCommand {
     }
 
     public static func prune(name: String, in repo: URL) async throws {
-        _ = try await Git.run(pruneArgs(name: name), in: repo)
+        _ = try await Git.run(pruneArgs(name: name), in: repo, extraEnv: await sshEnvironment(for: name, in: repo))
     }
 }

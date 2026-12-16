@@ -91,7 +91,7 @@ public enum GitCredential: Sendable {
                 }
 
                 if let data = input.data(using: .utf8) {
-                    stdinPipe.fileHandleForWriting.write(data)
+                    try? stdinPipe.fileHandleForWriting.write(contentsOf: data)
                 }
                 try? stdinPipe.fileHandleForWriting.close()
 

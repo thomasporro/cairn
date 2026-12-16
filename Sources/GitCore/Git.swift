@@ -100,6 +100,14 @@ public enum Git {
         set { askpassBox.set(newValue) }
     }
 
+    /// Apps opened from Finder get a bare PATH without Homebrew, which hides git-lfs, git-flow
+    /// and the tools hooks call (C# `Native/MacOS.cs`).
+    static func searchPath(_ path: String?) -> String {
+        let current = (path ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
+        let missing = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"].filter { !current.contains($0) }
+        return (missing + current).joined(separator: ":")
+    }
+
     /// Builds standard environment variables for git invocations.
     public static func environment(
         base: [String: String] = ProcessInfo.processInfo.environment,
@@ -109,6 +117,9 @@ public enum Git {
         env["LANG"] = "C"
         env["LC_ALL"] = "C"
         env["GIT_TERMINAL_PROMPT"] = "0"
+        // No terminal here, so an editor (a merge message in `git flow finish`) could only fail.
+        env["GIT_EDITOR"] = "true"
+        env["PATH"] = searchPath(base["PATH"])
 
         if let askpassPath, !askpassPath.isEmpty {
             env["GIT_ASKPASS"] = askpassPath
@@ -147,9 +158,7 @@ public enum Git {
                     proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
                     proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
                     proc.currentDirectoryURL = repo
-                    var env = environment()
-                    for (k, v) in extraEnv { env[k] = v }
-                    proc.environment = env
+                    proc.environment = environment().merging(extraEnv) { $1 }
                     let out = Pipe(), err = Pipe()
                     proc.standardOutput = out
                     proc.standardError = err
@@ -193,6 +202,7 @@ public enum Git {
     public static func runStreaming(
         _ args: [String],
         in repo: URL,
+        extraEnv: [String: String] = [:],
         onOutput: @escaping @Sendable (String) -> Void
     ) async throws {
         let procBox = ProcessBox()
@@ -204,18 +214,18 @@ public enum Git {
                     proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
                     proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
                     proc.currentDirectoryURL = repo
-                    proc.environment = environment()
+                    proc.environment = environment().merging(extraEnv) { $1 }
                     let out = Pipe(), err = Pipe()
                     proc.standardOutput = out
                     proc.standardError = err
 
-                    procBox.set(proc)
                     if procBox.isCancelled {
                         cont.resume(throwing: CancellationError())
                         return
                     }
-
                     do { try proc.run() } catch { cont.resume(throwing: error); return }
+                    // Registered once it runs: a cancel before that would find nothing to stop.
+                    procBox.set(proc)
 
                     let collector = LineCollector()
                     let group = DispatchGroup()

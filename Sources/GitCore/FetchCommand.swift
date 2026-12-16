@@ -37,6 +37,7 @@ public enum FetchCommand {
         try await Git.runStreaming(
             args(remote: remote, allRemotes: allRemotes, prune: prune, noTags: noTags, force: force),
             in: repo,
+            extraEnv: allRemotes ? [:] : await RemoteCommand.sshEnvironment(for: remote, in: repo),
             onOutput: onOutput
         )
     }

@@ -16,7 +16,7 @@ public struct RepositoryConfig: Equatable, Sendable {
     public static func parse(_ list: String) -> RepositoryConfig {
         var values: [String: String] = [:]
         for line in list.split(whereSeparator: \.isNewline) {
-            let parts = line.split(separator: "=", maxSplits: 1)
+            let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             values[String(parts[0])] = parts.count > 1 ? String(parts[1]) : ""
         }
         var config = RepositoryConfig()

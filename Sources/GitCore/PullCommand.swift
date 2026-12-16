@@ -47,6 +47,7 @@ public enum PullCommand {
             try await Git.runStreaming(
                 args(remote: remote, remoteBranch: remoteBranch, useRebase: useRebase),
                 in: repo,
+                extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo),
                 onOutput: onOutput
             )
         }

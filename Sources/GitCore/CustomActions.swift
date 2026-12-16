@@ -121,6 +121,11 @@ public enum CustomActionRunner {
             result = result.replacingOccurrences(of: "${FILE}", with: file)
         }
 
+        return expandParameters(result, parameters)
+    }
+
+    private static func expandParameters(_ template: String, _ parameters: [String]) -> String {
+        var result = template
         // Replace positional parameters $N..$1 in reverse order so $10 doesn't collide with $1.
         for idx in stride(from: parameters.count - 1, through: 0, by: -1) {
             result = result.replacingOccurrences(of: "$\(idx + 1)", with: parameters[idx])
@@ -132,6 +137,7 @@ public enum CustomActionRunner {
     public static func splitArguments(_ commandLine: String) -> [String] {
         var args: [String] = []
         var current = ""
+        var hasToken = false
         var inSingleQuote = false
         var inDoubleQuote = false
         var escapeNext = false
@@ -139,6 +145,7 @@ public enum CustomActionRunner {
         for ch in commandLine {
             if escapeNext {
                 current.append(ch)
+                hasToken = true
                 escapeNext = false
                 continue
             }
@@ -148,22 +155,26 @@ public enum CustomActionRunner {
             }
             if ch == "'", !inDoubleQuote {
                 inSingleQuote.toggle()
+                hasToken = true
                 continue
             }
             if ch == "\"", !inSingleQuote {
                 inDoubleQuote.toggle()
+                hasToken = true
                 continue
             }
             if ch.isWhitespace, !inSingleQuote, !inDoubleQuote {
-                if !current.isEmpty {
+                if hasToken {
                     args.append(current)
                     current = ""
+                    hasToken = false
                 }
                 continue
             }
             current.append(ch)
+            hasToken = true
         }
-        if !current.isEmpty {
+        if hasToken {
             args.append(current)
         }
         return args
@@ -179,12 +190,14 @@ public enum CustomActionRunner {
         guard !exe.isEmpty else {
             throw GitError(message: "Custom action executable is empty.")
         }
-        let expandedArgs = expand(action.arguments, context: context, parameters: parameters)
-        let argv = splitArguments(expandedArgs)
+        // Split first: a repository path with a space must stay one argument.
+        let argv = splitArguments(expandParameters(action.arguments, parameters)).map { expand($0, context: context) }
 
         return try await Task.detached(priority: .userInitiated) {
             let proc = Process()
             proc.currentDirectoryURL = repo
+            let env = ProcessInfo.processInfo.environment
+            proc.environment = env.merging(["PATH": Git.searchPath(env["PATH"])]) { $1 }
             if exe.contains("/") {
                 proc.executableURL = URL(fileURLWithPath: exe)
                 proc.arguments = argv
@@ -205,14 +218,16 @@ public enum CustomActionRunner {
                 return CustomActionResult(exitCode: 0, stdout: "", stderr: "")
             }
 
+            // Both pipes at once: a full stderr would block the command while we wait on stdout.
+            async let errData = Task.detached { errPipe.fileHandleForReading.readDataToEndOfFile() }.value
             let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            let stderr = String(decoding: await errData, as: UTF8.self)
             proc.waitUntilExit()
 
             return CustomActionResult(
                 exitCode: proc.terminationStatus,
-                stdout: String(data: outData, encoding: .utf8) ?? "",
-                stderr: String(data: errData, encoding: .utf8) ?? ""
+                stdout: String(decoding: outData, as: UTF8.self),
+                stderr: stderr
             )
         }.value
     }
