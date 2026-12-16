@@ -114,36 +114,16 @@ public enum BranchCommand {
         in repo: URL
     ) async throws {
         if checkout {
-            var needPopStash = false
-            let force = localChangesAction == .discard
-
-            if localChangesAction == .stashAndReapply {
-                let status = try await Git.run(LocalChanges.args(), in: repo)
-                if !LocalChanges.parse(status).isEmpty {
-                    _ = try await Git.run(["stash", "push", "-m", "CREATE_BRANCH_AUTO_STASH"], in: repo)
-                    needPopStash = true
-                }
-            }
-
-            do {
+            try await StashCommand.withAutoStash("CREATE_BRANCH_AUTO_STASH", enabled: localChangesAction == .stashAndReapply, in: repo) {
                 _ = try await Git.run(
                     CheckoutCommand.createBranchArgs(
                         branch: name,
                         basedOn: basedOn,
-                        force: force,
+                        force: localChangesAction == .discard,
                         allowOverwrite: allowOverwrite
                     ),
                     in: repo
                 )
-            } catch {
-                if needPopStash {
-                    _ = try? await Git.run(["stash", "pop", "stash@{0}"], in: repo)
-                }
-                throw error
-            }
-
-            if needPopStash {
-                _ = try await Git.run(["stash", "pop", "stash@{0}"], in: repo)
             }
         } else {
             _ = try await Git.run(createArgs(name: name, basedOn: basedOn, force: allowOverwrite), in: repo)

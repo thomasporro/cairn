@@ -250,4 +250,45 @@ public enum StashCommand {
     public static func clear(in repo: URL) async throws {
         _ = try await Git.run(clearArgs(), in: repo)
     }
+
+    /// Runs `body` with tracked changes stashed away, then puts them back, also when `body` fails.
+    static func withAutoStash(
+        _ message: String,
+        enabled: Bool,
+        in repo: URL,
+        _ body: () async throws -> Void
+    ) async throws {
+        // Untracked files stay in place, so they must not count: `stash push` would stash nothing
+        // and the pop would then take an older stash of the user's.
+        guard enabled,
+              !LocalChanges.parse(try await Git.run(LocalChanges.args(includeUntracked: false), in: repo)).isEmpty
+        else { return try await body() }
+
+        let before = try await topStash(in: repo)
+        _ = try await Git.run(pushArgs(message: message, includeUntracked: false), in: repo)
+        guard try await topStash(in: repo) != before else { return try await body() }
+
+        do {
+            try await body()
+        } catch {
+            try? await popAutoStash(in: repo)
+            throw error
+        }
+        try await popAutoStash(in: repo)
+    }
+
+    private static func topStash(in repo: URL) async throws -> String {
+        try await Git.runCapture(["rev-parse", "-q", "--verify", "refs/stash"], in: repo).stdout
+    }
+
+    /// Detached, so cancelling a pull still brings the changes back.
+    private static func popAutoStash(in repo: URL) async throws {
+        try await Task.detached {
+            do {
+                try await pop(name: "stash@{0}", in: repo)
+            } catch let error as GitError where error.message.contains("without --index") {
+                _ = try await Git.run(["stash", "pop", "-q", "stash@{0}"], in: repo)
+            }
+        }.value
+    }
 }

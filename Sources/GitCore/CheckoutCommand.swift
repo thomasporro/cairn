@@ -7,8 +7,8 @@ public enum CheckoutCommand {
         if force {
             args.append("--force")
         }
-        args.append(branch)
-        return args
+        // `--` tells git the name is a branch when a file or folder is called the same.
+        return args + [branch, "--"]
     }
 
     public static func createBranchArgs(
@@ -21,10 +21,7 @@ public enum CheckoutCommand {
         if force {
             args.append("--force")
         }
-        args.append(allowOverwrite ? "-B" : "-b")
-        args.append(branch)
-        args.append(basedOn)
-        return args
+        return args + [allowOverwrite ? "-B" : "-b", branch, basedOn, "--"]
     }
 
     public static func checkoutBranch(
@@ -32,33 +29,8 @@ public enum CheckoutCommand {
         localChangesAction: DealWithLocalChanges = .doNothing,
         in repo: URL
     ) async throws {
-        var needPopStash = false
-
-        switch localChangesAction {
-        case .doNothing:
-            _ = try await Git.run(branchArgs(branch: branchName, force: false), in: repo)
-
-        case .stashAndReapply:
-            let status = try await Git.run(LocalChanges.args(), in: repo)
-            if !LocalChanges.parse(status).isEmpty {
-                _ = try await Git.run(["stash", "push", "-m", "CHECKOUT_AUTO_STASH"], in: repo)
-                needPopStash = true
-            }
-            do {
-                _ = try await Git.run(branchArgs(branch: branchName, force: false), in: repo)
-            } catch {
-                if needPopStash {
-                    _ = try? await Git.run(["stash", "pop", "stash@{0}"], in: repo)
-                }
-                throw error
-            }
-
-        case .discard:
-            _ = try await Git.run(branchArgs(branch: branchName, force: true), in: repo)
-        }
-
-        if needPopStash {
-            _ = try await Git.run(["stash", "pop", "stash@{0}"], in: repo)
+        try await StashCommand.withAutoStash("CHECKOUT_AUTO_STASH", enabled: localChangesAction == .stashAndReapply, in: repo) {
+            _ = try await Git.run(branchArgs(branch: branchName, force: localChangesAction == .discard), in: repo)
         }
     }
 
@@ -70,37 +42,17 @@ public enum CheckoutCommand {
         allowOverwrite: Bool = false,
         in repo: URL
     ) async throws {
-        var needPopStash = false
-        let force = localChangesAction == .discard
-
-        if localChangesAction == .stashAndReapply {
-            let status = try await Git.run(LocalChanges.args(), in: repo)
-            if !LocalChanges.parse(status).isEmpty {
-                _ = try await Git.run(["stash", "push", "-m", "CHECKOUT_AUTO_STASH"], in: repo)
-                needPopStash = true
-            }
-        }
-
-        do {
+        try await StashCommand.withAutoStash("CHECKOUT_AUTO_STASH", enabled: localChangesAction == .stashAndReapply, in: repo) {
             _ = try await Git.run(
                 createBranchArgs(
                     branch: localName,
                     basedOn: remoteBranch.ref,
-                    force: force,
+                    force: localChangesAction == .discard,
                     allowOverwrite: allowOverwrite
                 ),
                 in: repo
             )
             _ = try await Git.run(["branch", localName, "-u", remoteBranch.ref], in: repo)
-        } catch {
-            if needPopStash {
-                _ = try? await Git.run(["stash", "pop", "stash@{0}"], in: repo)
-            }
-            throw error
-        }
-
-        if needPopStash {
-            _ = try await Git.run(["stash", "pop", "stash@{0}"], in: repo)
         }
     }
 
@@ -112,36 +64,16 @@ public enum CheckoutCommand {
         localChangesAction: DealWithLocalChanges = .doNothing,
         in repo: URL
     ) async throws {
-        var needPopStash = false
-        let force = localChangesAction == .discard
-
-        if localChangesAction == .stashAndReapply {
-            let status = try await Git.run(LocalChanges.args(), in: repo)
-            if !LocalChanges.parse(status).isEmpty {
-                _ = try await Git.run(["stash", "push", "-m", "CHECKOUT_AND_FASTFORWARD_AUTO_STASH"], in: repo)
-                needPopStash = true
-            }
-        }
-
-        do {
+        try await StashCommand.withAutoStash("CHECKOUT_AND_FASTFORWARD_AUTO_STASH", enabled: localChangesAction == .stashAndReapply, in: repo) {
             _ = try await Git.run(
                 createBranchArgs(
                     branch: localBranch,
                     basedOn: target,
-                    force: force,
+                    force: localChangesAction == .discard,
                     allowOverwrite: true
                 ),
                 in: repo
             )
-        } catch {
-            if needPopStash {
-                _ = try? await Git.run(["stash", "pop", "stash@{0}"], in: repo)
-            }
-            throw error
-        }
-
-        if needPopStash {
-            _ = try await Git.run(["stash", "pop", "stash@{0}"], in: repo)
         }
     }
 
@@ -159,28 +91,8 @@ public enum CheckoutCommand {
         localChangesAction: DealWithLocalChanges = .doNothing,
         in repo: URL
     ) async throws {
-        var needPopStash = false
-        let force = localChangesAction == .discard
-
-        if localChangesAction == .stashAndReapply {
-            let status = try await Git.run(LocalChanges.args(), in: repo)
-            if !LocalChanges.parse(status).isEmpty {
-                _ = try await Git.run(["stash", "push", "-m", "CHECKOUT_AUTO_STASH"], in: repo)
-                needPopStash = true
-            }
-        }
-
-        do {
-            _ = try await Git.run(detachedArgs(revision: revision, force: force), in: repo)
-        } catch {
-            if needPopStash {
-                _ = try? await Git.run(["stash", "pop", "stash@{0}"], in: repo)
-            }
-            throw error
-        }
-
-        if needPopStash {
-            _ = try await Git.run(["stash", "pop", "stash@{0}"], in: repo)
+        try await StashCommand.withAutoStash("CHECKOUT_AUTO_STASH", enabled: localChangesAction == .stashAndReapply, in: repo) {
+            _ = try await Git.run(detachedArgs(revision: revision, force: localChangesAction == .discard), in: repo)
         }
     }
 

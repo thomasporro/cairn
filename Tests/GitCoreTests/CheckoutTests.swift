@@ -3,15 +3,15 @@ import Testing
 @testable import GitCore
 
 @Test func checkoutArgsMatchCSharp() {
-    #expect(CheckoutCommand.branchArgs(branch: "main", force: false) == ["checkout", "--progress", "main"])
-    #expect(CheckoutCommand.branchArgs(branch: "main", force: true) == ["checkout", "--progress", "--force", "main"])
+    #expect(CheckoutCommand.branchArgs(branch: "main", force: false) == ["checkout", "--progress", "main", "--"])
+    #expect(CheckoutCommand.branchArgs(branch: "main", force: true) == ["checkout", "--progress", "--force", "main", "--"])
     #expect(
         CheckoutCommand.createBranchArgs(branch: "feat", basedOn: "refs/remotes/origin/feat", force: false, allowOverwrite: false)
-            == ["checkout", "--progress", "-b", "feat", "refs/remotes/origin/feat"]
+            == ["checkout", "--progress", "-b", "feat", "refs/remotes/origin/feat", "--"]
     )
     #expect(
         CheckoutCommand.createBranchArgs(branch: "feat", basedOn: "HEAD", force: true, allowOverwrite: true)
-            == ["checkout", "--progress", "--force", "-B", "feat", "HEAD"]
+            == ["checkout", "--progress", "--force", "-B", "feat", "HEAD", "--"]
     )
 }
 
@@ -357,4 +357,39 @@ import Testing
         homeDirectory: home
     )
     #expect(generic.message == "Pathspec 'ghost' did not match any file(s) known to git. You are still on main.")
+}
+
+/// Only untracked files means nothing gets stashed; the user's older stash must stay untouched.
+@Test func autoStashLeavesOlderStashesAlone() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("autostash-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    func write(_ name: String, _ text: String) throws {
+        try Data(text.utf8).write(to: repo.appendingPathComponent(name))
+    }
+    func git(_ args: String...) async throws -> String { try await Git.run(args, in: repo) }
+    _ = try await git("init", "-q", "-b", "main")
+    _ = try await git("config", "user.name", "T")
+    _ = try await git("config", "user.email", "t@example.com")
+    // The branch shares its name with a tracked file, which plain `git checkout topic` refuses.
+    try write("topic", "base")
+    _ = try await git("add", "-A")
+    _ = try await git("commit", "-qm", "c")
+    _ = try await git("branch", "topic")
+    try write("topic", "mine")
+    _ = try await git("stash", "push", "-m", "keep me")
+
+    try write("new.txt", "x")
+    try await CheckoutCommand.checkoutBranch("topic", localChangesAction: .stashAndReapply, in: repo)
+    #expect(try await git("stash", "list").contains("keep me"))
+
+    try write("topic", "staged")
+    _ = try await git("add", "topic")
+    try await CheckoutCommand.checkoutBranch("main", localChangesAction: .stashAndReapply, in: repo)
+    #expect(try await git("status", "--porcelain", "-uno") == "M  topic\n")
+    await #expect(throws: (any Error).self) {
+        try await CheckoutCommand.checkoutBranch("missing", localChangesAction: .stashAndReapply, in: repo)
+    }
+    #expect(try await git("status", "--porcelain", "-uno") == "M  topic\n")
+    #expect(try await git("stash", "list").split(separator: "\n").count == 1)
 }
