@@ -338,7 +338,7 @@ private actor AvatarFetcher {
             if let decoded = try? JSONDecoder().decode(CommitsResponse.self, from: data),
                let imageUrlStr = decoded.value?.first?.author?.imageUrl,
                let imageUrl = URL(string: imageUrlStr),
-               let image = await downloadAndCache(from: imageUrl, headers: ["Authorization": cred.basicAuthHeader], to: cacheFile) {
+               let image = await downloadAndCache(from: imageUrl, headers: Self.isAzureHost(imageUrl) ? ["Authorization": cred.basicAuthHeader] : [:], to: cacheFile) {
                 return image
             }
         }
@@ -509,6 +509,12 @@ private actor AvatarFetcher {
         } catch {
             return nil
         }
+    }
+
+    /// The image address comes from a server reply: the token only goes to Azure itself.
+    private static func isAzureHost(_ url: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host()?.lowercased() else { return false }
+        return host == "dev.azure.com" || host.hasSuffix(".dev.azure.com") || host.hasSuffix(".visualstudio.com")
     }
 
     private static func withSizeQuery(_ urlString: String, size: Int) -> URL? {

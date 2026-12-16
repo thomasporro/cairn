@@ -334,10 +334,10 @@ struct RevisionFilesView: View {
         defer { loadingFolders.remove(path) }
         do {
             let children = try await RevisionFiles.directory(revision: targetRevision, path: path, in: url)
-            guard !Task.isCancelled, targetRevision == revision else { return }
+            guard !Task.isCancelled, model.selectedCommit == targetRevision else { return }
             childrenByFolder[path] = children
         } catch {
-            guard !Task.isCancelled, targetRevision == revision else { return }
+            guard !Task.isCancelled, model.selectedCommit == targetRevision else { return }
             expandedFolders.remove(path)
         }
     }
@@ -509,7 +509,7 @@ struct RevisionFilePreview: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: image.size.height)
-                Text("\(Int(image.size.width)) × \(Int(image.size.height)) · \(Self.format(bytes))")
+                Text("\(image.pixelDescription) · \(Self.format(bytes))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -592,5 +592,14 @@ struct RevisionFilePreview: View {
                 model.error = "\(error)"
             }
         }
+    }
+}
+
+extension NSImage {
+    /// Real pixels: `size` is in points, half as many for a 144 dpi file. Vector images only have points.
+    var pixelDescription: String {
+        let width = representations.map(\.pixelsWide).max() ?? 0
+        let height = representations.map(\.pixelsHigh).max() ?? 0
+        return width > 0 && height > 0 ? "\(width) × \(height)" : "\(Int(size.width)) × \(Int(size.height))"
     }
 }

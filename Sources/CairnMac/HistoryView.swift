@@ -88,11 +88,13 @@ struct HistoryView: View {
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
                         ForEach(rows) { commit in
-                            let index = model.commitIndexByID[commit.id] ?? 0
+                            // A search can find commits that aren't loaded; those have no place in the graph.
+                            let loadedIndex = model.commitIndexByID[commit.id]
+                            let index = loadedIndex ?? 0
                             CommitHistoryRow(
                                 commit: commit,
                                 index: index,
-                                graph: model.commitGraph,
+                                graph: loadedIndex == nil ? .empty : model.commitGraph,
                                 isGraphHighlightingActive: model.isGraphHighlightingActive,
                                 classifier: classifier,
                                 useCompactBranchNames: settings.value.useCompactBranchNamesInGraph,
@@ -414,10 +416,15 @@ struct HistoryView: View {
     }
 
     private func moveSelection(by delta: Int, proxy: ScrollViewProxy) {
-        guard !model.commits.isEmpty else { return }
-        let currentIndex = model.selectedCommit.flatMap { model.commitIndexByID[$0] } ?? -1
-        let nextIndex = min(max(currentIndex + delta, 0), model.commits.count - 1)
-        let nextID = model.commits[nextIndex].id
+        let rows = displayedCommits
+        guard !rows.isEmpty else { return }
+        let currentIndex = model.selectedCommit.flatMap { id in
+            isCommitSearchActive && model.searchFilterGraph
+                ? rows.firstIndex { $0.id == id }
+                : model.commitIndexByID[id]
+        } ?? -1
+        let nextIndex = min(max(currentIndex + delta, 0), rows.count - 1)
+        let nextID = rows[nextIndex].id
         model.selectedCommit = nextID
         proxy.scrollTo(nextID)
     }
