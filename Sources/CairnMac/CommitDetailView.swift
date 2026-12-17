@@ -359,6 +359,16 @@ struct CommitDetailView: View {
                 }
             }
 
+            GridRow {
+                metadataLabel("Contained in")
+                Button("Show Branches and Tags") { model.showsContainingRefs = true }
+                    .controlSize(.small)
+                    .help("Look up the branches and tags that contain this commit")
+                    .popover(isPresented: $model.showsContainingRefs, arrowEdge: .bottom) {
+                        ContainingRefsView(model: model, sha: details.sha)
+                    }
+            }
+
             if !model.files.isEmpty {
                 GridRow {
                     metadataLabel("Changes")

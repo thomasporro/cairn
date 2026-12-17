@@ -267,3 +267,34 @@ public enum IssueTracker {
         return results.sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
 }
+
+/// Branches and tags that contain a commit, mirroring `Commands/QueryRefsContainsCommit.cs`.
+public struct ContainingRefs: Equatable, Sendable {
+    public var localBranches: [String] = []
+    public var remoteBranches: [String] = []
+    public var tags: [String] = []
+
+    public var isEmpty: Bool { localBranches.isEmpty && remoteBranches.isEmpty && tags.isEmpty }
+
+    public init() {}
+
+    public init(parsing output: String) {
+        for line in output.gitLines() where !line.hasSuffix("/HEAD") {
+            if line.hasPrefix("refs/heads/") {
+                localBranches.append(String(line.dropFirst(11)))
+            } else if line.hasPrefix("refs/remotes/") {
+                remoteBranches.append(String(line.dropFirst(13)))
+            } else if line.hasPrefix("refs/tags/") {
+                tags.append(String(line.dropFirst(10)))
+            }
+        }
+    }
+
+    public static func args(for sha: String) -> [String] {
+        ["for-each-ref", "--format=%(refname)", "--contains", sha]
+    }
+
+    public static func load(for sha: String, in repo: URL) async throws -> ContainingRefs {
+        ContainingRefs(parsing: try await Git.run(args(for: sha), in: repo))
+    }
+}

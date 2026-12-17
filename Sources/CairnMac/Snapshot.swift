@@ -44,6 +44,9 @@ enum Snapshot {
         "commit-detail",
         "commit-detail-merge",
         "commit-detail-signed",
+        "commit-contained-popover",
+        "commit-contained-none-popover",
+        "commit-contained-loading-popover",
         "working-copy",
         "working-copy-amend",
         "working-copy-options",
@@ -182,6 +185,7 @@ enum Snapshot {
                         await SnapshotChecks.checkCommitClicks(model: model, window: main)
                         await SnapshotChecks.checkSelectionAfterReload()
                     }
+                    if page == "commit-contained-popover" { await SnapshotChecks.checkContainingRefs(model: model) }
                     if page == "history-focus" { await checkFiltersFollowCheckout(model: model) }
                     if page == "init-sheet" { await checkInit() }
                     if page == "submodules" { await checkOpenSubmodule(model: model) }
@@ -676,6 +680,7 @@ enum Snapshot {
 
     private static func dismissSheets(model: RepoModel) {
         model.activeSheet = nil
+        model.showsContainingRefs = false
         launcherForSnapshot?.sheet = nil
         model.clearHistoryFilters()
         model.setHistoryOption(\.focusOnCurrentBranch, false)
@@ -962,6 +967,21 @@ enum Snapshot {
             model.amendOptions.resetAuthor = true
             model.setCommitOption(\.signsOffCommits, true)
             model.setCommitOption(\.skipsCommitHooks, true)
+
+        case "commit-contained-popover", "commit-contained-none-popover", "commit-contained-loading-popover":
+            guard let (url, lost) = try? await SnapshotChecks.prepareContainedRepo() else { return print("SEED containing refs failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
+            await model.reload()
+            model.selectedCommit = page.contains("none") ? lost : model.commits.last?.id
+            await model.loadFiles()
+            try? await Task.sleep(for: .seconds(0.5))
+            model.showsContainingRefs = true
+            if page.contains("loading") {
+                try? await Task.sleep(for: .seconds(0.7))
+                model.containingRefs = model.selectedCommit.map { ($0, nil) }
+            }
 
         case "working-copy-recent":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
