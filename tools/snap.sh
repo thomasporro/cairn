@@ -5,10 +5,16 @@
 #        tools/snap.sh -AppleShowScrollBars Always
 #        CAIRN_APP_BIN=build/Cairn.app/Contents/MacOS/Cairn tools/snap.sh
 #            another copy than the installed one
+#        CAIRN_SHOTS=/tmp/my-shots tools/snap.sh
+#            another folder than /tmp/Cairn-shots
 set -u
+# The seeded repositories have fixed paths in /tmp, so only one run at a time: others wait.
+if [[ -z "${CAIRN_SNAP_LOCKED:-}" ]]; then
+  exec env CAIRN_SNAP_LOCKED=1 lockf -k /tmp/Cairn-snap.lock "$0" "$@"
+fi
 app=${CAIRN_APP_BIN:-$HOME/Applications/Cairn.app/Contents/MacOS/Cairn}
 store=/tmp/Cairn-test-recent.json
-shots=/tmp/Cairn-shots
+shots=${CAIRN_SHOTS:-/tmp/Cairn-shots}
 # Only a leftover test run: the user's own Cairn keeps running.
 pkill -f "^$app -ApplePersistenceIgnoreState" 2>/dev/null || true
 sleep 0.3
