@@ -11,6 +11,13 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Update check and installation inside the app
 - `+N` on commits with many branches and tags, with a list you can filter
 
+### Changed
+
+- Local Changes and commit details share one look: file names come before their folders, one filter bar works on both lists, staging has buttons with words, and the file list keeps its width
+- Binary files and Git LFS objects show how much their size changed
+
 ### Fixed
 
 - Focus on Current Branch showed only commits that carry a branch or tag
+- The header of binary files and submodules floated in the middle of the diff pane
+- Nothing told you that the repository is clean, or that several files are selected
