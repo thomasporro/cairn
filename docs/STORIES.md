@@ -1075,6 +1075,85 @@ UX:
 - Access: ⌥⌘← Use Mine, ⌥⌘→ Use Theirs, both on the current conflict; ⌘Z Undo; VoiceOver "Use line 16 of Mine: …" on each checkbox; every state is written out, not only colored
 Status: done
 
+## M9 Commit and history gaps (0.4.1)
+
+Goal: close the gaps with SourceGit v2026.25 that send people back to the terminal or to SourceGit. Found by comparing menus, commands and settings on 2026-12-17.
+Order: S-076, S-077, the LFS criterion of S-060 (below, under SourceGit Parity Follow-ups), S-078, S-079, S-080, S-081.
+
+### S-076 Commit options: sign-off, skip hooks, reset author
+As the user, I commit with a Signed-off-by line, skip the commit hooks, or take over authorship when amending, without the terminal.
+Ref: ViewModels/WorkingCopy.cs, Commands/Commit.cs, Models/RepositoryUIStates.cs (`EnableSignOffForCommit`, `NoVerifyOnCommit`), Views/WorkingCopy.axaml
+Swift: `Sources/GitCore/CommitCommand.swift` (arguments exist, the app does not pass them), `Sources/CairnMac/CommitBox.swift`, `Sources/CairnMac/RepoModel+LocalChanges.swift`
+Screens: working-copy
+Acceptance:
+- [unit] Sign-off and skip hooks are saved per repository and survive a restart; both are off by default.
+- [unit] Reset author is offered only with Amend on, and turns off when Amend turns off.
+- [unit] A commit made with sign-off has the trailer; one made with skip hooks succeeds where a failing pre-commit hook stops a normal commit.
+- [unit] The options apply to every way to commit: the button, Commit with Auto-Stage, and Commit and Push.
+- [snap] While hooks are skipped, the commit box says so in words.
+Status: todo
+
+### S-077 New branch from a stash
+As the user, I turn a stash into a branch when it no longer applies to where I am.
+Ref: ViewModels/CheckoutBranchFromStash.cs, Commands/Stash.cs
+Swift: `Sources/GitCore/StashCommand.swift` (`createBranch` exists, nothing calls it), `Sources/CairnMac/StashesView.swift`, `Sources/CairnMac/SidebarView.swift`
+Depends: S-023
+Screens: stashes, stash-branch-sheet
+Acceptance:
+- [unit] `git stash branch` checks out the new branch with the changes and removes the stash.
+- [unit] Invalid names and names of existing branches are refused before git runs.
+- [self] If git refuses, for example because local changes are in the way, the stash is still there and the error is shown.
+- [snap] `stash-branch-sheet` in light and dark.
+Status: todo
+
+### S-078 More or fewer context lines in a diff
+As the user, I show more lines around a change, or the whole file, without leaving the diff.
+Ref: ViewModels/DiffContext.cs (`IncrUnified`, `DecrUnified`, `UseFullTextDiff`), Views/DiffView.axaml
+Swift: `Sources/GitCore/TextDiff.swift` (`contextLines` exists, always 4), `Sources/CairnMac/DiffView.swift`
+Acceptance:
+- [unit] More and fewer change the count by one and never go below 4; Show All Lines shows the whole file and is remembered.
+- [unit] Staging, unstaging and discarding hunks and lines give the same result at any context size, whole file included.
+- [self] The diff keeps its place when the count changes.
+- [snap] A diff with all lines shown, unified and side by side.
+Status: todo
+
+### S-079 Act on several commits in History
+As the user, I select several commits and cherry-pick, merge, squash, save or copy them together.
+Ref: Views/Histories.axaml.cs (`CreateContextMenuForMultipleCommits`), ViewModels/CherryPick.cs, ViewModels/MergeMultiple.cs, Commands/Merge.cs
+Swift: `Sources/CairnMac/HistoryView.swift`, `Sources/CairnMac/CherryPickRevertSheets.swift` (takes a list already), `Sources/CairnMac/InteractiveRebaseSheet.swift`
+Screens: history
+Acceptance:
+- [self] Command-click and Shift-click select several commits; arrow keys, the detail pane and double-click work as before for one.
+- [unit] Cherry-pick is offered only without merge commits, and applies the oldest commit first whatever the click order.
+- [unit] Merge is offered only when no selected commit is already in the current branch.
+- [unit] Save as Patch writes one numbered file per commit; copying SHAs, subjects or messages keeps History order.
+- [unit] Squash is offered only for consecutive commits of the current branch without merges, and opens the Interactive Rebase sheet with them set to squash. Nothing is rewritten before the user confirms there. SourceGit only squashes a commit into its parent.
+- [self] Reloading keeps the selection and drops commits that are gone.
+Status: todo
+
+### S-080 Reuse a recent commit message
+As the user, I pick one of my last commit messages instead of typing it again.
+Ref: Models/RepositoryUIStates.cs (`AddRecentCommitMessage`), ViewModels/WorkingCopy.cs, Views/CommitMessageToolBox.axaml.cs
+Swift: `Sources/CairnMac/CommitBox.swift`
+Screens: working-copy
+Acceptance:
+- [unit] The last 10 messages are kept per repository, newest first; a repeated message moves to the top.
+- [unit] A message is kept even when the commit fails, so a hook failure does not lose it.
+- [self] Picking a message fills the box. If the box holds other text, that text can be brought back with ⌘Z.
+- [self] Clear History asks first.
+Status: todo
+
+### S-081 See which branches and tags contain a commit
+As the user, I check whether a commit reached a branch or a release.
+Ref: Commands/QueryRefsContainsCommit.cs, Views/CommitRelationTracking.axaml(.cs)
+Swift: `Sources/GitCore/CommitDetail.swift`, `Sources/CairnMac/CommitDetailView.swift`
+Screens: commit-detail
+Acceptance:
+- [unit] `git for-each-ref --contains` output becomes local branches, remote branches and tags; remote `HEAD` refs are left out.
+- [self] It runs only when asked, and a late result never shows for another commit.
+- [snap] Loading, none found, and a long list (hundreds of refs) that scrolls.
+Status: todo
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.
@@ -1162,12 +1241,16 @@ Status: done
 
 ## Later
 
-- Workspaces (ConfigureWorkspace): separate sets of open tabs.
 - AI assistant for commit messages (AIAssistant, GetFileChangeForAI): needs an API key setup.
 - SSH key generator and helper (SSHKeyGenerator, SSHKeyHelper).
-- Commit signature info (QueryCommitSignInfo).
 - Conflict editor extras (MergeConflictEditor): Go to Line and the minimap.
-- Merge multiple branches at once (MergeMultiple).
+- Merge multiple branches at once from the sidebar (MergeMultiple); from History it is S-079.
+- Push up to a chosen commit or to a new remote branch (PushRevision, PushToNewBranch).
+- Word wrap and hidden symbols in diffs.
+- Compare: commits unique to each side.
+- Reword, squash, fixup and drop from a commit's menu (InteractiveRebasePrefill).
+- Pinned branches; sort branches and tags by date.
+- Restore single files from a stash.
 - Branch descriptions (EditBranchDescription).
 - Localization (src/Resources/Locales).
 
