@@ -51,9 +51,10 @@ public enum DiscardCommand {
         in repo: URL
     ) async throws {
         if includeUntracked {
-            // `git clean` skips untracked folders that hold their own `.git`.
+            // `git clean` skips untracked folders that hold their own `.git`, such as a moved submodule.
             for change in LocalChanges.parse(try await Git.run(LocalChanges.args(), in: repo))
-            where change.workTree == .untracked || change.workTree == .added || change.index == .added {
+            where change.workTree == .untracked || change.workTree == .added || change.index == .added
+                || change.index == .renamed {
                 let url = repo.appendingPathComponent(change.path)
                 if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                     try FileManager.default.removeItem(at: url)

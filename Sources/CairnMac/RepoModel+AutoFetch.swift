@@ -43,26 +43,6 @@ extension RepoModel {
         }
     }
 
-    /// Fetches one by one, so each remote uses its own SSH key and one that is offline does not stop the rest.
-    static func fetchAll(
-        _ remotes: [Remote], prune: Bool = false, noTags: Bool = false, allowsPrompts: Bool, in url: URL
-    ) async throws {
-        var failure: (any Error)?
-        for remote in remotes {
-            try Task.checkCancellation()
-            do {
-                try await FetchCommand.fetch(
-                    remote: remote.name, prune: prune, noTags: noTags, allowsPrompts: allowsPrompts, in: url
-                )
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                failure = error
-            }
-        }
-        if let failure { throw failure }
-    }
-
     /// Leaves a remote out of background work, or takes it back in.
     func setSkipsBackgroundFetch(_ skips: Bool, for remote: Remote) async {
         guard let url else { return }
@@ -119,7 +99,7 @@ extension RepoModel {
 
         isQuickFetching = true
         defer { isQuickFetching = false }
-        let finished = await runInBackground { try await Self.fetchAll(remotes, allowsPrompts: false, in: url) }
+        let finished = await runInBackground { try await FetchCommand.fetchAll(remotes, allowsPrompts: false, in: url) }
         // Stopped by a sheet: leave the date alone so it runs again once the sheet is closed.
         guard self.url == url, finished || activeSheet == nil else { return }
         lastFetchDate = .now

@@ -130,9 +130,13 @@ struct LocalChangesView: View {
             focusedList = .filter
         }
         .confirmationDialog("No Staged Changes", isPresented: $model.showConfirmEmptyCommit) {
-            Button("Stage All and Commit") {
-                Task { await model.performCommit(stageAllFirst: true) }
+            if !model.unstaged.isEmpty {
+                Button("Stage All and Commit") { Task { await model.commitAfterStaging(.stageAll) } }
+                if !model.selectedUnstaged.isEmpty {
+                    Button("Stage Selected and Commit") { Task { await model.commitAfterStaging(.stageSelected) } }
+                }
             }
+            Button("Create Empty Commit") { Task { await model.commitAfterStaging(.commitNothing) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text((["There are no staged changes to commit."] + model.commitWarnings(autoStage: true)).joined(separator: "\n\n"))
