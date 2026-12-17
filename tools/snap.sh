@@ -3,8 +3,10 @@
 # Usage: tools/snap.sh
 #        APP_SNAPSHOT_PAGES=welcome,working-copy,settings tools/snap.sh
 #        tools/snap.sh -AppleShowScrollBars Always
+#        CAIRN_APP_BIN=build/Cairn.app/Contents/MacOS/Cairn tools/snap.sh
+#            another copy than the installed one
 set -u
-app=~/Applications/Cairn.app/Contents/MacOS/Cairn
+app=${CAIRN_APP_BIN:-$HOME/Applications/Cairn.app/Contents/MacOS/Cairn}
 store=/tmp/Cairn-test-recent.json
 shots=/tmp/Cairn-shots
 # Only a leftover test run: the user's own Cairn keeps running.

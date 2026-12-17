@@ -52,7 +52,7 @@ struct AddSubmoduleSheet: View {
             if isRunning { ProgressView().controlSize(.small) }
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Add Submodule") { Task { await submit() } }
@@ -122,7 +122,7 @@ struct RemoveSubmoduleSheet: View {
         } footer: {
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Remove Submodule", role: .destructive) { Task { await submit() } }

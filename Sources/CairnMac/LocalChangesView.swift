@@ -58,14 +58,14 @@ struct LocalChangesView: View {
                         Button("Skip") {
                             Task { await model.skipInProgress() }
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.secondaryGlass)
                         .controlSize(.small)
                     }
 
                     Button("Abort", role: .destructive) {
                         Task { await model.abortInProgress() }
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.secondaryGlass)
                     .controlSize(.small)
                 }
                 .padding(Space.sm)
@@ -495,6 +495,9 @@ struct LocalChangesView: View {
                     let targets = model.selectedUnstaged.contains(change.id)
                         ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) && $0.isConflicted }
                         : [change]
+                    if change.conflictReason.canUseMergeTool {
+                        Button("Resolve Conflicts…") { model.activeSheet = .resolveConflicts(change) }
+                    }
                     Button("Use Mine") {
                         Task { await model.resolveConflict(targets, side: .mine) }
                     }

@@ -105,7 +105,7 @@ struct StashSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 
@@ -213,7 +213,7 @@ struct ApplyStashSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 
@@ -291,7 +291,7 @@ struct DropStashSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 
@@ -349,7 +349,7 @@ struct ClearStashesSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 

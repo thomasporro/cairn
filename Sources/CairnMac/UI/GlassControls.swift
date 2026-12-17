@@ -133,6 +133,19 @@ struct QuietIconToggleStyle: ToggleStyle {
     }
 }
 
+/// Glass for every button beside the primary one. Plain `.glass` fills with the workspace color or accent, like a primary button.
+struct SecondaryGlassButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration)
+            .buttonStyle(.glass)
+            .tint(nil)
+    }
+}
+
+extension PrimitiveButtonStyle where Self == SecondaryGlassButtonStyle {
+    static var secondaryGlass: SecondaryGlassButtonStyle { SecondaryGlassButtonStyle() }
+}
+
 extension ButtonStyle where Self == QuietIconButtonStyle {
     static var quietIcon: QuietIconButtonStyle { QuietIconButtonStyle() }
 }

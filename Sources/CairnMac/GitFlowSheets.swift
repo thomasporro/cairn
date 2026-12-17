@@ -98,7 +98,7 @@ struct GitFlowInitSheet: View {
             if isRunning { ProgressView().controlSize(.small) }
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Initialize") {
@@ -190,7 +190,7 @@ struct GitFlowStartSheet: View {
             if isRunning { ProgressView().controlSize(.small) }
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Start") {
@@ -277,7 +277,7 @@ struct GitFlowFinishSheet: View {
             if isRunning { ProgressView().controlSize(.small) }
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Finish") {

@@ -225,6 +225,19 @@ struct ContentView: View {
                 ToolbarItemGroup {
                     if model.isShowingHistory {
                         Toggle(
+                            "Focus on Current Branch",
+                            systemImage: "scope",
+                            isOn: Binding(
+                                get: { model.uiState.historyOptions.focusOnCurrentBranch },
+                                set: { model.setHistoryOption(\.focusOnCurrentBranch, $0) }
+                            )
+                        )
+                        .help(
+                            model.uiState.historyOptions.focusOnCurrentBranch
+                                ? "Show all branches and tags in History"
+                                : "Show only the current branch and its upstream in History"
+                        )
+                        Toggle(
                             "Highlight Current Branch",
                             systemImage: "point.3.connected.trianglepath.dotted",
                             isOn: Binding(

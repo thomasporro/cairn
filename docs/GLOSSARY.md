@@ -24,6 +24,10 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Ahead / Behind | Commits the branch has that its upstream lacks / lacks that upstream has | outgoing, incoming |
 | Credentials | Password, token or SSH passphrase git asks for | login, auth |
 | Graph | Colored branch lanes and commit dots drawn beside commit subjects in History | tree, network, diagram |
+| Filter (History) | A branch, folder or tag that History includes or excludes | rule, query |
+| Focus on Current Branch | Show only the current branch and its upstream in History | solo, isolate |
+| Lost Commits | Commits only the reflog still reaches | dangling, orphaned |
+| Merged into | The current branch contains this commit | reachable, in branch |
 | HEAD | The commit currently checked out in the Repository, shown with a double-ring dot | current commit, active commit |
 | Checkout | Switch HEAD to a local Branch, or create a local tracking Branch from a remote Branch | switch to, activate, open branch |
 | Tag | A named pointer to a Commit, either lightweight or annotated with a message | label, release, version |
@@ -32,6 +36,10 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Cherry-Pick | Apply the changes from one or more existing Commits onto the current Branch | copy commit, transplant |
 | Revert | Create a new Commit that undoes the changes of an earlier Commit | undo, rollback, discard |
 | Conflict | A file whose changes from two commits overlap and must be resolved before continuing | clash, collision |
+| Mine | The side of a Conflict already on the current Branch; in a Rebase, the Branch being rebased onto | ours, local, current |
+| Theirs | The side of a Conflict being brought in; in a Rebase, the Commit being moved | remote, incoming |
+| Result | What the file will contain after its Conflicts are resolved | output, merged |
+| Resolve | Choose what a Conflict becomes: Mine, Theirs, both, or single lines of them | fix, accept |
 | Reset | Move the current Branch pointer to another Commit, optionally changing staged and working files | rollback, rewind |
 | Rebase | Reapply commits from the current Branch on top of another Branch or Commit | replay, graft |
 | Hunk | One contiguous block of changed lines and surrounding context inside a Diff | chunk, block |

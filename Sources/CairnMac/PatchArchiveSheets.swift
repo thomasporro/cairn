@@ -72,7 +72,7 @@ struct ApplyPatchSheet: View {
         } footer: {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Apply") {
@@ -174,7 +174,7 @@ struct ArchiveSheet: View {
         } footer: {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Export Archive") {

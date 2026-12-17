@@ -7,10 +7,20 @@ enum TestRun {
     static let isActive = ProcessInfo.processInfo.environment["APP_SNAPSHOT"]?.isEmpty == false
         || DebugBridgeConfig.socketPath() != nil
 
-    /// Call before the app launches: an accessory app has no Dock icon and is not activated at launch.
+    /// The user's app, to give the focus back to.
+    private static var userApp: NSRunningApplication?
+
+    /// Call before the app launches: a prohibited app has no Dock icon, and macOS does not activate it, not even for an alert.
     static func prepare() {
         guard isActive else { return }
-        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        userApp = NSWorkspace.shared.frontmostApplication
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { returnFocus(from: app) }
+        }
         // Every window (Settings included) drops below normal windows as soon as it exists.
         NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NSApp.windows.forEach(sendBehind) }
@@ -34,6 +44,17 @@ enum TestRun {
         guard let window else { return }
         sendBehind(window)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    private static func returnFocus(from app: NSRunningApplication?) {
+        guard app == .current else {
+            userApp = app
+            return
+        }
+        print("SELF test run leaves the focus alone: FAIL (gave it back)")
+        guard let userApp else { return }
+        NSApp.yieldActivation(to: userApp)
+        userApp.activate()
     }
 
     private static func sendBehind(_ window: NSWindow) {

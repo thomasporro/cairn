@@ -9,7 +9,7 @@ public struct Commit: Identifiable, Hashable, Sendable {
     public let date: Date
     public let subject: String
     public let isCurrentHead: Bool
-    public let isMerged: Bool
+    public var isMerged: Bool
 
     public var id: String { sha }
     public var shortSHA: String { String(sha.prefix(10)) }
@@ -143,10 +143,13 @@ public struct FileChange: Identifiable, Hashable, Sendable {
 public enum Log {
     static let format = "%H%x00%P%x00%D%x00%aN%x00%aE%x00%at%x00%s"
 
-    /// `ref` nil means every local branch, remote branch and tag (or active `filters`).
+    /// `ref` nil means every local branch, remote branch and tag (or active `filters`);
+    /// with `options.focusOnCurrentBranch`, `HEAD` and `upstream` only.
     public static func args(
         ref: String?,
         filters: [HistoryFilter] = [],
+        options: HistoryOptions = HistoryOptions(),
+        upstream: String? = nil,
         isInProgress: Bool = false,
         limit: Int = 2000,
         skip: Int = 0
@@ -154,10 +157,12 @@ public enum Log {
         let refArgs: [String]
         if let ref {
             refArgs = [ref]
+        } else if options.focusOnCurrentBranch {
+            refArgs = ["HEAD"] + (upstream.map { [$0] } ?? [])
         } else {
             refArgs = HistoryFilter.buildLogRefArgs(filters: filters, isInProgress: isInProgress)
         }
-        var result = ["log", "--no-show-signature", "--decorate=full", "--date-order", "-n", "\(limit)"]
+        var result = ["log", "--no-show-signature", "--decorate=full"] + options.logArgs + ["-n", "\(limit)"]
         if skip > 0 {
             result.append("--skip=\(skip)")
         }

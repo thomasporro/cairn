@@ -24,3 +24,19 @@ import Testing
     #expect(log.entries().map(\.args) == [["1"], ["2"]])
     #expect(log.entries()[0].output.hasSuffix("…"))
 }
+
+/// More commands at once than GCD has worker threads (64): each must finish without waiting for a second worker.
+@Test(.timeLimit(.minutes(1))) func manyGitRunsAtOnceFinish() async throws {
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        for index in 0..<160 {
+            group.addTask {
+                if index.isMultiple(of: 2) {
+                    _ = try await Git.run(["--version"], in: FileManager.default.temporaryDirectory)
+                } else {
+                    try await Git.runStreaming(["--version"], in: FileManager.default.temporaryDirectory) { _ in }
+                }
+            }
+        }
+        try await group.waitForAll()
+    }
+}

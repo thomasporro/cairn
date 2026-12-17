@@ -68,3 +68,21 @@ Rule: Test force push options in a fresh clone and with `core.logAllRefUpdates=f
 Cause: Create Tag always passed `--no-sign`, which beats `tag.gpgsign`.
 Fix: annotated tags pass no flag, so git follows the setting. Lightweight tags can't be signed.
 Rule: A flag on the command line beats the config. When the app has a setting for it, leave the flag out.
+
+## 2026-12-17 Mine and Theirs were swapped on the conflict card during a rebase
+Symptom: the card named the branch being rebased as Mine, but Use Mine kept the lines of the branch it is rebased onto.
+Cause: the card showed the labels of the "Rebase in progress" banner, which are the head and the base, not the sides.
+Fix: `ConflictCommand.sideLabels` reads `onto` and `stopped-sha`, like C#.
+Rule: Test what Mine and Theirs put in the file against what they are called, also during a rebase.
+
+## 2026-12-17 Unstaging or discarding half of a changed last line joined two lines
+Symptom: with no newline at the end of either version, restoring only the old last line gave `endEND`.
+Cause: the patch marked a line in the middle of the file as having no newline. C# does the same.
+Fix: `PatchGenerator.body` gives such a line its newline back.
+Rule: Test line patches on files without a newline at the end.
+
+## 2026-12-17 Everything waits forever with many git commands at once
+Symptom: `swift test` hung with no CPU use; all 64 GCD workers sat in `Git.runCapture`.
+Cause: each run held a GCD worker while it waited for a second one to read stderr. With 64 runs at once none was left.
+Fix: `Git.readOnOwnThread` reads the pipes on a thread outside GCD.
+Rule: Never block a GCD worker on work that needs another GCD worker.

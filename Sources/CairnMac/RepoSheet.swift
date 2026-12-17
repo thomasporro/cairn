@@ -30,6 +30,7 @@ enum RepoSheet: Identifiable {
     case rebase(RebaseTarget)
     case interactiveRebase(Commit)
     case discard([LocalChange])
+    case resolveConflicts(LocalChange, previewResolutions: [ConflictResolution?] = [])
     case blame(path: String, revision: String)
     case fileHistory(path: String, isDirectory: Bool)
     case compare(start: String, end: String)
@@ -83,6 +84,7 @@ enum RepoSheet: Identifiable {
         case .rebase(let target): "rebase:\(target.id)"
         case .interactiveRebase(let commit): "interactiveRebase:\(commit.id)"
         case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
+        case .resolveConflicts(let change, _): "resolveConflicts:\(change.path)"
         case .blame(let path, let revision): "blame:\(revision):\(path)"
         case .compare(let start, let end): "compare:\(start):\(end)"
         case .addSubmodule: "addSubmodule"
@@ -220,6 +222,8 @@ struct RepoSheetContent: View {
             ReflogSheet(model: model, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
+        case .resolveConflicts(let change, let previewResolutions):
+            ConflictEditorSheet(model: model, change: change, previewResolutions: previewResolutions, onDismiss: dismiss)
         case .blame(let path, let revision):
             BlameSheet(model: model, path: path, revision: revision, onDismiss: dismiss)
         case .discard(let changes):

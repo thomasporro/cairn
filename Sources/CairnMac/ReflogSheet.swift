@@ -223,7 +223,7 @@ struct ReflogSheet: View {
                 Button("Checkout (Detached)") {
                     performDetachedCheckout()
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .disabled(selectedEntry == nil || isRecovering)
 
                 Button("Create Branch Here…") {
@@ -237,7 +237,7 @@ struct ReflogSheet: View {
                 Button("Done") {
                     onDismiss()
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
             }
         }
