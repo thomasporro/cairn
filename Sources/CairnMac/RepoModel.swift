@@ -204,6 +204,9 @@ final class RepoModel {
     var diffFindPreviousToken = 0
     var diffNextHunkToken = 0
     var diffPreviousHunkToken = 0
+    var diffMoreLinesToken = 0
+    var diffFewerLinesToken = 0
+    var showsDiffContextOptionsToken = 0
     var nextCommitFileToken = 0
     var previousCommitFileToken = 0
 

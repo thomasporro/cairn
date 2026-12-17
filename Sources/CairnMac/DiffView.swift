@@ -12,7 +12,13 @@ struct DiffFileNavigation {
 /// Rows on screen. A class, so scrolling never re-renders the diff.
 @MainActor
 final class DiffViewport {
+    /// The one shown last, for self-checks.
+    private(set) static weak var latest: DiffViewport?
+
     var visibleRows: ClosedRange<Int>?
+    var rows: [DiffRowKey] = [] {
+        didSet { Self.latest = self }
+    }
 
     func update(_ ids: [Int]) {
         guard let first = ids.min(), let last = ids.max() else { return }
@@ -75,6 +81,11 @@ struct DiffView: View {
     @State private var localFindCaseSensitive = false
     @State private var currentMatchCursor = 0
     @State private var hunkJump: HunkJump?
+    /// Scrolls without marking a hunk: to keep the place when the number of lines changes.
+    @State private var place: HunkJump?
+    @State private var contextLines = DiffContext.minimum
+    @State private var loadedContextLines = DiffContext.minimum
+    @State private var showsContextOptions = false
     @State private var viewport = DiffViewport()
     @State private var matchCache = DiffMatchCache()
     /// Goes up with every diff shown, so cached matches never belong to an older one.
@@ -143,9 +154,14 @@ struct DiffView: View {
         return (change, isStaged)
     }
 
+    private var shownContextLines: Int {
+        AppSettings.shared.value.showsAllDiffLines ? DiffContext.allLines : contextLines
+    }
+
+    /// The number of lines is not part of `contentKey`, so the diff stays on screen while it changes.
     private var loadKey: String {
-        guard case .local = target else { return contentKey }
-        return "\(contentKey)|\(findModel?.localChangesRevision ?? 0)"
+        guard case .local = target else { return "\(contentKey)|\(shownContextLines)" }
+        return "\(contentKey)|\(shownContextLines)|\(findModel?.localChangesRevision ?? 0)"
     }
 
     private var contentKey: String {
@@ -164,6 +180,19 @@ struct DiffView: View {
     }
 
     var body: some View {
+        panes
+            .onChange(of: findModel?.diffMoreLinesToken ?? 0) { _, _ in
+                contextLines = DiffContext.stepped(contextLines, by: 1)
+            }
+            .onChange(of: findModel?.diffFewerLinesToken ?? 0) { _, _ in
+                contextLines = DiffContext.stepped(contextLines, by: -1)
+            }
+            .task(id: loadKey) {
+                await loadDiff()
+            }
+    }
+
+    private var panes: some View {
         VStack(spacing: 0) {
             if let target {
                 header(for: target)
@@ -211,6 +240,7 @@ struct DiffView: View {
         .onChange(of: sideBySide) { _, _ in
             currentMatchCursor = 0
             resetHunkNavigation()
+            updateRows()
         }
         .onChange(of: findModel?.focusDiffFindToken ?? 0) { _, _ in
             if isFinding {
@@ -228,9 +258,6 @@ struct DiffView: View {
         }
         .onChange(of: findModel?.diffPreviousHunkToken ?? 0) { _, _ in
             stepHunk(delta: -1)
-        }
-        .task(id: loadKey) {
-            await loadDiff()
         }
     }
 
@@ -260,6 +287,10 @@ struct DiffView: View {
         currentMatchCursor = (currentMatchCursor + delta + count) % count
     }
 
+    private func updateRows() {
+        viewport.rows = sideBySide ? sideBySideRows.map(DiffRowKey.init) : (result?.textDiff?.lines ?? []).map(DiffRowKey.init)
+    }
+
     /// Row index of each hunk's `@@` line in the current layout.
     private var hunkRows: [Int] {
         if sideBySide {
@@ -280,8 +311,14 @@ struct DiffView: View {
         hunkJump = HunkJump(position: position, row: rows[position], token: (hunkJump?.token ?? 0) + 1)
     }
 
+    private func scroll(to row: Int?) {
+        guard let row else { return }
+        place = HunkJump(position: 0, row: row, token: (place?.token ?? 0) + 1)
+    }
+
     private func resetHunkNavigation() {
         hunkJump = nil
+        place = nil
         viewport.visibleRows = nil
     }
 
@@ -442,6 +479,10 @@ struct DiffView: View {
             }
 
             HStack(spacing: 2) {
+                // Also while too large: all lines can be why.
+                if result?.textDiff != nil || result?.isTooLarge == true {
+                    contextOptions
+                }
                 if result?.textDiff != nil {
                     Toggle("Find in Diff", systemImage: "magnifyingglass", isOn: Binding(
                         get: { isFinding },
@@ -461,6 +502,15 @@ struct DiffView: View {
         }
         .buttonStyle(.quietIcon)
         .fixedSize()
+    }
+
+    private var contextOptions: some View {
+        Button("Lines Around Changes", systemImage: "arrow.up.and.down.text.horizontal") { showsContextOptions.toggle() }
+            .help("Choose how many lines to show around changes")
+            .onChange(of: findModel?.showsDiffContextOptionsToken ?? 0) { _, _ in showsContextOptions = true }
+            .popover(isPresented: $showsContextOptions, arrowEdge: .bottom) {
+                DiffContextOptions(contextLines: $contextLines)
+            }
     }
 
     private func fileActionsMenu(for target: DiffTarget, model: RepoModel) -> some View {
@@ -535,6 +585,7 @@ struct DiffView: View {
                         matchingRowIndices: matches,
                         activeMatchRowIndex: activeMatchIndex,
                         hunkJump: hunkJump,
+                        place: place,
                         viewport: viewport
                     )
                 } else {
@@ -544,6 +595,7 @@ struct DiffView: View {
                         matchingLineIndices: matches,
                         activeMatchLineIndex: activeMatchIndex,
                         hunkJump: hunkJump,
+                        place: place,
                         viewport: viewport,
                         patchContext: localPatchContext,
                         selectedLineIndices: $selectedLineIndices,
@@ -572,6 +624,7 @@ struct DiffView: View {
         let key = contentKey
         // Same file after a status refresh: keep the diff on screen unless it really changed.
         let isRefresh = key == loadedKey && result != nil
+        let contextLines = shownContextLines
         if !isRefresh { result = nil }
         showLoading = false
 
@@ -585,6 +638,7 @@ struct DiffView: View {
         let loaded = await TextDiffCommand.load(
             for: target,
             in: repoURL,
+            contextLines: contextLines,
             ignoreWhitespace: !showWhitespaceChanges,
             allowLarge: allowLarge
         )
@@ -593,6 +647,7 @@ struct DiffView: View {
         guard !Task.isCancelled else { return }
         if isRefresh, loaded == result {
             showLoading = false
+            loadedContextLines = contextLines
             return
         }
         let computedRows: [SideBySideRow]
@@ -611,11 +666,21 @@ struct DiffView: View {
         }
         guard !Task.isCancelled else { return }
         showLoading = false
-        resetHunkNavigation()
+        let rowsBefore = viewport.rows
+        let visibleBefore = viewport.visibleRows
+        let keepsPlace = isRefresh && contextLines != loadedContextLines
+        if isRefresh { hunkJump = nil } else { resetHunkNavigation() }
         result = loaded
         loadedKey = key
+        loadedContextLines = contextLines
         diffToken += 1
         sideBySideRows = computedRows
+        updateRows()
+        if keepsPlace {
+            scroll(to: DiffPlace.topRow(from: rowsBefore, visible: visibleBefore, to: viewport.rows))
+        } else if !isRefresh, contextLines == DiffContext.allLines {
+            scroll(to: hunkRows.first)
+        }
         highlightedLines = computedHighlights
         selectedLineIndices = []
         lastClickedIndex = nil
@@ -653,5 +718,27 @@ struct DiffView: View {
         let oldStr = formatter.string(fromByteCount: info.oldSize)
         let newStr = formatter.string(fromByteCount: info.newSize)
         return "Binary file, \(oldStr) → \(newStr)"
+    }
+}
+
+private struct DiffContextOptions: View {
+    @Binding var contextLines: Int
+    @Bindable private var settings = AppSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            Stepper(value: $contextLines, in: DiffContext.minimum...1000) {
+                Text("\(contextLines) lines around changes")
+                    .monospacedDigit()
+            }
+            .disabled(settings.value.showsAllDiffLines)
+            .help("Show more or fewer lines (⌃⌘= and ⌃⌘-)")
+
+            Toggle("Show All Lines", isOn: $settings.value.showsAllDiffLines)
+                .toggleStyle(.checkbox)
+        }
+        .padding(Space.lg)
+        .fixedSize()
+        .noInitialFocus()
     }
 }

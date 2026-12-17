@@ -293,6 +293,17 @@ private struct AppMenuCommands: Commands {
             Button("Previous Hunk") { launcher.activeRepoForMenuCommand?.requestStepHunk(delta: -1) }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
                 .disabled(!canActOnRepo)
+            Button("Show More Lines in Diff") { launcher.activeRepoForMenuCommand?.requestDiffLines(more: true) }
+                .keyboardShortcut("=", modifiers: [.command, .control])
+                .disabled(!canActOnRepo || AppSettings.shared.value.showsAllDiffLines)
+            Button("Show Fewer Lines in Diff") { launcher.activeRepoForMenuCommand?.requestDiffLines(more: false) }
+                .keyboardShortcut("-", modifiers: [.command, .control])
+                .disabled(!canActOnRepo || AppSettings.shared.value.showsAllDiffLines)
+            Toggle("Show All Lines in Diff", isOn: Binding(
+                get: { AppSettings.shared.value.showsAllDiffLines },
+                set: { AppSettings.shared.value.showsAllDiffLines = $0 }
+            ))
+            .disabled(!canActOnRepo)
             Button("Next Changed File") { launcher.activeRepoForMenuCommand?.requestStepCommitFile(delta: 1) }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .control])
                 .disabled(!canActOnRepo)

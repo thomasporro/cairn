@@ -18,6 +18,8 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var terminal = "Terminal"
     public var editor = ""
     public var imageDiffMode = ""
+    /// C# `UseFullTextDiff`.
+    public var showsAllDiffLines = false
     /// Keeps the checked-out local branch visible in place when its parent folder is collapsed.
     public var keepCurrentBranchVisibleInCollapsedFolders = true
     /// Combines a local branch and its matching remote branches on the same commit into one badge.
@@ -45,6 +47,7 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         terminal = v(.terminal, d.terminal)
         editor = v(.editor, d.editor)
         imageDiffMode = v(.imageDiffMode, d.imageDiffMode)
+        showsAllDiffLines = v(.showsAllDiffLines, d.showsAllDiffLines)
         keepCurrentBranchVisibleInCollapsedFolders = v(.keepCurrentBranchVisibleInCollapsedFolders, d.keepCurrentBranchVisibleInCollapsedFolders)
         useCompactBranchNamesInGraph = v(.useCompactBranchNamesInGraph, d.useCompactBranchNamesInGraph)
         backgroundFetch = v(.backgroundFetch, d.backgroundFetch)

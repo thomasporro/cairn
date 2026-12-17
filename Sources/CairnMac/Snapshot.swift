@@ -53,6 +53,9 @@ enum Snapshot {
         "stashes",
         "stash-branch-sheet",
         "diff-side-by-side",
+        "diff-all-lines",
+        "diff-all-lines-side-by-side",
+        "diff-context-popover",
         "discard-sheet",
         "checkout-sheet",
         "checkout-overwrite-sheet",
@@ -144,7 +147,9 @@ enum Snapshot {
                         try? await Task.sleep(for: .milliseconds(100))
                     }
                     let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
-                    await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
+                    let popover = page.hasSuffix("-popover") ? NSApp.windows.first { $0.isVisible && $0.parent === main && !$0.isSheet } : nil
+                    await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
+                    if page.hasPrefix("diff-all-lines") { await SnapshotChecks.checkDiffPlace(model: model, name: page) }
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
                     if page == "history-search-path", let main { await checkSearchSuggestions(model: model, window: main) }
                     if page == "conflict-editor-lines-sheet", let sheet = main?.attachedSheet { await checkConflictLines(sheet: sheet) }
@@ -659,6 +664,7 @@ enum Snapshot {
         model.bisectState = nil
         model.bisectMessage = ""
         model.toasts = []
+        AppSettings.shared.value.showsAllDiffLines = false
     }
 
     private static func ensureRepoOpen(model: RepoModel, seedRepoURL: URL?) async {
@@ -976,6 +982,19 @@ enum Snapshot {
                 model.selectUnstaged([modified.id])
             }
             model.commitMessage = "Add design tokens for M1 views"
+
+        case "diff-all-lines", "diff-all-lines-side-by-side", "diff-context-popover":
+            guard let url = try? await SnapshotChecks.prepareLongFileRepo() else { return print("SEED long file failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .localChanges
+            model.diffSideBySide = page.hasSuffix("side-by-side")
+            await model.reload()
+            AppSettings.shared.value.showsAllDiffLines = !page.hasSuffix("popover")
+            model.selectUnstaged(Set(model.unstaged.prefix(1).map(\.id)))
+            if page.hasSuffix("popover") {
+                try? await Task.sleep(for: .seconds(0.6))
+                model.showsDiffContextOptionsToken += 1
+            }
 
         case "discard-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

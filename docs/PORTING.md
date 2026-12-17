@@ -69,5 +69,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - M9 S-076: sign off, skip hooks and reset author (`CommitCommand.swift`, `AmendOptions`, `RepoUIState`, `CommitBox.swift`).
 - M9 S-077: new branch from a stash (`BranchFromStashSheet.swift`).
 - M9 S-060 (LFS part): old and new object of a Git LFS file in the diff pane (`LFSDiffView.swift`).
+- M9 S-078: more, fewer or all lines around changes (`GitCore/DiffContext.swift`, `DiffView.swift`). `TextDiff.separatingHunks` keeps hunks the same at every context size.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059, S-060 and S-063). Terms: `docs/GLOSSARY.md`.
