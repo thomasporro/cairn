@@ -271,8 +271,7 @@ enum Snapshot {
         }
         func state() -> String { "\(tree.numberOfRows) \(model.selectedRevisionFile ?? "-")" }
 
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        TestRun.bringForward(window)
         var seen: [String] = []
         for step in ["click folder", "click folder", "click file", "left", "left", "right", "right"] {
             switch step {
@@ -870,8 +869,7 @@ enum Snapshot {
             print("SNAPSHOT no window")
             return
         }
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        TestRun.bringForward(window)
         try? await Task.sleep(for: .milliseconds(250))
         let size = window.contentView?.bounds.size ?? .zero
         GridProbes.shared.write(to: path.replacingOccurrences(of: ".png", with: "-layout.json"), window: size)

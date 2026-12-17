@@ -87,8 +87,7 @@ enum DebugBridge {
                 let folder = CairnURL.resolveFolder(for: resolved)
                 await launcher.openOrInit(folder)
                 await launcher.active.reload()
-                NSApp.activate()
-                launcher.mainWindow?.makeKeyAndOrderFront(nil)
+                TestRun.bringForward(launcher.mainWindow)
                 launcher.updateMainWindowKeyState()
                 return (.success(state: captureState(launcher)), false)
             }
@@ -233,7 +232,7 @@ enum DebugBridge {
             guard let openSettingsAction else {
                 return (.failure("openSettings action is unavailable.", state: captureState(launcher)), false)
             }
-            NSApp.activate()
+            TestRun.bringForward()
             openSettingsAction()
             for _ in 0..<20 {
                 try? await Task.sleep(for: .milliseconds(50))
@@ -255,8 +254,7 @@ enum DebugBridge {
                 settings.performClose(nil)
                 try? await Task.sleep(for: .milliseconds(100))
             }
-            NSApp.activate()
-            launcher.mainWindow?.makeKeyAndOrderFront(nil)
+            TestRun.bringForward(launcher.mainWindow)
             try? await Task.sleep(for: .milliseconds(50))
             launcher.updateMainWindowKeyState()
             return (.success(state: captureState(launcher)), false)
@@ -339,10 +337,7 @@ enum DebugBridge {
 
         // Ensure the app is active so SwiftUI/AppKit menu validation reflects the current key window.
         if !NSApp.isActive || NSApp.keyWindow == nil {
-            NSApp.activate()
-            if NSApp.keyWindow == nil {
-                launcher.mainWindow?.makeKeyAndOrderFront(nil)
-            }
+            TestRun.bringForward(NSApp.keyWindow == nil ? launcher.mainWindow : nil)
             try? await Task.sleep(for: .milliseconds(60))
         }
         launcher.updateMainWindowKeyState()

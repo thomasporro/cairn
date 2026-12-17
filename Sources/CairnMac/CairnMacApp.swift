@@ -12,6 +12,7 @@ enum CairnLauncher {
             exit(code)
         }
         Git.askpassExecutablePath = Bundle.main.executablePath ?? CommandLine.arguments.first
+        TestRun.prepare()
         CairnMacApp.main()
     }
 }
@@ -30,11 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Repositories open as in-window tabs (LauncherModel), not native window tabs.
         NSWindow.allowsAutomaticWindowTabbing = false
-        NSApp.setActivationPolicy(.regular)
+        if !TestRun.isActive { NSApp.setActivationPolicy(.regular) }
         NSApp.servicesProvider = self
         AppSettings.shared.applyTheme()
         _ = CommandLogFeed.shared
-        NSApp.activate()
+        TestRun.bringForward()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
