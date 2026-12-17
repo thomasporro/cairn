@@ -50,6 +50,15 @@ if [[ -d "$here/Icon/AppIcon.icon" && -x "$here/tools/make_icon.sh" ]]; then
   fi
   cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
 fi
+if [[ -d "$here/Icon/AppIcon.icon" && -x "$here/tools/make_icon_variants.sh" ]]; then
+  variants_dir="$here/Resources/AppIcons"
+  marker="$variants_dir/icon-forest-jade-light.heic"
+  if [[ ! -f "$marker" || -n "$(find "$here/Icon/AppIcon.icon" "$here/tools/make_icon_variants.sh" -newer "$marker" | head -1)" ]]; then
+    "$here/tools/make_icon_variants.sh"
+  fi
+  mkdir -p "$app/Contents/Resources/AppIcons"
+  cp -X "$variants_dir"/*.heic "$app/Contents/Resources/AppIcons/"
+fi
 xattr -cr "$app"
 codesign --force --sign "$identity" "$app/Contents/SharedSupport/cairn" 2>&1 | grep -v "replacing existing signature" || true
 codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true

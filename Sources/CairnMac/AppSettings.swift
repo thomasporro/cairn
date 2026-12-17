@@ -17,6 +17,7 @@ final class AppSettings {
             guard value != oldValue else { return }
             try? store.save(value)
             if value.theme != oldValue.theme { applyTheme() }
+            if value.appIcon != oldValue.appIcon { applyAppIcon() }
         }
     }
 
@@ -52,6 +53,10 @@ final class AppSettings {
         case .light: NSApp.appearance = NSAppearance(named: .aqua)
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
         }
+    }
+
+    func applyAppIcon() {
+        AppIconController.shared.apply(id: value.appIcon)
     }
 
     /// Font for diffs and code (Settings > Appearance > Editor font).

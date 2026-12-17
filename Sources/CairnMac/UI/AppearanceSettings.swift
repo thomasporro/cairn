@@ -33,6 +33,16 @@ struct AppearanceSettings: View {
             }
             .settingsItem(.accentColor)
         }
+        Section {
+            AppIconPickerRow(selectedID: $settings.value.appIcon)
+                .settingsItem(.appIcon)
+        } header: {
+            Text("App Icon")
+        } footer: {
+            Text("Light, Dark, Clear, and Tinted icon styles follow your macOS Appearance settings.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         Section("Editor Font") {
             Picker(SettingsItem.editorFont.title, selection: $settings.value.monospaceFontFamily) {
                 Text("System Monospaced").tag("")
@@ -218,5 +228,74 @@ private struct AccentSwatch: View {
             AnyShapeStyle(AngularGradient(colors: [.red, .orange, .yellow, .green, .blue, .purple, .pink, .red],
                                           center: .center))
         }
+    }
+}
+
+/// Grid of pre-rendered Liquid Glass app icon options in Settings > Appearance.
+private struct AppIconPickerRow: View {
+    @Binding var selectedID: String
+
+    private var selected: AppIconStyle { AppIconStyle.resolve(selectedID) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Color")
+                Spacer()
+                Text(selected.name)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: Space.xs) {
+                ForEach(AppIconStyle.all) { style in
+                    AppIconOptionButton(
+                        style: style,
+                        selected: selected.id == style.id
+                    ) {
+                        selectedID = style.id
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .padding(.vertical, Space.xs)
+    }
+}
+
+private struct AppIconOptionButton: View {
+    let style: AppIconStyle
+    let selected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            ZStack {
+                if let image = style.image(dark: false) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        // Draws the icon body (412 of 512 px) at 40 pt, so the 36 pt clip cuts off its
+                        // glass rim, which turns into a broken light outline at this size.
+                        .frame(width: 40 * 512 / 412, height: 40 * 512 / 412)
+                } else {
+                    Rectangle().fill(style.swatchColor.gradient)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
+            .frame(width: 44, height: 44)
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                        .strokeBorder(Palette.accent, lineWidth: 2)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(style.name)
+        .accessibilityLabel(style.name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
