@@ -1156,6 +1156,7 @@ UX:
 - Surface: context menu and the detail pane (acts on the selection); Merge is a sheet (one task to finish or cancel)
 - States: "3 Commits Selected"; an action that does not apply is not listed; two commits can also be compared; a refused merge keeps the sheet open with git's error
 - Words: "Cherry-Pick 3 Commits…", "Merge 3 Commits…", "Squash 3 Commits…", "Save as Patches…", "Copy SHAs"
+- Look: neighbouring selected rows share one rectangle
 - Access: selected rows have the selected trait; VoiceOver action "Add to or Remove from Selection"
 Differences from SourceGit: patches are numbered from 0001, oldest first, so `git am *.patch` applies them in order (C# gives the newest 0000). Two commits show the same pane as more, with "Compare Commits" in the menu. A selection of more than 20 commits survives a reload. Squash is also left out when a merge is above the commits, because the rebase would flatten it. After a cherry-pick without committing, the joined message goes into the commit box, not `MERGE_MSG`.
 Status: done

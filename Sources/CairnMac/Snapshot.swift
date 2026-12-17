@@ -823,7 +823,10 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             await model.reload()
-            for (i, commit) in model.commits.dropFirst().prefix(3).enumerated() { model.click(commit, i == 0 ? .only : .toggle) }
+            // A run of three and one on its own.
+            for (i, commit) in (model.commits.dropFirst().prefix(3) + model.commits.suffix(1)).enumerated() {
+                model.click(commit, i == 0 ? .only : .toggle)
+            }
 
         case "merge-commits-sheet", "squash-sheet":
             guard let url = try? await SnapshotChecks.prepareSeveralRepo() else { return print("SEED several commits failed") }
