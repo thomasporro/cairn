@@ -215,7 +215,7 @@ struct ConflictEditorSheet: View {
             rows = loaded.rows(resolutions)
             textWidth = measuredTextWidth()
             current = 0
-            scroll.jump(toRow: firstRow(of: 0), rowHeight: ConflictPaneView.rowHeight)
+            scroll.jump(toRow: firstRow(of: 0), in: rows)
         } catch {
             guard !Task.isCancelled else { return }
             document = nil
@@ -245,7 +245,7 @@ struct ConflictEditorSheet: View {
 
     private func resolveCurrent(_ resolution: ConflictResolution?) {
         resolve(current, resolution)
-        scroll.reveal(row: firstRow(of: current), rowHeight: ConflictPaneView.rowHeight)
+        scroll.reveal(row: firstRow(of: current), in: rows)
     }
 
     private func firstRow(of conflict: Int) -> Int {
@@ -260,7 +260,7 @@ struct ConflictEditorSheet: View {
             : open.last { $0 < current } ?? open.last
         guard let next else { return }
         current = next
-        scroll.jump(toRow: firstRow(of: next), rowHeight: ConflictPaneView.rowHeight)
+        scroll.jump(toRow: firstRow(of: next), in: rows)
     }
 
     private func close() {

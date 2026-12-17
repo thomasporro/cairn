@@ -30,6 +30,8 @@ enum Layout {
     static let conflictSheetWindowInset: CGFloat = 120
     /// Every row has this height, so the three panes line up. Fits a mini button.
     static let conflictRowMinHeight: CGFloat = 24
+    /// Fits a regular size button with air above and below.
+    static let conflictHeaderHeight: CGFloat = 36
 
     // File history sheet (S-034)
     static let fileHistoryListMin: CGFloat = 260
