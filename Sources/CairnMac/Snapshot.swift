@@ -137,6 +137,10 @@ enum Snapshot {
                     }
                     try? await Task.sleep(for: .seconds(0.9))
                     let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+                    // The first sheet of a run can take longer to open; without it the page's checks would be skipped.
+                    for _ in 0..<20 where page.hasSuffix("-sheet") && main?.attachedSheet == nil {
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
                     let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
