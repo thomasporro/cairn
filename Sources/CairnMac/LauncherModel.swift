@@ -258,8 +258,7 @@ final class LauncherModel {
         guard FileManager.default.fileExists(atPath: localURL.path) else { return }
         let folder = CairnURL.resolveFolder(for: localURL)
         await openOrInit(folder)
-        NSApp.activate()
-        mainWindow?.makeKeyAndOrderFront(nil)
+        TestRun.bringForward(mainWindow)
     }
 
     func newTab() {
