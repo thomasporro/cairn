@@ -250,7 +250,14 @@ extension RepoModel {
                 if stageAllFirst && !unstaged.isEmpty {
                     try await Staging.stage(unstaged, in: url)
                 }
-                try await CommitCommand.commit(message: commitMessage, amend: useAmend, in: url)
+                try await CommitCommand.commit(
+                    message: commitMessage,
+                    amend: useAmend,
+                    signOff: uiState.signsOffCommits,
+                    noVerify: uiState.skipsCommitHooks,
+                    resetAuthor: amendOptions.resetAuthor,
+                    in: url
+                )
             }
             commitMessage = ""
             useAmend = false
@@ -260,6 +267,11 @@ extension RepoModel {
         } catch {
             localChangesError = "\(error)"
         }
+    }
+
+    func setCommitOption(_ option: WritableKeyPath<RepoUIState, Bool>, _ isOn: Bool) {
+        uiState[keyPath: option] = isOn
+        persistUIState()
     }
 
     func discard(_ targets: [LocalChange]) async {

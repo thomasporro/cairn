@@ -66,5 +66,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-061: merged status of search matches, author and file path suggestions (`GitCore/CommitSearch.swift`, `CommitSearchBar.swift`, `CommitSearchSuggestionList.swift`).
 - S-074: Repository settings are pages of the Settings window, for any known repository (`RepositorySettingsModel.swift`, `RepositorySettingsView.swift`). C# has a dialog for the open one.
 - S-075: Search in the Settings sidebar with a highlight on the found setting (`SettingsSearch.swift`); a new setting needs a `SettingsItem` case and `.settingsItem(…)` on its row. Not in C#.
+- M9 S-076: sign off, skip hooks and reset author (`CommitCommand.swift`, `AmendOptions`, `RepoUIState`, `CommitBox.swift`).
 
 Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059, S-060 and S-063). Terms: `docs/GLOSSARY.md`.

@@ -1,5 +1,17 @@
 import Foundation
 
+/// Whether the next commit replaces the last one. `resetAuthor` cannot outlive `isOn`.
+public struct AmendOptions: Equatable, Sendable {
+    public var isOn = false {
+        didSet { if !isOn { resetAuthor = false } }
+    }
+    public var resetAuthor = false {
+        didSet { if !isOn { resetAuthor = false } }
+    }
+
+    public init() {}
+}
+
 /// Commit and commit-message query commands, mirrors src/Commands/Commit.cs and QueryCommitFullMessage.cs.
 public enum CommitCommand {
     public static let subjectGuideLength = 72
@@ -26,6 +38,16 @@ public enum CommitCommand {
             result.append("--no-edit")
         }
         return result
+    }
+
+    /// What the options that are on do to the next commit, in words; nil when none is on.
+    public static func optionsSummary(signOff: Bool, noVerify: Bool, resetAuthor: Bool) -> String? {
+        let parts = [
+            noVerify ? "Skips hooks" : nil,
+            signOff ? "Adds Signed-off-by" : nil,
+            resetAuthor ? "Makes you the author" : nil,
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     public static func fullMessageArgs(ref: String = "HEAD") -> [String] {

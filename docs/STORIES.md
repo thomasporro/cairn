@@ -1084,14 +1084,21 @@ Order: S-076, S-077, the LFS criterion of S-060 (below, under SourceGit Parity F
 As the user, I commit with a Signed-off-by line, skip the commit hooks, or take over authorship when amending, without the terminal.
 Ref: ViewModels/WorkingCopy.cs, Commands/Commit.cs, Models/RepositoryUIStates.cs (`EnableSignOffForCommit`, `NoVerifyOnCommit`), Views/WorkingCopy.axaml
 Swift: `Sources/GitCore/CommitCommand.swift` (arguments exist, the app does not pass them), `Sources/CairnMac/CommitBox.swift`, `Sources/CairnMac/RepoModel+LocalChanges.swift`
-Screens: working-copy
+Screens: working-copy-options
 Acceptance:
 - [unit] Sign-off and skip hooks are saved per repository and survive a restart; both are off by default.
 - [unit] Reset author is offered only with Amend on, and turns off when Amend turns off.
 - [unit] A commit made with sign-off has the trailer; one made with skip hooks succeeds where a failing pre-commit hook stops a normal commit.
 - [unit] The options apply to every way to commit: the button, Commit with Auto-Stage, and Commit and Push.
 - [snap] While hooks are skipped, the commit box says so in words.
-Status: todo
+UX:
+- Flow: Local Changes > Options (beside Amend) > Sign Off / Skip Hooks / Reset Author -> a line above the buttons says what is on -> Commit; the same menu turns it off
+- Surface: menu in the commit box (changes a value on something on screen)
+- States: nothing on, no line; hooks skipped, the line has a warning icon; Reset Author is listed only with Amend on
+- Words: "Options", "Sign Off", "Skip Hooks", "Reset Author", "Skips hooks", "Adds Signed-off-by", "Makes you the author"
+- Access: the line is text with an icon, not only color
+Differences from SourceGit: one menu plus a line in words instead of three check boxes, and "Skip Hooks" instead of "No-Verify".
+Status: done
 
 ### S-077 New branch from a stash
 As the user, I turn a stash into a branch when it no longer applies to where I am.

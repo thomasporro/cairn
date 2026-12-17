@@ -64,3 +64,6 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Force Push | Push that replaces the remote branch, refused when the remote has commits yours never included | overwrite remote, push -f |
 | Overwrite | Move an existing local branch to another commit, dropping what only it held | replace, force, reset branch |
 | SSH Key | The private key file a Remote uses to sign in | identity, credential file |
+| Sign Off | Add a Signed-off-by line with your name to a Commit | sign (that is Signature), certify |
+| Skip Hooks | Commit without running the Repository's commit hooks | no-verify, bypass |
+| Reset Author | Make yourself the author of the Commit being amended | take over, change owner |
