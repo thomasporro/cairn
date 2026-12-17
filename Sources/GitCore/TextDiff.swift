@@ -455,6 +455,9 @@ public enum TextDiffCommand {
               first.content.hasPrefix("version https://git-lfs.github.com/spec/") else {
             return nil
         }
+        // Moving a file out of LFS leaves its real content on the new side: that is a text diff.
+        let pointerKeys = ["version ", "oid ", "size ", "ext-"]
+        guard contentLines.allSatisfy({ line in pointerKeys.contains { line.content.hasPrefix($0) } }) else { return nil }
         var lfs = LFSDiff()
         for line in contentLines {
             if line.content.hasPrefix("oid sha256:") {

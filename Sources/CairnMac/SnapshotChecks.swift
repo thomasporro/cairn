@@ -96,4 +96,19 @@ enum SnapshotChecks {
             report(name, "\(error)")
         }
     }
+
+    /// Commits pointer files as they are, so it works without git-lfs.
+    static func prepareLFSRepo() async throws -> URL {
+        let (model, url) = try await probe("lfs")
+        model.closeRepository()
+        func pointer(_ digit: Character, _ size: Int) -> String {
+            "version https://git-lfs.github.com/spec/v1\noid sha256:\(String(repeating: "4d7a21\(digit)", count: 9))\(digit)\nsize \(size)\n"
+        }
+        for (text, message) in [(pointer("a", 1_482_113), "Add intro video"), (pointer("b", 2_910_447), "Re-export intro video")] {
+            try write(text, to: "intro.mov", in: url)
+            _ = try await Git.run(["add", "-A"], in: url)
+            _ = try await Git.run(["commit", "-m", message], in: url)
+        }
+        return url
+    }
 }
