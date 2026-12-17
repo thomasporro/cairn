@@ -6,12 +6,26 @@ import Testing
     #expect(FetchCommand.args(remote: "origin") == [
         "fetch", "--progress", "--verbose", "--tags", "origin",
     ])
-    #expect(FetchCommand.args(remote: "origin", allRemotes: true, prune: true, noTags: true) == [
-        "fetch", "--progress", "--verbose", "--no-tags", "--prune", "--all",
-    ])
     #expect(FetchCommand.args(remote: "upstream", prune: true, noTags: true, force: true) == [
         "fetch", "--progress", "--verbose", "--no-tags", "--prune", "--force", "upstream",
     ])
+}
+
+@Test func fetchAllGoesOnAfterARemoteThatFails() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("fetch-all-\(UUID().uuidString)")
+    let origin = root.appendingPathComponent("origin"), repo = root.appendingPathComponent("repo")
+    for url in [origin, repo] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    defer { try? FileManager.default.removeItem(at: root) }
+    _ = try await Git.run(["init", "-q", "-b", "main"], in: origin)
+    _ = try await Git.run(
+        ["-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "c"], in: origin
+    )
+    _ = try await Git.run(["init", "-q"], in: repo)
+    let remotes = [Remote(name: "broken", url: root.path + "/missing"), Remote(name: "works", url: origin.path)]
+    for remote in remotes { _ = try await Git.run(RemoteCommand.addArgs(name: remote.name, url: remote.url), in: repo) }
+
+    await #expect(throws: GitError.self) { try await FetchCommand.fetchAll(remotes, in: repo) }
+    _ = try await Git.run(["rev-parse", "--verify", "refs/remotes/works/main"], in: repo)
 }
 
 @Test func parsesBranchesWithTrackStatusAndRemotes() {

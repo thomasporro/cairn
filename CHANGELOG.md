@@ -14,3 +14,6 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 ### Fixed
 
 - Focus on Current Branch showed only commits that carry a branch or tag
+- Fetching from all remotes ignored the SSH key of each remote
+- Commit and Push with nothing staged did not push; it can now also make an empty commit or stage only the selected files
+- Discard All left the folder of a moved submodule behind

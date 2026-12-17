@@ -2,6 +2,9 @@ import AppKit
 import GitCore
 import SwiftUI
 
+/// What to do about a commit without staged changes (C# `Models.ConfirmEmptyCommitResult`).
+enum EmptyCommitChoice { case stageAll, stageSelected, commitNothing }
+
 /// Local Changes: operations in progress, conflicts, staging, committing and discarding.
 extension RepoModel {
     func continueInProgress() async {
@@ -201,6 +204,7 @@ extension RepoModel {
         commitValidationError = nil
 
         if !useAmend && staged.isEmpty {
+            pendingCommit = (autoStage: false, push: false)
             showConfirmEmptyCommit = true
             return
         }
@@ -224,6 +228,22 @@ extension RepoModel {
             sidebarSelection = .localChanges
             showConfirmCommit = true
             return
+        }
+        await runPendingCommit()
+    }
+
+    /// Nothing was staged: stages what the person chose and commits, then pushes if that was asked for.
+    func commitAfterStaging(_ choice: EmptyCommitChoice) async {
+        switch choice {
+        case .stageAll:
+            pendingCommit.autoStage = true
+        case .stageSelected:
+            localChangesError = nil
+            await stageSelected()
+            guard localChangesError == nil, !staged.isEmpty else { return }
+            pendingCommit.autoStage = false
+        case .commitNothing:
+            pendingCommit.autoStage = false
         }
         await runPendingCommit()
     }
