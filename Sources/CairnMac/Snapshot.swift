@@ -47,6 +47,7 @@ enum Snapshot {
         "working-copy-conflict-deleted",
         "conflict-editor-sheet",
         "conflict-editor-resolved-sheet",
+        "conflict-editor-lines-sheet",
         "conflict-editor-changed-sheet",
         "stashes",
         "diff-side-by-side",
@@ -140,6 +141,7 @@ enum Snapshot {
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
                     if page == "history-search-path", let main { await checkSearchSuggestions(model: model, window: main) }
+                    if page == "conflict-editor-lines-sheet", let sheet = main?.attachedSheet { await checkConflictLines(sheet: sheet) }
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "working-copy-amend" { await model.setAmend(false) }
@@ -293,6 +295,41 @@ enum Snapshot {
         print("SELF opening a submodule opens it as a repo: \(ok ? "PASS" : "FAIL") [\(statuses)]")
         if opened !== model, let index = launcher.pages.firstIndex(where: { $0 === opened }) { launcher.close(at: index) }
         if let index = launcher.pages.firstIndex(where: { $0 === model }) { launcher.select(index) }
+    }
+
+    /// Real clicks on the boxes: tick a line and undo it, tick another, save, and read what reached the file.
+    private static func checkConflictLines(sheet: NSWindow) async {
+        // SwiftUI exposes no view for a checkbox, so these are places in the page's snapshot, from the sheet's top left.
+        func click(x: CGFloat, y: CGFloat) async {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: x, y: sheet.frame.height - y), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ) else { continue }
+                NSApp.postEvent(event, atStart: false)
+            }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags = []) async {
+            if let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: code
+            ) { _ = sheet.performKeyEquivalent(with: event) }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        await click(x: 561, y: 378)  // Conflict 3, the second line of Theirs.
+        await press("z", code: 6, .command)
+        await click(x: 561, y: 354)  // Conflict 3, the first line of Theirs: unticked.
+        await click(x: 20, y: 174)  // Conflict 2, the line of Mine.
+        await press("\r", code: 36)
+        try? await Task.sleep(for: .seconds(1))
+        let text = (try? String(contentsOf: SeedData.conflictRepoURL.appendingPathComponent("Theme.swift"), encoding: .utf8)) ?? ""
+        let ok = text.contains("[11, 13, 16]") && text.contains("case .large: 1.2\n") && !text.contains("1.25")
+            && !text.contains(".compact: 0.9") && !text.contains("<<<<<<<")
+        print("SELF conflict editor ticks single lines: \(ok ? "PASS" : "FAIL\n\(text)")")
     }
 
     /// The whole flow by keyboard: choose a side for each conflict, be asked before closing, save and stage.
@@ -765,7 +802,7 @@ enum Snapshot {
                 model.selectUnstaged([conflicted.id])
             }
 
-        case "conflict-editor-sheet", "conflict-editor-resolved-sheet", "conflict-editor-changed-sheet":
+        case "conflict-editor-sheet", "conflict-editor-resolved-sheet", "conflict-editor-lines-sheet", "conflict-editor-changed-sheet":
             model.openRepository(SeedData.conflictRepoURL)
             model.sidebarSelection = .localChanges
             // A run before this one may have resolved it.
@@ -778,6 +815,7 @@ enum Snapshot {
             model.selectUnstaged([change.id])
             let choices: [ConflictResolution?] = switch page {
             case "conflict-editor-resolved-sheet": [.mine, .theirs, .bothTheirsFirst]
+            case "conflict-editor-lines-sheet": [.mine, nil, .lines(mine: [0], theirs: [0], theirsFirst: true)]
             case "conflict-editor-changed-sheet": [.mine, nil, nil]
             default: []
             }

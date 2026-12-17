@@ -288,3 +288,43 @@ func sidesNameTheRightCommits(operation: [String], mine: String, theirs: String)
     #expect(labels.mine.name == "main")
     #expect(labels.theirs.name == "Stash or Patch")
 }
+
+@Test func singleLinesAreTakenFromBothSides() throws {
+    let doc = try document(twoConflicts)  // m1 against t1, t2; then nothing against t3
+    func toggle(_ offset: Int, _ side: ConflictSide, _ from: ConflictResolution?) -> ConflictResolution? {
+        doc.toggling(offset, of: side, in: 0, from: from)
+    }
+    let second = toggle(1, .theirs, nil)
+    #expect(second == .lines(mine: [], theirs: [1], theirsFirst: false))
+    let mixed = try #require(toggle(0, .mine, second))
+    #expect(try merged(twoConflicts, mixed, .theirs) == "top\nm1\nt2\nmiddle\nt3\nend\n")
+    #expect(try merged(twoConflicts, mixed.swapped, .theirs) == "top\nt2\nm1\nmiddle\nt3\nend\n")
+
+    let rows = doc.rows([mixed.swapped, nil]).filter { $0.conflict == 0 && !$0.isHeader }
+    #expect(rows.compactMap(\.result?.text) == ["t2", "m1"])
+    #expect(rows.compactMap(\.theirs?.isPicked) == [false, true])
+    #expect(rows.compactMap(\.mine?.isPicked) == [true])
+
+    // Whole sides get their own name, the order is kept, and no line left means unresolved.
+    #expect(toggle(0, .theirs, mixed.swapped) == .bothTheirsFirst)
+    #expect(toggle(0, .mine, .bothMineFirst) == .theirs)
+    #expect(toggle(0, .mine, nil) == .mine)
+    #expect(toggle(0, .mine, .mine) == nil)
+    #expect(toggle(0, .theirs, .theirs) == second)
+}
+
+@Test func pickedLineKeepsItsNewlineUnlessItEndsItsSide() async throws {
+    let (repo, change) = try await conflictRepo(
+        base: Data("top\nbase\n".utf8), mine: Data("top\nm1\r\nm2".utf8), theirs: Data("top\nt1\nt2\n".utf8)
+    )
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let doc = try await ConflictEditor.load(change.path, in: repo)
+    func merged(_ mine: Set<Int>, _ theirs: Set<Int>, theirsFirst: Bool) throws -> String {
+        let resolution = ConflictResolution.lines(mine: mine, theirs: theirs, theirsFirst: theirsFirst)
+        return String(decoding: try doc.merged([resolution]), as: UTF8.self)
+    }
+    #expect(try merged([0], [], theirsFirst: false) == "top\nm1\r\n")
+    #expect(try merged([1], [], theirsFirst: false) == "top\nm2")
+    #expect(try merged([1], [0], theirsFirst: false) == "top\nm2\nt1\n")
+    #expect(try merged([1], [0], theirsFirst: true) == "top\nt1\nm2")
+}

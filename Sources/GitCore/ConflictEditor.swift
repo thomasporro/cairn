@@ -1,17 +1,29 @@
 import Foundation
 
-public enum ConflictResolution: String, CaseIterable, Hashable, Sendable {
+public enum ConflictResolution: Hashable, Sendable {
     case mine
     case theirs
     case bothMineFirst
     case bothTheirsFirst
+    /// Single lines, as offsets into each side. Made by `ConflictDocument.toggling`, which never leaves both empty.
+    case lines(mine: Set<Int>, theirs: Set<Int>, theirsFirst: Bool)
 
     var sides: [ConflictSide] {
         switch self {
         case .mine: [.mine]
         case .theirs: [.theirs]
-        case .bothMineFirst: [.mine, .theirs]
-        case .bothTheirsFirst: [.theirs, .mine]
+        case .bothMineFirst, .lines(_, _, theirsFirst: false): [.mine, .theirs]
+        case .bothTheirsFirst, .lines(_, _, theirsFirst: true): [.theirs, .mine]
+        }
+    }
+
+    /// The same lines with the other side first.
+    public var swapped: ConflictResolution {
+        switch self {
+        case .mine, .theirs: self
+        case .bothMineFirst: .bothTheirsFirst
+        case .bothTheirsFirst: .bothMineFirst
+        case .lines(let mine, let theirs, let theirsFirst): .lines(mine: mine, theirs: theirs, theirsFirst: !theirsFirst)
         }
     }
 }
@@ -139,6 +151,44 @@ public struct ConflictDocument: Equatable, Sendable {
         return regions
     }
 
+    /// Lines of the file that `resolution` takes from one side, in order.
+    private func picked(_ side: ConflictSide, of region: Region, by resolution: ConflictResolution) -> [Int] {
+        let range = region.range(side)
+        guard case .lines(let mine, let theirs, _) = resolution else {
+            return resolution.sides.contains(side) ? Array(range) : []
+        }
+        let offsets = side == .mine ? mine : theirs
+        return range.filter { offsets.contains($0 - range.lowerBound) }
+    }
+
+    /// Adds or removes one line of a side. Nil, so unresolved, once no line is left: dropping both sides by
+    /// unticking the last line would be too easy to miss.
+    public func toggling(
+        _ offset: Int, of side: ConflictSide, in conflict: Int, from resolution: ConflictResolution?
+    ) -> ConflictResolution? {
+        let region = regions[conflict]
+        func offsets(_ side: ConflictSide) -> Set<Int> {
+            guard let resolution else { return [] }
+            return Set(picked(side, of: region, by: resolution).map { $0 - region.range(side).lowerBound })
+        }
+        var mine = offsets(.mine), theirs = offsets(.theirs)
+        if side == .mine { mine.formSymmetricDifference([offset]) } else { theirs.formSymmetricDifference([offset]) }
+        let theirsFirst = resolution?.sides == [.theirs, .mine]
+        // A whole side gets its own name, so its button shows as chosen.
+        return switch (mine.count, theirs.count) {
+        case (0, 0): nil
+        case (region.mine.count, 0): .mine
+        case (0, region.theirs.count): .theirs
+        case (region.mine.count, region.theirs.count): theirsFirst ? .bothTheirsFirst : .bothMineFirst
+        default: .lines(mine: mine, theirs: theirs, theirsFirst: theirsFirst)
+        }
+    }
+
+    /// How many lines the resolution takes from a side.
+    public func pickedCount(of side: ConflictSide, in conflict: Int, by resolution: ConflictResolution) -> Int {
+        picked(side, of: regions[conflict], by: resolution).count
+    }
+
     /// The file with every conflict replaced by its resolution, byte for byte.
     public func merged(_ resolutions: [ConflictResolution?]) throws -> Data {
         let unresolved = regions.count - resolutions.compactMap(\.self).count
@@ -153,11 +203,14 @@ public struct ConflictDocument: Equatable, Sendable {
         var next = 0
         for (region, resolution) in zip(regions, resolutions) {
             append(next..<region.lines.lowerBound)
-            let sides = resolution?.sides ?? []
-            for side in sides { append(region.range(side)) }
+            let picks = resolution.map { resolution in
+                resolution.sides.flatMap { side in picked(side, of: region, by: resolution).map { (side: side, line: $0) } }
+            } ?? []
+            for pick in picks { append(pick.line..<(pick.line + 1)) }
             next = region.lines.upperBound
-            if next == lines.count, let last = sides.last(where: { !region.range($0).isEmpty }),
-               sidesWithoutFinalNewline.contains(last) {
+            // Only the side's own last line lacks a newline, not any line that happens to end up last.
+            if next == lines.count, let last = picks.last, last.line == region.range(last.side).upperBound - 1,
+               sidesWithoutFinalNewline.contains(last.side) {
                 output.removeLast()
                 if output.last == 0x0D { output.removeLast() }
             }
@@ -186,6 +239,10 @@ public struct ConflictRow: Identifiable, Equatable, Sendable {
         public let text: String
         /// nil for a line outside the conflicts.
         public let side: ConflictSide?
+        /// Place of the line in its side of the conflict.
+        public var offset = 0
+        /// Whether the result takes this line.
+        public var isPicked = false
     }
 
     public let id: Int
@@ -220,10 +277,17 @@ extension ConflictDocument {
                 ))
             }
         }
-        func cells(_ side: ConflictSide, _ range: Range<Int>, number: inout Int) -> [ConflictRow.Cell] {
-            range.map { line in
+        func cells(
+            _ side: ConflictSide, _ region: Region, _ resolution: ConflictResolution?, number: inout Int
+        ) -> [ConflictRow.Cell] {
+            let range = region.range(side)
+            let picks = Set(resolution.map { picked(side, of: region, by: $0) } ?? [])
+            return range.map { line in
                 number += 1
-                return .init(number: number, text: text(line), side: side)
+                return .init(
+                    number: number, text: text(line), side: side,
+                    offset: line - range.lowerBound, isPicked: picks.contains(line)
+                )
             }
         }
 
@@ -231,11 +295,13 @@ extension ConflictDocument {
         for (index, region) in regions.enumerated() {
             appendCommon(next..<region.lines.lowerBound)
             rows.append(ConflictRow(id: rows.count, conflict: index, isHeader: true, mine: nil, theirs: nil, result: nil))
-            let mine = cells(.mine, region.mine, number: &mineNumber)
-            let theirs = cells(.theirs, region.theirs, number: &theirsNumber)
-            var result: [ConflictRow.Cell] = []
-            for side in resolutions[index]?.sides ?? [] {
-                result += cells(side, region.range(side), number: &resultNumber)
+            let resolution = resolutions[index]
+            let mine = cells(.mine, region, resolution, number: &mineNumber)
+            let theirs = cells(.theirs, region, resolution, number: &theirsNumber)
+            let picks = (resolution?.sides ?? []).flatMap { ($0 == .mine ? mine : theirs).filter(\.isPicked) }
+            let result = picks.map { cell in
+                resultNumber += 1
+                return ConflictRow.Cell(number: resultNumber, text: cell.text, side: cell.side)
             }
             for i in 0..<max(mine.count, theirs.count, result.count) {
                 rows.append(ConflictRow(

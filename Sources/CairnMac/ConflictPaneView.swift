@@ -15,7 +15,11 @@ final class ConflictScroll {
     var positions: [ConflictPane: ScrollPosition] = Dictionary(
         uniqueKeysWithValues: ConflictPane.allCases.map { ($0, ScrollPosition()) }
     )
-    @ObservationIgnored var leader: ConflictPane?
+    @ObservationIgnored var leader: ConflictPane? {
+        didSet { if leader != nil { opening = nil } }
+    }
+    /// Where a newly loaded file opens. A pane drops a jump made before its first layout, so it asks again then.
+    @ObservationIgnored private var opening: CGPoint?
     /// Part of the content on screen. The panes are equally high, so one value does for all.
     @ObservationIgnored var visible: ClosedRange<CGFloat> = 0...0
 
@@ -26,16 +30,31 @@ final class ConflictScroll {
         }
     }
 
+    func open(atRow row: Int, in rows: [ConflictRow]) {
+        jump(toRow: row, in: rows)
+        opening = point(forRow: row, in: rows)
+    }
+
+    func didLayOut(_ pane: ConflictPane) {
+        if let opening { positions[pane]?.scrollTo(point: opening) }
+    }
+
+    /// One row of context above the conflict.
+    private func point(forRow row: Int, in rows: [ConflictRow]) -> CGPoint {
+        CGPoint(x: 0, y: ConflictPaneView.top(ofRow: max(0, row - 1), in: rows))
+    }
+
     /// Scrolls to a row only when it is not on screen yet.
     func reveal(row: Int, in rows: [ConflictRow]) {
+        opening = nil
         let top = ConflictPaneView.top(ofRow: row, in: rows)
         if top < visible.lowerBound || top + ConflictPaneView.headerHeight > visible.upperBound { jump(toRow: row, in: rows) }
     }
 
     func jump(toRow row: Int, in rows: [ConflictRow]) {
         leader = nil
-        // One row of context above the conflict.
-        let point = CGPoint(x: 0, y: ConflictPaneView.top(ofRow: max(0, row - 1), in: rows))
+        opening = nil
+        let point = point(forRow: row, in: rows)
         for pane in ConflictPane.allCases { positions[pane]?.scrollTo(point: point) }
     }
 }
@@ -49,7 +68,9 @@ struct ConflictPaneView: View {
     let current: Int
     let scroll: ConflictScroll
     let lineCount: (ConflictSide, Int) -> Int
+    let pickedCount: (ConflictSide, Int) -> Int
     let resolve: (Int, ConflictResolution?) -> Void
+    let toggle: (Int, ConflictSide, Int) -> Void
 
     static var measuringFont: NSFont {
         let settings = AppSettings.shared.value
@@ -81,6 +102,8 @@ struct ConflictPaneView: View {
         return CGFloat(digits) * Layout.diffLineNumberCharWidth + Layout.diffLineNumberPadding
     }
 
+    private var tickWidth: CGFloat { pane == .result ? 0 : Layout.conflictTickWidth }
+
     var body: some View {
         let height = Self.rowHeight
         GeometryReader { geo in
@@ -110,7 +133,7 @@ struct ConflictPaneView: View {
                     }
                 }
                 .frame(
-                    width: max(width, numberWidth + textWidth + Space.xl),
+                    width: max(width, tickWidth + numberWidth + textWidth + Space.xl),
                     alignment: .topLeading
                 )
                 .frame(minHeight: geo.size.height, alignment: .topLeading)
@@ -123,6 +146,7 @@ struct ConflictPaneView: View {
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting || phase == .tracking { scroll.leader = pane }
             }
+            .onScrollGeometryChange(for: CGSize.self, of: \.contentSize) { _, _ in scroll.didLayOut(pane) }
             .onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { _, rect in
                 scroll.visible = rect.minY...max(rect.minY, rect.maxY)
                 scroll.follow(pane, to: rect.origin)
@@ -158,6 +182,11 @@ struct ConflictPaneView: View {
     private func line(_ row: ConflictRow) -> some View {
         let cell = cell(row)
         return HStack(spacing: 0) {
+            if pane != .result {
+                // Also beside the other lines, so the code keeps its indentation.
+                HStack(spacing: 0) { tick(row, cell) }
+                    .frame(width: tickWidth, alignment: .trailing)
+            }
             Text(cell.map { String($0.number) } ?? "")
                 .frame(width: numberWidth, alignment: .trailing)
                 .padding(.trailing, Space.sm)
@@ -171,6 +200,27 @@ struct ConflictPaneView: View {
         .font(AppSettings.shared.codeFont)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(fill(row, cell))
+    }
+
+    @ViewBuilder
+    private func tick(_ row: ConflictRow, _ cell: ConflictRow.Cell?) -> some View {
+        if let conflict = row.conflict, let cell, let side = cell.side {
+            Toggle(
+                "Use line \(cell.number) of \(title): \(cell.text)",
+                isOn: Binding(get: { cell.isPicked }, set: { _ in toggle(conflict, side, cell.offset) })
+            )
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            .overlay {
+                // The system's empty box all but vanishes on the colored lines.
+                if !cell.isPicked {
+                    RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
+                        .strokeBorder(.secondary)
+                        .allowsHitTesting(false)
+                }
+            }
+            .help(cell.isPicked ? "Leave this line out of the result" : "Put this line in the result")
+        }
     }
 
     private func fill(_ row: ConflictRow, _ cell: ConflictRow.Cell?) -> Color {
@@ -206,8 +256,12 @@ struct ConflictPaneView: View {
                     .help("Keep only the lines from Theirs (⌥⌘→)")
             case .result:
                 if resolution != nil {
-                    Button("Undo") { resolve(conflict, nil) }
-                        .help("Take back the choice for this conflict (⌘Z)")
+                    Button("Clear") { resolve(conflict, nil) }
+                        .help("Clear the choice for this conflict")
+                }
+                if let resolution, pickedCount(.mine, conflict) > 0, pickedCount(.theirs, conflict) > 0 {
+                    Button("Swap Order") { resolve(conflict, resolution.swapped) }
+                        .help("Put the lines of the other side first")
                 }
                 Menu("Use Both") {
                     Button("Mine First") { resolve(conflict, .bothMineFirst) }
@@ -250,8 +304,17 @@ struct ConflictPaneView: View {
             case .theirs: "Theirs"
             case .bothMineFirst: "Mine, then Theirs"
             case .bothTheirsFirst: "Theirs, then Mine"
+            case .lines(_, _, let theirsFirst): pickedSummary(conflict, theirsFirst: theirsFirst)
             }
         }
+    }
+
+    private func pickedSummary(_ conflict: Int, theirsFirst: Bool) -> String {
+        let sides = [(ConflictSide.mine, "Mine"), (.theirs, "Theirs")]
+        return (theirsFirst ? sides.reversed() : sides)
+            .filter { pickedCount($0.0, conflict) > 0 }
+            .map { "\(pickedCount($0.0, conflict)) of \(lines(lineCount($0.0, conflict))) from \($0.1)" }
+            .joined(separator: ", then ")
     }
 
     private func lines(_ count: Int) -> String {
