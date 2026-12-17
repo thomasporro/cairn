@@ -17,7 +17,7 @@ struct AuthorAvatarView: View {
 
     @Environment(\.avatarHostingContext) private var hostingContext
     @Environment(\.avatarRepoDirectory) private var repoDirectory
-    private var accountsModel = HostingAccountsModel.shared
+    private let accountsModel = HostingAccountsModel.shared
 
     @State private var loadedEmail = ""
     @State private var loadedImage: NSImage?
