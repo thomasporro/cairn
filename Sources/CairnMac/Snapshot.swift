@@ -30,6 +30,7 @@ enum Snapshot {
         "image-diff",
         "image-diff-swipe",
         "image-diff-blend",
+        "diff-lfs",
         "real-repo",
         "history",
         "history-filtered",
@@ -689,6 +690,16 @@ enum Snapshot {
             model.commitDetailTab = .changes
             await model.loadFiles()
             model.selectedCommitFile = "logo.png"
+
+        case "diff-lfs":
+            guard let url = try? await SnapshotChecks.prepareLFSRepo() else { return print("SEED LFS repository failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            model.selectedCommit = model.commits.first?.id
+            model.commitDetailTab = .changes
+            await model.loadFiles()
+            model.selectedCommitFile = model.files.first?.id
 
         case "revision-files":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

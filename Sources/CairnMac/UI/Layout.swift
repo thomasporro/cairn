@@ -41,6 +41,7 @@ enum Layout {
     static let fileHistoryListMax: CGFloat = 440
     static let compareRevisionMaxWidth: CGFloat = 320
     static let commitDetailTabsWidth: CGFloat = 240
+    static let lfsDiffMaxWidth: CGFloat = 640
     static let imageDiffSliderWidth: CGFloat = 320
     static let cloneLogHeight: CGFloat = 120
 

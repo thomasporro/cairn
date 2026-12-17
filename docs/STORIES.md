@@ -1188,7 +1188,9 @@ Swift: `Sources/GitCore/TextDiff.swift`, `Sources/GitCore/LocalChanges.swift`, `
 Acceptance:
 - [unit] Amend-mode staged diff target: done in S-065. Add `FileHistory` `<sha>:<path>` diff target.
 - [unit] Preserve raw line bytes / CRLF endings on `TextDiffLine` for exact hunk/line patch generation: done (`TextDiffLine.raw`, tested for stage, unstage and discard in M8).
-- [snap] Render `DiffResult.lfsDiff` (old/new OID and size) in `DiffView` instead of an empty diff placeholder.
+- [snap] Render `DiffResult.lfsDiff` (old/new OID and size) in `DiffView` instead of an empty diff placeholder: done in M9 (`LFSDiffView.swift`). Unlike C#, it shows the OIDs too, and a file moved out of LFS shows its text diff. The image preview of LFS images (`LFSImageDiff`) is not ported.
+Left: the `FileHistory` `<sha>:<path>` diff target.
+Screens: diff-lfs
 Status: todo
 
 ### S-061 Commit search `IsMerged` status & autocomplete suggestions

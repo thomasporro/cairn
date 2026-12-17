@@ -148,6 +148,20 @@ struct SourceGitParityTests {
 
     // MARK: - TextDiff LFS Pointer (Commands/Diff.cs)
 
+    @Test("A file moved out of Git LFS shows its text, not only the old object")
+    func leavingLFSIsATextDiff() {
+        let result = TextDiffCommand.parse("""
+        @@ -1,3 +1,2 @@
+        -version https://git-lfs.github.com/spec/v1
+        -oid sha256:aaaa
+        -size 12
+        +real content
+        +second line
+        """)
+        #expect(result.lfsDiff == nil)
+        #expect(result.textDiff?.addedLines == 2)
+    }
+
     @Test("TextDiff parses Git LFS pointer diffs into LFSDiff")
     func textDiffParsesLFSPointer() {
         let rawDiff = """

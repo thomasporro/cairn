@@ -523,6 +523,8 @@ struct DiffView: View {
                 }
             } else if result.isSubmoduleChange {
                 ContentUnavailableView("Submodule Changed", systemImage: "shippingbox")
+            } else if let lfs = result.lfsDiff {
+                LFSDiffView(diff: lfs)
             } else if let textDiff = result.textDiff {
                 let matches = Set(matchIndices)
                 if sideBySide {
