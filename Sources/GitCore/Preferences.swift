@@ -3,6 +3,8 @@ import Foundation
 /// App-wide settings saved as JSON (C# `ViewModels/Preferences.cs`, `preference.json`).
 /// Every field has a default and decodes leniently so adding a setting never drops the file.
 public struct AppPreferences: Codable, Equatable, Sendable {
+    /// What happens by itself for the repository on screen.
+    public enum BackgroundFetch: String, Codable, Sendable { case off, check, fetch }
     public enum Theme: String, Codable, CaseIterable, Sendable { case system, light, dark }
 
     public var theme: Theme = .system
@@ -20,6 +22,11 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var keepCurrentBranchVisibleInCollapsedFolders = true
     /// Combines a local branch and its matching remote branches on the same commit into one badge.
     public var useCompactBranchNamesInGraph = true
+    /// C# `EnableAutoFetch` and `AutoFetchInterval`, which know only `off` and `fetch`.
+    public var backgroundFetch: BackgroundFetch = .check
+    public var backgroundFetchMinutes = 10
+
+    public static let backgroundFetchIntervals = [5, 10, 15, 30, 60]
 
     public static let terminals = ["Terminal", "iTerm", "Warp", "Ghostty", "kitty", "Alacritty", "WezTerm"]
     public static let editors = ["Visual Studio Code", "Cursor", "Zed", "Sublime Text", "Nova", "BBEdit", "Xcode"]
@@ -40,6 +47,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         imageDiffMode = v(.imageDiffMode, d.imageDiffMode)
         keepCurrentBranchVisibleInCollapsedFolders = v(.keepCurrentBranchVisibleInCollapsedFolders, d.keepCurrentBranchVisibleInCollapsedFolders)
         useCompactBranchNamesInGraph = v(.useCompactBranchNamesInGraph, d.useCompactBranchNamesInGraph)
+        backgroundFetch = v(.backgroundFetch, d.backgroundFetch)
+        let minutes = v(.backgroundFetchMinutes, d.backgroundFetchMinutes)
+        backgroundFetchMinutes = Self.backgroundFetchIntervals.contains(minutes) ? minutes : d.backgroundFetchMinutes
     }
 }
 

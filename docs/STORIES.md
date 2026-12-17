@@ -970,11 +970,32 @@ UX:
 - Access: Return does nothing in the alert, so commits are never lost by accident; Escape cancels
 Status: done
 
+### S-071 Commit counts, fetch state and new-commits dot in the toolbar
+As the user, I see how many commits wait to be pulled or pushed, and when the remote has something new to fetch, without opening a sheet.
+Ref: ViewModels/Repository.cs (`AutoFetchOnUIThread`), ViewModels/Preferences.cs (`EnableAutoFetch`, `AutoFetchInterval`)
+Swift: `Sources/CairnMac/ContentView.swift`, `Sources/CairnMac/RepoModel+AutoFetch.swift`, `Sources/GitCore/RemoteHeads.swift`, `Sources/GitCore/FetchCommand.swift`
+Depends: S-007, S-042
+Screens: history, settings-git
+Acceptance:
+- [snap] Pull and Push show the count beside the icon; at zero only the icon.
+- [self] Fetch shows a spinner while it runs and a checkmark for two seconds after it worked.
+- [unit] The check (`git ls-remote`) sees new commits without downloading them or moving a ref, and follows the remote's refspecs.
+- [self] The repository on screen is checked soon after it opens and then every 10 minutes. New commits on any branch put a dot on Fetch; any fetch or pull of them clears it.
+- [self] With the dot, a click fetches right away. Without it, a click opens the Fetch sheet; ⌘↓ always does.
+- [self] Settings > Git: check (default), fetch in the background, or do nothing, and the interval.
+- [unit] Check in Background in a remote's menu leaves that remote out (`remote.<name>.disableautofetch`, shared with SourceGit).
+- [unit] Background work never opens a password dialog.
+UX:
+- States: a background check or fetch that fails shows nothing; the Command Log has the reason. Opening a sheet stops it
+- Access: VoiceOver reads "Push, 4 commits" and "Fetch, new commits available"
+Status: done
+
 ## M8 Daily-use gaps (0.4)
 
 Also in this milestone: the CRLF criterion of S-060, S-061 and S-062 (below, under SourceGit Parity Follow-ups).
 
-### S-071 Resolve conflicts in the app
+### S-072 Resolve conflicts in the app
+Commits made before the merge into `main` call this story S-071.
 As the user, I pick Mine, Theirs, both or single lines for each conflict in a file, see the result, and stage it, without an external merge tool.
 Ref: ViewModels/MergeConflictEditor.cs, Views/MergeConflictEditor.axaml(.cs), Models/Conflict.cs, ViewModels/Conflict.cs
 Swift: `Sources/GitCore/ConflictEditor.swift`, `Sources/CairnMac/ConflictEditorSheet.swift`, `Sources/CairnMac/ConflictDetailView.swift`, `Sources/CairnMac/LocalChangesView.swift`

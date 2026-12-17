@@ -94,6 +94,8 @@ public struct Remote: Identifiable, Hashable, Sendable {
     public let name: String
     public let url: String
     public let pushURL: String?
+    /// Turned off in the remote's menu: only fetched when the user asks.
+    public var skipsBackgroundFetch = false
     public var id: String { name }
 
     public init(name: String, url: String, pushURL: String? = nil) {

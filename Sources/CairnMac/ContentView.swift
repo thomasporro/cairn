@@ -76,6 +76,7 @@ struct ContentView: View {
             )
             .task(id: model.historyKey) { await model.loadIfNeeded() }
             .task(id: model.selectedCommitKey) { await model.loadFilesIfNeeded() }
+            .task(id: model.id) { await model.autoFetchLoop() }
             .onAppear {
                 Snapshot.runIfRequested(launcher: launcher, openSettings: openSettings)
                 DebugBridge.startIfRequested(launcher: launcher, openSettings: openSettings)
@@ -175,22 +176,32 @@ struct ContentView: View {
             .toolbar {
                 ToolbarSpacer(.flexible)
                 ToolbarItemGroup {
-                    Button("Fetch", systemImage: "arrow.down.circle") {
-                        if NSEvent.modifierFlags.contains(.option) {
+                    Button {
+                        if NSEvent.modifierFlags.contains(.option) || model.hasCommitsToFetch {
                             Task { await model.quickFetch() }
                         } else {
                             model.activeSheet = .fetch
                         }
+                    } label: {
+                        FetchLabel(
+                            isFetching: model.isQuickFetching,
+                            isDone: model.showsFetchCheckmark,
+                            hasNewCommits: model.hasCommitsToFetch
+                        )
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.isQuickFetching)
-                    .help("Fetch changes from remotes (⌘↓)")
-                    Button("Pull", systemImage: "arrow.down.to.line") {
+                    .help(model.hasCommitsToFetch ? "New commits on the remote: click to fetch them" : "Fetch changes from remotes (⌘↓)")
+                    Button {
                         model.activeSheet = .pull
+                    } label: {
+                        SyncLabel(title: "Pull", symbol: "arrow.down.to.line", count: model.currentBranch?.behind ?? 0)
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.currentBranch == nil)
                     .help("Pull changes from upstream (⌘⇧↓)")
-                    Button("Push", systemImage: "arrow.up.to.line") {
+                    Button {
                         model.activeSheet = .push
+                    } label: {
+                        SyncLabel(title: "Push", symbol: "arrow.up.to.line", count: model.currentBranch?.ahead ?? 0)
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.branches.filter({ !$0.isRemote }).isEmpty)
                     .help("Push commits to remote (⌘⇧↑)")
@@ -289,6 +300,54 @@ struct ContentView: View {
                 }
                 .gridArea("toastOverlay", inset: Space.lg)
             }
+        }
+    }
+}
+
+/// Pull and Push in the toolbar: the icon, plus the number of commits when there are any.
+private struct SyncLabel: View {
+    let title: String
+    let symbol: String
+    let count: Int
+
+    var body: some View {
+        if count > 0 {
+            // Toolbars hide label titles unless the style asks for them.
+            Label("\(count)", systemImage: symbol)
+                .labelStyle(.titleAndIcon)
+                .labelIconToTitleSpacing(Space.xs)
+                .monospacedDigit()
+                .accessibilityLabel("\(title), \(count) \(count == 1 ? "commit" : "commits")")
+        } else {
+            Label(title, systemImage: symbol)
+        }
+    }
+}
+
+/// Fetch in the toolbar: a dot when there is something new, a spinner while it runs, then a checkmark for a moment.
+private struct FetchLabel: View {
+    let isFetching: Bool
+    let isDone: Bool
+    let hasNewCommits: Bool
+
+    var body: some View {
+        Label {
+            Text(isFetching ? "Fetching" : isDone ? "Fetched" : hasNewCommits ? "Fetch, new commits available" : "Fetch")
+        } icon: {
+            Image(systemName: isDone && !isFetching ? "checkmark.circle" : "arrow.down.circle")
+                .opacity(isFetching ? 0 : 1)
+                .overlay {
+                    if isFetching { ProgressView().controlSize(.small) }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if hasNewCommits, !isFetching, !isDone {
+                        Circle()
+                            .fill(Palette.accent)
+                            .frame(width: Space.sm, height: Space.sm)
+                            .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                            .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
+                    }
+                }
         }
     }
 }

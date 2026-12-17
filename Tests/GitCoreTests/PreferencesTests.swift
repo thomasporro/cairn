@@ -35,3 +35,8 @@ import Testing
     try await GitConfig.set("user.email", "", globalFile: file) // unsetting twice is fine
     #expect(await GitConfig.get("user.email", globalFile: file) == "")
 }
+
+@Test func unknownBackgroundFetchIntervalFallsBackToDefault() throws {
+    let prefs = try JSONDecoder().decode(AppPreferences.self, from: Data(#"{"backgroundFetch":"off","backgroundFetchMinutes":0}"#.utf8))
+    #expect(prefs.backgroundFetch == .off && prefs.backgroundFetchMinutes == 10)
+}

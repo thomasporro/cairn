@@ -87,3 +87,85 @@ import Testing
     let afterCurrent = afterBranches.first(where: \.isCurrent)
     #expect(afterCurrent?.behind == 1)
 }
+
+@Test func backgroundGitNeverRunsTheAskpassHelper() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("askpass-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let marker = dir.appendingPathComponent("asked")
+    let helper = dir.appendingPathComponent("askpass.sh")
+    try Data("#!/bin/sh\ntouch '\(marker.path)'\necho secret\n".utf8).write(to: helper)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
+
+    func fill(_ env: [String: String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["git", "-c", "credential.helper=", "-c", "core.askPass=\(helper.path)", "credential", "fill"]
+        process.currentDirectoryURL = dir
+        process.environment = env
+        let input = Pipe()
+        process.standardInput = input
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        try process.run()
+        input.fileHandleForWriting.write(Data("protocol=https\nhost=example.invalid\n\n".utf8))
+        try input.fileHandleForWriting.close()
+        process.waitUntilExit()
+    }
+
+    let normal = Git.environment(askpassPath: helper.path)
+    try fill(normal.merging(Git.noPrompts) { $1 })
+    #expect(!FileManager.default.fileExists(atPath: marker.path))
+    try fill(normal)
+    #expect(FileManager.default.fileExists(atPath: marker.path))
+}
+
+@Test func remoteHeadsFollowTheRefspecs() {
+    let all = ["+refs/heads/*:refs/remotes/origin/*", "^refs/heads/wip/*"]
+    #expect(RemoteHeads.parse("aaa\trefs/heads/main\nbbb\trefs/heads/feature/x\nccc\trefs/heads/wip/y\n", refspecs: all)
+        == ["refs/remotes/origin/main": "aaa", "refs/remotes/origin/feature/x": "bbb"])
+    let single = ["+refs/heads/main:refs/remotes/origin/main"]
+    #expect(RemoteHeads.parse("aaa\trefs/heads/main\nbbb\trefs/heads/dev\n", refspecs: single) == ["refs/remotes/origin/main": "aaa"])
+    #expect(RemoteHeads.trackingRef(for: "refs/heads/main", refspecs: ["+refs/heads/*:refs/heads/*"]) == nil)
+}
+
+@Test func remoteHeadsSeeNewCommitsWithoutFetchingThem() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("heads-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let commit = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "x"]
+    let remote = root.appendingPathComponent("remote"), clone = root.appendingPathComponent("clone")
+    _ = try await Git.run(["init", "-b", "main", remote.path], in: root)
+    _ = try await Git.run(commit, in: remote)
+    _ = try await Git.run(["clone", remote.path, clone.path], in: root)
+    let ref = "refs/remotes/origin/main"
+    func local() async throws -> String {
+        try await Git.run(["rev-parse", ref], in: clone).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    let before = try await local()
+    #expect(try await RemoteHeads.load(remote: "origin", in: clone) == [ref: before])
+    _ = try await Git.run(commit, in: remote)
+    let heads = try await RemoteHeads.load(remote: "origin", in: clone)
+    #expect(heads[ref] != before)
+    #expect(try await local() == before)
+    let known = try await Git.runCapture(["cat-file", "-e", heads[ref] ?? ""], in: clone)
+    #expect(known.exitCode != 0)
+}
+
+@Test func backgroundFetchCanBeTurnedOffForOneRemote() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("skip-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init", "-b", "main"], in: repo)
+    _ = try await Git.run(["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                           "commit", "--allow-empty", "-m", "x"], in: repo)
+    for name in ["origin", "Up.stream"] { _ = try await Git.run(["remote", "add", name, "/nowhere/\(name)"], in: repo) }
+    func skipped() async throws -> [String] {
+        try await RepositorySnapshot.load(in: repo).remotes.filter(\.skipsBackgroundFetch).map(\.name)
+    }
+    #expect(try await skipped() == [])
+    try await RemoteCommand.setSkipsBackgroundFetch(true, for: "Up.stream", in: repo)
+    #expect(try await skipped() == ["Up.stream"])
+    try await RemoteCommand.setSkipsBackgroundFetch(false, for: "Up.stream", in: repo)
+    #expect(try await skipped() == [])
+}

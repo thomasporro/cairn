@@ -121,6 +121,7 @@ struct FetchSheet: View {
                     }
                 }
                 await model.reload()
+                model.fetchFinished()
                 isRunning = false
                 runningTask = nil
                 onDismiss()
