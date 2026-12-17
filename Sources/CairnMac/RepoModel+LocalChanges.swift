@@ -69,6 +69,18 @@ extension RepoModel {
         await loadLocalChanges()
     }
 
+    /// Writes the resolved file and stages it. Throws without touching the file when it changed on disk.
+    func saveConflictResolution(
+        _ document: ConflictDocument, resolutions: [ConflictResolution?], for change: LocalChange
+    ) async throws {
+        guard let url else { return }
+        try await withWatcherSuspended {
+            try await ConflictEditor.saveAndStage(document, resolutions: resolutions, change: change, in: url)
+        }
+        localChangesError = nil
+        await loadLocalChanges()
+    }
+
     func selectUnstaged(_ ids: Set<String>) {
         selectedUnstaged = ids
         if !ids.isEmpty {

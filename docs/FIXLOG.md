@@ -68,3 +68,9 @@ Rule: Test force push options in a fresh clone and with `core.logAllRefUpdates=f
 Cause: Create Tag always passed `--no-sign`, which beats `tag.gpgsign`.
 Fix: annotated tags pass no flag, so git follows the setting. Lightweight tags can't be signed.
 Rule: A flag on the command line beats the config. When the app has a setting for it, leave the flag out.
+
+## 2026-12-17 Mine and Theirs were swapped on the conflict card during a rebase
+Symptom: the card named the branch being rebased as Mine, but Use Mine kept the lines of the branch it is rebased onto.
+Cause: the card showed the labels of the "Rebase in progress" banner, which are the head and the base, not the sides.
+Fix: `ConflictCommand.sideLabels` reads `onto` and `stopped-sha`, like C#.
+Rule: Test what Mine and Theirs put in the file against what they are called, also during a rebase.
