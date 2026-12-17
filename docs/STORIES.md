@@ -1006,7 +1006,7 @@ UX:
 - Words: "Save these options and skip this sheet", "Skip the Fetch sheet"
 Status: done
 
-### S-073 Repository settings inside Settings
+### S-074 Repository settings inside Settings
 As the user, I change any repository's settings in the Settings window, without opening it first.
 Ref: ViewModels/RepositoryConfigure.cs (there a dialog for the open repository)
 Swift: `Sources/CairnMac/RepositorySettingsView.swift`, `Sources/CairnMac/RepositorySettingsModel.swift`, `Sources/CairnMac/SettingsView.swift`
@@ -1023,6 +1023,37 @@ UX:
 - States: "No Repositories"; "Folder not found"; git errors show at the top of the page
 - Words: "Remove “GitHub”?" with "Remove Rule", "Remove Template" and "Cancel"
 - Access: text fields save on Return, or when focus leaves them
+Status: done
+
+## M8 Daily-use gaps (0.4)
+
+Also in this milestone: the CRLF criterion of S-060, S-061 and S-062 (below, under SourceGit Parity Follow-ups).
+
+### S-073 Resolve conflicts in the app
+Commits made before the merge into `main` call this story S-071 or S-072.
+As the user, I pick Mine, Theirs, both or single lines for each conflict in a file, see the result, and stage it, without an external merge tool.
+Ref: ViewModels/MergeConflictEditor.cs, Views/MergeConflictEditor.axaml(.cs), Models/Conflict.cs, ViewModels/Conflict.cs
+Swift: `Sources/GitCore/ConflictEditor.swift`, `Sources/CairnMac/ConflictEditorSheet.swift`, `Sources/CairnMac/ConflictDetailView.swift`, `Sources/CairnMac/LocalChangesView.swift`
+Depends: S-026
+Screens: working-copy-conflict, conflict-editor-sheet, conflict-editor-resolved-sheet, conflict-editor-lines-sheet
+Acceptance:
+- [unit] Each conflict takes Mine, Theirs, both with Mine first, or both with Theirs first; several conflicts in one file are independent.
+- [unit] Single lines can be taken from either side. They keep their order within the side, one side comes first, and the order can be swapped. With no line left the conflict is unresolved again. SourceGit only takes whole sides.
+- [self] Clicking a line's checkbox puts it in the result or takes it out, ⌘Z undoes the last change, and the saved file has exactly the ticked lines.
+- [unit] Every byte outside the conflicts and every byte of a chosen side is kept: CRLF, mixed line endings, UTF-8 BOM, and text that is not UTF-8.
+- [unit] A file without a newline at its end keeps it that way when the chosen side has none.
+- [unit] diff3 and zdiff3 markers, longer nested markers, and the `conflict-marker-size` attribute are read; the base never reaches the result.
+- [unit] Saving is refused, and the file left alone, while a conflict is unresolved, when the file changed on disk, or when it is not a regular text file with complete markers.
+- [unit] Saving keeps the file's permissions, stages the exact path, and can be tried again when only staging failed.
+- [unit] Mine and Theirs name the right commits during a merge, rebase, cherry-pick, revert, patch and stash.
+- [self] Closing with choices made asks first. Reload replaces a file that changed on disk.
+- [snap] `conflict-editor-sheet`, `conflict-editor-resolved-sheet` and `conflict-editor-lines-sheet` in light and dark.
+UX:
+- Flow: select a conflicted file -> Resolve Conflicts… (card, context menu) -> Use Mine / Use Theirs / Use Both per conflict, or tick single lines, ⌘↓ ⌘↑ to move -> Save and Stage -> sheet closes, file is in Staged. Clear per conflict; ⌘Z undoes the last change; Escape cancels
+- Surface: sheet (one task that must finish or cancel before going on), sized like Blame and Compare
+- States: "2 of 3 conflicts left" / "All conflicts resolved"; single lines picked: warning "1 line left out" in that conflict's Result header, saving stays possible; changed on disk: warning with Reload; not editable: what is wrong, plus the merge tool; no markers left: Save and Stage marks it resolved
+- Words: "Resolve Conflicts…", "Mine", "Theirs", "Result", "Use Mine", "Use Theirs", "Use Both", "Mine First", "Theirs First", "Swap Order", "Clear", "Save and Stage", "Discard Your Choices?"
+- Access: ⌥⌘← Use Mine, ⌥⌘→ Use Theirs, both on the current conflict; ⌘Z Undo; VoiceOver "Use line 16 of Mine: …" on each checkbox; every state is written out, not only colored
 Status: done
 
 ## SourceGit Parity Follow-ups
@@ -1044,27 +1075,46 @@ Ref: Commands/Diff.cs, Models/DiffOption.cs, Models/Change.cs (`ChangeDataForAme
 Swift: `Sources/GitCore/TextDiff.swift`, `Sources/GitCore/LocalChanges.swift`, `Sources/CairnMac/DiffView.swift`
 Acceptance:
 - [unit] Amend-mode staged diff target: done in S-065. Add `FileHistory` `<sha>:<path>` diff target.
-- [unit] Preserve raw line bytes / CRLF endings on `TextDiffLine` for exact hunk/line patch generation.
+- [unit] Preserve raw line bytes / CRLF endings on `TextDiffLine` for exact hunk/line patch generation: done (`TextDiffLine.raw`, tested for stage, unstage and discard in M8).
 - [snap] Render `DiffResult.lfsDiff` (old/new OID and size) in `DiffView` instead of an empty diff placeholder.
 Status: todo
 
 ### S-061 Commit search `IsMerged` status & autocomplete suggestions
 As the user, I see whether searched commits are merged into the current branch and get live author and file-path autocomplete suggestions in the search bar.
 Ref: ViewModels/SearchCommitContext.cs, Commands/QueryAuthors.cs, Commands/IsAncestor.cs, Commands/QueryCurrentBranchCommitHashes.cs
-Swift: `Sources/GitCore/CommitSearch.swift`, `Sources/CairnMac/CommitSearchBar.swift`
+Swift: `Sources/GitCore/CommitSearch.swift`, `Sources/CairnMac/CommitSearchBar.swift`, `Sources/CairnMac/CommitSearchSuggestionList.swift`
 Acceptance:
 - [unit] Populate `isMerged` on commit search results (via `is-ancestor` for SHA, `true` for current-branch-only, and current-branch commit hash set for all-branches).
 - [unit] Provide author (`>= 2` chars) and revision file-path (`>= 3` chars) autocomplete suggestions.
-Status: todo
+- [self] Down and Return use a suggestion; the merged status follows `HEAD` after a checkout.
+UX:
+- Flow: ⌘F > Author or File Path -> type -> Down and Return, or a click, uses a suggestion and searches -> arrows step through matches; Escape closes the suggestions first, then clears, then closes the search bar
+- Surface: rows inside the search bar (completes the value being typed)
+- States: no suggestion, no list; the current match says "Merged into main" or "Not merged into main"
+- Words: "Merged into <branch>", "Not merged into <branch>"
+- Access: the status has an icon and words; the list is labelled "Suggestions"
+Screens: history-search, history-search-author, history-search-path
+Differences from SourceGit: the status is words for the current match, not a check mark per result, and is refreshed when `HEAD` moves. At most 100 suggestions, file name matches first. Using one turns regular expressions off instead of escaping the text.
+Status: done
 
 ### S-062 History filter single-mode enforcement, ref validation & Focus-on-Current-Branch
 As the user, my history filters stay consistent when refs change and I can toggle Focus-on-Current-Branch (`HEAD <upstream>`) mode.
 Ref: Models/HistoryFilter.cs, Models/RepositoryUIStates.cs (`UpdateHistoryFilters`, `BuildHistoryParams_FocusOnCurrentBranchMode`), ViewModels/Repository.cs
-Swift: `Sources/GitCore/HistoryFilter.swift`, `Sources/CairnMac/RepoModel.swift`
+Swift: `Sources/GitCore/HistoryFilter.swift`, `Sources/CairnMac/HistoryFilterBar.swift`, `Sources/CairnMac/RepoModel.swift`
 Acceptance:
 - [unit] Enforce single `HistoryFilterMode` across active filters, validate filters against live refs (`isValid`), and support folder coverage / branch rename / prefix removal helpers.
 - [unit] Support Focus-on-Current-Branch log arguments (`HEAD <upstream>`) and history flags (`--topo-order`/`--date-order`, `--reflog`, `--first-parent`, `--simplify-by-decoration`).
-Status: todo
+- [self] A branch checked out while filters include branches joins them; a deleted branch or tag takes its filter with it.
+- [snap] A filter that matches nothing any more says "(not found)"; Focus names the branches shown and says the filters are paused.
+UX:
+- Flow: sidebar context menu > Include in History / Exclude from History -> chip in the filter bar -> × or "Clear Filters" removes it. Toolbar, View menu or ⌘K "Focus on Current Branch" -> bar says what is shown -> "Show All" or the same toggle goes back, filters intact
+- Surface: toggle in the toolbar and View menu, bar above the commit list (changes one value on something on screen)
+- States: missing ref "feature/removed (not found)"; nothing to list "No commit matches what History is limited to."; focus without upstream "Focused on main"; detached "Focused on HEAD"
+- Words: "Focus on Current Branch", "Filters paused", "Show All", "Clear Filters"; View > Show in History > "Lost Commits", "First Parent Only", "Decorated Commits Only"; "Order Commits By" > "Date", "Topology"
+- Access: the missing state has an icon and words, not only color; all commands are in the View menu
+Screens: history-filtered, history-focus
+Differences from SourceGit: a checkout keeps Focus on (C# turns it off), also follows checkouts made in Terminal, and marks folder filters that match nothing. The graph in Focus draws first parents only, like the list; the C# graph also draws lanes to merged parents that are not listed.
+Status: done
 
 ### S-063 UI wiring for SourceGit parity fields (Workspaces, Avatars, File Tree)
 As the user, I can configure per-workspace startup restore and default clone directory, force-refetch or set a local override for an author avatar, and toggle folder compaction in file trees.
@@ -1097,7 +1147,7 @@ Status: done
 - AI assistant for commit messages (AIAssistant, GetFileChangeForAI): needs an API key setup.
 - SSH key generator and helper (SSHKeyGenerator, SSHKeyHelper).
 - Commit signature info (QueryCommitSignInfo).
-- Merge conflict editor in the app (MergeConflictEditor): external merge tool covers it until then.
+- Conflict editor extras (MergeConflictEditor): Go to Line and the minimap.
 - Merge multiple branches at once (MergeMultiple).
 - Branch descriptions (EditBranchDescription).
 - Localization (src/Resources/Locales).

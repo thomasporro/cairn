@@ -20,8 +20,8 @@ struct HistoryView: View {
                     localChangesBar
                 }
 
-                if !model.uiState.historyFilters.isEmpty {
-                    activeFiltersBar
+                if HistoryFilterBar.isNeeded(for: model) {
+                    HistoryFilterBar(model: model)
                         .gridProbe("historyFilters", area: "history")
                 }
 
@@ -75,7 +75,13 @@ struct HistoryView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .gridProbe("historyList", area: "history")
             } else {
-                ContentUnavailableView("No Commits", systemImage: "clock")
+                ContentUnavailableView(
+                    "No Commits",
+                    systemImage: "clock",
+                    description: HistoryFilterBar.isNeeded(for: model)
+                        ? Text("No commit matches what History is limited to.")
+                        : nil
+                )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .gridProbe("historyList", area: "history")
             }
@@ -315,15 +321,15 @@ struct HistoryView: View {
                 .controlSize(.small)
                 .help("Mark current commit as good")
             Button("Bad") { Task { await model.bisectBad() } }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .controlSize(.small)
                 .help("Mark current commit as bad")
             Button("Skip") { Task { await model.bisectSkip() } }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .controlSize(.small)
                 .help("Skip current commit")
             Button("Reset", role: .destructive) { Task { await model.bisectReset() } }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .controlSize(.small)
                 .help("Stop bisect and return to original branch")
         }
@@ -362,57 +368,6 @@ struct HistoryView: View {
         .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
         .gridProbe("localChangesBar", area: "history")
-    }
-
-    private var activeFiltersBar: some View {
-        HStack(spacing: Space.sm) {
-            Text("Filtered by:")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Space.xs) {
-                    ForEach(model.uiState.historyFilters) { filter in
-                        HStack(spacing: Space.xs) {
-                            Image(systemName: filter.mode == .included ? "eye.fill" : "eye.slash")
-                                .font(.caption2)
-                            Text(filter.displayName)
-                                .font(.caption.weight(.medium))
-                                .lineLimit(1)
-                            Button {
-                                model.removeHistoryFilter(filter)
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.caption2)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Remove filter")
-                            .accessibilityLabel("Remove \(filter.displayName) filter")
-                        }
-                        .padding(.horizontal, Space.xs)
-                        .padding(.vertical, 2)
-                        .foregroundStyle(filter.mode == .included ? Palette.accentText : SemanticColor.warning)
-                        .background(
-                            filter.mode == .included ? Surface.refFill : Surface.warningFill,
-                            in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
-                        )
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: Space.xs)
-
-            Button("Clear filter") {
-                model.clearHistoryFilters()
-            }
-            .buttonStyle(.borderless)
-            .controlSize(.small)
-        }
-        .padding(.horizontal, Space.md)
-        .frame(height: Layout.historyHeaderHeight + Space.xs)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     private func moveSelection(by delta: Int, proxy: ScrollViewProxy) {

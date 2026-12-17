@@ -98,7 +98,7 @@ struct CherryPickSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 
@@ -227,7 +227,7 @@ struct RevertSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 

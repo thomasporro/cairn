@@ -74,7 +74,7 @@ struct ResetSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 

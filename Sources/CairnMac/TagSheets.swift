@@ -101,7 +101,7 @@ struct CreateTagSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Create") {
@@ -189,7 +189,7 @@ struct PushTagSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Push") {
@@ -268,7 +268,7 @@ struct DeleteTagSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Delete", role: .destructive) {
@@ -291,6 +291,7 @@ struct DeleteTagSheet: View {
                 try await model.withWatcherSuspended {
                     try await TagCommand.delete(name: tag.name, fromRemotes: remotes, in: url)
                 }
+                model.removeHistoryFilter(pattern: tag.name, type: .tag)
                 await model.reload()
                 isRunning = false
                 onDismiss()

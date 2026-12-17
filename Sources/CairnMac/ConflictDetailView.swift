@@ -8,6 +8,7 @@ struct ConflictDetailView: View {
     @State private var fileState: ConflictFileState = .unknown
     @State private var isResolving = false
     @State private var toolError: String?
+    @State private var sides: (mine: ConflictSideLabel, theirs: ConflictSideLabel)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,13 +43,15 @@ struct ConflictDetailView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if let inProgress = model.inProgressState {
+                if let sides {
                     VStack(spacing: Space.sm) {
-                        contextRow("Operation", value: inProgress.operation.title, monospaced: false)
+                        if let operation = model.inProgressState?.operation {
+                            contextRow("Operation", value: operation.title)
+                            Divider()
+                        }
+                        contextRow("Mine", value: sides.mine.name, detail: sides.mine.subject)
                         Divider()
-                        contextRow("Mine", value: inProgress.headLabel.isEmpty ? "HEAD" : inProgress.headLabel, monospaced: true)
-                        Divider()
-                        contextRow("Theirs", value: inProgress.sourceLabel.isEmpty ? "Incoming" : inProgress.sourceLabel, monospaced: true)
+                        contextRow("Theirs", value: sides.theirs.name, detail: sides.theirs.subject)
                     }
                     .padding(Space.md)
                     .frame(width: Layout.compactSheetWidth)
@@ -63,28 +66,36 @@ struct ConflictDetailView: View {
                     .buttonStyle(.glassProminent)
                     .disabled(isResolving)
                 } else {
+                    if fileState != .unmergedBinary, change.conflictReason.canUseMergeTool {
+                        HStack(spacing: Space.sm) {
+                            Button("Open Merge Tool") {
+                                openMergeTool()
+                            }
+                            .help("Open configured external merge tool")
+
+                            if fileState == .unmergedText {
+                                Button("Resolve Conflicts…") {
+                                    model.activeSheet = .resolveConflicts(change)
+                                }
+                                .buttonStyle(.glassProminent)
+                                .help("Choose Mine, Theirs or both for each conflict in this file")
+                            }
+                        }
+                        .disabled(isResolving)
+                    }
+
                     HStack(spacing: Space.sm) {
                         Button("Use Theirs") {
                             resolve(side: .theirs)
                         }
-                        .disabled(isResolving)
                         .help("Keep incoming changes and stage the file (--theirs)")
 
                         Button("Use Mine") {
                             resolve(side: .mine)
                         }
-                        .disabled(isResolving)
                         .help("Keep local changes and stage the file (--ours)")
-
-                        if fileState != .unmergedBinary, change.conflictReason.canUseMergeTool {
-                            Button("Open Merge Tool") {
-                                openMergeTool()
-                            }
-                            .buttonStyle(.glassProminent)
-                            .disabled(isResolving)
-                            .help("Open configured external merge tool")
-                        }
                     }
+                    .disabled(isResolving)
                 }
 
                 if let toolError {
@@ -112,19 +123,30 @@ struct ConflictDetailView: View {
         .task(id: "\(model.localChangesRevision)|\(change.path)") {
             guard let url = model.url else { return }
             let state = await ConflictCommand.queryFileState(change, in: url)
-            if !Task.isCancelled { fileState = state }
+            let labels = await ConflictCommand.sideLabels(in: url)
+            if !Task.isCancelled {
+                fileState = state
+                sides = labels
+            }
         }
     }
 
-    private func contextRow(_ label: String, value: String, monospaced: Bool) -> some View {
-        HStack {
+    private func contextRow(_ label: String, value: String, detail: String = "") -> some View {
+        HStack(spacing: Space.sm) {
             Text(label)
-                .font(.callout)
                 .foregroundStyle(.secondary)
-            Spacer()
+            Spacer(minLength: Space.lg)
             Text(value)
-                .font(monospaced ? .callout.monospaced() : .callout.weight(.medium))
+                .fontWeight(.medium)
+                .layoutPriority(1)
+            if !detail.isEmpty {
+                Text(detail)
+                    .foregroundStyle(.secondary)
+            }
         }
+        .font(.callout)
+        .lineLimit(1)
+        .help(detail)
     }
 
     private func resolve(side: ConflictSide) {

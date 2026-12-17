@@ -98,7 +98,7 @@ struct AddWorktreeSheet: View {
             if isRunning { ProgressView().controlSize(.small) }
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Add Worktree") { Task { await submit() } }
@@ -199,7 +199,7 @@ struct RemoveWorktreeSheet: View {
         } footer: {
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Remove Worktree", role: .destructive) { Task { await submit() } }

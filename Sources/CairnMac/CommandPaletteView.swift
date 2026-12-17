@@ -210,6 +210,14 @@ struct CommandPaletteView: View {
                 subtitle: "graph highlight dim branch",
                 icon: "point.3.connected.trianglepath.dotted"
             ) { model.toggleGraphHighlighting() },
+            PaletteItem(
+                id: "act:focusBranch",
+                section: "Actions",
+                title: model.uiState.historyOptions.focusOnCurrentBranch
+                    ? "Turn Off Focus on Current Branch" : "Focus on Current Branch",
+                subtitle: "history filter upstream",
+                icon: "scope"
+            ) { model.setHistoryOption(\.focusOnCurrentBranch, !model.uiState.historyOptions.focusOnCurrentBranch) },
         ]
         if let head = model.commits.first {
             list.append(PaletteItem(id: "act:tag", section: "Actions", title: "New Tag…", subtitle: "create tag",

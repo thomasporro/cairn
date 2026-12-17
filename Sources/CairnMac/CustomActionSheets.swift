@@ -38,7 +38,7 @@ struct CustomActionsSheet: View {
                     draftWaitForExit = true
                 }
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .buttonBorderShape(.capsule)
             .controlSize(.small)
         } content: {
@@ -250,7 +250,7 @@ struct ExecuteCustomActionSheet: View {
         } footer: {
             Spacer()
             Button(exitCode == nil ? "Cancel" : "Close", role: .cancel) { onDismiss() }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Run") {

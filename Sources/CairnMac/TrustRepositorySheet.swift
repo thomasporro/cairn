@@ -69,7 +69,7 @@ struct TrustRepositorySheet: View {
         } footer: {
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
             Button("Trust Repository") { Task { await trustAndOpen() } }
                 .buttonStyle(.glassProminent)

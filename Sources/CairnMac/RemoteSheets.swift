@@ -141,7 +141,7 @@ struct AddRemoteSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 
@@ -304,7 +304,7 @@ struct EditRemoteSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 
@@ -403,7 +403,7 @@ struct DeleteRemoteSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
             .disabled(isRunning)
 

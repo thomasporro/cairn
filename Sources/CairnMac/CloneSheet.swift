@@ -117,7 +117,7 @@ struct CloneSheet: View {
             }
             Spacer()
             Button("Cancel", role: .cancel, action: cancel)
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
             Button("Clone", action: start)
                 .buttonStyle(.glassProminent)

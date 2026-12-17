@@ -33,7 +33,10 @@ enum Snapshot {
         "real-repo",
         "history",
         "history-filtered",
+        "history-focus",
         "history-search",
+        "history-search-author",
+        "history-search-path",
         "commit-detail",
         "commit-detail-merge",
         "commit-detail-signed",
@@ -41,6 +44,10 @@ enum Snapshot {
         "working-copy-amend",
         "working-copy-conflict",
         "working-copy-conflict-deleted",
+        "conflict-editor-sheet",
+        "conflict-editor-resolved-sheet",
+        "conflict-editor-lines-sheet",
+        "conflict-editor-changed-sheet",
         "stashes",
         "diff-side-by-side",
         "discard-sheet",
@@ -129,11 +136,19 @@ enum Snapshot {
                     }
                     try? await Task.sleep(for: .seconds(0.9))
                     let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+                    // The first sheet of a run can take longer to open; without it the page's checks would be skipped.
+                    for _ in 0..<20 where page.hasSuffix("-sheet") && main?.attachedSheet == nil {
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
                     let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
+                    if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
+                    if page == "history-search-path", let main { await checkSearchSuggestions(model: model, window: main) }
+                    if page == "conflict-editor-lines-sheet", let sheet = main?.attachedSheet { await checkConflictLines(sheet: sheet) }
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "working-copy-amend" { await model.setAmend(false) }
+                    if page == "history-focus" { await checkFiltersFollowCheckout(model: model) }
                     if page == "init-sheet" { await checkInit() }
                     if page == "submodules" { await checkOpenSubmodule(model: model) }
                     if page == "revision-files", let main { await checkRevisionTree(model: model, window: main) }
@@ -270,6 +285,60 @@ enum Snapshot {
         closed.setSavedFetch(nil)
     }
 
+    /// `symbolic-ref` switches branch like a checkout in Terminal, without touching the seeded working tree.
+    private static func checkFiltersFollowCheckout(model: RepoModel) async {
+        guard let url = model.url, let main = model.currentBranch,
+              let other = model.branches.first(where: { $0.isLocal && !$0.isCurrent }) else {
+            print("SELF included filters follow a checkout: FAIL (no branches)")
+            return
+        }
+        model.setHistoryFilter(pattern: main.ref, type: .localBranch, mode: .included)
+        let leftFocus = !model.uiState.historyOptions.focusOnCurrentBranch
+        _ = try? await Git.run(["symbolic-ref", "HEAD", other.ref], in: url)
+        await model.reload()
+        let follows = model.filterMode(for: other.ref, type: .localBranch) == .included
+        _ = try? await Git.run(["symbolic-ref", "HEAD", main.ref], in: url)
+        model.removeHistoryFilters(forDeleted: [other], upstreamsToo: true)
+        let removed = model.filterMode(for: other.ref, type: .localBranch) == .none
+        model.clearHistoryFilters()
+        await model.reload()
+        print("SELF included filters follow a checkout: \(leftFocus && follows && removed ? "PASS" : "FAIL")")
+    }
+
+    /// Down and Return use a suggestion; a checkout updates which results are merged.
+    private static func checkSearchSuggestions(model: RepoModel, window: NSWindow) async {
+        func press(_ characters: String, code: UInt16) async {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: characters,
+                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+                ) { window.sendEvent(event) }
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        guard let url = model.url else { return }
+        let typed = model.searchQuery
+        await press(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125)
+        await press("\r", code: 36)
+        let picked = model.searchQuery
+        print("SELF Down and Return use a suggestion: \(picked != typed && picked.contains(typed) ? "PASS" : "FAIL") [\(picked)]")
+
+        guard let main = model.currentBranch,
+              let older = model.branches.first(where: { $0.isLocal && $0.head != main.head }) else { return }
+        model.searchMode = .sha
+        model.searchQuery = main.head
+        await model.runCommitSearch()
+        let before = model.searchResults.first?.isMerged
+        _ = try? await Git.run(["symbolic-ref", "HEAD", older.ref], in: url)
+        await model.reload()
+        try? await Task.sleep(for: .milliseconds(500))
+        let after = model.searchResults.first?.isMerged
+        _ = try? await Git.run(["symbolic-ref", "HEAD", main.ref], in: url)
+        await model.reload()
+        print("SELF merged status follows HEAD: \(before == true && after == false ? "PASS" : "FAIL")")
+    }
+
     /// Opening an initialized submodule opens it as a repository tab.
     private static func checkOpenSubmodule(model: RepoModel) async {
         guard let launcher = launcherForSnapshot, let docs = model.submodules.first(where: { $0.path == "vendor/images" }) else {
@@ -284,6 +353,122 @@ enum Snapshot {
         print("SELF opening a submodule opens it as a repo: \(ok ? "PASS" : "FAIL") [\(statuses)]")
         if opened !== model, let index = launcher.pages.firstIndex(where: { $0 === opened }) { launcher.close(at: index) }
         if let index = launcher.pages.firstIndex(where: { $0 === model }) { launcher.select(index) }
+    }
+
+    /// Real clicks on the boxes: tick a line and undo it, tick another, save, and read what reached the file.
+    private static func checkConflictLines(sheet: NSWindow) async {
+        func scrollViews(in view: NSView?) -> [NSScrollView] {
+            guard let view else { return [] }
+            return (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+        }
+        // SwiftUI exposes no view for a checkbox, so boxes are found by their distance from the end of the file.
+        func click(pane: Int, fromEnd distance: CGFloat) async {
+            let panes = scrollViews(in: sheet.contentView).sorted {
+                let (a, b) = ($0.convert($0.bounds, to: nil), $1.convert($1.bounds, to: nil))
+                return abs(a.maxY - b.maxY) > 1 ? a.maxY > b.maxY : a.minX < b.minX
+            }
+            guard panes.count == 3, let rows = panes[pane].documentView else { return }
+            let y = rows.isFlipped ? rows.bounds.maxY - distance : rows.bounds.minY + distance
+            let location = rows.convert(NSPoint(x: 20, y: y), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: location, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ) else { continue }
+                NSApp.postEvent(event, atStart: false)
+            }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags = []) async {
+            if let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: code
+            ) { _ = sheet.performKeyEquivalent(with: event) }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        let row = ConflictPaneView.rowHeight
+        await click(pane: 1, fromEnd: row * 4.5)  // Conflict 3, the second line of Theirs.
+        await press("z", code: 6, .command)
+        await click(pane: 1, fromEnd: row * 5.5)  // Conflict 3, the first line of Theirs: unticked.
+        await press(String(UnicodeScalar(NSUpArrowFunctionKey)!), code: 126, [.command, .function, .numericPad])
+        await click(pane: 0, fromEnd: ConflictPaneView.headerHeight + row * 11.5)  // Conflict 2, the line of Mine.
+        await press("\r", code: 36)
+        try? await Task.sleep(for: .seconds(1))
+        let text = (try? String(contentsOf: SeedData.conflictRepoURL.appendingPathComponent("Theme.swift"), encoding: .utf8)) ?? ""
+        let ok = text.contains("[11, 13, 16]") && text.contains("case .large: 1.2\n") && !text.contains("1.25")
+            && !text.contains(".compact: 0.9") && !text.contains("<<<<<<<")
+        print("SELF conflict editor ticks single lines: \(ok ? "PASS" : "FAIL\n\(text)")")
+    }
+
+    /// The whole flow by keyboard: choose a side for each conflict, be asked before closing, save and stage.
+    private static func checkConflictEditor(model: RepoModel, sheet: NSWindow) async {
+        func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) async {
+            if let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: code
+            ) {
+                // Straight to the window, so it also works while another app is in front.
+                if !window.performKeyEquivalent(with: event) { print("SELF conflict editor: key \(code) had no effect") }
+            }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!)
+        let right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        let down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        let choose: NSEvent.ModifierFlags = [.command, .option, .function, .numericPad]
+        let move: NSEvent.ModifierFlags = [.command, .function, .numericPad]
+        let file = SeedData.conflictRepoURL.appendingPathComponent("Theme.swift")
+        let before = try? Data(contentsOf: file)
+
+        func scrollViews(in view: NSView?) -> [NSScrollView] {
+            guard let view else { return [] }
+            return (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+        }
+        let panes = scrollViews(in: sheet.contentView)
+        func offsets() -> [Int] { panes.map { Int($0.contentView.bounds.minY.rounded()) } }
+        let start = offsets()
+        if let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -60, wheel2: 0, wheel3: 0) {
+            for phase in [CGScrollPhase.began, .changed, .ended] {
+                wheel.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+                if phase == .ended { wheel.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: 0) }
+                if let event = NSEvent(cgEvent: wheel) { panes.last?.scrollWheel(with: event) }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        try? await Task.sleep(for: .seconds(0.5))
+        let scrolled = offsets()
+        let together = panes.count == 3 && (scrolled.max() ?? 0) - (scrolled.min() ?? 0) <= 1 && scrolled != start
+        print("SELF conflict editor panes scroll together: \(together ? "PASS" : "FAIL \(start) -> \(scrolled)")")
+
+        await press(left, code: 123, choose, in: sheet)
+        await press("\r", code: 36, in: sheet)
+        let refused = model.activeSheet != nil && (try? Data(contentsOf: file)) == before
+        print("SELF conflict editor does not save with conflicts left: \(refused ? "PASS" : "FAIL")")
+
+        await press("\u{1B}", code: 53, in: sheet)
+        let dialog = sheet.attachedSheet
+        print("SELF conflict editor asks before dropping choices: \(dialog != nil && model.activeSheet != nil ? "PASS" : "FAIL")")
+        if let dialog { await press("\u{1B}", code: 53, in: dialog) }
+
+        await press(down, code: 125, move, in: sheet)
+        await press(right, code: 124, choose, in: sheet)
+        await press("z", code: 6, .command, in: sheet)
+        await press(right, code: 124, choose, in: sheet)
+        await press(down, code: 125, move, in: sheet)
+        await press(left, code: 123, choose, in: sheet)
+        await press("\r", code: 36, in: sheet)
+        try? await Task.sleep(for: .seconds(1))
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let merged = text.contains("\"ocean\"") && text.contains("[10, 12, 14, 18]") && text.contains("case .large: 1.2\n")
+            && !text.contains("<<<<<<<")
+        let staged = model.activeSheet == nil && model.staged.contains { $0.path == "Theme.swift" }
+        print("SELF conflict editor saves and stages by keyboard: \(merged && staged ? "PASS" : "FAIL \(staged)\n\(text)")")
     }
 
     /// Real clicks and arrow keys in the commit Files tree: a click selects and toggles a folder, ←/→ walk it.
@@ -431,6 +616,7 @@ enum Snapshot {
         model.activeSheet = nil
         launcherForSnapshot?.sheet = nil
         model.clearHistoryFilters()
+        model.setHistoryOption(\.focusOnCurrentBranch, false)
         model.closeCommitSearch()
         model.bisectState = nil
         model.bisectMessage = ""
@@ -567,6 +753,23 @@ enum Snapshot {
             if let tag = model.tags.first {
                 model.setHistoryFilter(pattern: tag.name, type: .tag, mode: .included)
             }
+            model.setHistoryFilter(pattern: "refs/heads/feature/removed", type: .localBranch, mode: .included)
+            await model.reload()
+            if let firstCommit = model.commits.first {
+                model.selectedCommit = firstCommit.id
+                await model.loadFiles()
+            }
+
+        case "history-focus":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
+            model.diffSideBySide = false
+            await model.reload()
+            if let feature = model.branches.first(where: { $0.name == "feature/design-tokens" }) {
+                model.setHistoryFilter(pattern: feature.ref, type: .localBranch, mode: .included)
+            }
+            model.setHistoryOption(\.focusOnCurrentBranch, true)
             await model.reload()
             if let firstCommit = model.commits.first {
                 model.selectedCommit = firstCommit.id
@@ -586,6 +789,15 @@ enum Snapshot {
                 model.selectedCommit = first.id
                 await model.loadFiles()
             }
+
+        case "history-search-author", "history-search-path":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
+            await model.reload()
+            model.isSearchingCommits = true
+            model.searchMode = page == "history-search-author" ? .author : .path
+            model.searchQuery = page == "history-search-author" ? "ale" : "swift"
 
         case "commit-detail":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
@@ -654,6 +866,33 @@ enum Snapshot {
             await model.reload()
             if let conflicted = model.unstaged.first(where: { $0.isConflicted && $0.conflictReason.canUseMergeTool != page.hasSuffix("-deleted") }) {
                 model.selectUnstaged([conflicted.id])
+            }
+
+        case "conflict-editor-sheet", "conflict-editor-resolved-sheet", "conflict-editor-lines-sheet", "conflict-editor-changed-sheet":
+            model.openRepository(SeedData.conflictRepoURL)
+            model.sidebarSelection = .localChanges
+            // A run before this one may have resolved it.
+            _ = try? await Git.run(["checkout", "--merge", "--", "Theme.swift"], in: SeedData.conflictRepoURL)
+            await model.reload()
+            guard let change = model.unstaged.first(where: { $0.path == "Theme.swift" && $0.isConflicted }) else {
+                print("SELF conflict editor: FAIL (no conflict)")
+                return
+            }
+            model.selectUnstaged([change.id])
+            let choices: [ConflictResolution?] = switch page {
+            case "conflict-editor-resolved-sheet": [.mine, .theirs, .bothTheirsFirst]
+            case "conflict-editor-lines-sheet": [.mine, nil, .lines(mine: [0], theirs: [0], theirsFirst: true)]
+            case "conflict-editor-changed-sheet": [.mine, nil, nil]
+            default: []
+            }
+            model.activeSheet = .resolveConflicts(change, previewResolutions: choices)
+            if page == "conflict-editor-changed-sheet" {
+                try? await Task.sleep(for: .seconds(0.9))
+                let file = SeedData.conflictRepoURL.appendingPathComponent(change.path)
+                if let text = try? String(contentsOf: file, encoding: .utf8) {
+                    try? (text + "// Edited elsewhere\n").write(to: file, atomically: true, encoding: .utf8)
+                }
+                await model.loadLocalChanges()
             }
 
         case "stashes":

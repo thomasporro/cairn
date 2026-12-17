@@ -65,6 +65,7 @@ public struct RepositorySnapshot: Sendable {
         in repo: URL,
         ref: String? = nil,
         filters: [HistoryFilter] = [],
+        options: HistoryOptions = HistoryOptions(),
         limit: Int = 2000
     ) async throws -> RepositorySnapshot {
         let detectedInProgress = InProgressCommand.detect(in: repo)
@@ -73,10 +74,20 @@ public struct RepositorySnapshot: Sendable {
         async let skippedRemotesOut = RemoteCommand.skippingBackgroundFetch(in: repo)
         async let tagsOut = TagCommand.list(in: repo)
         async let stashesOut = StashList.load(in: repo)
-        async let logOut = Git.run(
-            Log.args(ref: ref, filters: filters, isInProgress: detectedInProgress != nil, limit: limit),
-            in: repo
-        )
+        async let logOut = {
+            let upstream = await options.focusUpstream(in: repo)
+            return try await Git.run(
+                Log.args(
+                    ref: ref,
+                    filters: filters,
+                    options: options,
+                    upstream: upstream,
+                    isInProgress: detectedInProgress != nil,
+                    limit: limit
+                ),
+                in: repo
+            )
+        }()
         async let statusOut = Git.run(LocalChanges.args(), in: repo)
         async let rulesOut = IssueTracker.loadRules(in: repo)
         async let submodulesOut = Submodules.load(in: repo)
@@ -129,7 +140,7 @@ public struct RepositorySnapshot: Sendable {
             let commits = resolvedExtraHeadAncestors.isEmpty
                 ? initialCommits
                 : Log.markMerged(initialCommits, extraHeadAncestors: resolvedExtraHeadAncestors)
-            let commitGraph = CommitGraph.generate(commits: commits)
+            let commitGraph = CommitGraph.generate(commits: commits, firstParentOnly: options.followsFirstParentOnly)
             let localChanges = LocalChanges.parse(statusText)
             let here = (repo.path as NSString).resolvingSymlinksInPath
             let currentWorktreeHead = loadedWorktrees
@@ -170,25 +181,35 @@ public struct RepositorySnapshot: Sendable {
         in repo: URL,
         ref: String? = nil,
         filters: [HistoryFilter] = [],
+        options: HistoryOptions = HistoryOptions(),
         isInProgress: Bool = false,
         skip: Int,
         limit: Int = 2000,
         existingCommits: [Commit]
     ) async throws -> (commits: [Commit], graph: CommitGraph, loadedCount: Int) {
+        let upstream = await options.focusUpstream(in: repo)
         let logText = try await Git.run(
-            Log.args(ref: ref, filters: filters, isInProgress: isInProgress, limit: limit, skip: skip),
+            Log.args(
+                ref: ref,
+                filters: filters,
+                options: options,
+                upstream: upstream,
+                isInProgress: isInProgress,
+                limit: limit,
+                skip: skip
+            ),
             in: repo
         )
         return await Task.detached(priority: .userInitiated) {
             let nextPage = Log.parse(logText)
             guard !nextPage.isEmpty else {
-                return (existingCommits, CommitGraph.generate(commits: existingCommits), 0)
+                return (existingCommits, CommitGraph.generate(commits: existingCommits, firstParentOnly: options.followsFirstParentOnly), 0)
             }
             var combined = existingCommits
             combined.reserveCapacity(existingCommits.count + nextPage.count)
             combined.append(contentsOf: nextPage)
             let merged = Log.markMerged(combined)
-            let graph = CommitGraph.generate(commits: merged)
+            let graph = CommitGraph.generate(commits: merged, firstParentOnly: options.followsFirstParentOnly)
             return (merged, graph, nextPage.count)
         }.value
     }

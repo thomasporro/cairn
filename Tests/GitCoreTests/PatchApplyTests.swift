@@ -114,3 +114,73 @@ import Testing
     let staged = try await Git.runCapture(["cat-file", "blob", ":a.txt"], in: repo).stdoutData
     #expect(staged == Data("one\r\n".utf8) + Data([0xE9, 0x0D, 0x0A]) + Data("two\r\n".utf8))
 }
+
+/// Every mode, with whole hunks and single lines, on a file that mixes CRLF and LF.
+@Test(arguments: [true, false])
+func hunkAndLinePatchesKeepMixedLineEndings(wholeHunk: Bool) async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("crlf-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init", "-q"], in: repo)
+    _ = try await Git.run(["config", "core.autocrlf", "false"], in: repo)
+    let file = repo.appendingPathComponent("a.txt")
+    let old = Data("one\r\nsame\nending\nlast\r\nend\n".utf8)
+    // "ending" changes only from LF to CRLF.
+    let new = Data("ONE\r\nsame\nending\r\nlast\r\nEND\n".utf8)
+    try old.write(to: file)
+    _ = try await Git.run(["add", "a.txt"], in: repo)
+    try new.write(to: file)
+
+    func apply(_ mode: PatchApplyMode) async throws {
+        let staged = mode == .unstage
+        let change = LocalChange(index: staged ? .modified : .none, workTree: staged ? .none : .modified, path: "a.txt")
+        // Line by line, the diff is read again after each step, as the app does.
+        var steps = 0
+        while let diff = await TextDiffCommand.load(for: .local(change, isStaged: staged), in: repo).textDiff {
+            let all = PatchGenerator.hunks(in: diff).reduce(into: Set<Int>()) { $0.formUnion($1.changedLineIndices) }
+            guard let first = all.min() else { break }
+            steps += 1
+            try #require(steps < 10, "\(mode): a patch changed nothing")
+            try await ApplyCommand.apply(lines: wholeHunk ? all : [first], of: change, diff: diff, mode: mode, in: repo)
+        }
+    }
+    func index() async throws -> Data { try await Git.runCapture(["cat-file", "blob", ":a.txt"], in: repo).stdoutData }
+
+    _ = try await Git.run(["-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "base"], in: repo)
+    try await apply(.stage)
+    #expect(try await index() == new)
+    try await apply(.unstage)
+    #expect(try await index() == old)
+    #expect(try Data(contentsOf: file) == new)
+    try await apply(.discard)
+    #expect(try Data(contentsOf: file) == old)
+}
+
+/// Taking only one half of a changed last line keeps both lines; neither version ends with a newline.
+@Test func halfOfAChangedLastLineIsNotJoinedWithTheOther() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("nonl-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init", "-q"], in: repo)
+    let file = repo.appendingPathComponent("a.txt")
+    try Data("a\nend".utf8).write(to: file)
+    _ = try await Git.run(["add", "a.txt"], in: repo)
+    _ = try await Git.run(["-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "base"], in: repo)
+    try Data("a\nEND".utf8).write(to: file)
+
+    func apply(_ type: TextDiffLineType, _ mode: PatchApplyMode) async throws {
+        let staged = mode == .unstage
+        let change = LocalChange(index: staged ? .modified : .none, workTree: staged ? .none : .modified, path: "a.txt")
+        let diff = try #require(await TextDiffCommand.load(for: .local(change, isStaged: staged), in: repo).textDiff)
+        let line = try #require(diff.lines.firstIndex { $0.type == type })
+        try await ApplyCommand.apply(lines: [line], of: change, diff: diff, mode: mode, in: repo)
+    }
+    try await apply(.added, .stage)
+    #expect(try await Git.run(["show", ":a.txt"], in: repo) == "a\nend\nEND")
+    _ = try await Git.run(["add", "a.txt"], in: repo)
+    try await apply(.deleted, .unstage)
+    #expect(try await Git.run(["show", ":a.txt"], in: repo) == "a\nend\nEND")
+    _ = try await Git.run(["reset", "-q"], in: repo)
+    try await apply(.deleted, .discard)
+    #expect(try String(contentsOf: file, encoding: .utf8) == "a\nend\nEND")
+}

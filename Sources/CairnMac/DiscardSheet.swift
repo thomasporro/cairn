@@ -52,7 +52,7 @@ struct DiscardSheet: View {
             Button("Cancel", role: .cancel) {
                 onCancel()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Discard Changes", role: .destructive) {
