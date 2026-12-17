@@ -9,6 +9,7 @@ enum SettingsItem: String, CaseIterable {
     case mergeTool, mergeCommand, terminal, editor, commandLineTool
     case repositoryUserName, repositoryEmail, signCommits, signTags, signingKey
     case skipFetchSheet, httpProxy, pruneOnFetch, issueTrackers, commitTemplates
+    case automaticUpdates, reportBug
 
     var title: String { info.title }
     var page: SettingsTab { info.page }
@@ -46,6 +47,8 @@ enum SettingsItem: String, CaseIterable {
         case .pruneOnFetch: (.repositories, "Network", "Prune remote branches on fetch", "delete")
         case .issueTrackers: (.repositories, "Issue Trackers", "Issue Trackers", "rules links jira github regex")
         case .commitTemplates: (.repositories, "Commit Templates", "Commit Templates", "message")
+        case .automaticUpdates: (.about, "Updates", "Check for updates automatically", "version release sparkle download install")
+        case .reportBug: (.reportBug, "Report a Bug", "Report a Bug", "issue github problem crash feedback support")
         }
     }
 

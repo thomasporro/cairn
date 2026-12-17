@@ -89,7 +89,7 @@ public enum CairnURL {
 
 /// Pure argument parser and helpers for the bundled `cairn` command line tool.
 public enum CairnCLI {
-    public static let defaultVersion = "0.1"
+    public static let defaultVersion = "dev"
 
     public enum Command: Equatable, Sendable {
         case open(path: String)

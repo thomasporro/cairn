@@ -19,7 +19,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 ## Build & test
 
 - `swift build`, `swift test` (swift-testing)
-- `./build.sh` builds Cairn and installs it in `~/Applications` (`./bundle.sh` only writes `build/Cairn.app`, without the icon)
+- `./build.sh` builds Cairn and installs it in `~/Applications` (`./bundle.sh` only writes `build/Cairn.app`)
 
 ## Ported so far
 
@@ -74,6 +74,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - M9 S-080: the last 10 commit messages per repository (`RepoUIState.recentCommitMessages`, `CommitBox.swift`). `CommitEditorLocator` puts text in the editor so that it can be undone; setting `commitMessage` cannot.
 - M9 S-081: branches and tags that contain a commit (`ContainingRefs` in `GitCore/CommitDetail.swift`, `ContainingRefsView.swift`).
 - M10 S-082: a History row shows up to three branches and tags, then "+N" with a list of all of them (`RefListView.swift`). C# draws every one of them.
+- M10 S-083–S-085: About, Report a Bug and updates. Sparkle replaces C#’s `SelfUpdate` (`AboutSettings.swift`, `AppUpdater.swift`, `GitCore/AppInfo.swift`, `tools/release.sh`).
 - App icon colors in Settings > Appearance; the Dock icon follows the macOS icon style, not Cairn's theme (`GitCore/DockIconLook.swift`, `AppIconStyle.swift`, `tools/make_icon_variants.sh`). Not in C#.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059, S-060 and S-063). Terms: `docs/GLOSSARY.md`.
