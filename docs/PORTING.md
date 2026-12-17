@@ -67,4 +67,4 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-074: Repository settings are pages of the Settings window, for any known repository (`RepositorySettingsModel.swift`, `RepositorySettingsView.swift`). C# has a dialog for the open one.
 - S-075: Search in the Settings sidebar with a highlight on the found setting (`SettingsSearch.swift`); a new setting needs a `SettingsItem` case and `.settingsItem(…)` on its row. Not in C#.
 
-Backlog of what is left: `docs/STORIES.md` (M1–M8 + SourceGit Parity Follow-ups S-059, S-060 and S-063). Terms: `docs/GLOSSARY.md`.
+Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059, S-060 and S-063). Terms: `docs/GLOSSARY.md`.
