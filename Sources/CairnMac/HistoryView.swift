@@ -55,18 +55,11 @@ struct HistoryView: View {
         )
     }
 
-    private var displayedCommits: [Commit] {
-        if isCommitSearchActive && model.searchFilterGraph {
-            return model.searchResults
-        }
-        return model.commits
-    }
-
     @ViewBuilder
     private var historyBody: some View {
-        let rows = displayedCommits
+        let rows = model.historyRows
         if rows.isEmpty {
-            if isCommitSearchActive && model.searchFilterGraph {
+            if model.isHistoryLimitedToMatches {
                 ContentUnavailableView(
                     "No Matching Commits",
                     systemImage: "magnifyingglass",
@@ -90,6 +83,7 @@ struct HistoryView: View {
             let searchActive = isCommitSearchActive
             let matchIDs = model.searchMatchIDs
             let highlight = activeSearchHighlight
+            let batch = model.selectedBatch
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
@@ -104,7 +98,7 @@ struct HistoryView: View {
                                 isGraphHighlightingActive: model.isGraphHighlightingActive,
                                 classifier: classifier,
                                 useCompactBranchNames: settings.value.useCompactBranchNamesInGraph,
-                                isSelected: model.selectedCommit == commit.id,
+                                isSelected: model.commitSelection.contains(commit.id),
                                 isSearchActive: searchActive,
                                 isSearchMatch: searchActive && matchIDs.contains(commit.id),
                                 searchHighlight: highlight,
@@ -112,6 +106,7 @@ struct HistoryView: View {
                                     badgeHint(for: badge, on: commit)
                                 },
                                 onDoubleClickBadge: { badge in
+                                    guard RepoModel.CommitClick.current == .only else { return }
                                     model.selectedCommit = commit.id
                                     listFocused = true
                                     model.requestCheckout(badge: badge, on: commit)
@@ -125,18 +120,25 @@ struct HistoryView: View {
                                 }
                             }
                             .onTapGesture(count: 2) {
+                                guard RepoModel.CommitClick.current == .only else { return }
                                 model.selectedCommit = commit.id
                                 listFocused = true
                                 model.requestCheckout(commit: commit)
                             }
                             .simultaneousGesture(TapGesture(count: 1).onEnded {
-                                model.selectedCommit = commit.id
+                                model.click(commit, .current)
                                 listFocused = true
                                 if searchActive, let idx = model.searchResults.firstIndex(where: { $0.id == commit.id }) {
                                     model.searchMatchIndex = idx
                                 }
                             })
+                            .accessibilityAddTraits(model.commitSelection.contains(commit.id) ? .isSelected : [])
+                            .accessibilityAction { model.click(commit, .only) }
+                            .accessibilityAction(named: "Add to or Remove from Selection") { model.click(commit, .toggle) }
                                     .contextMenu {
+                                        if let batch, model.commitSelection.contains(commit.id) {
+                                            CommitBatchMenu(model: model, batch: batch)
+                                        } else {
                                         Button("Create Branch…") {
                                             model.activeSheet = .createBranch(.commit(commit))
                                         }
@@ -256,6 +258,7 @@ struct HistoryView: View {
                                                 model.copyToPasteboard(commit.email.isEmpty ? commit.author : "\(commit.author) <\(commit.email)>")
                                             }
                                         }
+                                        }
                                     }
                                 }
 
@@ -284,12 +287,12 @@ struct HistoryView: View {
                         .focusable()
                         .focusEffectDisabled()
                         .focused($listFocused)
-                        .onKeyPress(.downArrow) {
-                            moveSelection(by: 1, proxy: proxy)
-                            return .handled
-                        }
-                        .onKeyPress(.upArrow) {
-                            moveSelection(by: -1, proxy: proxy)
+                        .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                            moveSelection(
+                                by: press.key == .downArrow ? 1 : -1,
+                                extending: press.modifiers.contains(.shift),
+                                proxy: proxy
+                            )
                             return .handled
                         }
                         .task(id: model.scrollToCommitToken) {
@@ -370,18 +373,17 @@ struct HistoryView: View {
         .gridProbe("localChangesBar", area: "history")
     }
 
-    private func moveSelection(by delta: Int, proxy: ScrollViewProxy) {
-        let rows = displayedCommits
+    private func moveSelection(by delta: Int, extending: Bool, proxy: ScrollViewProxy) {
+        let rows = model.historyRows
         guard !rows.isEmpty else { return }
         let currentIndex = model.selectedCommit.flatMap { id in
-            isCommitSearchActive && model.searchFilterGraph
+            model.isHistoryLimitedToMatches
                 ? rows.firstIndex { $0.id == id }
                 : model.commitIndexByID[id]
         } ?? -1
         let nextIndex = min(max(currentIndex + delta, 0), rows.count - 1)
-        let nextID = rows[nextIndex].id
-        model.selectedCommit = nextID
-        proxy.scrollTo(nextID)
+        model.click(rows[nextIndex], extending ? .extend : .only)
+        proxy.scrollTo(rows[nextIndex].id)
     }
 
     private func badgeHint(for badge: CommitRefBadge, on commit: Commit) -> String? {

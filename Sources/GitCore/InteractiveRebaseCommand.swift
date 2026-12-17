@@ -195,7 +195,17 @@ public enum InteractiveRebaseCommand {
         return list
     }
 
-    public static func loadCommits(onto baseSHA: String, in repo: URL) async throws -> [InteractiveRebaseItem] {
+    /// Squashes `shas` into the oldest of them.
+    public static func squash(_ shas: Set<String>, in items: inout [InteractiveRebaseItem]) {
+        let chosen = items.indices.filter { shas.contains(items[$0].id) }
+        for i in chosen.dropLast() { items[i].action = .squash }
+        normalize(&items)
+    }
+
+    /// `autosquash` off keeps `fixup!` and `squash!` commits where they are.
+    public static func loadCommits(
+        onto baseSHA: String, autosquash moves: Bool = true, in repo: URL
+    ) async throws -> [InteractiveRebaseItem] {
         let boundary = "-----SOURCEGIT-IR-\(UUID().uuidString)-----"
         let out = try await Git.run(
             [
@@ -237,7 +247,7 @@ public enum InteractiveRebaseCommand {
         var items = parsed.enumerated().map { idx, pair in
             InteractiveRebaseItem(originalOrder: parsed.count - idx, commit: pair.0, fullMessage: pair.1)
         }
-        items = autosquash(items)
+        if moves { items = autosquash(items) }
         normalize(&items)
         return items
     }

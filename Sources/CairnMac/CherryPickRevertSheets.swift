@@ -132,6 +132,9 @@ struct CherryPickSheet: View {
                         in: url
                     )
                 }
+                if noCommit, commits.count > 1, model.commitMessage.isEmpty {
+                    model.commitMessage = CommitBatch(commits.reversed()).combinedCherryPickMessage
+                }
                 await model.reload()
                 isRunning = false
                 onDismiss()

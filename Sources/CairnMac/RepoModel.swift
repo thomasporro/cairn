@@ -120,10 +120,18 @@ final class RepoModel {
             graphHighlighting = .all
         }
     }
-    var selectedCommit: Commit.ID? {
+    var commitSelection = CommitSelection() {
         didSet {
-            guard selectedCommit != oldValue else { return }
+            guard commitSelection.lead != oldValue.lead else { return }
             rebuildCommitGraphIfNeeded(force: false)
+        }
+    }
+    /// The commit in the detail pane. Setting it selects only that one.
+    var selectedCommit: Commit.ID? {
+        get { commitSelection.lead }
+        set {
+            let selection = CommitSelection(newValue)
+            if selection != commitSelection { commitSelection = selection }
         }
     }
     var scrollToCommitToken = 0
@@ -649,8 +657,11 @@ final class RepoModel {
             inProgressState = snapshot.inProgress
             applyLocalChanges(snapshot.localChanges, amended: amended)
         }
-        if let selectedCommit, commitIndexByID[selectedCommit] == nil {
-            self.selectedCommit = nil
+        let selected = selectedCommit
+        var kept = commitSelection
+        kept.keep(only: commitIndexByID)
+        if kept != commitSelection { commitSelection = kept }
+        if selectedCommit != selected {
             self.selectedCommitDetails = nil
             self.selectedCommitSignature = nil
             self.selectedCommitStat = nil

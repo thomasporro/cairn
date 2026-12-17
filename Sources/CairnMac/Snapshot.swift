@@ -33,6 +33,9 @@ enum Snapshot {
         "diff-lfs",
         "real-repo",
         "history",
+        "history-several",
+        "merge-commits-sheet",
+        "squash-sheet",
         "history-filtered",
         "history-focus",
         "history-search",
@@ -163,6 +166,10 @@ enum Snapshot {
                         await SnapshotChecks.checkCommitOptions()
                     }
                     if page == "stash-branch-sheet" { await SnapshotChecks.checkBranchFromStash() }
+                    if page == "history-several", let main {
+                        await SnapshotChecks.checkCommitClicks(model: model, window: main)
+                        await SnapshotChecks.checkSelectionAfterReload()
+                    }
                     if page == "history-focus" { await checkFiltersFollowCheckout(model: model) }
                     if page == "init-sheet" { await checkInit() }
                     if page == "submodules" { await checkOpenSubmodule(model: model) }
@@ -793,6 +800,27 @@ enum Snapshot {
             if let firstCommit = model.commits.first {
                 model.selectedCommit = firstCommit.id
                 await model.loadFiles()
+            }
+
+        case "history-several":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            for (i, commit) in model.commits.dropFirst().prefix(3).enumerated() { model.click(commit, i == 0 ? .only : .toggle) }
+
+        case "merge-commits-sheet", "squash-sheet":
+            guard let url = try? await SnapshotChecks.prepareSeveralRepo() else { return print("SEED several commits failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            for commit in model.commits where commit.isMerged == (page == "squash-sheet") && commit.subject != "First" {
+                model.click(commit, .toggle)
+            }
+            guard let batch = model.selectedBatch else { return print("SEED several commits failed") }
+            if page == "merge-commits-sheet" { model.activeSheet = .mergeCommits(batch.commits) }
+            if page == "squash-sheet" {
+                guard let base = model.squashBase(of: batch) else { return print("SEED squash failed") }
+                model.activeSheet = .interactiveRebase(base, squashing: Set(batch.commits.map(\.id)))
             }
 
         case "history-filtered":
