@@ -27,15 +27,15 @@ final class ConflictScroll {
     }
 
     /// Scrolls to a row only when it is not on screen yet.
-    func reveal(row: Int, rowHeight: CGFloat) {
-        let top = CGFloat(row) * rowHeight
-        if top < visible.lowerBound || top + rowHeight > visible.upperBound { jump(toRow: row, rowHeight: rowHeight) }
+    func reveal(row: Int, in rows: [ConflictRow]) {
+        let top = ConflictPaneView.top(ofRow: row, in: rows)
+        if top < visible.lowerBound || top + ConflictPaneView.headerHeight > visible.upperBound { jump(toRow: row, in: rows) }
     }
 
-    func jump(toRow row: Int, rowHeight: CGFloat) {
+    func jump(toRow row: Int, in rows: [ConflictRow]) {
         leader = nil
         // One row of context above the conflict.
-        let point = CGPoint(x: 0, y: CGFloat(max(0, row - 1)) * rowHeight)
+        let point = CGPoint(x: 0, y: ConflictPaneView.top(ofRow: max(0, row - 1), in: rows))
         for pane in ConflictPane.allCases { positions[pane]?.scrollTo(point: point) }
     }
 }
@@ -62,6 +62,13 @@ struct ConflictPaneView: View {
         return max(Layout.conflictRowMinHeight, ceil(font.ascender - font.descender + font.leading) + 2)
     }
 
+    static var headerHeight: CGFloat { max(Layout.conflictHeaderHeight, rowHeight) }
+
+    static func top(ofRow row: Int, in rows: [ConflictRow]) -> CGFloat {
+        let headers = rows.prefix(row).count { $0.isHeader }
+        return CGFloat(row - headers) * rowHeight + CGFloat(headers) * headerHeight
+    }
+
     /// Scroll bars that are always shown take room from the content; the ones that fade in don't.
     private static var scrollerWidth: CGFloat {
         NSScroller.preferredScrollerStyle == .legacy
@@ -79,24 +86,27 @@ struct ConflictPaneView: View {
         GeometryReader { geo in
             let width = (geo.size.width - Self.scrollerWidth).rounded(.down)
             ScrollView([.vertical, .horizontal]) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(rows) { row in
-                        Group {
-                            if let conflict = row.conflict, row.isHeader {
-                                header(conflict)
-                                    .frame(width: width, alignment: .leading)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                                    .background(headerFill(conflict))
-                            } else {
+                // A lazy stack guesses the height of rows it has not built, so it only gets rows of one height.
+                // Otherwise jumping to a conflict in a long file misses it by hundreds of lines.
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(sections, id: \.startIndex) { section in
+                        let lines = section.first?.isHeader == true ? section.dropFirst() : section
+                        if let row = section.first, row.isHeader, let conflict = row.conflict {
+                            header(conflict)
+                                .frame(width: width, alignment: .leading)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                .background(headerFill(conflict))
+                                .frame(height: Self.headerHeight)
+                                .overlay(alignment: .leading) { currentMark(row) }
+                        }
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(lines) { row in
                                 line(row)
+                                    .frame(height: height)
+                                    .overlay(alignment: .leading) { currentMark(row) }
                             }
                         }
-                        .frame(height: height)
-                        .overlay(alignment: .leading) {
-                            if row.conflict == current {
-                                Palette.accent.frame(width: Space.xs).accessibilityHidden(true)
-                            }
-                        }
+                        .frame(height: CGFloat(lines.count) * height, alignment: .top)
                     }
                 }
                 .frame(
@@ -122,6 +132,19 @@ struct ConflictPaneView: View {
         .background(Surface.editor)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
+    }
+
+    /// The rows split before each header.
+    private var sections: [ArraySlice<ConflictRow>] {
+        let starts = [0] + rows.indices.filter { $0 > 0 && rows[$0].isHeader }
+        return zip(starts, starts.dropFirst() + [rows.count]).map { rows[$0..<$1] }
+    }
+
+    @ViewBuilder
+    private func currentMark(_ row: ConflictRow) -> some View {
+        if row.conflict == current {
+            Palette.accent.frame(width: Space.xs).accessibilityHidden(true)
+        }
     }
 
     private func cell(_ row: ConflictRow) -> ConflictRow.Cell? {
@@ -176,12 +199,10 @@ struct ConflictPaneView: View {
             Spacer(minLength: Space.sm)
             switch pane {
             case .mine:
-                Button("Use Mine") { resolve(conflict, .mine) }
-                    .disabled(resolution == .mine)
+                choiceButton("Use Mine", isChosen: resolution == .mine) { resolve(conflict, .mine) }
                     .help("Keep only the lines from Mine (⌥⌘←)")
             case .theirs:
-                Button("Use Theirs") { resolve(conflict, .theirs) }
-                    .disabled(resolution == .theirs)
+                choiceButton("Use Theirs", isChosen: resolution == .theirs) { resolve(conflict, .theirs) }
                     .help("Keep only the lines from Theirs (⌥⌘→)")
             case .result:
                 if resolution != nil {
@@ -196,13 +217,26 @@ struct ConflictPaneView: View {
                 .help("Keep the lines from both sides, one after the other")
             }
         }
-        .font(.caption)
+        .font(.body)
         .lineLimit(1)
-        .controlSize(.mini)
-        .buttonStyle(.glass)
+        .controlSize(.regular)
+        .buttonStyle(.bordered)
         .padding(.leading, Space.md)
         .padding(.trailing, Space.lg)
         .accessibilityElement(children: .contain)
+    }
+
+    /// The chosen side is filled and checked rather than disabled, so its label stays readable.
+    @ViewBuilder
+    private func choiceButton(_ title: String, isChosen: Bool, action: @escaping () -> Void) -> some View {
+        if isChosen {
+            Button(title, systemImage: "checkmark", action: action)
+                .labelStyle(.titleAndIcon)
+                .buttonStyle(.borderedProminent)
+                .accessibilityAddTraits(.isSelected)
+        } else {
+            Button(title, action: action)
+        }
     }
 
     private func summary(_ conflict: Int) -> String {
