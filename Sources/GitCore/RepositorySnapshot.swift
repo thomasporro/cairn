@@ -70,6 +70,7 @@ public struct RepositorySnapshot: Sendable {
         let detectedInProgress = InProgressCommand.detect(in: repo)
         async let branchesOut = Git.run(Branches.args, in: repo)
         async let remotesOut = Git.run(Remotes.args, in: repo)
+        async let skippedRemotesOut = RemoteCommand.skippingBackgroundFetch(in: repo)
         async let tagsOut = TagCommand.list(in: repo)
         async let stashesOut = StashList.load(in: repo)
         async let logOut = Git.run(
@@ -91,6 +92,7 @@ public struct RepositorySnapshot: Sendable {
             logOut,
             statusOut
         )
+        let skippedRemotes = await skippedRemotesOut
         let loadedRules = await rulesOut
         let loadedSubmodules = await submodulesOut
         let loadedWorktrees = await worktreesOut
@@ -118,7 +120,11 @@ public struct RepositorySnapshot: Sendable {
         let resolvedExtraHeadAncestors = extraHeadAncestors
         return await Task.detached(priority: .userInitiated) {
             let parsedBranches = Branches.parse(branchText)
-            let parsedRemotes = Remotes.parse(remoteText)
+            let parsedRemotes = Remotes.parse(remoteText).map { remote in
+                var remote = remote
+                remote.skipsBackgroundFetch = skippedRemotes.contains(remote.name)
+                return remote
+            }
             let branchTree = BranchTree.build(branches: parsedBranches, remotes: parsedRemotes)
             let commits = resolvedExtraHeadAncestors.isEmpty
                 ? initialCommits

@@ -312,6 +312,15 @@ struct BranchTreeNodeRow: View {
                     Button("Prune") {
                         Task { await model.pruneRemote(remote) }
                     }
+                    if AppSettings.shared.value.backgroundFetch != .off {
+                        Toggle(
+                            AppSettings.shared.value.backgroundFetch == .check ? "Check in Background" : "Fetch in Background",
+                            isOn: Binding(
+                                get: { !remote.skipsBackgroundFetch },
+                                set: { isOn in Task { await model.setSkipsBackgroundFetch(!isOn, for: remote) } }
+                            )
+                        )
+                    }
                     Divider()
                     Button("Edit…") {
                         model.activeSheet = .editRemote(remote)

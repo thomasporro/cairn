@@ -151,3 +151,21 @@ import Testing
     let known = try await Git.runCapture(["cat-file", "-e", heads[ref] ?? ""], in: clone)
     #expect(known.exitCode != 0)
 }
+
+@Test func backgroundFetchCanBeTurnedOffForOneRemote() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("skip-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init", "-b", "main"], in: repo)
+    _ = try await Git.run(["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                           "commit", "--allow-empty", "-m", "x"], in: repo)
+    for name in ["origin", "Up.stream"] { _ = try await Git.run(["remote", "add", name, "/nowhere/\(name)"], in: repo) }
+    func skipped() async throws -> [String] {
+        try await RepositorySnapshot.load(in: repo).remotes.filter(\.skipsBackgroundFetch).map(\.name)
+    }
+    #expect(try await skipped() == [])
+    try await RemoteCommand.setSkipsBackgroundFetch(true, for: "Up.stream", in: repo)
+    #expect(try await skipped() == ["Up.stream"])
+    try await RemoteCommand.setSkipsBackgroundFetch(false, for: "Up.stream", in: repo)
+    #expect(try await skipped() == [])
+}

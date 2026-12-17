@@ -53,6 +53,25 @@ public enum RemoteCommand {
         try await GitConfig.set("remote.\(remote).sshkey", (path as NSString).expandingTildeInPath, scope: .local, in: repo)
     }
 
+    /// Remotes left out of background checks and fetches (SourceGit's `remote.<name>.disableautofetch`).
+    static func skippingBackgroundFetch(in repo: URL) async -> Set<String> {
+        let args = ["config", "--type=bool", "--get-regexp", #"^remote\..*\.disableautofetch$"#]
+        // Exit 1 when no remote has the key.
+        guard let out = try? await Git.runCapture(args, in: repo), out.exitCode == 0 else { return [] }
+        var skipped = Set<String>()
+        for line in out.stdout.gitLines() {
+            guard let space = line.lastIndex(of: " ") else { continue }
+            let name = String(line[..<space].dropFirst("remote.".count).dropLast(".disableautofetch".count))
+            // The last value wins, like everywhere in git config.
+            if line[space...] == " true" { skipped.insert(name) } else { skipped.remove(name) }
+        }
+        return skipped
+    }
+
+    public static func setSkipsBackgroundFetch(_ skips: Bool, for remote: String, in repo: URL) async throws {
+        try await GitConfig.set("remote.\(remote).disableautofetch", skips ? "true" : "false", scope: .local, in: repo)
+    }
+
     /// True for an empty path, which means the default key.
     public static func isValidSSHKey(_ path: String) -> Bool {
         let path = (path.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
