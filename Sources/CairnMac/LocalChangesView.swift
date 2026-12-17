@@ -58,14 +58,14 @@ struct LocalChangesView: View {
                         Button("Skip") {
                             Task { await model.skipInProgress() }
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.secondaryGlass)
                         .controlSize(.small)
                     }
 
                     Button("Abort", role: .destructive) {
                         Task { await model.abortInProgress() }
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.secondaryGlass)
                     .controlSize(.small)
                 }
                 .padding(Space.sm)

@@ -30,7 +30,7 @@ struct CompareSheet: View {
                 revisionLabel(start)
                 Button("Swap", systemImage: "arrow.left.arrow.right") { swap(&start, &end) }
                     .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
+                    .buttonStyle(.secondaryGlass)
                     .buttonBorderShape(.circle)
                     .controlSize(.small)
                     .help("Swap the compare direction")

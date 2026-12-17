@@ -192,13 +192,13 @@ struct ConflictEditorSheet: View {
             HStack(spacing: Space.sm) {
                 if loadError != nil {
                     Button("Open Merge Tool", action: openMergeTool)
-                        .buttonStyle(.glass)
+                        .buttonStyle(.secondaryGlass)
                 }
                 Spacer()
                 if isSaving { ProgressView().controlSize(.small) }
                 Button("Cancel", role: .cancel, action: close)
                     .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.glass)
+                    .buttonStyle(.secondaryGlass)
                 Button("Save and Stage", action: save)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.glassProminent)

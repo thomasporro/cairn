@@ -95,7 +95,7 @@ struct CheckoutSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Checkout") {
@@ -212,7 +212,7 @@ struct CheckoutAndFastForwardSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Checkout & Fast-Forward") {
@@ -317,7 +317,7 @@ struct CheckoutDetachedSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Checkout") {

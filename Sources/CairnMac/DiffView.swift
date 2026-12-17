@@ -382,7 +382,7 @@ struct DiffView: View {
                         Button("Unstage \(count) \(noun)") {
                             applyPatch(indices: selectedLineIndices, mode: .unstage)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.secondaryGlass)
                         .controlSize(.small)
                         .disabled(isApplyingPatch)
                     } else {
@@ -396,7 +396,7 @@ struct DiffView: View {
                         Button("Discard \(count) \(noun)", role: .destructive) {
                             applyPatch(indices: selectedLineIndices, mode: .discard)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.secondaryGlass)
                         .controlSize(.small)
                         .disabled(isApplyingPatch)
                     }

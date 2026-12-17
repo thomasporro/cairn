@@ -45,7 +45,7 @@ struct InitSheet: View {
         } footer: {
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
             Button("Initialize") { Task { await initialize() } }
                 .buttonStyle(.glassProminent)

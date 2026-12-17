@@ -270,7 +270,7 @@ private struct AccountEditorSheet: View {
             Button("Test Connection") {
                 runConnectionTest()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .disabled(isTesting || (token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing == nil))
 
             if isTesting {
@@ -281,7 +281,7 @@ private struct AccountEditorSheet: View {
             Spacer()
 
             Button("Cancel", role: .cancel) { dismiss() }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
 
             Button(existing == nil ? "Add Account" : "Save") {

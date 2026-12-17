@@ -45,6 +45,7 @@ Cairn keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped
 
 ## General Rules
 - One primary (`.borderedProminent`) button per page or sheet.
+- Glass buttons beside the primary one (Cancel, Clear, Skip) use `.secondaryGlass`, never `.glass`, which takes the workspace color.
 - Style custom controls with `ButtonStyle` / `ToggleStyle`, never raw shapes.
 - Icon buttons and toggles in dense content headers (commit detail, diff, file preview) use `.quietIcon`; `QuietOverflowMenu` is their `…` menu and `CopyButton` their copy button. "On" is a neutral fill, never the accent, so the diff keeps the strongest color. Switching between tabs of a pane uses a segmented `Picker`.
 - Never animate a view's first layout, search results, or switchers. Respect Reduce Motion.

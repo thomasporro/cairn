@@ -61,7 +61,7 @@ struct RenameBranchSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Rename") {
@@ -234,7 +234,7 @@ struct DeleteBranchesSheet: View {
             Button("Cancel", role: .cancel) {
                 onDismiss()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Delete", role: .destructive) {
