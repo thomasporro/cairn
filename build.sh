@@ -5,18 +5,19 @@
 # Usage: ./build.sh            release build, install
 #        ./build.sh --debug    debug build, install
 #        ./build.sh --open     install, then quit the running copy and open the new one
+#
+# CAIRN_APP_DIR=<dir> installs somewhere other than ~/Applications, and CAIRN_SCRATCH=<dir> builds
+# somewhere else, so that two checkouts do not overwrite each other.
+# Signed ad hoc unless SIGN_IDENTITY or `git config cairn.signIdentity` names a certificate.
 set -euo pipefail
 here=${0:A:h}
 name="Cairn"
 exec_name="CairnMac"
-scratch="$HOME/Library/Developer/$name/build"
+scratch="${CAIRN_SCRATCH:-$HOME/Library/Developer/$name/build}"
 config=release
 [[ " $* " == *" --debug "* ]] && config=debug
 
-identity="${SIGN_IDENTITY:-}"
-if [[ -z "$identity" ]]; then
-  identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Apple Development: [^"]*"' | tr -d '"' || true)
-fi
+identity="${SIGN_IDENTITY:-$(git -C "$here" config cairn.signIdentity || true)}"
 [[ -n "$identity" ]] || identity=-
 
 build_log=$(mktemp)
@@ -36,8 +37,9 @@ if [[ -n "$stale" ]]; then
   exit 1
 fi
 
-app="$HOME/Applications/$name.app"
-mkdir -p "$HOME/Applications"
+app_dir="${CAIRN_APP_DIR:-$HOME/Applications}"
+app="$app_dir/$name.app"
+mkdir -p "$app_dir"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/SharedSupport"
 cp "$bin" "$app/Contents/MacOS/$name"
