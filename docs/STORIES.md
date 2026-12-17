@@ -990,12 +990,28 @@ UX:
 - Access: VoiceOver reads "Push, 4 commits" and "Fetch, new commits available"
 Status: done
 
+### S-072 Skip the Fetch sheet
+As the user, I save what I chose in the Fetch sheet for a repository, so Fetch runs right away next time.
+Swift: `Sources/CairnMac/FetchSheet.swift`, `Sources/CairnMac/RepositorySettingsSheet.swift`, `Sources/CairnMac/RepoModel+AutoFetch.swift`
+Depends: S-044, S-071
+Screens: fetch-sheet, repo-settings-sheet
+Acceptance:
+- [unit] The options are saved per repository (`RepoUIState.savedFetch`).
+- [self] With saved options the button, ⌘↓, the menu and the palette fetch without a sheet; Option-click opens it.
+- [self] The options are saved only when the fetch worked. Turning the toggle off and fetching forgets them.
+- [self] When the saved remote was renamed or deleted, Fetch asks again.
+- [self] The dot only counts the remotes that a click would fetch.
+UX:
+- Surface: a toggle in the Fetch sheet; the Fetch tab in Repository Settings
+- Words: "Save these options and skip this sheet", "Skip the Fetch sheet"
+Status: done
+
 ## M8 Daily-use gaps (0.4)
 
 Also in this milestone: the CRLF criterion of S-060, S-061 and S-062 (below, under SourceGit Parity Follow-ups).
 
-### S-072 Resolve conflicts in the app
-Commits made before the merge into `main` call this story S-071.
+### S-073 Resolve conflicts in the app
+Commits made before the merge into `main` call this story S-071 or S-072.
 As the user, I pick Mine, Theirs, both or single lines for each conflict in a file, see the result, and stage it, without an external merge tool.
 Ref: ViewModels/MergeConflictEditor.cs, Views/MergeConflictEditor.axaml(.cs), Models/Conflict.cs, ViewModels/Conflict.cs
 Swift: `Sources/GitCore/ConflictEditor.swift`, `Sources/CairnMac/ConflictEditorSheet.swift`, `Sources/CairnMac/ConflictDetailView.swift`, `Sources/CairnMac/LocalChangesView.swift`

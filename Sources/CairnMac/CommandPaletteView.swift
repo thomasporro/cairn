@@ -224,8 +224,8 @@ struct CommandPaletteView: View {
                                     icon: "tag") { model.activeSheet = .createTag(head) })
         }
         if !model.remotes.isEmpty {
-            list.append(PaletteItem(id: "act:fetch", section: "Actions", title: "Fetch…", subtitle: "fetch",
-                                    icon: "arrow.down.circle") { model.activeSheet = .fetch })
+            list.append(PaletteItem(id: "act:fetch", section: "Actions", title: model.savedFetch == nil ? "Fetch…" : "Fetch", subtitle: "fetch",
+                                    icon: "arrow.down.circle") { model.requestFetch() })
             if model.currentBranch != nil {
                 list.append(PaletteItem(id: "act:pull", section: "Actions", title: "Pull…", subtitle: "pull",
                                         icon: "arrow.down.to.line") { model.activeSheet = .pull })

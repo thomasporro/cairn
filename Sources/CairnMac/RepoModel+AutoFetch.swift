@@ -4,11 +4,27 @@ import GitCore
 /// The background check for new commits, background fetch (C# `Repository.AutoFetchOnUIThread`)
 /// and what the Fetch button shows about them.
 extension RepoModel {
+    /// nil when Fetch must open its sheet, also when the saved remote was renamed or deleted.
+    var savedFetch: FetchOptions? {
+        guard let saved = uiState.savedFetch else { return nil }
+        if let name = saved.remote, !remotes.contains(where: { $0.name == name }) { return nil }
+        return saved
+    }
+
+    func saveFetchOptions(_ options: FetchOptions?) {
+        guard uiState.savedFetch != options else { return }
+        uiState.savedFetch = options
+        persistUIState()
+        MenuCommandBridge.shared.refresh() // The menu says "Fetch" or "Fetch…".
+    }
+
     /// Drives the dot on the Fetch button. It goes away by itself once any fetch or pull moves the refs.
     var hasCommitsToFetch: Bool {
         guard AppSettings.shared.value.backgroundFetch == .check, !outdatedRefs.isEmpty else { return false }
         let heads = remoteBranchHeads
-        return outdatedRefs.contains { (heads[$0.key] ?? "") == $0.value }
+        // Only what a click on Fetch would bring in.
+        let prefix = "refs/remotes/" + (savedFetch?.remote.map { $0 + "/" } ?? "")
+        return outdatedRefs.contains { $0.key.hasPrefix(prefix) && (heads[$0.key] ?? "") == $0.value }
     }
 
     private var remoteBranchHeads: [String: String] {
@@ -28,12 +44,16 @@ extension RepoModel {
     }
 
     /// Fetches one by one, so each remote uses its own SSH key and one that is offline does not stop the rest.
-    static func fetchAll(_ remotes: [Remote], allowsPrompts: Bool, in url: URL) async throws {
+    static func fetchAll(
+        _ remotes: [Remote], prune: Bool = false, noTags: Bool = false, allowsPrompts: Bool, in url: URL
+    ) async throws {
         var failure: (any Error)?
         for remote in remotes {
             try Task.checkCancellation()
             do {
-                try await FetchCommand.fetch(remote: remote.name, allowsPrompts: allowsPrompts, in: url)
+                try await FetchCommand.fetch(
+                    remote: remote.name, prune: prune, noTags: noTags, allowsPrompts: allowsPrompts, in: url
+                )
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
