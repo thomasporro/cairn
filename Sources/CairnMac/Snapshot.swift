@@ -41,6 +41,8 @@ enum Snapshot {
         "history-search",
         "history-search-author",
         "history-search-path",
+        "commit-changes",
+        "commit-changes-binary",
         "commit-detail",
         "commit-detail-merge",
         "commit-detail-signed",
@@ -50,6 +52,9 @@ enum Snapshot {
         "commit-contained-none-popover",
         "commit-contained-loading-popover",
         "working-copy",
+        "working-copy-many",
+        "working-copy-several",
+        "working-copy-clean",
         "working-copy-amend",
         "working-copy-options",
         "working-copy-recent",
@@ -953,6 +958,33 @@ enum Snapshot {
                 model.selectUnstaged([modified.id])
             }
             model.commitMessage = "Add design tokens for M1 views"
+
+        case "commit-changes", "commit-changes-binary":
+            guard let url = try? await SnapshotChecks.prepareChangesRepo() else { return print("SEED changes repository failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .allBranches
+            model.diffSideBySide = false
+            await model.reload()
+            model.selectedCommit = model.commits.first?.id
+            model.commitDetailTab = .changes
+            await model.loadFiles()
+            model.selectedCommitFile = model.files.first { $0.path.hasSuffix(page.hasSuffix("binary") ? ".bin" : "ExportQueue.swift") }?.id
+
+        case "working-copy-many", "working-copy-several":
+            guard let url = try? await SnapshotChecks.prepareChangesRepo() else { return print("SEED changes repository failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .localChanges
+            model.diffSideBySide = false
+            await model.reload()
+            let count = page.hasSuffix("several") ? 3 : 1
+            model.selectUnstaged(Set(model.unstaged.filter { $0.path.hasSuffix(".swift") }.prefix(count).map(\.id)))
+
+        case "working-copy-clean":
+            guard let (probe, url) = try? await SnapshotChecks.probe("clean") else { return print("SEED clean repository failed") }
+            probe.closeRepository()
+            model.openRepository(url)
+            model.sidebarSelection = .localChanges
+            await model.reload()
 
         case "working-copy-amend":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
