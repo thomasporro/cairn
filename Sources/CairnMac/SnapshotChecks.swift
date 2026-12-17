@@ -1,0 +1,74 @@
+import AppKit
+import GitCore
+import SwiftUI
+
+/// Self-checks of milestone M9, run by `Snapshot` on throwaway repositories.
+@MainActor
+enum SnapshotChecks {
+    /// A repository of its own with one commit, and a model that shares nothing with the tabs.
+    static func probe(_ name: String) async throws -> (model: RepoModel, url: URL) {
+        let url = URL(fileURLWithPath: "/tmp/Cairn-seed-\(name)")
+        try? FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        _ = try await Git.run(["init", "--initial-branch=main"], in: url)
+        _ = try await Git.run(["config", "user.name", "Alex Rivera"], in: url)
+        _ = try await Git.run(["config", "user.email", "alex@cairn.dev"], in: url)
+        _ = try await Git.run(["config", "commit.gpgsign", "false"], in: url)
+        try write("one\n", to: "a.txt", in: url)
+        _ = try await Git.run(["add", "-A"], in: url)
+        _ = try await Git.run(["commit", "-m", "First"], in: url)
+        let stores = url.appendingPathComponent(".git/cairn-test")
+        try FileManager.default.createDirectory(at: stores, withIntermediateDirectories: true)
+        let model = RepoModel(
+            recentStore: RecentRepositoryStore(fileURL: stores.appendingPathComponent("recent.json")),
+            uiStateStore: RepoUIStateStore(fileURL: stores.appendingPathComponent("ui.json"))
+        )
+        model.openRepository(url)
+        await model.reload()
+        return (model, url)
+    }
+
+    static func write(_ text: String, to path: String, in repo: URL) throws {
+        try text.write(to: repo.appendingPathComponent(path), atomically: true, encoding: .utf8)
+    }
+
+    static func report(_ name: String, _ failure: String?) {
+        print("SELF \(name): \(failure.map { "FAIL \($0)" } ?? "PASS")")
+    }
+
+    /// Commit, Commit with Auto-Stage, and Commit and Push all sign off and skip a failing hook.
+    static func checkCommitOptions() async {
+        let name = "commit options apply to every way to commit"
+        do {
+            let (model, url) = try await probe("commit-options")
+            defer { model.closeRepository() }
+            let hook = url.appendingPathComponent(".git/hooks/pre-commit")
+            try FileManager.default.createDirectory(at: hook.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "#!/bin/sh\nexit 1\n".write(to: hook, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+
+            func attempt(_ message: String, _ commit: () async -> Void) async throws -> Bool {
+                try write("\(message)\n", to: "a.txt", in: url)
+                await model.loadLocalChanges()
+                await model.stageAll()
+                model.commitMessage = message
+                await commit()
+                let head = try await CommitCommand.loadFullMessage(in: url)
+                return head.hasPrefix(message) && head.contains("Signed-off-by: Alex Rivera <alex@cairn.dev>")
+            }
+            model.setCommitOption(\.signsOffCommits, true)
+            if try await attempt("Hooked", { await model.requestCommit() }) || model.localChangesError == nil {
+                return report(name, "the hook did not stop a normal commit")
+            }
+            model.setCommitOption(\.skipsCommitHooks, true)
+            let plain = try await attempt("Plain") { await model.requestCommit() }
+            let staged = try await attempt("Auto") { await model.commitFromShortcut(autoStage: true, push: false) }
+            let pushed = try await attempt("Push") { await model.commitFromShortcut(autoStage: false, push: true) }
+            let saved = RepoModel.loadUIState(from: model.uiStateStore, path: url.path)
+            let kept = saved.signsOffCommits && saved.skipsCommitHooks
+            report(name, plain && staged && pushed && kept ? nil : "\(plain) \(staged) \(pushed) \(kept) \(model.localChangesError ?? "")")
+        } catch {
+            report(name, "\(error)")
+        }
+    }
+}

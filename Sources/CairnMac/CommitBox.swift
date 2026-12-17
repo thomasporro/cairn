@@ -101,6 +101,19 @@ struct CommitBox: View {
                     .gridProbe("commitError", area: "commitBox")
             }
 
+            if let summary = CommitCommand.optionsSummary(
+                signOff: model.uiState.signsOffCommits,
+                noVerify: model.uiState.skipsCommitHooks,
+                resetAuthor: model.amendOptions.resetAuthor
+            ) {
+                Label(summary, systemImage: model.uiState.skipsCommitHooks ? "exclamationmark.triangle" : "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(model.uiState.skipsCommitHooks ? SemanticColor.warning : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help("Change this in Options")
+                    .gridProbe("commitOptions", area: "commitBox")
+            }
+
             HStack(spacing: Space.sm) {
                 Toggle("Amend", isOn: Binding(
                     get: { model.useAmend },
@@ -108,6 +121,23 @@ struct CommitBox: View {
                 ))
                 .toggleStyle(.checkbox)
                 .help("Replace the last commit. Staged shows everything it will contain.")
+
+                Menu("Options") {
+                    Toggle("Sign Off", isOn: Binding(
+                        get: { model.uiState.signsOffCommits },
+                        set: { model.setCommitOption(\.signsOffCommits, $0) }
+                    ))
+                    Toggle("Skip Hooks", isOn: Binding(
+                        get: { model.uiState.skipsCommitHooks },
+                        set: { model.setCommitOption(\.skipsCommitHooks, $0) }
+                    ))
+                    if model.useAmend {
+                        Toggle("Reset Author", isOn: $model.amendOptions.resetAuthor)
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Sign off commits, skip hooks, or take over authorship when amending")
 
                 if model.signingConfig.isEnabled {
                     HStack(spacing: Space.xs) {

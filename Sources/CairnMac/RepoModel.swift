@@ -226,7 +226,11 @@ final class RepoModel {
     var isUnstaging = false
     var isCommitting = false
     var commitMessage = ""
-    var useAmend = false
+    var amendOptions = AmendOptions()
+    var useAmend: Bool {
+        get { amendOptions.isOn }
+        set { amendOptions.isOn = newValue }
+    }
     /// The message Amend filled in, to tell it from one the user edited.
     @ObservationIgnored var amendedMessage = ""
     var commitValidationError: String?

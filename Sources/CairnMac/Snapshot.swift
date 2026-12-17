@@ -42,6 +42,7 @@ enum Snapshot {
         "commit-detail-signed",
         "working-copy",
         "working-copy-amend",
+        "working-copy-options",
         "working-copy-conflict",
         "working-copy-conflict-deleted",
         "conflict-editor-sheet",
@@ -148,6 +149,12 @@ enum Snapshot {
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "working-copy-amend" { await model.setAmend(false) }
+                    if page == "working-copy-options" {
+                        await model.setAmend(false)
+                        model.setCommitOption(\.signsOffCommits, false)
+                        model.setCommitOption(\.skipsCommitHooks, false)
+                        await SnapshotChecks.checkCommitOptions()
+                    }
                     if page == "history-focus" { await checkFiltersFollowCheckout(model: model) }
                     if page == "init-sheet" { await checkInit() }
                     if page == "submodules" { await checkOpenSubmodule(model: model) }
@@ -887,6 +894,15 @@ enum Snapshot {
             if let committed = model.staged.first(where: { $0.path == "CHANGELOG.md" }) {
                 model.selectStaged([committed.id])
             }
+
+        case "working-copy-options":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            await model.reload()
+            await model.setAmend(true)
+            model.amendOptions.resetAuthor = true
+            model.setCommitOption(\.signsOffCommits, true)
+            model.setCommitOption(\.skipsCommitHooks, true)
 
         case "working-copy-conflict", "working-copy-conflict-deleted":
             model.openRepository(SeedData.conflictRepoURL)

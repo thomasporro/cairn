@@ -243,6 +243,8 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     public var customActions: [CustomAction]
     /// Set when Fetch runs with these options instead of opening its sheet.
     public var savedFetch: FetchOptions?
+    public var signsOffCommits: Bool
+    public var skipsCommitHooks: Bool
 
     public init(
         expandedNodes: Set<String> = [],
@@ -251,7 +253,9 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         historyOptions: HistoryOptions = HistoryOptions(),
         commitTemplates: [CommitTemplate] = [],
         customActions: [CustomAction] = [],
-        savedFetch: FetchOptions? = nil
+        savedFetch: FetchOptions? = nil,
+        signsOffCommits: Bool = false,
+        skipsCommitHooks: Bool = false
     ) {
         self.expandedNodes = expandedNodes
         self.collapsedSections = collapsedSections
@@ -260,6 +264,8 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         self.commitTemplates = commitTemplates
         self.customActions = customActions
         self.savedFetch = savedFetch
+        self.signsOffCommits = signsOffCommits
+        self.skipsCommitHooks = skipsCommitHooks
     }
 
     /// Fields added later decode as empty so older files still load.
@@ -272,6 +278,8 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         commitTemplates = try c.decodeIfPresent([CommitTemplate].self, forKey: .commitTemplates) ?? []
         customActions = try c.decodeIfPresent([CustomAction].self, forKey: .customActions) ?? []
         savedFetch = try? c.decodeIfPresent(FetchOptions.self, forKey: .savedFetch)
+        signsOffCommits = try c.decodeIfPresent(Bool.self, forKey: .signsOffCommits) ?? false
+        skipsCommitHooks = try c.decodeIfPresent(Bool.self, forKey: .skipsCommitHooks) ?? false
     }
 }
 
