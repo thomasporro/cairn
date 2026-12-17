@@ -28,7 +28,7 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Providers configurable in Settings > Accounts.
+    /// Providers configurable in Settings > Git.
     public static let supportedProviders: [GitHostingProvider] = [
         .azureDevOps,
         .github,

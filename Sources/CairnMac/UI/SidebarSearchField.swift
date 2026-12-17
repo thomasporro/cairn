@@ -1,0 +1,58 @@
+import SwiftUI
+
+/// The search field on top of a sidebar. The system's own (`.searchable(placement: .sidebar)`) draws a
+/// stretched magnifying glass in the Settings window.
+struct SidebarSearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var focus: FocusState<Bool>.Binding
+    let shortcut: String
+    let help: String
+    let label: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isFocused = focus.wrappedValue
+        HStack(spacing: Space.sm) {
+            Image(systemName: "magnifyingglass")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(isFocused ? Palette.accentText : .secondary)
+                .animation(reduceMotion ? nil : SidebarMotion.hover, value: isFocused)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .focused(focus)
+                .help("\(help) (\(shortcut))")
+                .accessibilityLabel(label)
+                .onExitCommand {
+                    if !text.isEmpty { text = "" } else { focus.wrappedValue = false }
+                }
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity)
+                .help("Clear \(label.lowercased())")
+                .accessibilityLabel("Clear \(label.lowercased())")
+            } else if !isFocused {
+                Text(shortcut)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.tertiary)
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
+            }
+        }
+        .animation(reduceMotion ? nil : SidebarMotion.hover, value: text.isEmpty)
+        .animation(reduceMotion ? nil : SidebarMotion.hover, value: isFocused)
+        .padding(.horizontal, Space.md)
+        .frame(minHeight: 32)
+        .background(Surface.countFill, in: Capsule())
+        .overlay(Capsule().strokeBorder(isFocused ? Palette.accent.opacity(0.45) : Surface.hairline, lineWidth: 1))
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, Space.sm)
+    }
+}

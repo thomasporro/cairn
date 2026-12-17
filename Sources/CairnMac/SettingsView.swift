@@ -2,23 +2,43 @@ import AppKit
 import GitCore
 import SwiftUI
 
-/// The Settings window (Command-Comma), styled like macOS System Settings with a
-/// floating sidebar on the left and a grouped Form detail pane on the right.
+/// The Settings window (Command-Comma), styled like macOS System Settings: search and pages in a
+/// floating sidebar on the left, a grouped Form on the right.
 struct SettingsView: View {
     @Bindable var launcher: LauncherModel
+    @State private var recent: [(entry: RepositoryEntry, exists: Bool)] = []
+    @FocusState private var isSearchFocused: Bool
 
-    private var selection: Binding<SettingsTab?> {
+    private var search: SettingsSearch { launcher.settingsSearch }
+    private var open: [URL] { launcher.pages.compactMap(\.url) }
+
+    private var selection: Binding<SettingsRow?> {
         Binding(
-            get: { launcher.settingsTab },
-            set: { if let tab = $0 { launcher.showSettings(tab) } }
+            get: { search.isActive ? search.selected : .page(launcher.settingsTab) },
+            set: { if let row = $0 { launcher.selectSettingsRow(row) } }
         )
     }
 
     var body: some View {
+        let results = search.isActive ? results : []
         NavigationSplitView {
             List(selection: selection) {
-                Section { ForEach(SettingsTab.allCases.filter { $0 != .repositories }, content: row) }
-                Section { row(.repositories) }
+                if search.isActive {
+                    ForEach(results, id: \.self, content: resultRow)
+                } else {
+                    Section { ForEach(SettingsTab.allCases.filter { $0 != .repositories }, content: pageRow) }
+                    Section { pageRow(.repositories) }
+                }
+            }
+            .overlay {
+                if search.isActive, results.isEmpty { ContentUnavailableView.search(text: search.query) }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                SidebarSearchField(
+                    prompt: "Search", text: Bindable(search).query, focus: $isSearchFocused, shortcut: "⌘F",
+                    help: "Search settings and repositories", label: "Settings search"
+                )
+                .onSubmit { if let first = results.first { launcher.selectSettingsRow(first) } }
             }
             .navigationSplitViewColumnWidth(
                 min: Layout.settingsSidebarWidth,
@@ -27,37 +47,121 @@ struct SettingsView: View {
             )
             .toolbar(removing: .sidebarToggle)
         } detail: {
-            NavigationStack(path: $launcher.settingsPath) {
-                Group {
-                    switch launcher.settingsTab {
-                    case .general: Form { GeneralSettings() }
-                    case .appearance: Form { AppearanceSettings() }
-                    case .git: Form { GitSettings() }
-                    case .accounts: Form { AccountsSettings() }
-                    case .tools: Form { ToolsSettings() }
-                    case .repositories: RepositoriesSettings(launcher: launcher)
+            // Not a NavigationStack: in a split view SwiftUI empties it whenever the sidebar selection
+            // changes, so a second result in the same repository would land on the list.
+            detail
+                .id(launcher.settingsPath.last)
+                .toolbar {
+                    ToolbarItem(placement: .navigation) {
+                        if !launcher.settingsPath.isEmpty {
+                            Button("Back", systemImage: "chevron.backward") { launcher.settingsPath.removeLast() }
+                                .keyboardShortcut("[")
+                                .help("Go back (⌘[)")
+                        }
                     }
+                    // Keeps the toolbar as tall without Back, so the search field never moves.
+                    ToolbarItem { Color.clear.frame(width: 1, height: Space.xxl).accessibilityHidden(true) }
+                        .sharedBackgroundVisibility(.hidden)
                 }
-                .formStyle(.grouped)
-                .navigationTitle(launcher.settingsTab.title)
-                .navigationDestination(for: SettingsRoute.self) { SettingsRouteView(route: $0) }
-            }
         }
+        .environment(launcher)
+        .environment(search)
         .frame(width: Layout.settingsWindowWidth, height: Layout.settingsWindowHeight)
         .noInitialFocus()
         .background(UnifiedToolbar())
+        .background {
+            Button("Search Settings") { isSearchFocused = true }
+                .keyboardShortcut("f")
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .onChange(of: search.isActive) { if search.isActive { launcher.beginSettingsSearch() } }
+        .task(id: open.map(\.path) + [launcher.settingsTab.rawValue, "\(search.isActive)"]) {
+            recent = launcher.active.recentStore.load().map { ($0, $0.exists) }
+        }
     }
 
-    private func row(_ tab: SettingsTab) -> some View {
+    @ViewBuilder
+    private var detail: some View {
+        if let route = launcher.settingsPath.last {
+            SettingsRouteView(route: route)
+        } else {
+            Group {
+                switch launcher.settingsTab {
+                case .appearance: SettingsForm { AppearanceSettings() }
+                case .git: SettingsForm { GitSettings() }
+                case .tools: SettingsForm { ToolsSettings() }
+                case .repositories: RepositoriesSettings(open: open, recent: recent, launcher: launcher)
+                }
+            }
+            .navigationTitle(launcher.settingsTab.title)
+        }
+    }
+
+    /// Pages, then settings, then repositories: open ones first.
+    private var results: [SettingsRow] {
+        let query = search.query.trimmingCharacters(in: .whitespaces)
+        let openPaths = open.map(\.path)
+        let recentPaths = recent.filter(\.exists).map(\.entry.path).filter { !openPaths.contains($0) }
+        return SettingsTab.allCases.filter { PaletteFilter.matches(query, $0.title) }.map(SettingsRow.page)
+            + SettingsItem.allCases.filter { $0.matches(query) }.map(SettingsRow.setting)
+            + (openPaths + recentPaths).filter { PaletteFilter.matches(query, name(of: $0), $0) }.map(SettingsRow.repository)
+    }
+
+    private func name(of path: String) -> String {
+        recent.first { $0.entry.path == path }?.entry.name ?? (path as NSString).lastPathComponent
+    }
+
+    private func pageRow(_ tab: SettingsTab) -> some View {
         HStack(spacing: Space.sm) {
-            Image(systemName: tab.symbol)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: Layout.settingsIconBadgeSize, height: Layout.settingsIconBadgeSize)
-                .background(tab.badgeColor.gradient, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+            badge(tab)
             Text(tab.title)
         }
-        .tag(tab)
+        .tag(SettingsRow.page(tab))
+    }
+
+    @ViewBuilder
+    private func resultRow(_ row: SettingsRow) -> some View {
+        switch row {
+        case .page(let tab):
+            pageRow(tab)
+        case .setting(let item):
+            let page = item.page == .repositories ? search.repository?.name ?? item.page.title : item.page.title
+            resultRow(row, badge: item.page, title: item.title,
+                      detail: item.section == item.title ? page : "\(page) › \(item.section)")
+        case .repository(let path):
+            resultRow(row, badge: .repositories, title: name(of: path), detail: (path as NSString).abbreviatingWithTildeInPath)
+        }
+    }
+
+    private func resultRow(_ row: SettingsRow, badge tab: SettingsTab, title: String, detail: String) -> some View {
+        HStack(spacing: Space.sm) {
+            badge(tab)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).lineLimit(2)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(.rect)
+        .help("\(title)\n\(detail)")
+        .accessibilityElement(children: .combine)
+        // The list says nothing when you click the selected row: point at the setting again.
+        .simultaneousGesture(TapGesture().onEnded { if search.selected == row { launcher.selectSettingsRow(row) } })
+        .tag(row)
+    }
+
+    private func badge(_ tab: SettingsTab) -> some View {
+        Image(systemName: tab.symbol)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(width: Layout.settingsIconBadgeSize, height: Layout.settingsIconBadgeSize)
+            .background(tab.badgeColor.gradient, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
@@ -84,10 +188,8 @@ private struct UnifiedToolbar: NSViewRepresentable {
 
 /// The Settings tabs. Snapshot mode walks through every case.
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general
     case appearance
     case git
-    case accounts
     case tools
     case repositories
 
@@ -95,10 +197,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: "General"
         case .appearance: "Appearance"
         case .git: "Git"
-        case .accounts: "Accounts"
         case .tools: "Tools"
         case .repositories: "Repositories"
         }
@@ -106,10 +206,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .general: "gearshape.fill"
         case .appearance: "paintpalette.fill"
         case .git: "point.3.connected.trianglepath.dotted"
-        case .accounts: "person.crop.circle.fill"
         case .tools: "wrench.and.screwdriver.fill"
         case .repositories: "folder.fill"
         }
@@ -117,19 +215,16 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var badgeColor: Color {
         switch self {
-        case .general: .gray
         case .appearance: .indigo
         case .git: .orange
-        case .accounts: .blue
         case .tools: .teal
         case .repositories: .brown
         }
     }
 }
 
-/// Settings > General: sidebar behavior, command line tool (`cairn`), and deep-link info.
-struct GeneralSettings: View {
-    @Bindable private var settings = AppSettings.shared
+/// Settings > Tools: the command line tool (`cairn`) and deep-link info.
+private struct CommandLineToolSettings: View {
     @State private var bundledBinaryURL: URL?
     @State private var installStatus: CLIInstallStatus?
     @State private var customDirectory: URL?
@@ -147,35 +242,10 @@ struct GeneralSettings: View {
 
     var body: some View {
         Section {
-            Toggle(
-                "Keep checked-out branch visible when collapsing folders",
-                isOn: $settings.value.keepCurrentBranchVisibleInCollapsedFolders
-            )
-        } header: {
-            Text("Sidebar")
-        } footer: {
-            Text("When enabled, collapsing a branch folder hides sibling branches while keeping the checked-out branch visible.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-
-        Section {
-            Toggle(
-                "Use compact branch names in commit graph",
-                isOn: $settings.value.useCompactBranchNamesInGraph
-            )
-        } header: {
-            Text("Commit Graph")
-        } footer: {
-            Text("Combines a local branch and its matching remote branches on the same commit into a single badge.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-
-        Section {
             LabeledContent("Status") {
                 statusLabel
             }
+            .settingsItem(.commandLineTool)
 
             if let linkURL = installedLinkURL {
                 LabeledContent("Location") {
@@ -330,7 +400,7 @@ struct GeneralSettings: View {
     }
 }
 
-/// Settings > Git: global identity (`git config --global`) and the default clone folder.
+/// Settings > Git: global identity (`git config --global`) hosting accounts, fetch and the default clone folder.
 struct GitSettings: View {
     @Bindable private var settings = AppSettings.shared
     @State private var userName = ""
@@ -341,10 +411,12 @@ struct GitSettings: View {
 
     var body: some View {
         Section {
-            TextField("User Name", text: $userName, prompt: Text("Your Name"))
+            TextField(SettingsItem.userName.title, text: $userName, prompt: Text("Your Name"))
                 .onSubmit(save)
-            TextField("Email", text: $userEmail, prompt: Text("you@example.com"))
+                .settingsItem(.userName)
+            TextField(SettingsItem.email.title, text: $userEmail, prompt: Text("you@example.com"))
                 .onSubmit(save)
+                .settingsItem(.email)
             if let error {
                 Text(error).font(.caption).foregroundStyle(SemanticColor.error)
             }
@@ -355,16 +427,19 @@ struct GitSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        AccountsSettings()
         Section {
-            Picker("In the Background", selection: $settings.value.backgroundFetch) {
+            Picker(SettingsItem.backgroundFetch.title, selection: $settings.value.backgroundFetch) {
                 Text("Check for new commits").tag(AppPreferences.BackgroundFetch.check)
                 Text("Fetch new commits").tag(AppPreferences.BackgroundFetch.fetch)
                 Text("Do nothing").tag(AppPreferences.BackgroundFetch.off)
             }
-            Picker("Every", selection: $settings.value.backgroundFetchMinutes) {
+            .settingsItem(.backgroundFetch)
+            Picker(SettingsItem.fetchInterval.title, selection: $settings.value.backgroundFetchMinutes) {
                 ForEach(AppPreferences.backgroundFetchIntervals, id: \.self) { Text("\($0) minutes").tag($0) }
             }
             .disabled(settings.value.backgroundFetch == .off)
+            .settingsItem(.fetchInterval)
         } header: {
             Text("Fetch")
         } footer: {
@@ -373,7 +448,7 @@ struct GitSettings: View {
                 .foregroundStyle(.secondary)
         }
         Section("Clone") {
-            LabeledContent("Default Folder") {
+            LabeledContent(SettingsItem.cloneFolder.title) {
                 HStack(spacing: Space.sm) {
                     Text(settings.value.defaultCloneDir)
                         .lineLimit(1)
@@ -382,6 +457,7 @@ struct GitSettings: View {
                     Button("Choose…", action: chooseCloneDir)
                 }
             }
+            .settingsItem(.cloneFolder)
         }
         .task {
             userName = await GitConfig.get("user.name", globalFile: settings.globalGitConfig)
@@ -417,6 +493,7 @@ struct GitSettings: View {
     }
 }
 
+/// Settings > Tools: the merge tool, the apps for Open In, and the `cairn` command.
 struct ToolsSettings: View {
     @Bindable private var settings = AppSettings.shared
     private var mergeToolCommand: String { settings.value.mergeToolCommand }
@@ -441,7 +518,7 @@ struct ToolsSettings: View {
 
     var body: some View {
         Section {
-            Picker("Preset", selection: $settings.value.mergeToolCommand) {
+            Picker(SettingsItem.mergeTool.title, selection: $settings.value.mergeToolCommand) {
                 ForEach(Preset.allCases) { preset in
                     Text(preset.title).tag(preset.rawValue)
                 }
@@ -449,8 +526,10 @@ struct ToolsSettings: View {
                     Text("Custom").tag(mergeToolCommand)
                 }
             }
+            .settingsItem(.mergeTool)
 
-            TextField("Command", text: $settings.value.mergeToolCommand, prompt: Text("Leave empty to use git merge.guitool"))
+            TextField(SettingsItem.mergeCommand.title, text: $settings.value.mergeToolCommand, prompt: Text("Leave empty to use git merge.guitool"))
+                .settingsItem(.mergeCommand)
         } header: {
             Text("External Merge Tool")
         } footer: {
@@ -459,19 +538,21 @@ struct ToolsSettings: View {
                 .foregroundStyle(.secondary)
         }
         Section("Open In") {
-            appPicker("Terminal", selection: $settings.value.terminal, apps: AppPreferences.terminals)
-            appPicker("Editor", selection: $settings.value.editor, apps: AppPreferences.editors, none: "None")
+            appPicker(.terminal, selection: $settings.value.terminal, apps: AppPreferences.terminals)
+            appPicker(.editor, selection: $settings.value.editor, apps: AppPreferences.editors, none: "None")
         }
+        CommandLineToolSettings()
     }
 
     /// Lists only installed apps, plus the saved one so a missing app stays visible.
-    private func appPicker(_ title: String, selection: Binding<String>, apps: [String], none: String? = nil) -> some View {
+    private func appPicker(_ item: SettingsItem, selection: Binding<String>, apps: [String], none: String? = nil) -> some View {
         let installed = apps.filter(Self.isInstalled)
         let shown = installed.contains(selection.wrappedValue) || selection.wrappedValue.isEmpty ? installed : installed + [selection.wrappedValue]
-        return Picker(title, selection: selection) {
+        return Picker(item.title, selection: selection) {
             if let none { Text(none).tag("") }
             ForEach(shown, id: \.self) { Text($0).tag($0) }
         }
+        .settingsItem(item)
     }
 
     static func isInstalled(_ app: String) -> Bool {

@@ -91,6 +91,8 @@ enum Layout {
     static let settingsWindowHeight: CGFloat = 520
     static let settingsSidebarWidth: CGFloat = 200
     static let settingsIconBadgeSize: CGFloat = 20
+    /// Space the system puts around the content of a grouped Form row.
+    static let settingsRowInset: CGFloat = 10
     static let welcomeMaxWidth: CGFloat = 720
     static let previewSidebarWidth: CGFloat = 156
 

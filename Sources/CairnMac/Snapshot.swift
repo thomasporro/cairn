@@ -165,10 +165,11 @@ enum Snapshot {
             }
 
             if only == nil || only?.contains("settings") == true {
+                checkSettingsSearch(launcher: launcher)
                 await checkGitIdentity()
                 await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
                 await checkRepositorySettings(launcher: launcher, model: model)
-                let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+                let main = launcher.mainWindow
                 openSettings()
                 try? await Task.sleep(for: .seconds(0.9))
                 for mode in ["light", "dark"] {
@@ -179,6 +180,22 @@ enum Snapshot {
                         let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
                         await capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
                     }
+                    for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("zzz", nil)] {
+                        launcher.settingsSearch.query = query
+                        try? await Task.sleep(for: .seconds(0.3))
+                        if let row { launcher.selectSettingsRow(row) }
+                        try? await Task.sleep(for: .seconds(0.9))
+                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                        await capture(to: "\(dir)/settings-search-\(query)-\(mode).png", window: settings)
+                        if case .setting(let item) = row, item.page == .repositories, launcher.settingsPath.count != 1 {
+                            print("SELF settings search opens \(item): FAIL")
+                        }
+                    }
+                    launcher.selectSettingsRow(.setting(.httpProxy))
+                    launcher.settingsSearch.query = ""
+                    try? await Task.sleep(for: .seconds(0.5))
+                    print("SELF settings search keeps the repository page: \(launcher.settingsPath.count == 1 ? "PASS" : "FAIL")")
+                    launcher.settingsSearch.clear()
                     guard let seedRepoURL else { continue }
                     let repository = RepositorySettingsModel(url: seedRepoURL, launcher: launcher)
                     await repository.load()
@@ -249,6 +266,17 @@ enum Snapshot {
         let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         let ok = text.contains("name = Snapshot User") && text.contains("email = snapshot@example.com")
         print("SELF git identity writes global config: \(ok ? "PASS" : "FAIL")")
+    }
+
+    /// Search finds settings by label, page and keyword, and opens the page that holds them.
+    private static func checkSettingsSearch(launcher: LauncherModel) {
+        func found(_ query: String) -> [SettingsItem] { SettingsItem.allCases.filter { $0.matches(query) } }
+        let matchesOK = found("dark mode") == [.theme] && found("GIT email") == [.email]
+            && found("proxy") == [.httpProxy] && found("zzz").isEmpty
+        launcher.selectSettingsRow(.setting(.editorFont))
+        let pageOK = launcher.settingsTab == .appearance && launcher.settingsSearch.highlight?.item == .editorFont
+        launcher.settingsSearch.clear()
+        print("SELF settings search: \(matchesOK && pageOK ? "PASS" : "FAIL [matches=\(matchesOK) page=\(pageOK)]")")
     }
 
     /// Settings > Repositories edits a repository with and without a tab, and an open tab never undoes it.
