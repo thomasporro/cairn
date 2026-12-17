@@ -1024,11 +1024,20 @@ Status: todo
 ### S-061 Commit search `IsMerged` status & autocomplete suggestions
 As the user, I see whether searched commits are merged into the current branch and get live author and file-path autocomplete suggestions in the search bar.
 Ref: ViewModels/SearchCommitContext.cs, Commands/QueryAuthors.cs, Commands/IsAncestor.cs, Commands/QueryCurrentBranchCommitHashes.cs
-Swift: `Sources/GitCore/CommitSearch.swift`, `Sources/CairnMac/CommitSearchBar.swift`
+Swift: `Sources/GitCore/CommitSearch.swift`, `Sources/CairnMac/CommitSearchBar.swift`, `Sources/CairnMac/CommitSearchSuggestionList.swift`
 Acceptance:
 - [unit] Populate `isMerged` on commit search results (via `is-ancestor` for SHA, `true` for current-branch-only, and current-branch commit hash set for all-branches).
 - [unit] Provide author (`>= 2` chars) and revision file-path (`>= 3` chars) autocomplete suggestions.
-Status: todo
+- [self] Down and Return use a suggestion; the merged status follows `HEAD` after a checkout.
+UX:
+- Flow: ⌘F > Author or File Path -> type -> Down and Return, or a click, uses a suggestion and searches -> arrows step through matches; Escape closes the suggestions first, then clears, then closes the search bar
+- Surface: rows inside the search bar (completes the value being typed)
+- States: no suggestion, no list; the current match says "Merged into main" or "Not merged into main"
+- Words: "Merged into <branch>", "Not merged into <branch>"
+- Access: the status has an icon and words; the list is labelled "Suggestions"
+Screens: history-search, history-search-author, history-search-path
+Differences from SourceGit: the status is words for the current match, not a check mark per result, and is refreshed when `HEAD` moves. At most 100 suggestions, file name matches first. Using one turns regular expressions off instead of escaping the text.
+Status: done
 
 ### S-062 History filter single-mode enforcement, ref validation & Focus-on-Current-Branch
 As the user, my history filters stay consistent when refs change and I can toggle Focus-on-Current-Branch (`HEAD <upstream>`) mode.

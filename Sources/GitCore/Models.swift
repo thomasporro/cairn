@@ -9,7 +9,7 @@ public struct Commit: Identifiable, Hashable, Sendable {
     public let date: Date
     public let subject: String
     public let isCurrentHead: Bool
-    public let isMerged: Bool
+    public var isMerged: Bool
 
     public var id: String { sha }
     public var shortSHA: String { String(sha.prefix(10)) }

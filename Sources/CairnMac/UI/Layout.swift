@@ -122,4 +122,7 @@ enum Layout {
     // Askpass modal input
     static let askpassFieldWidth: CGFloat = 300
     static let askpassFieldHeight: CGFloat = 24
+
+    // Commit search suggestions
+    static let searchSuggestionRow: CGFloat = 24
 }
