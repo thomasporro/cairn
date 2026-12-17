@@ -2,7 +2,12 @@
 
 A native Git client for macOS, written in Swift and SwiftUI. It started as a port of [SourceGit](https://github.com/sourcegit-org/sourcegit), and runs the `git` you already have installed.
 
-> **Early version (0.1).** Local work is well tested. Remotes that need a login, hosting accounts, Git LFS servers and signed commits have had little real-world use, so try those on a repository you can afford to lose first.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/history-dark.png">
+  <img alt="Cairn's History page with the commit graph, branches and commit details" src="docs/images/history-light.png">
+</picture>
+
+> **Alpha (0.5).** Local work is well tested. Remotes that need a login, hosting accounts, Git LFS servers and signed commits have had little real-world use, so try those on a repository you can afford to lose first.
 
 ## Features
 
@@ -14,15 +19,19 @@ A native Git client for macOS, written in Swift and SwiftUI. It started as a por
 - **Also:** submodules, worktrees, Git LFS, Git Flow, patches, statistics, custom actions
 - **Around the app:** repository tabs, a command palette (⌘K), a log of every git command, and a `cairn` command for the terminal
 
-## Requirements
+## Install
 
-- macOS 26 or later
-- Xcode 26 or later, to build it
-- Git
+There is no public release yet. From the first one on:
+
+```sh
+brew install --cask thomasporro/tap/cairn
+```
+
+Cairn needs macOS 26 or later and Git. It then updates itself.
 
 ## Build
 
-There is no download yet. To build Cairn and install it in `~/Applications`:
+With Xcode 26 or later, this builds Cairn and installs it in `~/Applications`:
 
 ```sh
 ./build.sh --open
@@ -44,6 +53,8 @@ tools/e2e-test.sh     # drives the installed app in the background
 - [docs/PORTING.md](docs/PORTING.md): how it maps to SourceGit, and what is ported
 - [docs/STORIES.md](docs/STORIES.md): the backlog
 - [design/DESIGN-SYSTEM.md](design/DESIGN-SYSTEM.md): colors, spacing and motion
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the branches and the checks to run. Found a bug? Use Settings > Report a Bug.
 
 ## License
 
