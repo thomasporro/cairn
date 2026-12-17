@@ -18,7 +18,6 @@ public struct FetchOptions: Codable, Equatable, Sendable {
 public enum FetchCommand {
     public static func args(
         remote: String?,
-        allRemotes: Bool = false,
         prune: Bool = false,
         noTags: Bool = false,
         force: Bool = false
@@ -31,9 +30,7 @@ public enum FetchCommand {
         if force {
             result.append("--force")
         }
-        if allRemotes {
-            result.append("--all")
-        } else if let remote, !remote.isEmpty {
+        if let remote, !remote.isEmpty {
             result.append(remote)
         }
         return result
@@ -41,7 +38,6 @@ public enum FetchCommand {
 
     public static func fetch(
         remote: String?,
-        allRemotes: Bool = false,
         prune: Bool = false,
         noTags: Bool = false,
         force: Bool = false,
@@ -49,13 +45,39 @@ public enum FetchCommand {
         in repo: URL,
         onOutput: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws {
-        var env = allRemotes ? [:] : await RemoteCommand.sshEnvironment(for: remote, in: repo)
+        var env = await RemoteCommand.sshEnvironment(for: remote, in: repo)
         if !allowsPrompts { env.merge(Git.noPrompts) { $1 } }
         try await Git.runStreaming(
-            args(remote: remote, allRemotes: allRemotes, prune: prune, noTags: noTags, force: force),
+            args(remote: remote, prune: prune, noTags: noTags, force: force),
             in: repo,
             extraEnv: env,
             onOutput: onOutput
         )
+    }
+
+    /// Fetches one by one, so each remote uses its own SSH key and one that is offline does not stop the rest.
+    public static func fetchAll(
+        _ remotes: [Remote],
+        prune: Bool = false,
+        noTags: Bool = false,
+        allowsPrompts: Bool = true,
+        in repo: URL,
+        onOutput: @escaping @Sendable (String) -> Void = { _ in }
+    ) async throws {
+        var failure: (any Error)?
+        for remote in remotes {
+            try Task.checkCancellation()
+            do {
+                try await fetch(
+                    remote: remote.name, prune: prune, noTags: noTags, allowsPrompts: allowsPrompts,
+                    in: repo, onOutput: onOutput
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failure = error
+            }
+        }
+        if let failure { throw failure }
     }
 }
