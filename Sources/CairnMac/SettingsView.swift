@@ -325,6 +325,23 @@ struct GitSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        Section {
+            Picker("In the Background", selection: $settings.value.backgroundFetch) {
+                Text("Check for new commits").tag(AppPreferences.BackgroundFetch.check)
+                Text("Fetch new commits").tag(AppPreferences.BackgroundFetch.fetch)
+                Text("Do nothing").tag(AppPreferences.BackgroundFetch.off)
+            }
+            Picker("Every", selection: $settings.value.backgroundFetchMinutes) {
+                ForEach(AppPreferences.backgroundFetchIntervals, id: \.self) { Text("\($0) minutes").tag($0) }
+            }
+            .disabled(settings.value.backgroundFetch == .off)
+        } header: {
+            Text("Fetch")
+        } footer: {
+            Text("Checking downloads nothing: a dot on the Fetch button tells you there are new commits. Covers the repository you are looking at, and never asks for a password.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         Section("Clone") {
             LabeledContent("Default Folder") {
                 HStack(spacing: Space.sm) {

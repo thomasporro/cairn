@@ -137,7 +137,10 @@ final class RepoModel {
     /// Path selected in the commit "Files" tab; kept while moving between commits.
     var selectedRevisionFile: String?
 
-    var activeSheet: RepoSheet?
+    var activeSheet: RepoSheet? {
+        // Pull or Push must not race a background fetch for git's ref locks.
+        didSet { if activeSheet != nil { autoFetchTask?.cancel() } }
+    }
     var inProgressState: InProgressState?
     var isLFSEnabled = false
     var gitFlow: GitFlowConfig = .empty
@@ -202,6 +205,13 @@ final class RepoModel {
     var previousCommitFileToken = 0
 
     var isQuickFetching = false
+    var showsFetchCheckmark = false
+    @ObservationIgnored var fetchCheckmarkTask: Task<Void, Never>?
+    @ObservationIgnored var autoFetchTask: Task<Void, any Error>?
+    /// Also set by a background check. In the past, so a repository is checked soon after it opens.
+    @ObservationIgnored var lastFetchDate = Date.distantPast
+    /// Remote-tracking refs the last check found behind their remote, with the commit they were on ("" when missing).
+    var outdatedRefs: [String: String] = [:]
     var diffSideBySide = false
     var settingsTab: SettingsTab = .appearance
 
@@ -365,6 +375,8 @@ final class RepoModel {
         scrollToCommitToken = 0
         toasts = []
         url = normalized
+        lastFetchDate = .distantPast
+        outdatedRefs = [:]
         uiState = uiStateStore.load(for: normalized.path)
         expandedNodes = uiState.expandedNodes
         collapsedSections = uiState.collapsedSections
@@ -378,6 +390,7 @@ final class RepoModel {
 
     func closeRepository() {
         stopWatcher()
+        autoFetchTask?.cancel()
         inFlightLoad?.task.cancel()
         inFlightLoad = nil
         navigateCommitTask?.cancel()
@@ -627,9 +640,10 @@ final class RepoModel {
         defer { isQuickFetching = false }
         do {
             try await withWatcherSuspended {
-                try await FetchCommand.fetch(remote: defaultRemoteName, allRemotes: remotes.count > 1, in: url)
+                try await Self.fetchAll(remotes, allowsPrompts: true, in: url)
             }
             await reload()
+            fetchFinished()
         } catch {
             showFailure("Couldn’t Fetch", error)
         }
@@ -644,6 +658,7 @@ final class RepoModel {
                 try await FetchCommand.fetch(remote: remote.name, allRemotes: false, in: url)
             }
             await reload()
+            fetchFinished()
         } catch {
             showFailure("Couldn’t Fetch", error)
         }

@@ -31,13 +31,16 @@ public enum FetchCommand {
         prune: Bool = false,
         noTags: Bool = false,
         force: Bool = false,
+        allowsPrompts: Bool = true,
         in repo: URL,
         onOutput: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws {
+        var env = allRemotes ? [:] : await RemoteCommand.sshEnvironment(for: remote, in: repo)
+        if !allowsPrompts { env.merge(Git.noPrompts) { $1 } }
         try await Git.runStreaming(
             args(remote: remote, allRemotes: allRemotes, prune: prune, noTags: noTags, force: force),
             in: repo,
-            extraEnv: allRemotes ? [:] : await RemoteCommand.sshEnvironment(for: remote, in: repo),
+            extraEnv: env,
             onOutput: onOutput
         )
     }

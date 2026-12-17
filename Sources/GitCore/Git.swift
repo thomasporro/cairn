@@ -110,6 +110,10 @@ public enum Git {
         return (missing + current).joined(separator: ":")
     }
 
+    /// For work the user did not start: a missing password fails instead of opening a dialog.
+    /// Empty, not unset, because git would fall back to `core.askPass`.
+    static let noPrompts = ["GIT_ASKPASS": "", "SSH_ASKPASS": "", "SSH_ASKPASS_REQUIRE": "never", "GCM_INTERACTIVE": "never"]
+
     /// Builds standard environment variables for git invocations.
     public static func environment(
         base: [String: String] = ProcessInfo.processInfo.environment,

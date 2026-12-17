@@ -970,6 +970,25 @@ UX:
 - Access: Return does nothing in the alert, so commits are never lost by accident; Escape cancels
 Status: done
 
+### S-071 Commit counts, fetch state and new-commits dot in the toolbar
+As the user, I see how many commits wait to be pulled or pushed, and when the remote has something new to fetch, without opening a sheet.
+Ref: ViewModels/Repository.cs (`AutoFetchOnUIThread`), ViewModels/Preferences.cs (`EnableAutoFetch`, `AutoFetchInterval`)
+Swift: `Sources/CairnMac/ContentView.swift`, `Sources/CairnMac/RepoModel+AutoFetch.swift`, `Sources/GitCore/RemoteHeads.swift`, `Sources/GitCore/FetchCommand.swift`
+Depends: S-007, S-042
+Screens: history, settings-git
+Acceptance:
+- [snap] Pull and Push show the count beside the icon; at zero only the icon.
+- [self] Fetch shows a spinner while it runs and a checkmark for two seconds after it worked.
+- [unit] The check (`git ls-remote`) sees new commits without downloading them or moving a ref, and follows the remote's refspecs.
+- [self] The repository on screen is checked soon after it opens and then every 10 minutes. New commits on any branch put a dot on Fetch; any fetch or pull of them clears it.
+- [self] With the dot, a click fetches right away. Without it, a click opens the Fetch sheet; ⌘↓ always does.
+- [self] Settings > Git: check (default), fetch in the background, or do nothing, and the interval.
+- [unit] Background work never opens a password dialog.
+UX:
+- States: a background check or fetch that fails shows nothing; the Command Log has the reason. Opening a sheet stops it
+- Access: VoiceOver reads "Push, 4 commits" and "Fetch, new commits available"
+Status: done
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.
