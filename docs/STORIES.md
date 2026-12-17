@@ -1164,13 +1164,20 @@ Status: done
 As the user, I pick one of my last commit messages instead of typing it again.
 Ref: Models/RepositoryUIStates.cs (`AddRecentCommitMessage`), ViewModels/WorkingCopy.cs, Views/CommitMessageToolBox.axaml.cs
 Swift: `Sources/CairnMac/CommitBox.swift`
-Screens: working-copy
+Screens: working-copy-recent
 Acceptance:
 - [unit] The last 10 messages are kept per repository, newest first; a repeated message moves to the top.
 - [unit] A message is kept even when the commit fails, so a hook failure does not lose it.
 - [self] Picking a message fills the box. If the box holds other text, that text can be brought back with ⌘Z.
 - [self] Clear History asks first.
-Status: todo
+UX:
+- Flow: Recent in the commit box header -> pick a message -> it replaces the text and the editor has focus; ⌘Z brings the old text back
+- Surface: menu beside Templates (fills one value on screen); "Clear Recent Messages…" opens a confirmation (cannot be undone)
+- States: no messages yet, the menu is dimmed and its tooltip says why; long messages are cut to one line with the full text in a tooltip
+- Words: "Recent", "Clear Recent Messages…", "Clear Recent Messages?" with "Clear" and "Cancel"
+- Access: labelled "Recent commit messages"; keyboard through the menu
+Differences from SourceGit: using a message can be undone, and the menu is called Recent because History means the commit list here.
+Status: done
 
 ### S-081 See which branches and tags contain a commit
 As the user, I check whether a commit reached a branch or a release.

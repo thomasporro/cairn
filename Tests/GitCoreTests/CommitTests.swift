@@ -103,3 +103,19 @@ import Testing
     try await CommitCommand.commit(message: "Through", noVerify: true, in: dir)
     #expect(try await CommitCommand.loadFullMessage(in: dir) == "Through")
 }
+
+@Test func recentCommitMessagesKeepTheLastTenNewestFirst() throws {
+    var state = RepoUIState()
+    for i in 1...12 { state.addRecentCommitMessage("Message \(i)\r\n\r\nBody\r\n") }
+    #expect(state.recentCommitMessages.count == 10)
+    #expect(state.recentCommitMessages.first == "Message 12\n\nBody")
+    #expect(state.recentCommitMessages.last == "Message 3\n\nBody")
+    state.addRecentCommitMessage(" Message 5\n\nBody\n")
+    #expect(state.recentCommitMessages.prefix(2) == ["Message 5\n\nBody", "Message 12\n\nBody"])
+    #expect(state.recentCommitMessages.count == 10)
+    state.addRecentCommitMessage(" \n")
+    #expect(state.recentCommitMessages.count == 10)
+    let decoded = try JSONDecoder().decode(RepoUIState.self, from: JSONEncoder().encode(state))
+    #expect(decoded.recentCommitMessages == state.recentCommitMessages)
+    #expect(try JSONDecoder().decode(RepoUIState.self, from: Data("{}".utf8)).recentCommitMessages.isEmpty)
+}

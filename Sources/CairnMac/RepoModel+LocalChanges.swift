@@ -244,6 +244,9 @@ extension RepoModel {
         }
         isCommitting = true
         defer { isCommitting = false }
+        // Before git runs, so a failing hook does not lose the message.
+        uiState.addRecentCommitMessage(commitMessage)
+        persistUIState()
 
         do {
             try await withWatcherSuspended {
@@ -267,6 +270,11 @@ extension RepoModel {
         } catch {
             localChangesError = "\(error)"
         }
+    }
+
+    func clearRecentCommitMessages() {
+        uiState.clearRecentCommitMessages()
+        persistUIState()
     }
 
     func setCommitOption(_ option: WritableKeyPath<RepoUIState, Bool>, _ isOn: Bool) {
