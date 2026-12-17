@@ -51,7 +51,7 @@ struct WorkspaceSheet: View {
                             launcher.switchWorkspace(to: selected.id)
                             dismiss()
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.secondaryGlass)
                     }
                     Spacer()
                     Button("Done") {

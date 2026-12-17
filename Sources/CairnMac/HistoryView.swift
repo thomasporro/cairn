@@ -321,15 +321,15 @@ struct HistoryView: View {
                 .controlSize(.small)
                 .help("Mark current commit as good")
             Button("Bad") { Task { await model.bisectBad() } }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .controlSize(.small)
                 .help("Mark current commit as bad")
             Button("Skip") { Task { await model.bisectSkip() } }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .controlSize(.small)
                 .help("Skip current commit")
             Button("Reset", role: .destructive) { Task { await model.bisectReset() } }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .controlSize(.small)
                 .help("Stop bisect and return to original branch")
         }

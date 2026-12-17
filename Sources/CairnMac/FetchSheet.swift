@@ -74,7 +74,7 @@ struct FetchSheet: View {
             Button("Cancel", role: .cancel) {
                 cancel()
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.secondaryGlass)
             .keyboardShortcut(.cancelAction)
 
             Button("Fetch") {

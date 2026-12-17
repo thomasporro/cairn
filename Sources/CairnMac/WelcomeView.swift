@@ -62,9 +62,9 @@ struct WelcomeView: View {
                         Button("Open Repository…", action: onPickRepository)
                             .buttonStyle(.glassProminent)
                         Button("Clone Repository…", action: onClone)
-                            .buttonStyle(.glass)
+                            .buttonStyle(.secondaryGlass)
                         Button("Scan Folder…", action: scanFolder)
-                            .buttonStyle(.glass)
+                            .buttonStyle(.secondaryGlass)
                     }
                 }
             } else {
@@ -92,7 +92,7 @@ struct WelcomeView: View {
                         .fixedSize()
                         .help("Add a group or find repositories in a folder")
                         Button("Clone Repository…", action: onClone)
-                            .buttonStyle(.glass)
+                            .buttonStyle(.secondaryGlass)
                         Button("Open Repository…", action: onPickRepository)
                             .buttonStyle(.glassProminent)
                     }
@@ -273,7 +273,7 @@ struct WelcomeView: View {
         } footer: {
             Spacer()
             Button("Cancel", role: .cancel) { self.prompt = nil }
-                .buttonStyle(.glass)
+                .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
             Button("Save") { commit(prompt) }
                 .buttonStyle(.glassProminent)

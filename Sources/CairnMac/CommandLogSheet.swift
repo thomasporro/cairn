@@ -53,7 +53,7 @@ struct CommandLogSheet: View {
                 HStack(spacing: Space.md) {
                     Toggle("Failed only", isOn: $failedOnly).toggleStyle(.checkbox)
                     Button("Clear") { feed.clear() }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.secondaryGlass)
                         .buttonBorderShape(.capsule)
                         .controlSize(.small)
                 }

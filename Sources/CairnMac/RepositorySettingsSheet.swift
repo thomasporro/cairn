@@ -59,7 +59,7 @@ struct RepositorySettingsSheet: View {
                 HStack(spacing: Space.sm) {
                     Spacer()
                     Button("Cancel", role: .cancel, action: onDismiss)
-                        .buttonStyle(.glass)
+                        .buttonStyle(.secondaryGlass)
                         .keyboardShortcut(.cancelAction)
                     Button("Save") { Task { await save() } }
                         .buttonStyle(.glassProminent)
