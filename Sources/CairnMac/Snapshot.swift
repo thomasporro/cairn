@@ -36,6 +36,8 @@ enum Snapshot {
         "history-filtered",
         "history-focus",
         "history-search",
+        "history-search-author",
+        "history-search-path",
         "commit-detail",
         "commit-detail-merge",
         "commit-detail-signed",
@@ -137,6 +139,7 @@ enum Snapshot {
                     let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
+                    if page == "history-search-path", let main { await checkSearchSuggestions(model: model, window: main) }
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "working-copy-amend" { await model.setAmend(false) }
@@ -240,6 +243,40 @@ enum Snapshot {
         model.clearHistoryFilters()
         await model.reload()
         print("SELF included filters follow a checkout: \(leftFocus && follows && removed ? "PASS" : "FAIL")")
+    }
+
+    /// Down and Return use a suggestion; a checkout updates which results are merged.
+    private static func checkSearchSuggestions(model: RepoModel, window: NSWindow) async {
+        func press(_ characters: String, code: UInt16) async {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: characters,
+                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+                ) { window.sendEvent(event) }
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        guard let url = model.url else { return }
+        let typed = model.searchQuery
+        await press(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125)
+        await press("\r", code: 36)
+        let picked = model.searchQuery
+        print("SELF Down and Return use a suggestion: \(picked != typed && picked.contains(typed) ? "PASS" : "FAIL") [\(picked)]")
+
+        guard let main = model.currentBranch,
+              let older = model.branches.first(where: { $0.isLocal && $0.head != main.head }) else { return }
+        model.searchMode = .sha
+        model.searchQuery = main.head
+        await model.runCommitSearch()
+        let before = model.searchResults.first?.isMerged
+        _ = try? await Git.run(["symbolic-ref", "HEAD", older.ref], in: url)
+        await model.reload()
+        try? await Task.sleep(for: .milliseconds(500))
+        let after = model.searchResults.first?.isMerged
+        _ = try? await Git.run(["symbolic-ref", "HEAD", main.ref], in: url)
+        await model.reload()
+        print("SELF merged status follows HEAD: \(before == true && after == false ? "PASS" : "FAIL")")
     }
 
     /// Opening an initialized submodule opens it as a repository tab.
@@ -649,6 +686,15 @@ enum Snapshot {
                 model.selectedCommit = first.id
                 await model.loadFiles()
             }
+
+        case "history-search-author", "history-search-path":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
+            await model.reload()
+            model.isSearchingCommits = true
+            model.searchMode = page == "history-search-author" ? .author : .path
+            model.searchQuery = page == "history-search-author" ? "ale" : "swift"
 
         case "commit-detail":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

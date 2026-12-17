@@ -495,9 +495,14 @@ final class RepoModel {
             // Reloads overlap; one that started earlier must not replace newer state.
             guard !Task.isCancelled, historyKey == key, ticket > appliedReload else { return }
             appliedReload = ticket
+            let headBefore = headSHA
             apply(snapshot, amended: amended, requestedLimit: limit, ticket: ticket)
             loadedHistoryKey = key
             await CommitSearch.clearCache()
+            // Which results are merged depends on HEAD.
+            if headSHA != headBefore, isSearchingCommits, hasRunCommitSearch {
+                Task { await runCommitSearch(selectFirstMatch: false) }
+            }
             error = nil
         } catch is CancellationError {
             return

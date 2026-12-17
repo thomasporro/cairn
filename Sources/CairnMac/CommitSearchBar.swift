@@ -6,6 +6,10 @@ import SwiftUI
 struct CommitSearchBar: View {
     @Bindable var model: RepoModel
     @FocusState private var fieldFocused: Bool
+    @State private var suggestions: [CommitSearchSuggestion] = []
+    @State private var highlighted: CommitSearchSuggestion.ID?
+    /// The query whose suggestions were used or closed; typing brings them back.
+    @State private var settledQuery: String?
 
     private var supportsTextOptions: Bool {
         model.searchMode == .message || model.searchMode == .author || model.searchMode == .content
@@ -77,7 +81,10 @@ struct CommitSearchBar: View {
             .padding(.horizontal, Space.md)
             .padding(.vertical, Space.sm)
 
-            if let error = model.searchError {
+            if !suggestions.isEmpty {
+                Divider()
+                CommitSearchSuggestionList(suggestions: suggestions, highlighted: highlighted, onPick: pick)
+            } else if let error = model.searchError {
                 Divider()
                 HStack(spacing: Space.xs) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -107,6 +114,9 @@ struct CommitSearchBar: View {
                 }
                 .padding(.horizontal, Space.sm)
                 .padding(.vertical, Space.xs)
+            } else if let match = currentMatch {
+                Divider()
+                mergedStatus(of: match)
             }
         }
         .frame(width: 496)
@@ -135,8 +145,11 @@ struct CommitSearchBar: View {
             guard !Task.isCancelled else { return }
             await model.runCommitSearch()
         }
+        .task(id: "\(model.searchMode.rawValue)|\(model.searchQuery)") { await loadSuggestions() }
         .onExitCommand {
-            if !model.searchQuery.isEmpty {
+            if !suggestions.isEmpty {
+                settle(on: model.searchQuery)
+            } else if !model.searchQuery.isEmpty {
                 model.searchQuery = ""
                 model.searchResults = []
                 model.searchMatchIndex = nil
@@ -147,6 +160,63 @@ struct CommitSearchBar: View {
                 model.closeCommitSearch()
             }
         }
+    }
+
+    private var currentMatch: Commit? {
+        guard model.hasRunCommitSearch, model.searchError == nil else { return nil }
+        let index = model.searchMatchIndex ?? 0
+        return model.searchResults.indices.contains(index) ? model.searchResults[index] : nil
+    }
+
+    private func mergedStatus(of commit: Commit) -> some View {
+        let branch = model.currentBranch?.name ?? "HEAD"
+        return Label(
+            commit.isMerged ? "Merged into \(branch)" : "Not merged into \(branch)",
+            systemImage: commit.isMerged ? "checkmark.circle.fill" : "circle.dashed"
+        )
+        .font(.caption)
+        .foregroundStyle(commit.isMerged ? SemanticColor.added : .secondary)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, Space.xs)
+        .help(commit.isMerged ? "The current branch contains this match" : "The current branch does not contain this match")
+    }
+
+    private func loadSuggestions() async {
+        highlighted = nil
+        guard let url = model.url, model.searchQuery != settledQuery else {
+            suggestions = []
+            return
+        }
+        settledQuery = nil
+        let found = await CommitSearch.suggestions(for: model.searchQuery, mode: model.searchMode, in: url)
+        guard !Task.isCancelled else { return }
+        suggestions = found
+    }
+
+    private func settle(on query: String) {
+        settledQuery = query
+        suggestions = []
+        highlighted = nil
+    }
+
+    private func pick(_ suggestion: CommitSearchSuggestion) {
+        settle(on: suggestion.query)
+        // A name or path is plain text, not a pattern.
+        model.searchUseRegex = false
+        model.searchQuery = suggestion.query
+        fieldFocused = true
+        Task { await model.runCommitSearch() }
+    }
+
+    /// False when there are no suggestions, so the arrow keys step through the matches.
+    private func moveHighlight(by delta: Int) -> Bool {
+        guard !suggestions.isEmpty else { return false }
+        let current = suggestions.firstIndex { $0.id == highlighted } ?? -1
+        let next = min(current + delta, suggestions.count - 1)
+        highlighted = next < 0 ? nil : suggestions[next].id
+        return true
     }
 
     private var modeMenu: some View {
@@ -183,7 +253,9 @@ struct CommitSearchBar: View {
                 .focused($fieldFocused)
                 .accessibilityLabel("Search commits")
                 .onSubmit {
-                    if model.currentSearchKey != model.lastExecutedSearchKey || !model.hasRunCommitSearch {
+                    if let suggestion = suggestions.first(where: { $0.id == highlighted }) {
+                        pick(suggestion)
+                    } else if model.currentSearchKey != model.lastExecutedSearchKey || !model.hasRunCommitSearch {
                         Task { await model.runCommitSearch() }
                     } else {
                         let reverse = NSEvent.modifierFlags.contains(.shift)
@@ -191,11 +263,11 @@ struct CommitSearchBar: View {
                     }
                 }
                 .onKeyPress(.downArrow) {
-                    model.stepCommitSearch(delta: 1)
+                    if !moveHighlight(by: 1) { model.stepCommitSearch(delta: 1) }
                     return .handled
                 }
                 .onKeyPress(.upArrow) {
-                    model.stepCommitSearch(delta: -1)
+                    if !moveHighlight(by: -1) { model.stepCommitSearch(delta: -1) }
                     return .handled
                 }
 
@@ -302,6 +374,7 @@ struct CommitSearchBar: View {
                 Menu("Recent Searches") {
                     ForEach(model.recentCommitSearches, id: \.self) { query in
                         Button(query) {
+                            settle(on: query)
                             model.searchQuery = query
                             Task { await model.runCommitSearch() }
                         }

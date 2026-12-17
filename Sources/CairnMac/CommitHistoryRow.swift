@@ -14,6 +14,9 @@ struct CommitSearchHighlight {
         let terms: [String]
         if mode == .message && !useRegex {
             terms = query.split(whereSeparator: \.isWhitespace).map(String.init).filter { !$0.isEmpty }
+        } else if mode == .author, !useRegex, let email = query.range(of: " <") {
+            // A picked author is "Name <email>"; the row shows the name only.
+            terms = [String(query[..<email.lowerBound])]
         } else {
             terms = [query]
         }
