@@ -26,8 +26,9 @@ struct SettingsView: View {
                 if search.isActive {
                     ForEach(results, id: \.self, content: resultRow)
                 } else {
-                    Section { ForEach(SettingsTab.allCases.filter { $0 != .repositories }, content: pageRow) }
+                    Section { ForEach([SettingsTab.appearance, .git, .tools], content: pageRow) }
                     Section { pageRow(.repositories) }
+                    Section { ForEach([SettingsTab.about, .reportBug], content: pageRow) }
                 }
             }
             .overlay {
@@ -92,6 +93,8 @@ struct SettingsView: View {
                 case .git: SettingsForm { GitSettings() }
                 case .tools: SettingsForm { ToolsSettings() }
                 case .repositories: RepositoriesSettings(open: open, recent: recent, launcher: launcher)
+                case .about: SettingsForm { AboutSettings() }
+                case .reportBug: SettingsForm { BugReportSettings() }
                 }
             }
             .navigationTitle(launcher.settingsTab.title)
@@ -192,6 +195,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case git
     case tools
     case repositories
+    case about
+    case reportBug
 
     var id: String { rawValue }
 
@@ -201,6 +206,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .git: "Git"
         case .tools: "Tools"
         case .repositories: "Repositories"
+        case .about: "About"
+        case .reportBug: "Report a Bug"
         }
     }
 
@@ -210,6 +217,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .git: "point.3.connected.trianglepath.dotted"
         case .tools: "wrench.and.screwdriver.fill"
         case .repositories: "folder.fill"
+        case .about: "info.circle.fill"
+        case .reportBug: "ladybug.fill"
         }
     }
 
@@ -219,6 +228,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .git: .orange
         case .tools: .teal
         case .repositories: .brown
+        case .about: .gray
+        case .reportBug: .red
         }
     }
 }

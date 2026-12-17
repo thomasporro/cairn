@@ -1216,6 +1216,49 @@ UX:
 Screens: history-many-refs, history-all-refs-popover
 Status: done
 
+### S-083 About page
+As the user, I can see which version I have and where Cairn lives.
+Swift: `Sources/CairnMac/AboutSettings.swift`, `Sources/GitCore/AppInfo.swift`
+Acceptance:
+- [snap] Settings > About shows the version, build, "Alpha", updates, and links to GitHub, release notes, license and SourceGit.
+UX:
+- Flow: Command-Comma > About, or search "version"
+- Surface: Settings page (a place people come back to)
+- Words: "Version 0.5.0 (build)", "Release Notes"
+- Access: the version can be selected and copied
+Screens: settings-about
+Status: done
+
+### S-084 Report a bug
+As the user, I can report a bug without looking up versions.
+Swift: `Sources/CairnMac/AboutSettings.swift`, `Sources/GitCore/AppInfo.swift`, `.github/ISSUE_TEMPLATE/bug_report.yml`
+Acceptance:
+- [unit] The link fills in every field of the issue form, whatever characters the text has.
+- [snap] The page shows what is included: versions of Cairn, macOS and git, nothing about repositories.
+UX:
+- Flow: Help > Report a Bug…, or Settings > Report a Bug -> title, what happened -> "Continue on GitHub" -> send it there
+- Surface: Settings page
+- States: no title disables the button; "The description is too long for a link. Shorten it, or add the rest on GitHub."
+- Words: "Report a Bug", "What happened?", "Included in the Report", "Continue on GitHub"
+- Access: the error has an icon and words
+Why not sent from inside the app: that needs a GitHub token in every copy of Cairn, which anyone could take out and use.
+Screens: settings-reportBug
+Status: done
+
+### S-085 Updates and Homebrew
+As the user, I can install Cairn with Homebrew and get new versions from inside the app.
+Swift: `Sources/CairnMac/AppUpdater.swift`, `tools/release.sh`, `packaging/cairn.rb.in`, `docs/RELEASING.md`
+Acceptance:
+- Cairn > Check for Updates… and Settings > About check, download and install, with Sparkle.
+- A changed or unsigned update is refused.
+- A copy built from source never updates itself and says so.
+- `tools/release.sh` makes the zip, the signed feed and the cask; `--publish` refuses while the repository is private.
+UX:
+- Flow: Sparkle asks once whether to check by itself -> a new version shows its release notes -> install and relaunch
+- Surface: Sparkle's own windows; switches in Settings > About
+- States: "Not checked yet", "Last checked …", "This copy was built from source, so it does not update itself."
+Status: done, waits for the first public release
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.
@@ -1320,6 +1363,5 @@ Status: done
 
 ## Dropped
 
-- Self update (SelfUpdate): ship updates through releases or Sparkle later; not part of the port.
 - Custom window caption buttons (CaptionButtons): macOS has its own title bar.
 - Windows and Linux native code (Native/Windows.cs, Native/Linux.cs): macOS only.
