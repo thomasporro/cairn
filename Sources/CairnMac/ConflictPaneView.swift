@@ -264,10 +264,12 @@ struct ConflictPaneView: View {
             case .result:
                 if resolution != nil {
                     Button("Clear") { resolve(conflict, nil) }
+                        .tint(.primary)
                         .help("Clear the choice for this conflict")
                 }
                 if let resolution, pickedCount(.mine, conflict) > 0, pickedCount(.theirs, conflict) > 0 {
                     Button("Swap Order") { resolve(conflict, resolution.swapped) }
+                        .tint(.primary)
                         .help("Put the lines of the other side first")
                 }
                 Menu("Use Both") {
@@ -275,6 +277,7 @@ struct ConflictPaneView: View {
                     Button("Theirs First") { resolve(conflict, .bothTheirsFirst) }
                 }
                 .fixedSize()
+                .tint(.primary)
                 .help("Keep the lines from both sides, one after the other")
             }
         }
@@ -296,7 +299,8 @@ struct ConflictPaneView: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityAddTraits(.isSelected)
         } else {
-            Button(title, action: action)
+            // A workspace color or accent would tint the label and wash out the button.
+            Button(title, action: action).tint(.primary)
         }
     }
 
