@@ -80,3 +80,9 @@ Symptom: with no newline at the end of either version, restoring only the old la
 Cause: the patch marked a line in the middle of the file as having no newline. C# does the same.
 Fix: `PatchGenerator.body` gives such a line its newline back.
 Rule: Test line patches on files without a newline at the end.
+
+## 2026-12-17 Everything waits forever with many git commands at once
+Symptom: `swift test` hung with no CPU use; all 64 GCD workers sat in `Git.runCapture`.
+Cause: each run held a GCD worker while it waited for a second one to read stderr. With 64 runs at once none was left.
+Fix: `Git.readOnOwnThread` reads the pipes on a thread outside GCD.
+Rule: Never block a GCD worker on work that needs another GCD worker.

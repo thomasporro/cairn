@@ -22,7 +22,7 @@ enum Layout {
     static let blameLineNumberWidth: CGFloat = 48
     static let blameRowHeight: CGFloat = 20
 
-    // Conflict editor sheet (S-071)
+    // Conflict editor sheet (S-072)
     static let conflictSheetWidth: CGFloat = 1080
     static let conflictSheetMinHeight: CGFloat = 640
     static let conflictSheetMaxHeight: CGFloat = 960

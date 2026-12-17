@@ -110,6 +110,10 @@ public enum Git {
         return (missing + current).joined(separator: ":")
     }
 
+    /// For work the user did not start: a missing password fails instead of opening a dialog.
+    /// Empty, not unset, because git would fall back to `core.askPass`.
+    static let noPrompts = ["GIT_ASKPASS": "", "SSH_ASKPASS": "", "SSH_ASKPASS_REQUIRE": "never", "GCM_INTERACTIVE": "never"]
+
     /// Builds standard environment variables for git invocations.
     public static func environment(
         base: [String: String] = ProcessInfo.processInfo.environment,
@@ -171,7 +175,7 @@ public enum Git {
                     let errBox = DataBox()
                     let group = DispatchGroup()
                     group.enter()
-                    DispatchQueue.global().async {
+                    readOnOwnThread {
                         errBox.data = err.fileHandleForReading.readDataToEndOfFile()
                         group.leave()
                     }
@@ -198,6 +202,13 @@ public enum Git {
         } onCancel: {
             procBox.cancel()
         }
+    }
+
+    /// Not on a GCD worker: each run already holds one while it waits for this, and GCD stops at 64, so enough runs at once would wait forever.
+    private static func readOnOwnThread(_ work: @escaping @Sendable () -> Void) {
+        let thread = Thread(block: work)
+        thread.qualityOfService = .userInitiated
+        thread.start()
     }
 
     /// Runs `git <args>` streaming stdout & stderr progress lines and supporting Task cancellation.
@@ -234,7 +245,7 @@ public enum Git {
 
                     func streamHandle(_ handle: FileHandle, isError: Bool) {
                         group.enter()
-                        DispatchQueue.global(qos: .userInitiated).async {
+                        readOnOwnThread {
                             var buffer = Data()
                             while true {
                                 let chunk = handle.availableData
