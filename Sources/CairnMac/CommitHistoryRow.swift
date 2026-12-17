@@ -52,6 +52,9 @@ struct CommitHistoryRow: View {
     let classifier: CommitRefResolver
     let useCompactBranchNames: Bool
     let isSelected: Bool
+    /// The row above or below is selected too, so they share one rectangle.
+    let joinsAbove: Bool
+    let joinsBelow: Bool
     let isSearchActive: Bool
     let isSearchMatch: Bool
     let searchHighlight: CommitSearchHighlight?
@@ -206,6 +209,10 @@ struct CommitHistoryRow: View {
                         RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
                             .strokeBorder(Surface.selectionBorder, lineWidth: 1)
                     }
+                    // Pushes the rounded, stroked edge out of the row, where it is clipped.
+                    .padding(.top, joinsAbove ? -Radius.badge : 0)
+                    .padding(.bottom, joinsBelow ? -Radius.badge : 0)
+                    .clipped()
                     .padding(.horizontal, Space.xs)
             } else if isSearchMatch {
                 RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)

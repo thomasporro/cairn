@@ -91,6 +91,9 @@ struct HistoryView: View {
                             // A search can find commits that aren't loaded; those have no place in the graph.
                             let loadedIndex = model.commitIndexByID[commit.id]
                             let index = loadedIndex ?? 0
+                            let isSelected = model.commitSelection.contains(commit.id)
+                            let place = batch == nil || !isSelected ? nil
+                                : model.isHistoryLimitedToMatches ? rows.firstIndex { $0.id == commit.id } : loadedIndex
                             CommitHistoryRow(
                                 commit: commit,
                                 index: index,
@@ -98,7 +101,9 @@ struct HistoryView: View {
                                 isGraphHighlightingActive: model.isGraphHighlightingActive,
                                 classifier: classifier,
                                 useCompactBranchNames: settings.value.useCompactBranchNamesInGraph,
-                                isSelected: model.commitSelection.contains(commit.id),
+                                isSelected: isSelected,
+                                joinsAbove: place.map { $0 > 0 && model.commitSelection.contains(rows[$0 - 1].id) } ?? false,
+                                joinsBelow: place.map { $0 + 1 < rows.count && model.commitSelection.contains(rows[$0 + 1].id) } ?? false,
                                 isSearchActive: searchActive,
                                 isSearchMatch: searchActive && matchIDs.contains(commit.id),
                                 searchHighlight: highlight,
@@ -132,7 +137,7 @@ struct HistoryView: View {
                                     model.searchMatchIndex = idx
                                 }
                             })
-                            .accessibilityAddTraits(model.commitSelection.contains(commit.id) ? .isSelected : [])
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                             .accessibilityAction { model.click(commit, .only) }
                             .accessibilityAction(named: "Add to or Remove from Selection") { model.click(commit, .toggle) }
                                     .contextMenu {
