@@ -328,6 +328,9 @@ private struct AppMenuCommands: Commands {
             }
             .disabled(!canActOnRepo)
 
+            HistoryOptionsMenu(repo: launcher.activeRepoForMenuCommand)
+                .disabled(!canActOnRepo)
+
             Divider()
         }
         CommandMenu("Repository") {

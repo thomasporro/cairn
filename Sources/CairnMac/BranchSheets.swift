@@ -89,6 +89,7 @@ struct RenameBranchSheet: View {
                 try await model.withWatcherSuspended {
                     try await BranchCommand.rename(from: branch.name, to: target, in: url)
                 }
+                model.renameHistoryFilter(branch: branch, to: target)
                 await model.reload()
                 isRunning = false
                 onDismiss()
@@ -268,6 +269,7 @@ struct DeleteBranchesSheet: View {
                         in: url
                     )
                 }
+                model.removeHistoryFilters(forDeleted: list, upstreamsToo: removeUpstream)
                 await model.reload()
                 isRunning = false
                 onDismiss()

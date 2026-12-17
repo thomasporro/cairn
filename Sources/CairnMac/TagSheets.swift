@@ -291,6 +291,7 @@ struct DeleteTagSheet: View {
                 try await model.withWatcherSuspended {
                     try await TagCommand.delete(name: tag.name, fromRemotes: remotes, in: url)
                 }
+                model.removeHistoryFilter(pattern: tag.name, type: .tag)
                 await model.reload()
                 isRunning = false
                 onDismiss()

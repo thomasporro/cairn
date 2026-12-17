@@ -238,6 +238,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     public var expandedNodes: Set<String>
     public var collapsedSections: Set<String>
     public var historyFilters: [HistoryFilter]
+    public var historyOptions: HistoryOptions
     public var commitTemplates: [CommitTemplate]
     public var customActions: [CustomAction]
 
@@ -245,12 +246,14 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         expandedNodes: Set<String> = [],
         collapsedSections: Set<String> = ["tags"],
         historyFilters: [HistoryFilter] = [],
+        historyOptions: HistoryOptions = HistoryOptions(),
         commitTemplates: [CommitTemplate] = [],
         customActions: [CustomAction] = []
     ) {
         self.expandedNodes = expandedNodes
         self.collapsedSections = collapsedSections
         self.historyFilters = historyFilters
+        self.historyOptions = historyOptions
         self.commitTemplates = commitTemplates
         self.customActions = customActions
     }
@@ -261,6 +264,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         expandedNodes = try c.decodeIfPresent(Set<String>.self, forKey: .expandedNodes) ?? []
         collapsedSections = try c.decodeIfPresent(Set<String>.self, forKey: .collapsedSections) ?? ["tags"]
         historyFilters = try c.decodeIfPresent([HistoryFilter].self, forKey: .historyFilters) ?? []
+        historyOptions = try c.decodeIfPresent(HistoryOptions.self, forKey: .historyOptions) ?? HistoryOptions()
         commitTemplates = try c.decodeIfPresent([CommitTemplate].self, forKey: .commitTemplates) ?? []
         customActions = try c.decodeIfPresent([CustomAction].self, forKey: .customActions) ?? []
     }
