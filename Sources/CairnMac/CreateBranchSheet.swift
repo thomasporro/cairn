@@ -66,13 +66,7 @@ struct CreateBranchSheet: View {
 
     private var validationError: String? {
         guard !trimmedName.isEmpty else { return nil }
-        if !RefName.isValidBranchName(trimmedName) {
-            return "Invalid branch name format."
-        }
-        if !allowOverwrite && isNameTaken {
-            return "A local branch named \"\(trimmedName)\" already exists."
-        }
-        return nil
+        return RefName.problem(withNewBranch: trimmedName, existing: allowOverwrite ? [] : model.branches)
     }
 
     private var canSubmit: Bool {

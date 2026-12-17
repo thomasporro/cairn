@@ -1103,7 +1103,7 @@ Status: done
 ### S-077 New branch from a stash
 As the user, I turn a stash into a branch when it no longer applies to where I am.
 Ref: ViewModels/CheckoutBranchFromStash.cs, Commands/Stash.cs
-Swift: `Sources/GitCore/StashCommand.swift` (`createBranch` exists, nothing calls it), `Sources/CairnMac/StashesView.swift`, `Sources/CairnMac/SidebarView.swift`
+Swift: `Sources/GitCore/StashCommand.swift`, `Sources/CairnMac/BranchFromStashSheet.swift`, `Sources/CairnMac/StashesView.swift`
 Depends: S-023
 Screens: stashes, stash-branch-sheet
 Acceptance:
@@ -1111,7 +1111,14 @@ Acceptance:
 - [unit] Invalid names and names of existing branches are refused before git runs.
 - [self] If git refuses, for example because local changes are in the way, the stash is still there and the error is shown.
 - [snap] `stash-branch-sheet` in light and dark.
-Status: todo
+UX:
+- Flow: Stashes > context menu > Create Branch… -> type a name -> Return creates and closes; Escape cancels
+- Surface: sheet (one short task that must finish or cancel)
+- States: a bad or taken name is named in the sheet and Create stays off; git's error stays in the sheet, with the stash kept
+- Words: "Create Branch…", "Create Branch from Stash", "The stash is removed once its changes are on the new branch."
+- Access: keyboard only once the sheet is open; the same words are read by VoiceOver
+Differences from SourceGit: its sheet closes when git refuses; this one stays open with the error.
+Status: done
 
 ### S-078 More or fewer context lines in a diff
 As the user, I show more lines around a change, or the whole file, without leaving the diff.

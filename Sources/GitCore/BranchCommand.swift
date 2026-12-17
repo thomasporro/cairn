@@ -8,6 +8,15 @@ public enum RefName {
         return isValidRefName(name)
     }
 
+    /// Why a new local branch cannot have this name; nil when it can.
+    public static func problem(withNewBranch name: String, existing: [Branch]) -> String? {
+        if !isValidBranchName(name) { return "Invalid branch name format." }
+        if existing.contains(where: { $0.isLocal && $0.name == name }) {
+            return "A local branch named \"\(name)\" already exists."
+        }
+        return nil
+    }
+
     public static func isValidTagName(_ name: String) -> Bool {
         isValidRefName(name)
     }

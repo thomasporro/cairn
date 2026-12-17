@@ -147,6 +147,9 @@ struct StashesView: View {
                         Button("Pop") {
                             Task { await model.popStash(stash) }
                         }
+                        Button("Create Branch…") {
+                            model.activeSheet = .branchFromStash(stash)
+                        }
                         Divider()
                         Button("Copy Message") {
                             model.copyToPasteboard(stash.subject.isEmpty ? stash.name : stash.subject)

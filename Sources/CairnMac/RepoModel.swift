@@ -923,6 +923,15 @@ final class RepoModel {
         }
     }
 
+    /// Checks out a new branch where the stash was made and moves its changes there. Throws with the stash kept.
+    func createBranch(named name: String, from stash: Stash) async throws {
+        guard let url else { return }
+        try await withSubmodulesFollowing {
+            try await StashCommand.createBranch(from: stash.name, branch: name, in: url)
+        }
+        await reload()
+    }
+
     func loadFilesIfNeeded() async {
         let key = selectedCommitKey
         if loadedCommitKey == key { return }

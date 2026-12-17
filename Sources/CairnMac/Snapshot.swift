@@ -50,6 +50,7 @@ enum Snapshot {
         "conflict-editor-lines-sheet",
         "conflict-editor-changed-sheet",
         "stashes",
+        "stash-branch-sheet",
         "diff-side-by-side",
         "discard-sheet",
         "checkout-sheet",
@@ -155,6 +156,7 @@ enum Snapshot {
                         model.setCommitOption(\.skipsCommitHooks, false)
                         await SnapshotChecks.checkCommitOptions()
                     }
+                    if page == "stash-branch-sheet" { await SnapshotChecks.checkBranchFromStash() }
                     if page == "history-focus" { await checkFiltersFollowCheckout(model: model) }
                     if page == "init-sheet" { await checkInit() }
                     if page == "submodules" { await checkOpenSubmodule(model: model) }
@@ -947,6 +949,12 @@ enum Snapshot {
             model.selectedStash = model.stashes.first?.id
             await model.loadStashChanges()
             model.selectedStashChange = model.stashChanges.first?.id
+
+        case "stash-branch-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .stashes
+            await model.reload()
+            if let stash = model.stashes.first { model.activeSheet = .branchFromStash(stash) }
 
         case "diff-side-by-side":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

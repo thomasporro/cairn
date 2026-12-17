@@ -140,3 +140,43 @@ import Testing
     try await StashCommand.push(message: "", includeUntracked: false, onlyStaged: false, afterMode: .keepAll, in: repo)
     #expect(try String(contentsOf: file, encoding: .utf8) == "old")
 }
+
+@Test func branchFromStashMovesTheChangesAndRemovesTheStash() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-stash-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init", "-b", "main"], in: repo)
+    _ = try await Git.run(["config", "user.name", "Test User"], in: repo)
+    _ = try await Git.run(["config", "user.email", "test@example.com"], in: repo)
+    let file = repo.appendingPathComponent("a.txt")
+    func commit(_ text: String) async throws {
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        _ = try await Git.run(["add", "-A"], in: repo)
+        _ = try await Git.run(["commit", "-m", text], in: repo)
+    }
+    try await commit("base")
+    try "stashed".write(to: file, atomically: true, encoding: .utf8)
+    try await StashCommand.push(message: "older", includeUntracked: true, onlyStaged: false, afterMode: .discard, in: repo)
+    try await commit("moved on")
+    try "newer".write(to: file, atomically: true, encoding: .utf8)
+    try await StashCommand.push(message: "newer", includeUntracked: true, onlyStaged: false, afterMode: .discard, in: repo)
+
+    try await StashCommand.createBranch(from: "stash@{1}", branch: "rescue", in: repo)
+    #expect(try await Git.run(["branch", "--show-current"], in: repo) == "rescue\n")
+    #expect(try await Git.run(["log", "-1", "--format=%s"], in: repo) == "base\n")
+    #expect(try String(contentsOf: file, encoding: .utf8) == "stashed")
+    #expect(try await StashList.load(in: repo).map(\.subject).allSatisfy { $0.hasSuffix("newer") })
+}
+
+@Test func newBranchNamesAreCheckedBeforeGitRuns() {
+    let branches = [
+        Branch(ref: "refs/heads/main", name: "main", isRemote: false),
+        Branch(ref: "refs/remotes/origin/dev", name: "origin/dev", isRemote: true),
+    ]
+    #expect(RefName.problem(withNewBranch: "main", existing: branches)?.contains("already exists") == true)
+    #expect(RefName.problem(withNewBranch: "dev", existing: branches) == nil)
+    #expect(RefName.problem(withNewBranch: "feature/ok", existing: branches) == nil)
+    for bad in ["two words", "-x", "a..b", "HEAD", "a.lock"] {
+        #expect(RefName.problem(withNewBranch: bad, existing: branches) != nil)
+    }
+}
