@@ -60,5 +60,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - Bug-fix pass against v2026.25 (2026-12-16): byte-exact hunks and line parsing (`GitCore/Lines.swift`), literal pathspecs, conflict-aware staging, rebase messages that survive a stop, worktree git dirs. See `docs/FIXLOG.md` and `docs/architecture-review-2026-12-16.md`.
 - M7 (S-065–S-070): Amend lists the whole commit in Staged (`GitCore/AmendedChanges.swift`; `LocalChange.amendParent` is what the staged side is compared with), commit signing on or off per repository, an SSH key per remote, `--force-if-includes` when git can judge it (`PushCommand.canForceIfIncludes`), and overwriting a local branch from the checkout sheet with a warning for lost commits.
 - S-071: Pull and Push counts, fetch state and a new-commits dot in the toolbar (`GitCore/RemoteHeads.swift`, `RepoModel+AutoFetch.swift`, `ContentView.swift`). Unlike C#, the default is to only check with `git ls-remote`; fetching in the background is a setting. Neither asks for a password, and both leave out remotes with SourceGit’s `remote.<name>.disableautofetch`.
+- S-072: The Fetch sheet can be skipped with options saved per repository (`FetchOptions`, `RepoUIState.savedFetch`). Not in C#.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M7 + SourceGit Parity Follow-ups S-059–S-063). Terms: `docs/GLOSSARY.md`.

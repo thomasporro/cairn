@@ -332,7 +332,7 @@ private struct AppMenuCommands: Commands {
             Divider()
         }
         CommandMenu("Repository") {
-            Button("Fetch…") { launcher.activeRepoForMenuCommand?.requestFetch() }
+            Button(launcher.activeRepoForMenuCommand?.savedFetch == nil ? "Fetch…" : "Fetch") { launcher.activeRepoForMenuCommand?.requestFetch() }
                 .keyboardShortcut(.downArrow, modifiers: [.command])
                 .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
             Button("Pull…") { launcher.activeRepoForMenuCommand?.requestPull() }

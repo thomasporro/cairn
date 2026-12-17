@@ -9,6 +9,7 @@ struct FetchSheet: View {
     @State private var fetchAllRemotes = false
     @State private var prune = false
     @State private var noTags = false
+    @State private var skipsSheet = false
     @State private var isRunning = false
     @State private var lastOutput = ""
     @State private var errorMessage: String?
@@ -61,6 +62,15 @@ struct FetchSheet: View {
                 )
             }
 
+            SheetSection("Next Time") {
+                SheetToggleRow(
+                    "Save these options and skip this sheet",
+                    subtitle: "Only for this repository. Change it in Repository Settings, or Option-click Fetch.",
+                    isOn: $skipsSheet,
+                    disabled: isRunning
+                )
+            }
+
             if isRunning {
                 SheetProgressStrip(text: lastOutput.isEmpty ? "Fetching…" : lastOutput)
             }
@@ -86,7 +96,13 @@ struct FetchSheet: View {
         }
         .onAppear {
             if selectedRemote.isEmpty {
-                selectedRemote = model.defaultRemoteName
+                selectedRemote = model.savedFetch?.remote ?? model.defaultRemoteName
+                if let saved = model.savedFetch {
+                    fetchAllRemotes = saved.remote == nil
+                    prune = saved.prune
+                    noTags = saved.noTags
+                    skipsSheet = true
+                }
             }
         }
         .onDisappear {
@@ -104,6 +120,7 @@ struct FetchSheet: View {
         let all = fetchAllRemotes
         let shouldPrune = prune
         let skipTags = noTags
+        let saved = skipsSheet ? FetchOptions(remote: remote, prune: prune, noTags: noTags) : nil
 
         runningTask = Task {
             do {
@@ -122,6 +139,7 @@ struct FetchSheet: View {
                 }
                 await model.reload()
                 model.fetchFinished()
+                model.saveFetchOptions(saved)
                 isRunning = false
                 runningTask = nil
                 onDismiss()
