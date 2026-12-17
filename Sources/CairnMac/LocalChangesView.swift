@@ -33,42 +33,21 @@ struct LocalChangesView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let inProgress = model.inProgressState {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.warning)
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text("\(inProgress.operation.title) in progress")
-                            .font(.caption.weight(.semibold))
-                        if model.hasConflicts {
-                            Text("Resolve conflicts before continuing.")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                // Buttons move under the text in a narrow column, instead of squeezing it to a word per line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.sm) {
+                        inProgressText(inProgress)
+                        Spacer(minLength: Space.sm)
+                        inProgressButtons(inProgress)
                     }
-                    Spacer()
-                    Button("Continue") {
-                        Task { await model.continueInProgress() }
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        inProgressText(inProgress)
+                        inProgressButtons(inProgress)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.small)
-                    .disabled(model.hasConflicts)
-                    .help(model.hasConflicts ? "Resolve all conflicts before continuing" : "Continue \(inProgress.operation.title.lowercased())")
-
-                    if inProgress.operation.canSkip {
-                        Button("Skip") {
-                            Task { await model.skipInProgress() }
-                        }
-                        .buttonStyle(.secondaryGlass)
-                        .controlSize(.small)
-                    }
-
-                    Button("Abort", role: .destructive) {
-                        Task { await model.abortInProgress() }
-                    }
-                    .buttonStyle(.secondaryGlass)
-                    .controlSize(.small)
                 }
-                .padding(Space.sm)
+                .padding(.horizontal, Space.md)
+                .padding(.vertical, Space.sm)
                 .background(Surface.warningFill)
                 .overlay(alignment: .bottom) { Divider() }
             } else if model.hasConflicts {
@@ -102,19 +81,18 @@ struct LocalChangesView: View {
             }
 
             if model.unstaged.isEmpty && model.staged.isEmpty {
-                VStack {
-                    Text("No Local Changes")
-                        .foregroundStyle(.secondary)
-                }
+                ContentUnavailableView(
+                    "No Local Changes",
+                    systemImage: "checkmark.circle",
+                    description: Text("Files you change in this repository appear here.")
+                )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 localChangesFilterBar
-                Divider()
                 VSplitView {
                     sectionList(
-                        title: isFiltering
-                            ? "Unstaged (\(filteredUnstaged.count)/\(model.unstaged.count))"
-                            : "Unstaged (\(model.unstaged.count))",
+                        title: "Unstaged",
+                        total: model.unstaged.count,
                         changes: filteredUnstaged,
                         isStaged: false,
                         selection: Binding(
@@ -127,9 +105,8 @@ struct LocalChangesView: View {
                     .frame(minHeight: Layout.sectionListMinHeight)
 
                     sectionList(
-                        title: isFiltering
-                            ? "Staged (\(filteredStaged.count)/\(model.staged.count))"
-                            : "Staged (\(model.staged.count))",
+                        title: "Staged",
+                        total: model.staged.count,
                         changes: filteredStaged,
                         isStaged: true,
                         selection: Binding(
@@ -176,44 +153,73 @@ struct LocalChangesView: View {
         }
     }
 
-    private var localChangesFilterBar: some View {
-        HStack(spacing: Space.xs) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextField("Filter files…", text: $model.localChangesFilter)
-                .textFieldStyle(.plain)
-                .font(.callout)
-                .focused($focusedList, equals: .filter)
-                .accessibilityLabel("Filter local changes")
-                .onExitCommand {
-                    if !model.localChangesFilter.isEmpty {
-                        model.localChangesFilter = ""
-                    } else {
-                        focusedList = nil
-                    }
-                }
-            if !model.localChangesFilter.isEmpty {
-                Button {
-                    model.localChangesFilter = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
+    private func inProgressText(_ inProgress: InProgressState) -> some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(SemanticColor.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(inProgress.operation.title) in progress")
+                    .font(.callout.weight(.semibold))
+                if model.hasConflicts {
+                    Text("Resolve conflicts before continuing.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .help("Clear file filter")
-                .accessibilityLabel("Clear file filter")
             }
         }
-        .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.xs)
-        .background(.bar)
+    }
+
+    private func inProgressButtons(_ inProgress: InProgressState) -> some View {
+        HStack(spacing: Space.sm) {
+            Button("Continue") {
+                Task { await model.continueInProgress() }
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(model.hasConflicts)
+            .help(model.hasConflicts ? "Resolve all conflicts before continuing" : "Continue \(inProgress.operation.title.lowercased())")
+
+            if inProgress.operation.canSkip {
+                Button("Skip") {
+                    Task { await model.skipInProgress() }
+                }
+                .buttonStyle(.secondaryGlass)
+            }
+
+            Button("Abort", role: .destructive) {
+                Task { await model.abortInProgress() }
+            }
+            .buttonStyle(.secondaryGlass)
+        }
+        .controlSize(.small)
+        .fixedSize()
+    }
+
+    /// The filter and the view mode act on both lists, so they sit above both.
+    private var localChangesFilterBar: some View {
+        HStack(spacing: Space.sm) {
+            PaneFieldWell {
+                TextField("Filter files…", text: $model.localChangesFilter)
+                    .focused($focusedList, equals: .filter)
+                    .accessibilityLabel("Filter local changes")
+                    .onExitCommand {
+                        if !model.localChangesFilter.isEmpty {
+                            model.localChangesFilter = ""
+                        } else {
+                            focusedList = nil
+                        }
+                    }
+                ClearFilterButton(text: $model.localChangesFilter)
+            }
+            FileChangeViewModeToggle(mode: $changesViewMode)
+        }
+        .paneHeader()
+        .gridArea("localFilter", inset: Space.md)
     }
 
     @ViewBuilder
     private func sectionList(
         title: String,
+        total: Int,
         changes: [LocalChange],
         isStaged: Bool,
         selection: Binding<Set<String>>,
@@ -224,126 +230,92 @@ struct LocalChangesView: View {
             HStack(spacing: Space.sm) {
                 Text(title)
                     .font(.headline)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text(isFiltering ? "\(changes.count) of \(total)" : "\(total)")
+                    .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .accessibilityLabel(isFiltering ? "\(changes.count) of \(total) files" : "\(total) files")
 
                 if (isStaged && model.isUnstaging) || (!isStaged && model.isStaging) {
                     ProgressView()
                         .controlSize(.small)
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
 
-                if !isStaged {
-                    FileChangeViewModeToggle(mode: $changesViewMode)
+                Group {
+                    if isStaged {
+                        Button("Unstage") { Task { await model.unstageSelected() } }
+                            .disabled(model.selectedStaged.isEmpty || model.isUnstaging)
+                            .help("Unstage the selected files")
+                        Button("Unstage All") { Task { await model.unstageAll() } }
+                            .disabled(model.staged.isEmpty || model.isUnstaging)
+                            .keyboardShortcut("u", modifiers: [.command, .shift])
+                            .help("Unstage all changes (⌘⇧U)")
+                    } else {
+                        Button("Stage") { Task { await model.stageSelected() } }
+                            .disabled(model.selectedUnstaged.isEmpty || model.isStaging)
+                            .help("Stage the selected files")
+                        Button("Stage All") { Task { await model.stageAll() } }
+                            .disabled(model.unstaged.isEmpty || model.isStaging)
+                            .keyboardShortcut("s", modifiers: [.command, .option])
+                            .help("Stage all changes (⌘⌥S)")
+                    }
                 }
-
-                if isStaged {
-                    Button {
-                        Task { await model.unstageSelected() }
-                    } label: {
-                        Image(systemName: "arrow.up")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(model.selectedStaged.isEmpty || model.isUnstaging)
-                    .help("Unstage selected files")
-                    .accessibilityLabel("Unstage")
-
-                    Button {
-                        Task { await model.unstageAll() }
-                    } label: {
-                        Image(systemName: "arrow.up.to.line")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(model.staged.isEmpty || model.isUnstaging)
-                    .keyboardShortcut("u", modifiers: [.command, .shift])
-                    .help("Unstage all changes (⌘⇧U)")
-                    .accessibilityLabel("Unstage All")
-                } else {
-                    Button {
-                        Task { await model.stageSelected() }
-                    } label: {
-                        Image(systemName: "arrow.down")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(model.selectedUnstaged.isEmpty || model.isStaging)
-                    .help("Stage selected files")
-                    .accessibilityLabel("Stage")
-
-                    Button {
-                        Task { await model.stageAll() }
-                    } label: {
-                        Image(systemName: "arrow.down.to.line")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(model.unstaged.isEmpty || model.isStaging)
-                    .keyboardShortcut("s", modifiers: [.command, .option])
-                    .help("Stage all changes (⌘⌥S)")
-                    .accessibilityLabel("Stage All")
-                }
+                .controlSize(.small)
+                .fixedSize()
             }
-            .padding(.horizontal, Space.md)
-            .padding(.vertical, Space.sm)
-            .background(.bar)
-
-            Divider()
+            .paneHeader()
+            .gridArea(isStaged ? "stagedHeader" : "unstagedHeader", inset: Space.md)
 
             List(selection: selection) {
                 if changesViewMode == .tree {
-                    let collapsed = isStaged ? collapsedStagedFolders : collapsedUnstagedFolders
+                    let collapsed: Set<String> = isFiltering ? [] : isStaged ? collapsedStagedFolders : collapsedUnstagedFolders
                     let tree = FileChangeTree.build(from: changes, id: \.id, path: \.path)
                     let rows = FileChangeTree.flatten(tree, collapsedFolders: collapsed)
+                    let hasFolders = rows.contains { if case .folder = $0.node.kind { true } else { false } }
                     ForEach(rows) { row in
                         switch row.node.kind {
                         case .folder(let fileCount):
-                            let isExpanded = !collapsed.contains(row.node.path)
-                            HStack(spacing: Space.xs) {
-                                Button {
-                                    toggleFolder(row.node.path, isStaged: isStaged)
-                                } label: {
-                                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: Space.md, height: Space.md)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(isExpanded ? "Collapse \(row.node.name)" : "Expand \(row.node.name)")
-
-                                Image(systemName: isExpanded ? "folder.fill" : "folder")
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: Space.lg)
-
-                                Text(row.node.name)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                    .help(row.node.path)
-
-                                Spacer()
-
-                                Text("\(fileCount)")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.leading, CGFloat(row.depth) * Space.lg)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                toggleFolder(row.node.path, isStaged: isStaged)
-                            }
+                            FolderTreeRow(
+                                name: row.node.name,
+                                path: row.node.path,
+                                fileCount: fileCount,
+                                depth: row.depth,
+                                isExpanded: !collapsed.contains(row.node.path),
+                                toggle: { toggleFolder(row.node.path, isStaged: isStaged) }
+                            )
+                            .listRowSeparator(.hidden)
 
                         case .file(let change):
-                            changeRowContent(change, isStaged: isStaged, displayName: row.node.name)
-                                .padding(.leading, CGFloat(row.depth) * Space.lg)
+                            changeRowContent(change, isStaged: isStaged, isInTree: true)
+                                .padding(.leading, FileChangeTree.fileIndent(depth: row.depth, hasFolders: hasFolders))
                                 .tag(change.id)
+                                .listRowSeparator(.hidden)
                         }
                     }
                 } else {
                     ForEach(changes) { change in
-                        changeRowContent(change, isStaged: isStaged, displayName: nil)
+                        changeRowContent(change, isStaged: isStaged, isInTree: false)
                             .tag(change.id)
+                            .listRowSeparator(.hidden)
                     }
                 }
             }
             .listStyle(.inset)
+            .overlay {
+                if changes.isEmpty {
+                    Text(emptyText(isStaged: isStaged, isFiltered: total > 0))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(Space.md)
+                        .allowsHitTesting(false)
+                }
+            }
             .focused($focusedList, equals: focusTarget)
             .onKeyPress(.tab) {
                 focusedList = otherFocusTarget
@@ -394,6 +366,11 @@ struct LocalChangesView: View {
         }
     }
 
+    private func emptyText(isStaged: Bool, isFiltered: Bool) -> String {
+        if isFiltered { return "No matching files" }
+        return isStaged ? "Stage files to include them in the next commit." : "All changes are staged."
+    }
+
     private func selectedFileURLs(changes: [LocalChange], selection: Set<String>) -> [URL] {
         changes
             .filter { selection.contains($0.id) && model.fileExistsOnDisk($0.path) }
@@ -442,8 +419,9 @@ struct LocalChangesView: View {
     }
 
     @ViewBuilder
-    private func changeRowContent(_ change: LocalChange, isStaged: Bool, displayName: String?) -> some View {
-        ChangeRowView(change: change, isStaged: isStaged, displayName: displayName)
+    private func changeRowContent(_ change: LocalChange, isStaged: Bool, isInTree: Bool) -> some View {
+        ChangeRowView(change: change, isStaged: isStaged, isInTree: isInTree)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .draggable(dragPayload(for: change, isStaged: isStaged))
             .simultaneousGesture(TapGesture(count: 2).onEnded {
@@ -624,7 +602,7 @@ struct LocalChangesView: View {
 struct ChangeRowView: View {
     let change: LocalChange
     let isStaged: Bool
-    var displayName: String? = nil
+    var isInTree = false
 
     private var state: ChangeState {
         isStaged ? change.index : change.workTree
@@ -632,42 +610,22 @@ struct ChangeRowView: View {
 
     var body: some View {
         HStack(spacing: Space.sm) {
+            FileStatusBadge(letter: state.badge, color: badgeColor)
+                .help(state.label)
+            FileTitleLabel(
+                title: FileTitle(path: change.path, originalPath: change.originalPath),
+                showsFolder: !isInTree
+            )
             if !isStaged && change.isConflicted {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(SemanticColor.warning)
-                    .help("Conflict")
-                statusBadge
+                Spacer(minLength: 0)
                 Text("Conflict")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(SemanticColor.warning)
-            } else {
-                statusBadge
-            }
-
-            if !change.originalPath.isEmpty {
-                Text(displayName ?? "\(change.originalPath) → \(change.path)")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help("\(change.originalPath) → \(change.path)")
-            } else {
-                Text(displayName ?? change.path)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(change.path)
+                    .fixedSize()
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(state.label), \(change.path)")
-    }
-
-    private var statusBadge: some View {
-        Text(state.badge)
-            .font(.caption.monospaced().bold())
-            .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
-            .background(SemanticColor.badgeFill(for: badgeColor),
-                        in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
-            .foregroundStyle(badgeColor)
-            .help(state.label)
     }
 
     private var badgeColor: Color {

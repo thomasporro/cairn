@@ -157,20 +157,23 @@ extension ToggleStyle where Self == QuietIconToggleStyle {
 /// Overflow (`…`) menu that matches `.quietIcon` buttons.
 struct QuietOverflowMenu<Content: View>: View {
     let title: String
+    var systemImage = "ellipsis"
+    /// Tooltip, when it says more than the title.
+    var help: String?
     @ViewBuilder let content: Content
 
     var body: some View {
         Menu {
             content
         } label: {
-            Label(title, systemImage: "ellipsis")
+            Label(title, systemImage: systemImage)
                 .labelStyle(.iconOnly)
         }
         .menuStyle(.button)
         .buttonStyle(.quietIcon)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(title)
+        .help(help ?? title)
     }
 }
 

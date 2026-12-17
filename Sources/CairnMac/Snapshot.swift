@@ -978,6 +978,18 @@ enum Snapshot {
             await model.reload()
             let count = page.hasSuffix("several") ? 3 : 1
             model.selectUnstaged(Set(model.unstaged.filter { $0.path.hasSuffix(".swift") }.prefix(count).map(\.id)))
+            if count > 1 {
+                // With focus, so the badges are seen on the accent fill too.
+                try? await Task.sleep(for: .seconds(0.5))
+                func tables(in view: NSView?) -> [NSTableView] {
+                    guard let view else { return [] }
+                    return (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables)
+                }
+                let window = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+                if let list = tables(in: window?.contentView).first(where: { $0.selectedRowIndexes.count == count }) {
+                    window?.makeFirstResponder(list)
+                }
+            }
 
         case "working-copy-clean":
             guard let (probe, url) = try? await SnapshotChecks.probe("clean") else { return print("SEED clean repository failed") }

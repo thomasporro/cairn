@@ -63,6 +63,8 @@ struct DiffView: View {
     var findModel: RepoModel? = nil
     var onWorkingCopyChanged: (() -> Void)? = nil
     var fileNavigation: DiffFileNavigation? = nil
+    /// Several files are selected, so there is no single diff to show.
+    var selectedFileCount = 0
 
     @State private var result: DiffResult?
     @State private var loadedKey: String?
@@ -214,11 +216,20 @@ struct DiffView: View {
                     .padding(.horizontal, Space.md)
                     .padding(.vertical, Space.xs)
                     .background(Surface.errorFill)
+                    .overlay(alignment: .bottom) { Divider() }
                 }
-                Divider()
+                // Without a frame of its own, a short placeholder leaves the header floating in the middle of the pane.
                 content(for: target)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if selectedFileCount > 1 {
+                ContentUnavailableView(
+                    "\(selectedFileCount) Files Selected",
+                    systemImage: "doc.on.doc",
+                    description: Text("Select one file to see its changes.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ContentUnavailableView("Select a file to view its changes", systemImage: "doc.text")
+                ContentUnavailableView("No File Selected", systemImage: "doc.text")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -326,13 +337,8 @@ struct DiffView: View {
         let matches = matchIndices
         let displayIndex = matches.isEmpty ? 0 : (currentMatchCursor % matches.count) + 1
         return HStack(spacing: Space.sm) {
-            HStack(spacing: Space.xs) {
-                Image(systemName: "magnifyingglass")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            PaneFieldWell {
                 TextField("Find in diff…", text: findQueryBinding)
-                    .textFieldStyle(.plain)
-                    .font(.callout)
                     .focused($findFieldFocused)
                     .accessibilityLabel("Find in diff")
                     .onSubmit {
@@ -346,10 +352,6 @@ struct DiffView: View {
                         .foregroundStyle(matches.isEmpty ? SemanticColor.error : .secondary)
                 }
             }
-            .padding(.horizontal, Space.sm)
-            .padding(.vertical, Space.xs)
-            .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.sm))
-            .overlay(RoundedRectangle(cornerRadius: Radius.sm).stroke(Surface.hairline, lineWidth: 1))
 
             Toggle(isOn: findCaseSensitiveBinding) {
                 Text("Aa")
@@ -389,19 +391,14 @@ struct DiffView: View {
             .help("Close Find in Diff (Esc)")
             .accessibilityLabel("Close Find in Diff")
         }
-        .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.xs)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .paneHeader()
     }
 
     private func header(for target: DiffTarget) -> some View {
         HStack(spacing: Space.sm) {
-            Text(target.title)
+            FileTitleLabel(title: FileTitle(path: target.path, originalPath: target.originalPath))
                 .font(.headline)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(target.title)
+                .layoutPriority(1)
                 .gridProbe("diffTitle", area: "diffHeader", edge: nil)
 
             if let textDiff = result?.textDiff {
@@ -409,7 +406,7 @@ struct DiffView: View {
                     .fixedSize()
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             if let ctx = localPatchContext, !sideBySide, !selectedLineIndices.isEmpty {
                 let count = selectedLineIndices.count
@@ -449,9 +446,7 @@ struct DiffView: View {
 
             headerControls(for: target)
         }
-        .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.xs)
-        .background(.bar)
+        .paneHeader()
         .gridArea("diffHeader", inset: Space.md)
     }
 
@@ -490,10 +485,16 @@ struct DiffView: View {
                     ))
                     .help(isFinding ? "Close Find in Diff (Esc)" : "Find in diff (⌘⌥⇧F)")
                 }
-                Toggle("Show Whitespace Changes", systemImage: "paragraphsign", isOn: $showWhitespaceChanges)
+                if showsTextControls {
+                    // Filled while something is left out of the diff, not in the normal state.
+                    Toggle("Hide Whitespace Changes", systemImage: "paragraphsign", isOn: Binding(
+                        get: { !showWhitespaceChanges },
+                        set: { showWhitespaceChanges = !$0 }
+                    ))
                     .help(showWhitespaceChanges ? "Hide whitespace changes" : "Show whitespace changes")
-                Toggle("Show Side by Side", systemImage: "rectangle.split.2x1", isOn: $sideBySide)
-                    .help(sideBySide ? "Show changes in one column" : "Show changes side by side")
+                    Toggle("Show Side by Side", systemImage: "rectangle.split.2x1", isOn: $sideBySide)
+                        .help(sideBySide ? "Show changes in one column" : "Show changes side by side")
+                }
                 if let findModel {
                     fileActionsMenu(for: target, model: findModel)
                 }
@@ -502,6 +503,12 @@ struct DiffView: View {
         }
         .buttonStyle(.quietIcon)
         .fixedSize()
+    }
+
+    /// Whitespace and side by side mean nothing for a file without lines. They stay when hiding whitespace left no text.
+    private var showsTextControls: Bool {
+        guard let result else { return true }
+        return !result.isBinary && !result.isSubmoduleChange && result.lfsDiff == nil
     }
 
     private var contextOptions: some View {
@@ -561,11 +568,14 @@ struct DiffView: View {
                 ImageDiffView(target: target, repoURL: repoURL)
                     .id("\(result.oldHash)|\(result.newHash)")
             } else if result.isBinary {
-                let desc = binaryDescription(result.binaryInfo)
-                ContentUnavailableView(desc, systemImage: "doc.zipper")
+                ContentUnavailableView(
+                    "Binary File",
+                    systemImage: "doc.zipper",
+                    description: result.binaryInfo.map { Text(SizeChange.text(old: $0.oldSize, new: $0.newSize)) }
+                )
             } else if result.isTooLarge {
                 ContentUnavailableView {
-                    Label("Diff is too large to show", systemImage: "doc.badge.ellipsis")
+                    Label("Diff Too Large to Show", systemImage: "doc.badge.ellipsis")
                 } actions: {
                     Button("Show Anyway") {
                         allowLarge = true
@@ -607,7 +617,7 @@ struct DiffView: View {
                     )
                 }
             } else {
-                ContentUnavailableView("No text changes", systemImage: "doc.text")
+                ContentUnavailableView("No Text Changes", systemImage: "doc.text")
             }
         } else {
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -709,15 +719,6 @@ struct DiffView: View {
                 patchError = "\(error)"
             }
         }
-    }
-
-    private func binaryDescription(_ info: BinaryDiffInfo?) -> String {
-        guard let info else { return "Binary file" }
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        let oldStr = formatter.string(fromByteCount: info.oldSize)
-        let newStr = formatter.string(fromByteCount: info.newSize)
-        return "Binary file, \(oldStr) → \(newStr)"
     }
 }
 

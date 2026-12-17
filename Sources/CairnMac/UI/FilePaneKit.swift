@@ -1,0 +1,206 @@
+import AppKit
+import GitCore
+import SwiftUI
+
+// Parts shared by every pane that lists files or shows one: Local Changes, commit Changes and Files, the diff.
+
+extension View {
+    /// Bar on top of a pane. One height everywhere, so the lines under neighbouring headers meet.
+    func paneHeader() -> some View {
+        padding(.horizontal, Space.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: Layout.paneHeaderHeight)
+            .background(.bar)
+            .overlay(alignment: .bottom) { Divider() }
+    }
+}
+
+/// Looks of a text field inside a pane header: magnifying glass, the field, then its trailing parts.
+struct PaneFieldWell<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            content
+        }
+        .textFieldStyle(.plain)
+        .font(.callout)
+        .padding(.horizontal, Space.sm)
+        .frame(height: Layout.paneFieldHeight)
+        .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).strokeBorder(Surface.hairline, lineWidth: 1))
+    }
+}
+
+/// Empties the filter of a file list. Shown only while there is one.
+struct ClearFilterButton: View {
+    @Binding var text: String
+
+    var body: some View {
+        if !text.isEmpty {
+            Button { text = "" } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Clear file filter")
+            .accessibilityLabel("Clear file filter")
+        }
+    }
+}
+
+/// One-letter git status. On the accent fill of a selected row it turns to the row's own text color.
+struct FileStatusBadge: View {
+    let letter: String
+    let color: Color
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        let isOnAccent = prominence == .increased
+        Text(letter)
+            .font(.caption.monospaced().bold())
+            .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
+            .foregroundStyle(isOnAccent ? AnyShapeStyle(.primary) : AnyShapeStyle(color))
+            .background(
+                isOnAccent ? AnyShapeStyle(.quaternary) : AnyShapeStyle(SemanticColor.badgeFill(for: color)),
+                in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
+            )
+    }
+}
+
+/// File name, then its folder or old name in gray. The gray part is cut first, then dropped.
+struct FileTitleLabel: View {
+    let title: FileTitle
+    /// False in a tree, where the rows above already show the folder.
+    var showsFolder = true
+
+    private var detail: String {
+        showsFolder || title.detail.hasPrefix("←") ? title.detail : ""
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            if !detail.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    name.layoutPriority(1)
+                    Text(detail)
+                        .font(.callout.weight(.regular))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(minWidth: Layout.fileDetailMinWidth, idealWidth: Layout.fileDetailMinWidth, alignment: .leading)
+                }
+            }
+            name
+        }
+        .help(title.full)
+    }
+
+    private var name: some View {
+        Text(title.name)
+            .lineLimit(1)
+            .truncationMode(.middle)
+    }
+}
+
+/// Folder in a changed-file tree: a click anywhere opens or closes it.
+struct FolderTreeRow: View {
+    let name: String
+    let path: String
+    let fileCount: Int
+    let depth: Int
+    let isExpanded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Button(action: toggle) {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: Space.md, height: Space.md)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isExpanded ? "Collapse \(name)" : "Expand \(name)")
+
+            Image(systemName: isExpanded ? "folder.fill" : "folder")
+                .foregroundStyle(.secondary)
+                .frame(width: Space.lg)
+
+            Text(name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(path)
+
+            Spacer()
+
+            Text("\(fileCount)")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(.leading, CGFloat(depth) * Space.lg)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+    }
+}
+
+extension FileChangeTree {
+    /// Space in front of a file in a tree, so its badge lines up with the folder icons. A tree without folders needs none.
+    static func fileIndent(depth: Int, hasFolders: Bool) -> CGFloat {
+        CGFloat(depth) * Space.lg + (hasFolders ? Space.lg : 0)
+    }
+}
+
+/// Start width of the first pane of an `HSplitView`, which ignores `idealWidth` when both panes can grow.
+/// Panes with the same `name` share the width the user drags, until the app quits.
+struct SplitPaneWidth: NSViewRepresentable {
+    let name: String
+    let ideal: CGFloat
+
+    @MainActor private static var widths: [String: CGFloat] = [:]
+
+    final class Probe: NSView {
+        var name = ""
+        var ideal: CGFloat = 0
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            // After the first layout, which is when the split takes a position.
+            if window != nil { DispatchQueue.main.async { [weak self] in self?.apply() } }
+        }
+
+        private func apply() {
+            var view: NSView? = self
+            while let current = view, !(current is NSSplitView) { view = current.superview }
+            guard let split = view as? NSSplitView, split.isVertical, split.arrangedSubviews.count > 1 else { return }
+            // The split runs on under the sidebar, so its first pane is wider than what shows of it.
+            let hidden = split.arrangedSubviews[0].frame.width - bounds.width
+            split.setPosition(hidden + (SplitPaneWidth.widths[name] ?? ideal), ofDividerAt: 0)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(didResize), name: NSSplitView.didResizeSubviewsNotification, object: split
+            )
+        }
+
+        @objc private func didResize(_ note: Notification) {
+            // SwiftUI and window resizes move the divider too. Only a drag of it is a choice of width.
+            guard let window, !window.inLiveResize, NSApp.currentEvent?.type == .leftMouseDragged else { return }
+            SplitPaneWidth.widths[name] = bounds.width
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.name = name
+        probe.ideal = ideal
+        return probe
+    }
+
+    func updateNSView(_ view: Probe, context: Context) {}
+}

@@ -105,14 +105,15 @@ struct CommitDetailView: View {
                 if let commit = selectedCommitItem {
                     commitActionsMenu(commit)
                 }
+                // Not the split icon: the diff below uses that one for side by side.
                 Button(
-                    isVerticalSplit ? "Switch to side-by-side layout" : "Switch to top/bottom layout",
-                    systemImage: isVerticalSplit ? "rectangle.split.2x1" : "rectangle.split.1x2"
+                    isVerticalSplit ? "Show Details Beside History" : "Show Details Below History",
+                    systemImage: isVerticalSplit ? "rectangle.trailingthird.inset.filled" : "rectangle.bottomthird.inset.filled"
                 ) {
                     isVerticalSplit.toggle()
                 }
                 .buttonStyle(.quietIcon)
-                .help(isVerticalSplit ? "Switch to side-by-side layout" : "Switch to top/bottom layout")
+                .help(isVerticalSplit ? "Show details beside the commit list" : "Show details below the commit list")
             }
         }
         .padding(.horizontal, Space.md)
@@ -558,6 +559,7 @@ struct CommitDetailView: View {
                             maxWidth: Layout.commitFilesMaxWidth,
                             maxHeight: .infinity
                         )
+                        .background(SplitPaneWidth(name: "commitFiles", ideal: Layout.commitFilesIdealWidth))
                     commitDiff(order)
                         .frame(minWidth: Layout.diffMinWidth, maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -628,28 +630,14 @@ struct CommitDetailView: View {
     private func changesFileList(_ visibleFiles: [FileChange], tree: [FileChangeTreeNode<FileChange>]) -> some View {
         let folders = Self.folderPaths(tree)
         return VStack(spacing: 0) {
-            HStack(spacing: Space.xs) {
-                Image(systemName: "magnifyingglass")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                TextField("Filter changed files…", text: $model.commitFilesFilter)
-                    .textFieldStyle(.plain)
-                    .font(.callout)
-                    .accessibilityLabel("Filter changed files")
-                    .onExitCommand {
-                        model.commitFilesFilter = ""
-                    }
-                if !model.commitFilesFilter.isEmpty {
-                    Button {
-                        model.commitFilesFilter = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Clear file filter")
-                    .accessibilityLabel("Clear file filter")
+            HStack(spacing: Space.sm) {
+                PaneFieldWell {
+                    TextField("Filter files…", text: $model.commitFilesFilter)
+                        .accessibilityLabel("Filter changed files")
+                        .onExitCommand {
+                            model.commitFilesFilter = ""
+                        }
+                    ClearFilterButton(text: $model.commitFilesFilter)
                 }
                 if !folders.isEmpty {
                     let canExpand = !collapsedFolders.isEmpty
@@ -665,10 +653,8 @@ struct CommitDetailView: View {
                 }
                 FileChangeViewModeToggle(mode: $changesViewMode)
             }
-            .padding(.horizontal, Space.sm)
-            .padding(.vertical, Space.xs)
-            .background(.bar)
-            Divider()
+            .paneHeader()
+            .gridArea("commitFilter", inset: Space.md)
 
             ScrollViewReader { proxy in
                 Group {
@@ -677,40 +663,15 @@ struct CommitDetailView: View {
                         List(rows, selection: $model.selectedCommitFile) { row in
                             switch row.node.kind {
                             case .folder(let fileCount):
-                                let isExpanded = !collapsedFolders.contains(row.node.path)
-                                HStack(spacing: Space.xs) {
-                                    Button {
-                                        toggleFolder(row.node.path)
-                                    } label: {
-                                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: Space.md, height: Space.md)
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(isExpanded ? "Collapse \(row.node.name)" : "Expand \(row.node.name)")
-
-                                    Image(systemName: isExpanded ? "folder.fill" : "folder")
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: Space.lg)
-
-                                    Text(row.node.name)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                    .help(row.node.path)
-
-                                    Spacer()
-
-                                    Text("\(fileCount)")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                }
-                                .padding(.leading, CGFloat(row.depth) * Space.lg)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    toggleFolder(row.node.path)
-                                }
+                                FolderTreeRow(
+                                    name: row.node.name,
+                                    path: row.node.path,
+                                    fileCount: fileCount,
+                                    depth: row.depth,
+                                    isExpanded: isFilteringCommitFiles || !collapsedFolders.contains(row.node.path),
+                                    toggle: { toggleFolder(row.node.path) }
+                                )
+                                .listRowSeparator(.hidden)
                                 .contextMenu {
                                     Button("Folder History") {
                                         model.activeSheet = .fileHistory(path: row.node.path, isDirectory: true)
@@ -718,18 +679,10 @@ struct CommitDetailView: View {
                                 }
 
                             case .file(let f):
-                                HStack(spacing: Space.xs) {
-                                    Color.clear
-                                    .frame(width: Space.md, height: Space.md)
-                                    statusBadge(f.status)
-                                    Text(row.node.name)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                    .help(f.path)
-                                }
-                                .padding(.leading, CGFloat(row.depth) * Space.lg)
-                                .tag(f.id)
-                                .contextMenu { fileChangeContextMenu(f) }
+                                fileRow(f, isInTree: true)
+                                    .padding(.leading, FileChangeTree.fileIndent(depth: row.depth, hasFolders: !folders.isEmpty))
+                                    .tag(f.id)
+                                    .contextMenu { fileChangeContextMenu(f) }
                             }
                         }
                         .onChange(of: model.selectedCommit) { _, _ in
@@ -742,11 +695,7 @@ struct CommitDetailView: View {
                         }
                     } else {
                         List(visibleFiles, selection: $model.selectedCommitFile) { f in
-                            HStack(spacing: Space.sm) {
-                                statusBadge(f.status)
-                                Text(f.path).lineLimit(1).truncationMode(.middle)
-                                .help(f.path)
-                            }
+                            fileRow(f, isInTree: false)
                             .tag(f.id)
                             .contextMenu { fileChangeContextMenu(f) }
                         }
@@ -772,13 +721,14 @@ struct CommitDetailView: View {
         }
     }
 
-    private func statusBadge(_ status: String) -> some View {
-        Text(status)
-            .font(.caption.monospaced().bold())
-            .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
-            .background(SemanticColor.badgeFill(for: SemanticColor.forStatus(status)),
-                        in: RoundedRectangle(cornerRadius: Radius.badge))
-            .foregroundStyle(SemanticColor.forStatus(status))
+    private func fileRow(_ f: FileChange, isInTree: Bool) -> some View {
+        HStack(spacing: Space.sm) {
+            FileStatusBadge(letter: f.status, color: SemanticColor.forStatus(f.status))
+            FileTitleLabel(title: FileTitle(path: f.path, originalPath: f.originalPath), showsFolder: !isInTree)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .listRowSeparator(.hidden)
     }
 
     @ViewBuilder
