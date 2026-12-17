@@ -67,7 +67,7 @@ public enum PatchGenerator {
             let indicator = diff.lines[hunk.indicatorIndex]
             guard let (origOldStart, origNewStart) = parseHunkStarts(indicator.content) else { continue }
 
-            var body = Data()
+            var patchLines: [(prefix: String, line: TextDiffLine)] = []
             var oldCount = 0
             var newCount = 0
 
@@ -78,17 +78,17 @@ public enum PatchGenerator {
 
                     switch line.type {
                     case .normal:
-                        appendLine(prefix: " ", line: line, to: &body)
+                        patchLines.append((" ", line))
                         oldCount += 1
                         newCount += 1
 
                     case .added:
                         if isSelected {
-                            appendLine(prefix: "+", line: line, to: &body)
+                            patchLines.append(("+", line))
                             newCount += 1
                         } else if revert {
                             // Unselected addition already exists in current (new) file -> keep as context
-                            appendLine(prefix: " ", line: line, to: &body)
+                            patchLines.append((" ", line))
                             oldCount += 1
                             newCount += 1
                         }
@@ -96,11 +96,11 @@ public enum PatchGenerator {
 
                     case .deleted:
                         if isSelected {
-                            appendLine(prefix: "-", line: line, to: &body)
+                            patchLines.append(("-", line))
                             oldCount += 1
                         } else if !revert {
                             // Unselected deletion still exists in current (old) file -> keep as context
-                            appendLine(prefix: " ", line: line, to: &body)
+                            patchLines.append((" ", line))
                             oldCount += 1
                             newCount += 1
                         }
@@ -125,7 +125,7 @@ public enum PatchGenerator {
             }
             cumulativeDelta += (newCount - oldCount)
 
-            hunkOutputs.append(Data("@@ -\(oldStart),\(oldCount) +\(newStart),\(newCount) @@\n".utf8) + body)
+            hunkOutputs.append(Data("@@ -\(oldStart),\(oldCount) +\(newStart),\(newCount) @@\n".utf8) + body(of: patchLines))
         }
 
         guard !hunkOutputs.isEmpty else { return nil }
@@ -144,13 +144,28 @@ public enum PatchGenerator {
         return hunkOutputs.reduce(into: Data(patch.utf8)) { $0.append($1) }
     }
 
-    private static func appendLine(prefix: String, line: TextDiffLine, to body: inout Data) {
-        body.append(contentsOf: prefix.utf8)
-        body.append(line.raw ?? Data(line.content.utf8))
-        body.append(0x0A)
-        if line.noNewLineEndOfFile {
-            body.append(contentsOf: "\\ No newline at end of file\n".utf8)
+    /// Leaving lines out can put a line without a newline in the middle of the file. It then needs one,
+    /// or git joins it with the line after it.
+    private static func body(of patchLines: [(prefix: String, line: TextDiffLine)]) -> Data {
+        var body = Data()
+        func append(_ prefix: String, _ line: TextDiffLine, noNewline: Bool) {
+            body.append(contentsOf: prefix.utf8)
+            body.append(line.raw ?? Data(line.content.utf8))
+            body.append(0x0A)
+            if noNewline { body.append(contentsOf: "\\ No newline at end of file\n".utf8) }
         }
+        for (i, (prefix, line)) in patchLines.enumerated() {
+            let rest = patchLines[(i + 1)...]
+            if line.noNewLineEndOfFile, prefix == "-", rest.contains(where: { $0.prefix == " " }) {
+                append("-", line, noNewline: false)
+            } else if line.noNewLineEndOfFile, prefix == " ", !rest.isEmpty {
+                append("-", line, noNewline: true)
+                append("+", line, noNewline: false)
+            } else {
+                append(prefix, line, noNewline: line.noNewLineEndOfFile)
+            }
+        }
+        return body
     }
 
     private static func parseHunkStarts(_ header: String) -> (Int, Int)? {
