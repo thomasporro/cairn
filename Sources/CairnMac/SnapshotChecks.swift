@@ -313,4 +313,50 @@ enum SnapshotChecks {
             report(name, "\(error)")
         }
     }
+
+    /// Hundreds of refs on the first commit, and a detached commit no ref contains.
+    static func prepareContainedRepo() async throws -> (url: URL, lost: String) {
+        let (model, url) = try await probe("contained")
+        model.closeRepository()
+        _ = try await Git.run(["commit", "--allow-empty", "-m", "Second"], in: url)
+        for i in 1...300 {
+            _ = try await Git.run(["update-ref", String(format: "refs/tags/v1.%03d", i), "HEAD"], in: url)
+        }
+        for name in ["heads/feature/a-branch-name-long-enough-to-be-cut-in-the-middle", "remotes/origin/main", "remotes/origin/release/1.0"] {
+            _ = try await Git.run(["update-ref", "refs/\(name)", "HEAD"], in: url)
+        }
+        _ = try await Git.run(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"], in: url)
+        _ = try await Git.run(["checkout", "-q", "--detach"], in: url)
+        _ = try await Git.run(["commit", "--allow-empty", "-m", "On no branch"], in: url)
+        return (url, try await Git.run(["rev-parse", "HEAD"], in: url).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func checkContainingRefs(model: RepoModel) async {
+        let name = "containing refs run when asked and never show for another commit"
+        func lookups() -> Int { CommandLog.shared.entries().filter { $0.args.contains("--contains") }.count }
+        func tags() -> Int? {
+            guard case .success(let refs)? = model.containingRefs?.result else { return nil }
+            return refs.tags.count
+        }
+        guard let lost = model.commits.first, let first = model.commits.last else { return report(name, "no commits") }
+        model.showsContainingRefs = false
+        try? await Task.sleep(for: .seconds(0.5))
+        let before = lookups()
+        for commit in [first, lost, first] {
+            model.selectedCommit = commit.id
+            await model.loadFilesIfNeeded()
+            try? await Task.sleep(for: .seconds(0.4))
+        }
+        let idle = lookups() == before
+
+        model.containingRefs = nil
+        let slow = Task { await model.findContainingRefs(of: first.id) }
+        while model.containingRefs?.sha != first.id || model.containingRefs?.result != nil { await Task.yield() }
+        await model.findContainingRefs(of: lost.id)
+        await slow.value
+        let last = model.containingRefs?.sha == lost.id && tags() == 0
+        await model.findContainingRefs(of: first.id)
+        let ok = idle && last && tags() == 300
+        report(name, ok ? nil : "idle \(idle) last \(last) tags \(tags() ?? -1)")
+    }
 }

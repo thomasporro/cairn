@@ -123,6 +123,7 @@ final class RepoModel {
     var commitSelection = CommitSelection() {
         didSet {
             guard commitSelection.lead != oldValue.lead else { return }
+            showsContainingRefs = false
             rebuildCommitGraphIfNeeded(force: false)
         }
     }
@@ -134,6 +135,9 @@ final class RepoModel {
             if selection != commitSelection { commitSelection = selection }
         }
     }
+    var showsContainingRefs = false
+    /// The last commit looked up; no result yet while git runs.
+    var containingRefs: (sha: Commit.ID, result: Result<ContainingRefs, any Error>?)?
     var scrollToCommitToken = 0
     var selectedCommitDetails: CommitDetails?
     var selectedCommitSignature: CommitSignature?

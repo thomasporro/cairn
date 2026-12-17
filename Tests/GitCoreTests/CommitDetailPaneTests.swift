@@ -57,3 +57,20 @@ private func details(message: String) -> CommitDetails {
     #expect(HunkNavigation.step(starts: starts, active: 0, visible: 25...35, delta: -1) == 1)
     #expect(HunkNavigation.step(starts: [], active: nil, visible: nil, delta: 1) == nil)
 }
+
+@Test func containingRefsAreGroupedWithoutRemoteHeads() async throws {
+    let refs = ContainingRefs(parsing: """
+    refs/heads/feature/a
+    refs/heads/main
+    refs/remotes/origin/HEAD
+    refs/remotes/origin/main
+    refs/stash
+    refs/tags/v1.0
+
+    """)
+    #expect(refs.localBranches == ["feature/a", "main"])
+    #expect(refs.remoteBranches == ["origin/main"])
+    #expect(refs.tags == ["v1.0"])
+    #expect(!refs.isEmpty && ContainingRefs(parsing: "refs/stash\n").isEmpty)
+    #expect(ContainingRefs.args(for: "abc") == ["for-each-ref", "--format=%(refname)", "--contains", "abc"])
+}

@@ -1183,12 +1183,19 @@ Status: done
 As the user, I check whether a commit reached a branch or a release.
 Ref: Commands/QueryRefsContainsCommit.cs, Views/CommitRelationTracking.axaml(.cs)
 Swift: `Sources/GitCore/CommitDetail.swift`, `Sources/CairnMac/CommitDetailView.swift`
-Screens: commit-detail
+Screens: commit-contained-popover, commit-contained-none-popover, commit-contained-loading-popover
 Acceptance:
 - [unit] `git for-each-ref --contains` output becomes local branches, remote branches and tags; remote `HEAD` refs are left out.
 - [self] It runs only when asked, and a late result never shows for another commit.
 - [snap] Loading, none found, and a long list (hundreds of refs) that scrolls.
-Status: todo
+UX:
+- Flow: commit Info > "Show Branches and Tags" -> popover with the list; Escape, a click outside or another commit closes it
+- Surface: popover (details tied to one control)
+- States: "Looking up branches and tags…"; "No branch or tag contains this commit."; git's error; long lists scroll, long names are cut in the middle with the full name in a tooltip
+- Words: "Contained in", "Show Branches and Tags", "Local Branches (2)", "Remote Branches (2)", "Tags (300)"
+- Access: groups have headings; kinds differ by icon and heading, not only color
+Differences from SourceGit: refs are grouped with counts, and an error is shown instead of an empty list.
+Status: done
 
 ## SourceGit Parity Follow-ups
 
