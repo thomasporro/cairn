@@ -86,3 +86,9 @@ Symptom: `swift test` hung with no CPU use; all 64 GCD workers sat in `Git.runCa
 Cause: each run held a GCD worker while it waited for a second one to read stderr. With 64 runs at once none was left.
 Fix: `Git.readOnOwnThread` reads the pipes on a thread outside GCD.
 Rule: Never block a GCD worker on work that needs another GCD worker.
+
+## 2026-12-17 Focus on Current Branch hid most commits
+Symptom: with Focus on, History listed only commits that carry a branch or tag.
+Cause: Focus always added `--first-parent --simplify-by-decoration`. In SourceGit (`BuildHistoryParams_FocusOnCurrentBranchMode`) those are separate options.
+Fix: Focus only limits the log to `HEAD` and its upstream. The test asked for a superset and passed with commits missing; it now compares the whole list.
+Rule: Compare the complete list of commits in a history test, not a subset.

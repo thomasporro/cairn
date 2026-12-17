@@ -73,6 +73,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - M9 S-079: several commits selected in History: cherry-pick, merge, squash, patches, copy (`GitCore/CommitSelection.swift`, `RepoModel+CommitSelection.swift`, `CommitBatchViews.swift`). `selectedCommit` is still the one commit the detail pane and the graph follow.
 - M9 S-080: the last 10 commit messages per repository (`RepoUIState.recentCommitMessages`, `CommitBox.swift`). `CommitEditorLocator` puts text in the editor so that it can be undone; setting `commitMessage` cannot.
 - M9 S-081: branches and tags that contain a commit (`ContainingRefs` in `GitCore/CommitDetail.swift`, `ContainingRefsView.swift`).
+- M10 S-082: a History row shows up to three branches and tags, then "+N" with a list of all of them (`RefListView.swift`). C# draws every one of them.
 - App icon colors in Settings > Appearance; the Dock icon follows the macOS icon style, not Cairn's theme (`GitCore/DockIconLook.swift`, `AppIconStyle.swift`, `tools/make_icon_variants.sh`). Not in C#.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059, S-060 and S-063). Terms: `docs/GLOSSARY.md`.

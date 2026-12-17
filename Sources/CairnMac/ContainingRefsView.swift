@@ -44,7 +44,7 @@ struct ContainingRefsView: View {
                 Text("No branch or tag contains this commit.")
                     .foregroundStyle(.secondary)
             case .success(let refs)?:
-                list(refs)
+                RefListView(badges: badges(refs))
             }
         }
         .font(.callout)
@@ -53,32 +53,9 @@ struct ContainingRefsView: View {
         .task(id: sha) { await model.findContainingRefs(of: sha) }
     }
 
-    private func list(_ refs: ContainingRefs) -> some View {
-        ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: Space.xs) {
-                section("Local Branches", refs.localBranches, kind: .localBranch)
-                section("Remote Branches", refs.remoteBranches, kind: .remoteBranch)
-                section("Tags", refs.tags, kind: .tag)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: Layout.commitFilesMaxHeight)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    @ViewBuilder
-    private func section(_ title: String, _ names: [String], kind: CommitRefKind) -> some View {
-        if !names.isEmpty {
-            Section {
-                ForEach(names, id: \.self) { RefBadgeView(name: $0, kind: kind).help($0) }
-            } header: {
-                Text("\(title) (\(names.count.formatted()))")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, Space.xs)
-                    .accessibilityAddTraits(.isHeader)
-            }
-        }
+    private func badges(_ refs: ContainingRefs) -> [CommitRefBadge] {
+        refs.localBranches.map { CommitRefBadge(name: $0, kind: .localBranch) }
+            + refs.remoteBranches.map { CommitRefBadge(name: $0, kind: .remoteBranch) }
+            + refs.tags.map { CommitRefBadge(name: $0, kind: .tag) }
     }
 }

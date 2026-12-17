@@ -136,6 +136,8 @@ final class RepoModel {
         }
     }
     var showsContainingRefs = false
+    /// The commit whose "+N" is open in History, listing all its branches and tags.
+    var allRefsCommit: Commit.ID?
     /// The last commit looked up; no result yet while git runs.
     var containingRefs: (sha: Commit.ID, result: Result<ContainingRefs, any Error>?)?
     var scrollToCommitToken = 0
@@ -597,7 +599,7 @@ final class RepoModel {
         } else {
             commitGraph = CommitGraph.generate(
                 commits: newCommits,
-                firstParentOnly: uiState.historyOptions.followsFirstParentOnly,
+                firstParentOnly: uiState.historyOptions.firstParentOnly,
                 highlighting: graphHighlighting,
                 highlightExtraCommits: extra.map { [$0] } ?? []
             )
@@ -624,7 +626,7 @@ final class RepoModel {
         lastHighlightedExtraCommit = extra
         commitGraph = CommitGraph.generate(
             commits: commits,
-            firstParentOnly: uiState.historyOptions.followsFirstParentOnly,
+            firstParentOnly: uiState.historyOptions.firstParentOnly,
             highlighting: graphHighlighting,
             highlightExtraCommits: extra.map { [$0] } ?? []
         )
