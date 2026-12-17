@@ -1123,13 +1123,21 @@ Status: done
 ### S-078 More or fewer context lines in a diff
 As the user, I show more lines around a change, or the whole file, without leaving the diff.
 Ref: ViewModels/DiffContext.cs (`IncrUnified`, `DecrUnified`, `UseFullTextDiff`), Views/DiffView.axaml
-Swift: `Sources/GitCore/TextDiff.swift` (`contextLines` exists, always 4), `Sources/CairnMac/DiffView.swift`
+Swift: `Sources/GitCore/DiffContext.swift`, `Sources/CairnMac/DiffView.swift`
+Screens: diff-all-lines, diff-all-lines-side-by-side, diff-context-popover
 Acceptance:
 - [unit] More and fewer change the count by one and never go below 4; Show All Lines shows the whole file and is remembered.
 - [unit] Staging, unstaging and discarding hunks and lines give the same result at any context size, whole file included.
 - [self] The diff keeps its place when the count changes.
 - [snap] A diff with all lines shown, unified and side by side.
-Status: todo
+UX:
+- Flow: diff header > lines button -> popover with a stepper and Show All Lines -> the diff changes behind it; Escape closes. ⌃⌘= and ⌃⌘- step from the keyboard; View menu has all three
+- Surface: popover (two related choices tied to one control, changed while watching the result)
+- States: the stepper is off while all lines are shown; a diff that is too large keeps the button, so all lines can be turned off there
+- Words: "Lines Around Changes", "6 lines around changes", "Show All Lines", "Show More Lines in Diff", "Show Fewer Lines in Diff"
+- Access: menu commands with shortcuts; the first change on screen stays at its height
+Differences from SourceGit: hunks are cut where they end with 4 lines of context, also when all lines are shown, so Stage Hunk and Next Hunk never take in a change further away. With all lines shown, a file opens at its first change.
+Status: done
 
 ### S-079 Act on several commits in History
 As the user, I select several commits and cherry-pick, merge, squash, save or copy them together.

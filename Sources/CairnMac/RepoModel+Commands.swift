@@ -60,6 +60,10 @@ extension RepoModel {
         if delta > 0 { diffNextHunkToken += 1 } else { diffPreviousHunkToken += 1 }
     }
 
+    func requestDiffLines(more: Bool) {
+        if more { diffMoreLinesToken += 1 } else { diffFewerLinesToken += 1 }
+    }
+
     func requestStepCommitFile(delta: Int) {
         guard isShowingHistory else { return }
         commitDetailTab = .changes

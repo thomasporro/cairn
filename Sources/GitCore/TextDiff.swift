@@ -210,7 +210,7 @@ public enum TextDiffCommand {
 
     public static func args(
         for target: DiffTarget,
-        contextLines: Int = 4,
+        contextLines: Int = DiffContext.minimum,
         ignoreWhitespace: Bool = false,
         ignoreCRAtEOL: Bool = false
     ) -> [String] {
@@ -513,7 +513,7 @@ public enum TextDiffCommand {
     public static func load(
         for target: DiffTarget,
         in repo: URL,
-        contextLines: Int = 4,
+        contextLines: Int = DiffContext.minimum,
         ignoreWhitespace: Bool = false,
         ignoreCRAtEOL: Bool = false,
         allowLarge: Bool = false
@@ -543,7 +543,9 @@ public enum TextDiffCommand {
 
         let maxBytes: Int? = allowLarge ? nil : defaultMaxBytes
         var result = await Task.detached(priority: .userInitiated) {
-            parse(output.stdoutData, maxBytes: maxBytes)
+            var parsed = parse(output.stdoutData, maxBytes: maxBytes)
+            parsed.textDiff = parsed.textDiff?.separatingHunks(contextLines: contextLines)
+            return parsed
         }.value
         guard !Task.isCancelled else { return DiffResult() }
 

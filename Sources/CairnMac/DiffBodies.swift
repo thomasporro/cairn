@@ -21,6 +21,7 @@ struct UnifiedDiffBody: View {
     let matchingLineIndices: Set<Int>
     let activeMatchLineIndex: Int?
     let hunkJump: HunkJump?
+    let place: HunkJump?
     let viewport: DiffViewport
     let patchContext: (change: LocalChange, isStaged: Bool)?
     @Binding var selectedLineIndices: Set<Int>
@@ -82,6 +83,11 @@ struct UnifiedDiffBody: View {
                 .onChange(of: activeMatchLineIndex) { _, target in
                     if let target {
                         proxy.scrollTo(target, anchor: .center)
+                    }
+                }
+                .onChange(of: place, initial: true) { _, place in
+                    if let place {
+                        proxy.scrollTo(place.row, anchor: .topLeading)
                     }
                 }
                 .onChange(of: hunkJump) { _, jump in
@@ -251,6 +257,7 @@ struct SideBySideDiffBody: View {
     let matchingRowIndices: Set<Int>
     let activeMatchRowIndex: Int?
     let hunkJump: HunkJump?
+    let place: HunkJump?
     let viewport: DiffViewport
 
     private var lineNumberWidth: CGFloat {
@@ -295,6 +302,11 @@ struct SideBySideDiffBody: View {
             .onChange(of: activeMatchRowIndex) { _, target in
                 if let target {
                     proxy.scrollTo(target, anchor: .center)
+                }
+            }
+            .onChange(of: place, initial: true) { _, place in
+                if let place {
+                    proxy.scrollTo(place.row, anchor: .topLeading)
                 }
             }
             .onChange(of: hunkJump) { _, jump in

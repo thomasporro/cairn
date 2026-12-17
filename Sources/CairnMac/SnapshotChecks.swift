@@ -111,4 +111,48 @@ enum SnapshotChecks {
         }
         return url
     }
+
+    /// 1,000 lines with a change every 40 lines.
+    static func prepareLongFileRepo() async throws -> URL {
+        let (model, url) = try await probe("long-file")
+        model.closeRepository()
+        var lines = (1...1000).map { "let row\($0) = \($0 * 7)" }
+        try write(lines.joined(separator: "\n") + "\n", to: "Rows.swift", in: url)
+        _ = try await Git.run(["add", "-A"], in: url)
+        _ = try await Git.run(["commit", "-m", "Add rows"], in: url)
+        for i in stride(from: 39, to: 1000, by: 40) { lines[i] = "let row\(i + 1) = 0 // reset" }
+        try write(lines.joined(separator: "\n") + "\n", to: "Rows.swift", in: url)
+        return url
+    }
+
+    /// The first change on screen stays at its height when more, fewer or all lines are shown.
+    static func checkDiffPlace(model: RepoModel, name: String) async {
+        func settle() async { try? await Task.sleep(for: .seconds(0.6)) }
+        func place() -> (line: Int, height: Int)? {
+            guard let viewport = DiffViewport.latest, let visible = viewport.visibleRows,
+                  let row = visible.first(where: { viewport.rows.indices.contains($0) && viewport.rows[$0].isChange })
+            else { return nil }
+            return (max(viewport.rows[row].old, viewport.rows[row].new), row - visible.lowerBound)
+        }
+        for _ in 1...5 {
+            model.requestStepHunk(delta: 1)
+            await settle()
+        }
+        var seen = [place()]
+        let steps: [() -> Void] = [
+            { AppSettings.shared.value.showsAllDiffLines = false },
+            { model.requestDiffLines(more: true) },
+            { model.requestDiffLines(more: true) },
+            { model.requestDiffLines(more: false) },
+            { AppSettings.shared.value.showsAllDiffLines = true },
+        ]
+        for step in steps {
+            step()
+            await settle()
+            seen.append(place())
+        }
+        let lines = Set(seen.map { $0?.line ?? 0 }), heights = seen.map { $0?.height ?? -99 }
+        let ok = lines.count == 1 && lines.first! > 200 && heights.max()! - heights.min()! <= 1
+        report("\(name) keeps its place", ok ? nil : "\(seen)")
+    }
 }
