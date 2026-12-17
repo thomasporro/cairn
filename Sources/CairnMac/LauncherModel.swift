@@ -126,6 +126,12 @@ final class LauncherModel {
         settingsTab = tab
     }
 
+    func requestSettings(_ tab: SettingsTab) {
+        settingsSearch.clear()
+        showSettings(tab)
+        openSettingsWindow()
+    }
+
     /// Repository Settings… goes straight to the repository, without the list.
     func requestRepositorySettings() {
         guard active.activeSheet == nil, let url = active.url else { return }

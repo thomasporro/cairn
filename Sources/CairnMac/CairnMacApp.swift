@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppSettings.shared.applyTheme()
         AppSettings.shared.applyAppIcon()
         _ = CommandLogFeed.shared
+        _ = AppUpdater.shared
         TestRun.bringForward()
     }
 
@@ -164,6 +165,17 @@ private struct AppMenuCommands: Commands {
     var body: some Commands {
         SidebarCommands()
         ToolbarCommands()
+        // Xcode 26 takes at most 10 items in one commands block.
+        Group {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { AppUpdater.shared.check() }
+                    .disabled(!AppUpdater.shared.canCheck)
+            }
+            CommandGroup(replacing: .help) {
+                Link("Cairn on GitHub", destination: AppInfo.repositoryURL)
+                Button("Report a Bug…") { launcher.requestSettings(.reportBug) }
+            }
+        }
         CommandGroup(after: .newItem) {
             Button("Open Repository…") {
                 if launcher.activeRepoForMenuCommand != nil {
