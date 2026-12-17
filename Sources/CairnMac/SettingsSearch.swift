@@ -4,7 +4,7 @@ import SwiftUI
 /// Every setting the search in the Settings window can find. `title` is also the label on the page,
 /// so a result always reads like the row it leads to.
 enum SettingsItem: String, CaseIterable {
-    case theme, accentColor, editorFont, editorFontSize, collapsedFolders, compactBranchNames
+    case theme, accentColor, appIcon, editorFont, editorFontSize, collapsedFolders, compactBranchNames
     case userName, email, hostingAccounts, backgroundFetch, fetchInterval, cloneFolder
     case mergeTool, mergeCommand, terminal, editor, commandLineTool
     case repositoryUserName, repositoryEmail, signCommits, signTags, signingKey
@@ -19,6 +19,7 @@ enum SettingsItem: String, CaseIterable {
         switch self {
         case .theme: (.appearance, "Theme", "Theme", "dark mode light system")
         case .accentColor: (.appearance, "Theme", "Accent Color", "colour tint highlight")
+        case .appIcon: (.appearance, "App Icon", "App Icon", "dock colour color badge glass")
         case .editorFont: (.appearance, "Editor Font", "Editor Font", "monospace typeface code diff")
         case .editorFontSize: (.appearance, "Editor Font", "Editor Font Size", "text zoom code diff")
         case .collapsedFolders: (.appearance, "Sidebar", "Keep checked-out branch visible when collapsing folders", "current")

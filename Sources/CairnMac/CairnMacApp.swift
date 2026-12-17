@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !TestRun.isActive { NSApp.setActivationPolicy(.regular) }
         NSApp.servicesProvider = self
         AppSettings.shared.applyTheme()
+        AppSettings.shared.applyAppIcon()
         _ = CommandLogFeed.shared
         TestRun.bringForward()
     }
