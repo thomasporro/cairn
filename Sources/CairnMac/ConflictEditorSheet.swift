@@ -14,6 +14,8 @@ struct ConflictEditorSheet: View {
     @State private var document: ConflictDocument?
     @State private var resolutions: [ConflictResolution?] = []
     @State private var rows: [ConflictRow] = []
+    /// What each change replaced, for Undo.
+    @State private var history: [(conflict: Int, resolution: ConflictResolution?)] = []
     @State private var textWidth: CGFloat = 0
     /// The conflict the arrow buttons and the keyboard shortcuts work on.
     @State private var current = 0
@@ -98,7 +100,7 @@ struct ConflictEditorSheet: View {
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
             Button("Use Theirs") { resolveCurrent(.theirs) }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-            Button("Undo") { resolveCurrent(nil) }
+            Button("Undo", action: undo)
                 .keyboardShortcut("z", modifiers: .command)
         }
         .opacity(0)
@@ -172,7 +174,14 @@ struct ConflictEditorSheet: View {
                 current: current,
                 scroll: scroll,
                 lineCount: { side, conflict in document?.lineCount(of: side, in: conflict) ?? 0 },
-                resolve: resolve
+                pickedCount: { side, conflict in
+                    resolutions[conflict].flatMap { document?.pickedCount(of: side, in: conflict, by: $0) } ?? 0
+                },
+                resolve: resolve,
+                toggle: { conflict, side, offset in
+                    guard let document else { return }
+                    resolve(conflict, document.toggling(offset, of: side, in: conflict, from: resolutions[conflict]))
+                }
             )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -211,11 +220,13 @@ struct ConflictEditorSheet: View {
             resolutions = previewResolutions.count == loaded.regions.count
                 ? previewResolutions
                 : Array(repeating: nil, count: loaded.regions.count)
+            history = []
             loadError = nil
             rows = loaded.rows(resolutions)
             textWidth = measuredTextWidth()
-            current = 0
-            scroll.jump(toRow: firstRow(of: 0), in: rows)
+            // Nothing is chosen yet, except in snapshots.
+            current = resolutions.firstIndex { if case .lines = $0 { true } else { false } } ?? 0
+            scroll.open(atRow: firstRow(of: current), in: rows)
         } catch {
             guard !Task.isCancelled else { return }
             document = nil
@@ -237,13 +248,25 @@ struct ConflictEditorSheet: View {
     }
 
     private func resolve(_ conflict: Int, _ resolution: ConflictResolution?) {
-        guard let document, !isSaving else { return }
+        guard !isSaving else { return }
+        if resolutions[conflict] != resolution { history.append((conflict, resolutions[conflict])) }
+        apply(conflict, resolution)
+    }
+
+    private func apply(_ conflict: Int, _ resolution: ConflictResolution?) {
+        guard let document else { return }
         current = conflict
         resolutions[conflict] = resolution
         rows = document.rows(resolutions)
     }
 
-    private func resolveCurrent(_ resolution: ConflictResolution?) {
+    private func undo() {
+        guard !isSaving, let last = history.popLast() else { return }
+        apply(last.conflict, last.resolution)
+        scroll.reveal(row: firstRow(of: current), in: rows)
+    }
+
+    private func resolveCurrent(_ resolution: ConflictResolution) {
         resolve(current, resolution)
         scroll.reveal(row: firstRow(of: current), in: rows)
     }

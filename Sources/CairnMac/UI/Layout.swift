@@ -32,6 +32,8 @@ enum Layout {
     static let conflictRowMinHeight: CGFloat = 24
     /// Fits a regular size button with air above and below.
     static let conflictHeaderHeight: CGFloat = 36
+    /// Column of the tick boxes beside the lines of Mine and Theirs.
+    static let conflictTickWidth: CGFloat = 28
 
     // File history sheet (S-034)
     static let fileHistoryListMin: CGFloat = 260

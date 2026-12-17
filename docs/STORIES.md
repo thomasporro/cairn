@@ -975,13 +975,15 @@ Status: done
 Also in this milestone: the CRLF criterion of S-060, S-061 and S-062 (below, under SourceGit Parity Follow-ups).
 
 ### S-071 Resolve conflicts in the app
-As the user, I pick Mine, Theirs or both for each conflict in a file, see the result, and stage it, without an external merge tool.
+As the user, I pick Mine, Theirs, both or single lines for each conflict in a file, see the result, and stage it, without an external merge tool.
 Ref: ViewModels/MergeConflictEditor.cs, Views/MergeConflictEditor.axaml(.cs), Models/Conflict.cs, ViewModels/Conflict.cs
 Swift: `Sources/GitCore/ConflictEditor.swift`, `Sources/CairnMac/ConflictEditorSheet.swift`, `Sources/CairnMac/ConflictDetailView.swift`, `Sources/CairnMac/LocalChangesView.swift`
 Depends: S-026
-Screens: working-copy-conflict, conflict-editor-sheet, conflict-editor-resolved-sheet
+Screens: working-copy-conflict, conflict-editor-sheet, conflict-editor-resolved-sheet, conflict-editor-lines-sheet
 Acceptance:
 - [unit] Each conflict takes Mine, Theirs, both with Mine first, or both with Theirs first; several conflicts in one file are independent.
+- [unit] Single lines can be taken from either side. They keep their order within the side, one side comes first, and the order can be swapped. With no line left the conflict is unresolved again. SourceGit only takes whole sides.
+- [self] Clicking a line's checkbox puts it in the result or takes it out, ⌘Z undoes the last change, and the saved file has exactly the ticked lines.
 - [unit] Every byte outside the conflicts and every byte of a chosen side is kept: CRLF, mixed line endings, UTF-8 BOM, and text that is not UTF-8.
 - [unit] A file without a newline at its end keeps it that way when the chosen side has none.
 - [unit] diff3 and zdiff3 markers, longer nested markers, and the `conflict-marker-size` attribute are read; the base never reaches the result.
@@ -989,13 +991,13 @@ Acceptance:
 - [unit] Saving keeps the file's permissions, stages the exact path, and can be tried again when only staging failed.
 - [unit] Mine and Theirs name the right commits during a merge, rebase, cherry-pick, revert, patch and stash.
 - [self] Closing with choices made asks first. Reload replaces a file that changed on disk.
-- [snap] `conflict-editor-sheet` and `conflict-editor-resolved-sheet` in light and dark.
+- [snap] `conflict-editor-sheet`, `conflict-editor-resolved-sheet` and `conflict-editor-lines-sheet` in light and dark.
 UX:
-- Flow: select a conflicted file -> Resolve Conflicts… (card, context menu) -> Use Mine / Use Theirs / Use Both per conflict, ⌘↓ ⌘↑ to move -> Save and Stage -> sheet closes, file is in Staged. Undo per conflict; Escape cancels
+- Flow: select a conflicted file -> Resolve Conflicts… (card, context menu) -> Use Mine / Use Theirs / Use Both per conflict, or tick single lines, ⌘↓ ⌘↑ to move -> Save and Stage -> sheet closes, file is in Staged. Clear per conflict; ⌘Z undoes the last change; Escape cancels
 - Surface: sheet (one task that must finish or cancel before going on), sized like Blame and Compare
 - States: "2 of 3 conflicts left" / "All conflicts resolved"; changed on disk: warning with Reload; not editable: what is wrong, plus the merge tool; no markers left: Save and Stage marks it resolved
-- Words: "Resolve Conflicts…", "Mine", "Theirs", "Result", "Use Mine", "Use Theirs", "Use Both", "Mine First", "Theirs First", "Undo", "Save and Stage", "Discard Your Choices?"
-- Access: ⌥⌘← Use Mine, ⌥⌘→ Use Theirs, ⌘Z Undo on the current conflict; every state is written out, not only colored
+- Words: "Resolve Conflicts…", "Mine", "Theirs", "Result", "Use Mine", "Use Theirs", "Use Both", "Mine First", "Theirs First", "Swap Order", "Clear", "Save and Stage", "Discard Your Choices?"
+- Access: ⌥⌘← Use Mine, ⌥⌘→ Use Theirs, both on the current conflict; ⌘Z Undo; VoiceOver "Use line 16 of Mine: …" on each checkbox; every state is written out, not only colored
 Status: done
 
 ## SourceGit Parity Follow-ups
