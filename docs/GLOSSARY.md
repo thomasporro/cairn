@@ -32,6 +32,10 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Cherry-Pick | Apply the changes from one or more existing Commits onto the current Branch | copy commit, transplant |
 | Revert | Create a new Commit that undoes the changes of an earlier Commit | undo, rollback, discard |
 | Conflict | A file whose changes from two commits overlap and must be resolved before continuing | clash, collision |
+| Mine | The side of a Conflict already on the current Branch; in a Rebase, the Branch being rebased onto | ours, local, current |
+| Theirs | The side of a Conflict being brought in; in a Rebase, the Commit being moved | remote, incoming |
+| Result | What the file will contain after its Conflicts are resolved | output, merged |
+| Resolve | Choose what a Conflict becomes: Mine, Theirs or both | fix, accept |
 | Reset | Move the current Branch pointer to another Commit, optionally changing staged and working files | rollback, rewind |
 | Rebase | Reapply commits from the current Branch on top of another Branch or Commit | replay, graft |
 | Hunk | One contiguous block of changed lines and surrounding context inside a Diff | chunk, block |

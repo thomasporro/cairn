@@ -42,6 +42,9 @@ enum Snapshot {
         "working-copy-amend",
         "working-copy-conflict",
         "working-copy-conflict-deleted",
+        "conflict-editor-sheet",
+        "conflict-editor-resolved-sheet",
+        "conflict-editor-changed-sheet",
         "stashes",
         "diff-side-by-side",
         "discard-sheet",
@@ -132,6 +135,7 @@ enum Snapshot {
                     let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
                     let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: targetWindow)
+                    if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "working-copy-amend" { await model.setAmend(false) }
@@ -230,6 +234,74 @@ enum Snapshot {
         print("SELF opening a submodule opens it as a repo: \(ok ? "PASS" : "FAIL") [\(statuses)]")
         if opened !== model, let index = launcher.pages.firstIndex(where: { $0 === opened }) { launcher.close(at: index) }
         if let index = launcher.pages.firstIndex(where: { $0 === model }) { launcher.select(index) }
+    }
+
+    /// The whole flow by keyboard: choose a side for each conflict, be asked before closing, save and stage.
+    private static func checkConflictEditor(model: RepoModel, sheet: NSWindow) async {
+        func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) async {
+            if let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: code
+            ) {
+                // Straight to the window, so it also works while another app is in front.
+                if !window.performKeyEquivalent(with: event) { print("SELF conflict editor: key \(code) had no effect") }
+            }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!)
+        let right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        let down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        let choose: NSEvent.ModifierFlags = [.command, .option, .function, .numericPad]
+        let move: NSEvent.ModifierFlags = [.command, .function, .numericPad]
+        let file = SeedData.conflictRepoURL.appendingPathComponent("Theme.swift")
+        let before = try? Data(contentsOf: file)
+
+        func scrollViews(in view: NSView?) -> [NSScrollView] {
+            guard let view else { return [] }
+            return (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+        }
+        let panes = scrollViews(in: sheet.contentView)
+        func offsets() -> [Int] { panes.map { Int($0.contentView.bounds.minY.rounded()) } }
+        let start = offsets()
+        if let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -60, wheel2: 0, wheel3: 0) {
+            for phase in [CGScrollPhase.began, .changed, .ended] {
+                wheel.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+                if phase == .ended { wheel.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: 0) }
+                if let event = NSEvent(cgEvent: wheel) { panes.last?.scrollWheel(with: event) }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        try? await Task.sleep(for: .seconds(0.5))
+        let scrolled = offsets()
+        let together = panes.count == 3 && (scrolled.max() ?? 0) - (scrolled.min() ?? 0) <= 1 && scrolled != start
+        print("SELF conflict editor panes scroll together: \(together ? "PASS" : "FAIL \(start) -> \(scrolled)")")
+
+        await press(left, code: 123, choose, in: sheet)
+        await press("\r", code: 36, in: sheet)
+        let refused = model.activeSheet != nil && (try? Data(contentsOf: file)) == before
+        print("SELF conflict editor does not save with conflicts left: \(refused ? "PASS" : "FAIL")")
+
+        await press("\u{1B}", code: 53, in: sheet)
+        let dialog = sheet.attachedSheet
+        print("SELF conflict editor asks before dropping choices: \(dialog != nil && model.activeSheet != nil ? "PASS" : "FAIL")")
+        if let dialog { await press("\u{1B}", code: 53, in: dialog) }
+
+        await press(down, code: 125, move, in: sheet)
+        await press(right, code: 124, choose, in: sheet)
+        await press("z", code: 6, .command, in: sheet)
+        await press(right, code: 124, choose, in: sheet)
+        await press(down, code: 125, move, in: sheet)
+        await press(left, code: 123, choose, in: sheet)
+        await press("\r", code: 36, in: sheet)
+        try? await Task.sleep(for: .seconds(1))
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let merged = text.contains("\"ocean\"") && text.contains("[10, 12, 14, 18]") && text.contains("case .large: 1.2\n")
+            && !text.contains("<<<<<<<")
+        let staged = model.activeSheet == nil && model.staged.contains { $0.path == "Theme.swift" }
+        print("SELF conflict editor saves and stages by keyboard: \(merged && staged ? "PASS" : "FAIL \(staged)\n\(text)")")
     }
 
     /// Real clicks and arrow keys in the commit Files tree: a click selects and toggles a folder, ←/→ walk it.
@@ -605,6 +677,32 @@ enum Snapshot {
             await model.reload()
             if let conflicted = model.unstaged.first(where: { $0.isConflicted && $0.conflictReason.canUseMergeTool != page.hasSuffix("-deleted") }) {
                 model.selectUnstaged([conflicted.id])
+            }
+
+        case "conflict-editor-sheet", "conflict-editor-resolved-sheet", "conflict-editor-changed-sheet":
+            model.openRepository(SeedData.conflictRepoURL)
+            model.sidebarSelection = .localChanges
+            // A run before this one may have resolved it.
+            _ = try? await Git.run(["checkout", "--merge", "--", "Theme.swift"], in: SeedData.conflictRepoURL)
+            await model.reload()
+            guard let change = model.unstaged.first(where: { $0.path == "Theme.swift" && $0.isConflicted }) else {
+                print("SELF conflict editor: FAIL (no conflict)")
+                return
+            }
+            model.selectUnstaged([change.id])
+            let choices: [ConflictResolution?] = switch page {
+            case "conflict-editor-resolved-sheet": [.mine, .theirs, .bothTheirsFirst]
+            case "conflict-editor-changed-sheet": [.mine, nil, nil]
+            default: []
+            }
+            model.activeSheet = .resolveConflicts(change, previewResolutions: choices)
+            if page == "conflict-editor-changed-sheet" {
+                try? await Task.sleep(for: .seconds(0.9))
+                let file = SeedData.conflictRepoURL.appendingPathComponent(change.path)
+                if let text = try? String(contentsOf: file, encoding: .utf8) {
+                    try? (text + "// Edited elsewhere\n").write(to: file, atomically: true, encoding: .utf8)
+                }
+                await model.loadLocalChanges()
             }
 
         case "stashes":

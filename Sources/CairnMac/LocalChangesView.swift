@@ -495,6 +495,9 @@ struct LocalChangesView: View {
                     let targets = model.selectedUnstaged.contains(change.id)
                         ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) && $0.isConflicted }
                         : [change]
+                    if change.conflictReason.canUseMergeTool {
+                        Button("Resolve Conflicts…") { model.activeSheet = .resolveConflicts(change) }
+                    }
                     Button("Use Mine") {
                         Task { await model.resolveConflict(targets, side: .mine) }
                     }

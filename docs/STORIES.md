@@ -970,6 +970,34 @@ UX:
 - Access: Return does nothing in the alert, so commits are never lost by accident; Escape cancels
 Status: done
 
+## M8 Daily-use gaps (0.4)
+
+Also in this milestone: the CRLF criterion of S-060, S-061 and S-062 (below, under SourceGit Parity Follow-ups).
+
+### S-071 Resolve conflicts in the app
+As the user, I pick Mine, Theirs or both for each conflict in a file, see the result, and stage it, without an external merge tool.
+Ref: ViewModels/MergeConflictEditor.cs, Views/MergeConflictEditor.axaml(.cs), Models/Conflict.cs, ViewModels/Conflict.cs
+Swift: `Sources/GitCore/ConflictEditor.swift`, `Sources/CairnMac/ConflictEditorSheet.swift`, `Sources/CairnMac/ConflictDetailView.swift`, `Sources/CairnMac/LocalChangesView.swift`
+Depends: S-026
+Screens: working-copy-conflict, conflict-editor-sheet, conflict-editor-resolved-sheet
+Acceptance:
+- [unit] Each conflict takes Mine, Theirs, both with Mine first, or both with Theirs first; several conflicts in one file are independent.
+- [unit] Every byte outside the conflicts and every byte of a chosen side is kept: CRLF, mixed line endings, UTF-8 BOM, and text that is not UTF-8.
+- [unit] A file without a newline at its end keeps it that way when the chosen side has none.
+- [unit] diff3 and zdiff3 markers, longer nested markers, and the `conflict-marker-size` attribute are read; the base never reaches the result.
+- [unit] Saving is refused, and the file left alone, while a conflict is unresolved, when the file changed on disk, or when it is not a regular text file with complete markers.
+- [unit] Saving keeps the file's permissions, stages the exact path, and can be tried again when only staging failed.
+- [unit] Mine and Theirs name the right commits during a merge, rebase, cherry-pick, revert, patch and stash.
+- [self] Closing with choices made asks first. Reload replaces a file that changed on disk.
+- [snap] `conflict-editor-sheet` and `conflict-editor-resolved-sheet` in light and dark.
+UX:
+- Flow: select a conflicted file -> Resolve Conflicts… (card, context menu) -> Use Mine / Use Theirs / Use Both per conflict, ⌘↓ ⌘↑ to move -> Save and Stage -> sheet closes, file is in Staged. Undo per conflict; Escape cancels
+- Surface: sheet (one task that must finish or cancel before going on), sized like Blame and Compare
+- States: "2 of 3 conflicts left" / "All conflicts resolved"; changed on disk: warning with Reload; not editable: what is wrong, plus the merge tool; no markers left: Save and Stage marks it resolved
+- Words: "Resolve Conflicts…", "Mine", "Theirs", "Result", "Use Mine", "Use Theirs", "Use Both", "Mine First", "Theirs First", "Undo", "Save and Stage", "Discard Your Choices?"
+- Access: ⌥⌘← Use Mine, ⌥⌘→ Use Theirs, ⌘Z Undo on the current conflict; every state is written out, not only colored
+Status: done
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.
@@ -1042,7 +1070,7 @@ Status: done
 - AI assistant for commit messages (AIAssistant, GetFileChangeForAI): needs an API key setup.
 - SSH key generator and helper (SSHKeyGenerator, SSHKeyHelper).
 - Commit signature info (QueryCommitSignInfo).
-- Merge conflict editor in the app (MergeConflictEditor): external merge tool covers it until then.
+- Conflict editor extras (MergeConflictEditor): Go to Line and the minimap.
 - Merge multiple branches at once (MergeMultiple).
 - Branch descriptions (EditBranchDescription).
 - Localization (src/Resources/Locales).

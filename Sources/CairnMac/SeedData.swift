@@ -9,6 +9,31 @@ enum SeedData {
     static let remoteURL = URL(fileURLWithPath: "/tmp/Cairn-seed-remote.git")
     static let secondRepoURL = URL(fileURLWithPath: "/tmp/Cairn-seed-docs")
     static let conflictRepoURL = URL(fileURLWithPath: "/tmp/Cairn-seed-conflict")
+    /// Three places that the two branches of the conflict repository change differently.
+    private static func themeFile(accent: String, sizes: String, scales: String) -> String {
+        """
+        import SwiftUI
+
+        /// Colors and type of the app, picked in Settings.
+        struct Theme {
+            let accent = "\(accent)"
+            let cornerRadius: CGFloat = 8
+            let spacing: CGFloat = 12
+
+            /// Point sizes, from caption to title.
+            let sizes: [CGFloat] = \(sizes)
+
+            enum Density { case compact, regular, large }
+
+            func scale(for density: Density) -> CGFloat {
+                switch density {\(scales)
+                default: 1
+                }
+            }
+        }
+
+        """
+    }
     static let imageRepoURL = URL(fileURLWithPath: "/tmp/Cairn-seed-images")
 
     /// A repo whose last commit changes `logo.png` (square → wider circle), for the image-diff snapshots.
@@ -257,17 +282,17 @@ enum SeedData {
             _ = try await Git.run(["init", "--initial-branch=main"], in: conflictRepoURL)
             _ = try await Git.run(["config", "user.name", "Alex Rivera"], in: conflictRepoURL)
             _ = try await Git.run(["config", "user.email", "alex@cairn.dev"], in: conflictRepoURL)
-            try "let theme = \"default\"\n".write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
+            try themeFile(accent: "default", sizes: "[11, 13, 15]", scales: "").write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
             try "let zoom = 1\n".write(to: conflictRepoURL.appendingPathComponent("Zoom.swift"), atomically: true, encoding: .utf8)
             _ = try await Git.run(["add", "-A"], in: conflictRepoURL)
             _ = try await Git.run(["commit", "-m", "Initial theme"], in: conflictRepoURL)
             _ = try await Git.run(["checkout", "-b", "feature/accent-picker"], in: conflictRepoURL)
-            try "let theme = \"graphite\"\n".write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
+            try themeFile(accent: "graphite", sizes: "[10, 12, 14, 18]", scales: "\n        case .compact: 0.9\n        case .large: 1.25").write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
             try "let zoom = 2\n".write(to: conflictRepoURL.appendingPathComponent("Zoom.swift"), atomically: true, encoding: .utf8)
             _ = try await Git.run(["add", "-A"], in: conflictRepoURL)
             _ = try await Git.run(["commit", "-m", "Switch default accent to graphite"], in: conflictRepoURL)
             _ = try await Git.run(["checkout", "main"], in: conflictRepoURL)
-            try "let theme = \"ocean\"\n".write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
+            try themeFile(accent: "ocean", sizes: "[11, 13, 16]", scales: "\n        case .large: 1.2").write(to: conflictRepoURL.appendingPathComponent("Theme.swift"), atomically: true, encoding: .utf8)
             try fm.removeItem(at: conflictRepoURL.appendingPathComponent("Zoom.swift"))
             _ = try await Git.run(["add", "-A"], in: conflictRepoURL)
             _ = try await Git.run(["commit", "-m", "Switch default accent to ocean"], in: conflictRepoURL)

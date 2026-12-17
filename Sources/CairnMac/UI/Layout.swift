@@ -22,6 +22,15 @@ enum Layout {
     static let blameLineNumberWidth: CGFloat = 48
     static let blameRowHeight: CGFloat = 20
 
+    // Conflict editor sheet (S-071)
+    static let conflictSheetWidth: CGFloat = 1080
+    static let conflictSheetMinHeight: CGFloat = 640
+    static let conflictSheetMaxHeight: CGFloat = 960
+    /// Part of the window that stays visible around the sheet.
+    static let conflictSheetWindowInset: CGFloat = 120
+    /// Every row has this height, so the three panes line up. Fits a mini button.
+    static let conflictRowMinHeight: CGFloat = 24
+
     // File history sheet (S-034)
     static let fileHistoryListMin: CGFloat = 260
     static let fileHistoryListIdeal: CGFloat = 320

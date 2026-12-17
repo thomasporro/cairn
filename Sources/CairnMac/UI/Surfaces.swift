@@ -153,6 +153,17 @@ enum Surface {
         alpha: 0.04, darkAlpha: 0.05, highContrastAlpha: 0.10
     )
 
+    /// Lines from Mine and Theirs in the conflict editor. Blue and violet, since neither side is an addition or a deletion.
+    static let conflictMineFill = Color(
+        light: 0xE3F0FD, dark: 0x14304A,
+        highContrastLight: 0xC4E0FB, highContrastDark: 0x1B4468
+    )
+
+    static let conflictTheirsFill = Color(
+        light: 0xF0E9FD, dark: 0x2E2348,
+        highContrastLight: 0xDDCDFB, highContrastDark: 0x423168
+    )
+
     /// Accent-tinted pill fill (branch/tag ref badges).
     @MainActor
     static var refFill: Color {
