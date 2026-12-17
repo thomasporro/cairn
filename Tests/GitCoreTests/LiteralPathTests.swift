@@ -60,3 +60,24 @@ import Testing
     try await DiscardCommand.discardAll(in: repo)
     #expect(!FileManager.default.fileExists(atPath: nested.path))
 }
+
+/// `git clean` leaves a folder with its own `.git`, so the new place of the submodule would stay behind.
+@Test func discardAllPutsAMovedSubmoduleBack() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("moved-sub-\(UUID().uuidString)")
+    let sub = root.appendingPathComponent("sub"), repo = root.appendingPathComponent("repo")
+    for url in [sub, repo] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    defer { try? FileManager.default.removeItem(at: root) }
+    for url in [sub, repo] {
+        for args in [["init", "-q"], ["config", "user.name", "T"], ["config", "user.email", "t@example.com"],
+                     ["commit", "-q", "--allow-empty", "-m", "c"]] {
+            _ = try await Git.run(args, in: url)
+        }
+    }
+    _ = try await Git.run(Submodules.addArgs(url: sub.path, path: "old"), in: repo)
+    _ = try await Git.run(["commit", "-qm", "sub"], in: repo)
+    _ = try await Git.run(["mv", "old", "new"], in: repo)
+
+    try await DiscardCommand.discardAll(in: repo)
+    #expect(!FileManager.default.fileExists(atPath: repo.appendingPathComponent("new").path))
+    #expect(try await Git.run(["status", "--porcelain"], in: repo).isEmpty)
+}

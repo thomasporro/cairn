@@ -684,7 +684,7 @@ final class RepoModel {
         defer { isQuickFetching = false }
         do {
             try await withWatcherSuspended {
-                try await Self.fetchAll(
+                try await FetchCommand.fetchAll(
                     remotes, prune: options.prune, noTags: options.noTags, allowsPrompts: true, in: url
                 )
             }
@@ -701,7 +701,7 @@ final class RepoModel {
         defer { isQuickFetching = false }
         do {
             try await withWatcherSuspended {
-                try await FetchCommand.fetch(remote: remote.name, allRemotes: false, in: url)
+                try await FetchCommand.fetch(remote: remote.name, in: url)
             }
             await reload()
             fetchFinished()

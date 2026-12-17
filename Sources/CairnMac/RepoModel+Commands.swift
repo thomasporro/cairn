@@ -155,6 +155,7 @@ extension RepoModel {
         commitValidationError = nil
         if !useAmend, staged.isEmpty, !(autoStage && !unstaged.isEmpty) {
             sidebarSelection = .localChanges
+            pendingCommit = (autoStage, push)
             showConfirmEmptyCommit = true
             return
         }
