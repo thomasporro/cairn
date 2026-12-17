@@ -5,27 +5,20 @@ import SwiftUI
 /// The Settings window (Command-Comma), styled like macOS System Settings with a
 /// floating sidebar on the left and a grouped Form detail pane on the right.
 struct SettingsView: View {
-    @Bindable var model: RepoModel
+    @Bindable var launcher: LauncherModel
 
     private var selection: Binding<SettingsTab?> {
         Binding(
-            get: { model.settingsTab },
-            set: { if let tab = $0 { model.settingsTab = tab } }
+            get: { launcher.settingsTab },
+            set: { if let tab = $0 { launcher.showSettings(tab) } }
         )
     }
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsTab.allCases, selection: selection) { tab in
-                HStack(spacing: Space.sm) {
-                    Image(systemName: tab.symbol)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: Layout.settingsIconBadgeSize, height: Layout.settingsIconBadgeSize)
-                        .background(tab.badgeColor.gradient, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-                    Text(tab.title)
-                }
-                .tag(tab)
+            List(selection: selection) {
+                Section { ForEach(SettingsTab.allCases.filter { $0 != .repositories }, content: row) }
+                Section { row(.repositories) }
             }
             .navigationSplitViewColumnWidth(
                 min: Layout.settingsSidebarWidth,
@@ -34,25 +27,58 @@ struct SettingsView: View {
             )
             .toolbar(removing: .sidebarToggle)
         } detail: {
-            Form {
-                switch model.settingsTab {
-                case .general:
-                    GeneralSettings()
-                case .appearance:
-                    AppearanceSettings()
-                case .git:
-                    GitSettings()
-                case .accounts:
-                    AccountsSettings()
-                case .tools:
-                    ToolsSettings()
+            NavigationStack(path: $launcher.settingsPath) {
+                Group {
+                    switch launcher.settingsTab {
+                    case .general: Form { GeneralSettings() }
+                    case .appearance: Form { AppearanceSettings() }
+                    case .git: Form { GitSettings() }
+                    case .accounts: Form { AccountsSettings() }
+                    case .tools: Form { ToolsSettings() }
+                    case .repositories: RepositoriesSettings(launcher: launcher)
+                    }
                 }
+                .formStyle(.grouped)
+                .navigationTitle(launcher.settingsTab.title)
+                .navigationDestination(for: SettingsRoute.self) { SettingsRouteView(route: $0) }
             }
-            .formStyle(.grouped)
-            .navigationTitle(model.settingsTab.title)
         }
         .frame(width: Layout.settingsWindowWidth, height: Layout.settingsWindowHeight)
         .noInitialFocus()
+        .background(UnifiedToolbar())
+    }
+
+    private func row(_ tab: SettingsTab) -> some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: tab.symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: Layout.settingsIconBadgeSize, height: Layout.settingsIconBadgeSize)
+                .background(tab.badgeColor.gradient, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+            Text(tab.title)
+        }
+        .tag(tab)
+    }
+}
+
+/// A Settings scene puts toolbar items on a second, centered row and ignores `.windowToolbarStyle`.
+/// This keeps Back and search beside the title, like System Settings.
+private struct UnifiedToolbar: NSViewRepresentable {
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ probe: Probe, context: Context) {}
+
+    final class Probe: NSView {
+        private var observation: NSKeyValueObservation?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // SwiftUI sets its own style again when the toolbar changes.
+            observation = window?.observe(\.toolbarStyle, options: .initial) { window, _ in
+                MainActor.assumeIsolated {
+                    if window.toolbarStyle != .unified { window.toolbarStyle = .unified }
+                }
+            }
+        }
     }
 }
 
@@ -63,6 +89,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case git
     case accounts
     case tools
+    case repositories
 
     var id: String { rawValue }
 
@@ -73,6 +100,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .git: "Git"
         case .accounts: "Accounts"
         case .tools: "Tools"
+        case .repositories: "Repositories"
         }
     }
 
@@ -83,6 +111,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .git: "point.3.connected.trianglepath.dotted"
         case .accounts: "person.crop.circle.fill"
         case .tools: "wrench.and.screwdriver.fill"
+        case .repositories: "folder.fill"
         }
     }
 
@@ -93,6 +122,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .git: .orange
         case .accounts: .blue
         case .tools: .teal
+        case .repositories: .brown
         }
     }
 }

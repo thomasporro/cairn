@@ -25,7 +25,6 @@ enum Snapshot {
         "blame-sheet",
         "file-history-sheet",
         "compare-sheet",
-        "repo-settings-sheet",
         "command-log-sheet",
         "revision-files",
         "image-diff",
@@ -152,16 +151,37 @@ enum Snapshot {
 
             if only == nil || only?.contains("settings") == true {
                 await checkGitIdentity()
+                await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+                await checkRepositorySettings(launcher: launcher, model: model)
                 let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
                 openSettings()
                 try? await Task.sleep(for: .seconds(0.9))
                 for mode in ["light", "dark"] {
                     NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
                     for tab in SettingsTab.allCases {
-                        model.settingsTab = tab
+                        launcher.showSettings(tab)
                         try? await Task.sleep(for: .seconds(0.7))
                         let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
                         await capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
+                    }
+                    guard let seedRepoURL else { continue }
+                    let repository = RepositorySettingsModel(url: seedRepoURL, launcher: launcher)
+                    await repository.load()
+                    repository.setSavedFetch(repository.defaultFetch)
+                    if repository.templates.isEmpty {
+                        repository.setTemplates([CommitTemplate(name: "Branch prefix", content: "${branch_name}: ")])
+                    }
+                    let pages: [(String, [SettingsRoute])] = [
+                        ("repository", [.repository(repository)]),
+                        ("issue-trackers", [.repository(repository), .issueTrackers(repository)]),
+                        ("templates", [.repository(repository), .templates(repository)]),
+                    ]
+                    for (name, path) in pages {
+                        launcher.showSettings(.repositories)
+                        launcher.settingsPath = path
+                        try? await Task.sleep(for: .seconds(0.9))
+                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                        await capture(to: "\(dir)/settings-repositories-\(name)-\(mode).png", window: settings)
                     }
                 }
             }
@@ -214,6 +234,40 @@ enum Snapshot {
         let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         let ok = text.contains("name = Snapshot User") && text.contains("email = snapshot@example.com")
         print("SELF git identity writes global config: \(ok ? "PASS" : "FAIL")")
+    }
+
+    /// Settings > Repositories edits a repository with and without a tab, and an open tab never undoes it.
+    private static func checkRepositorySettings(launcher: LauncherModel, model: RepoModel) async {
+        guard let url = model.url else { return print("SELF repository settings: FAIL (no seed repository)") }
+        let store = model.uiStateStore
+        let options = FetchOptions(prune: true)
+
+        let open = RepositorySettingsModel(url: url, launcher: launcher)
+        await open.load()
+        open.config.signingKey = "SNAPSHOT"
+        open.saveConfig()
+        open.setSavedFetch(options)
+        model.persistUIState() // What the tab does when a folder is expanded.
+        await open.load()
+        let key = await RepositoryConfig.load(in: url).signingKey
+        let saved = RepoModel.loadUIState(from: store, path: url.path).savedFetch
+        let openOK = open.isOpen && key == "SNAPSHOT" && saved == options && model.savedFetch == options
+        print("SELF repository settings with a tab: \(openOK ? "PASS" : "FAIL [open=\(open.isOpen) key=\(key) saved=\(saved == options) live=\(model.savedFetch == options) error=\(open.errorMessage ?? "none")]")")
+        open.config.signingKey = ""
+        open.saveConfig()
+        open.setSavedFetch(nil)
+        await open.load()
+
+        model.closeRepository()
+        let closed = RepositorySettingsModel(url: url, launcher: launcher)
+        await closed.load()
+        closed.setSavedFetch(options)
+        let wasClosed = !closed.isOpen
+        model.openRepository(url)
+        await model.reload()
+        let closedOK = wasClosed && model.savedFetch == options
+        print("SELF repository settings without a tab: \(closedOK ? "PASS" : "FAIL")")
+        closed.setSavedFetch(nil)
     }
 
     /// Opening an initialized submodule opens it as a repository tab.
@@ -451,10 +505,6 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             model.selectedCommit = model.commits.first?.id
             await model.loadFiles()
-
-        case "repo-settings-sheet":
-            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
-            model.activeSheet = .repositorySettings
 
         case "compare-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

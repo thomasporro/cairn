@@ -33,7 +33,6 @@ enum RepoSheet: Identifiable {
     case blame(path: String, revision: String)
     case fileHistory(path: String, isDirectory: Bool)
     case compare(start: String, end: String)
-    case repositorySettings
     case addSubmodule
     case removeSubmodule(Submodule)
     case addWorktree
@@ -86,7 +85,6 @@ enum RepoSheet: Identifiable {
         case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
         case .blame(let path, let revision): "blame:\(revision):\(path)"
         case .compare(let start, let end): "compare:\(start):\(end)"
-        case .repositorySettings: "repositorySettings"
         case .addSubmodule: "addSubmodule"
         case .removeSubmodule(let submodule): "removeSubmodule:\(submodule.path)"
         case .addWorktree: "addWorktree"
@@ -180,8 +178,6 @@ struct RepoSheetContent: View {
             InteractiveRebaseSheet(model: model, baseCommit: commit, onDismiss: dismiss)
         case .compare(let start, let end):
             CompareSheet(model: model, start: start, end: end, onDismiss: dismiss)
-        case .repositorySettings:
-            RepositorySettingsSheet(model: model, onDismiss: dismiss)
         case .addSubmodule:
             AddSubmoduleSheet(model: model, onDismiss: dismiss)
         case .removeSubmodule(let submodule):

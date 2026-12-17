@@ -145,7 +145,7 @@ struct CairnMacApp: App {
         }
 
         Settings {
-            SettingsView(model: launcher.active)
+            SettingsView(launcher: launcher)
                 .themed()
         }
         .windowResizability(.contentSize)
@@ -433,7 +433,7 @@ private struct AppMenuCommands: Commands {
 
             Divider()
 
-            Button("Repository Settings…") { launcher.activeRepoForMenuCommand?.requestRepositorySettings() }
+            Button("Repository Settings…") { launcher.requestRepositorySettings() }
                 .disabled(!canActOnRepo)
             Button("Custom Actions…") { launcher.activeRepoForMenuCommand?.requestCustomActions() }
                 .disabled(!canActOnRepo)

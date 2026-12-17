@@ -65,7 +65,7 @@ struct FetchSheet: View {
             SheetSection("Next Time") {
                 SheetToggleRow(
                     "Save these options and skip this sheet",
-                    subtitle: "Only for this repository. Change it in Repository Settings, or Option-click Fetch.",
+                    subtitle: "Only for this repository. Change it in Settings > Repositories, or Option-click Fetch.",
                     isOn: $skipsSheet,
                     disabled: isRunning
                 )

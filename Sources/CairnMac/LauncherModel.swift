@@ -52,6 +52,11 @@ final class LauncherModel {
     var sheet: LauncherSheet?
     /// Drives the folder picker for Open Repository… from menus, toolbar, or welcome page.
     var isImportingRepository = false
+    /// The Settings window: its page, and where it is inside Repositories.
+    private(set) var settingsTab: SettingsTab = .appearance
+    var settingsPath: [SettingsRoute] = []
+    /// Opens the Settings window. Set by ContentView, where the SwiftUI action is available.
+    @ObservationIgnored var openSettingsWindow: () -> Void = {}
     /// Set by the palette; runs once the palette sheet is gone so follow-up sheets can present.
     var pendingPaletteAction: (@MainActor () -> Void)?
     /// The main repository window, registered by `RepoTabBarAccessory`.
@@ -113,6 +118,19 @@ final class LauncherModel {
             return active
         }
         return nil
+    }
+
+    func showSettings(_ tab: SettingsTab) {
+        settingsPath = []
+        settingsTab = tab
+    }
+
+    /// Repository Settings… goes straight to the repository, without the list.
+    func requestRepositorySettings() {
+        guard active.activeSheet == nil, let url = active.url else { return }
+        settingsTab = .repositories
+        settingsPath = [.repository(RepositorySettingsModel(url: url, launcher: self))]
+        openSettingsWindow()
     }
 
     func requestOpenRepository() {

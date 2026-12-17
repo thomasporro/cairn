@@ -48,7 +48,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-041: Welcome page groups, drag into group, rename, scan folder (`GitCore/RepositoryGroups.swift`, `RepoModel+Groups.swift`, `WelcomeView.swift`).
 - S-042: Preferences: theme, editor font, git identity, clone folder, merge tool, terminal, editor (`GitCore/Preferences.swift`, `AppSettings.swift`, `SettingsView.swift`).
 - S-043: Open the repository in Finder, terminal or editor, ⌃` (`AppSettings.swift`, `ContentView.swift`).
-- S-044: Repository settings: local identity, GPG, proxy, prune, issue tracker rules, commit templates (`GitCore/RepositoryConfig.swift`, `RepositorySettingsSheet.swift`).
+- S-044: Repository settings: local identity, GPG, proxy, prune, issue tracker rules, commit templates (`GitCore/RepositoryConfig.swift`, `RepositorySettingsView.swift`).
 - S-045: Submodules: list with status, add, update, open as tab, remove (`GitCore/Submodules.swift`, `SubmoduleSheets.swift`, `SidebarView.swift`).
 - S-046: Worktrees: list, add, open as tab, lock, remove, prune (`GitCore/Worktrees.swift`, `WorktreeSheets.swift`, `RepoModel+Modules.swift`).
 - S-047: Command log of every git process with args, duration, exit code and output (`GitCore/CommandLog.swift`, `CommandLogSheet.swift`).
@@ -61,5 +61,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - M7 (S-065–S-070): Amend lists the whole commit in Staged (`GitCore/AmendedChanges.swift`; `LocalChange.amendParent` is what the staged side is compared with), commit signing on or off per repository, an SSH key per remote, `--force-if-includes` when git can judge it (`PushCommand.canForceIfIncludes`), and overwriting a local branch from the checkout sheet with a warning for lost commits.
 - S-071: Pull and Push counts, fetch state and a new-commits dot in the toolbar (`GitCore/RemoteHeads.swift`, `RepoModel+AutoFetch.swift`, `ContentView.swift`). Unlike C#, the default is to only check with `git ls-remote`; fetching in the background is a setting. Neither asks for a password, and both leave out remotes with SourceGit’s `remote.<name>.disableautofetch`.
 - S-072: The Fetch sheet can be skipped with options saved per repository (`FetchOptions`, `RepoUIState.savedFetch`). Not in C#.
+- S-073: Repository settings are pages of the Settings window, for any known repository (`RepositorySettingsModel.swift`, `RepositorySettingsView.swift`). C# has a dialog for the open one.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M7 + SourceGit Parity Follow-ups S-059–S-063). Terms: `docs/GLOSSARY.md`.

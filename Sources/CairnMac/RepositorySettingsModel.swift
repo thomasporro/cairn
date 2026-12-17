@@ -1,0 +1,139 @@
+import Foundation
+import GitCore
+import Observation
+
+/// One repository's settings (C# `RepositoryConfigure`), for any repository in Settings > Repositories.
+/// Changes apply right away. An open tab keeps its own copy of some of them, so those go through the tab.
+@MainActor @Observable
+final class RepositorySettingsModel {
+    let url: URL
+    let name: String
+    private unowned let launcher: LauncherModel
+
+    var config = RepositoryConfig()
+    private var saved = RepositoryConfig()
+    private(set) var inherited = RepositoryConfig()
+    private(set) var rules: [IssueTrackerRule] = []
+    private(set) var remotes: [Remote] = []
+    private var storedState = RepoUIState()
+    private(set) var isLoaded = false
+    var errorMessage: String?
+    @ObservationIgnored private var lastWrite: Task<Void, Never>?
+
+    init(url: URL, name: String? = nil, launcher: LauncherModel) {
+        self.url = url
+        self.name = name ?? url.lastPathComponent
+        self.launcher = launcher
+    }
+
+    private var tab: RepoModel? { launcher.pages.first { $0.url?.path == url.path } }
+    var isOpen: Bool { tab != nil }
+    private var uiState: RepoUIState { tab?.uiState ?? storedState }
+
+    func load() async {
+        await lastWrite?.value
+        storedState = RepoModel.loadUIState(from: launcher.active.uiStateStore, path: url.path)
+        let globalFile = AppSettings.shared.globalGitConfig
+        var inherited = RepositoryConfig()
+        inherited.userName = await GitConfig.get("user.name", globalFile: globalFile)
+        inherited.userEmail = await GitConfig.get("user.email", globalFile: globalFile)
+        inherited.gpgSignCommits = await GitConfig.inheritedBool("commit.gpgsign", in: url, globalFile: globalFile)
+        inherited.gpgSignTags = await GitConfig.inheritedBool("tag.gpgsign", in: url, globalFile: globalFile)
+        inherited.pruneOnFetch = await GitConfig.inheritedBool("fetch.prune", in: url, globalFile: globalFile)
+        self.inherited = inherited
+        remotes = Remotes.parse((try? await Git.run(Remotes.args, in: url)) ?? "")
+        rules = await IssueTracker.loadRules(in: url)
+        // Someone may already be typing when the page comes back.
+        if config == saved { config = await RepositoryConfig.load(in: url); saved = config }
+        isLoaded = true
+    }
+
+    // MARK: - Kept in .git/config
+
+    func saveConfig() {
+        guard isLoaded, config != saved else { return }
+        write { [self] in
+            let new = config
+            do {
+                try await new.save(in: url, old: saved)
+                saved = new
+            } catch {
+                // Show what git has, not what it refused.
+                saved = await RepositoryConfig.load(in: url)
+                config = saved
+                throw error
+            }
+        }
+    }
+
+    func addRule(_ rule: IssueTrackerRule) {
+        write { [self] in try await IssueTracker.add(rule, in: url) }
+    }
+
+    func removeRule(_ rule: IssueTrackerRule) {
+        write { [self] in try await IssueTracker.remove(name: rule.name, in: url) }
+    }
+
+    /// One write at a time: git refuses a second one while the config file is locked.
+    private func write(_ change: @escaping @MainActor () async throws -> Void) {
+        let previous = lastWrite
+        lastWrite = Task {
+            await previous?.value
+            do {
+                try await change()
+                errorMessage = nil
+            } catch {
+                errorMessage = "\(error)"
+            }
+            rules = await IssueTracker.loadRules(in: url)
+            await tab?.reload()
+        }
+    }
+
+    // MARK: - Kept by Cairn
+
+    /// nil when Fetch opens its sheet, also when the saved remote is gone.
+    var savedFetch: FetchOptions? {
+        guard let options = uiState.savedFetch else { return nil }
+        if let remote = options.remote, !remotes.contains(where: { $0.name == remote }) { return nil }
+        return options
+    }
+
+    func setSavedFetch(_ options: FetchOptions?) {
+        changeUIState { $0.savedFetch = options }
+    }
+
+    /// What the options start from when the sheet is first skipped.
+    var defaultFetch: FetchOptions {
+        FetchOptions(remote: tab?.defaultRemoteName ?? (remotes.first { $0.name == "origin" } ?? remotes.first)?.name)
+    }
+
+    var templates: [CommitTemplate] { uiState.commitTemplates }
+
+    func setTemplates(_ templates: [CommitTemplate]) {
+        guard templates != self.templates else { return }
+        changeUIState { $0.commitTemplates = templates }
+    }
+
+    private func changeUIState(_ change: (inout RepoUIState) -> Void) {
+        if let tab {
+            change(&tab.uiState)
+            tab.persistUIState()
+            MenuCommandBridge.shared.refresh() // The menu says "Fetch" or "Fetch…".
+        } else {
+            storedState = RepoModel.changeUIState(in: launcher.active.uiStateStore, path: url.path, change)
+        }
+    }
+}
+
+/// Pages inside Settings > Repositories.
+enum SettingsRoute: Hashable {
+    case repository(RepositorySettingsModel)
+    case issueTrackers(RepositorySettingsModel)
+    case templates(RepositorySettingsModel)
+}
+
+extension RepositorySettingsModel: Hashable {
+    nonisolated static func == (lhs: RepositorySettingsModel, rhs: RepositorySettingsModel) -> Bool { lhs === rhs }
+    nonisolated func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}

@@ -78,6 +78,7 @@ struct ContentView: View {
             .task(id: model.selectedCommitKey) { await model.loadFilesIfNeeded() }
             .task(id: model.id) { await model.autoFetchLoop() }
             .onAppear {
+                launcher.openSettingsWindow = { openSettings() }
                 Snapshot.runIfRequested(launcher: launcher, openSettings: openSettings)
                 DebugBridge.startIfRequested(launcher: launcher, openSettings: openSettings)
             }
