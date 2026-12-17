@@ -1198,6 +1198,24 @@ UX:
 Differences from SourceGit: refs are grouped with counts, and an error is shown instead of an empty list.
 Status: done
 
+## M10 First release (0.5.0)
+
+### S-082 Many branches and tags on one commit
+As the user, I can read the subject of a commit and find any of its branches and tags, however many it has.
+Swift: `Sources/CairnMac/CommitHistoryRow.swift`, `Sources/CairnMac/RefListView.swift`
+Acceptance:
+- [snap] A row shows at most three refs, fewer when the window is narrow, then "+N"; the subject always keeps its space.
+- [snap] "+N" lists all refs by kind, with a filter above 12.
+- VoiceOver reads the first three refs and how many more there are, not all of them.
+UX:
+- Flow: click "+N" -> type to filter -> double-click a ref to check it out, or Escape closes
+- Surface: popover (details tied to one control)
+- States: "No branch or tag matches the filter."
+- Words: "+N", tooltip "Show all N branches and tags on this commit", "Filter branches and tags…"
+- Access: "+N" is a button named "Show All Branches and Tags"
+Screens: history-many-refs, history-all-refs-popover
+Status: done
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.
@@ -1257,7 +1275,7 @@ UX:
 - Words: "Focus on Current Branch", "Filters paused", "Show All", "Clear Filters"; View > Show in History > "Lost Commits", "First Parent Only", "Decorated Commits Only"; "Order Commits By" > "Date", "Topology"
 - Access: the missing state has an icon and words, not only color; all commands are in the View menu
 Screens: history-filtered, history-focus
-Differences from SourceGit: a checkout keeps Focus on (C# turns it off), also follows checkouts made in Terminal, and marks folder filters that match nothing. The graph in Focus draws first parents only, like the list; the C# graph also draws lanes to merged parents that are not listed.
+Differences from SourceGit: a checkout keeps Focus on (C# turns it off), also follows checkouts made in Terminal, and marks folder filters that match nothing.
 Status: done
 
 ### S-063 UI wiring for SourceGit parity fields (Workspaces, Avatars, File Tree)

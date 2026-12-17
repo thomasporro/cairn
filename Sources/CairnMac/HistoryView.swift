@@ -115,7 +115,11 @@ struct HistoryView: View {
                                     model.selectedCommit = commit.id
                                     listFocused = true
                                     model.requestCheckout(badge: badge, on: commit)
-                                }
+                                },
+                                showsAllRefs: Binding(
+                                    get: { model.allRefsCommit == commit.id },
+                                    set: { model.allRefsCommit = $0 ? commit.id : nil }
+                                )
                             )
                             .id(commit.id)
                             .contentShape(Rectangle())
