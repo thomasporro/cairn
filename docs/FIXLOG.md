@@ -74,3 +74,9 @@ Symptom: the card named the branch being rebased as Mine, but Use Mine kept the 
 Cause: the card showed the labels of the "Rebase in progress" banner, which are the head and the base, not the sides.
 Fix: `ConflictCommand.sideLabels` reads `onto` and `stopped-sha`, like C#.
 Rule: Test what Mine and Theirs put in the file against what they are called, also during a rebase.
+
+## 2026-12-17 Unstaging or discarding half of a changed last line joined two lines
+Symptom: with no newline at the end of either version, restoring only the old last line gave `endEND`.
+Cause: the patch marked a line in the middle of the file as having no newline. C# does the same.
+Fix: `PatchGenerator.body` gives such a line its newline back.
+Rule: Test line patches on files without a newline at the end.

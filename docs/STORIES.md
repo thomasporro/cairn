@@ -1017,7 +1017,7 @@ Ref: Commands/Diff.cs, Models/DiffOption.cs, Models/Change.cs (`ChangeDataForAme
 Swift: `Sources/GitCore/TextDiff.swift`, `Sources/GitCore/LocalChanges.swift`, `Sources/CairnMac/DiffView.swift`
 Acceptance:
 - [unit] Amend-mode staged diff target: done in S-065. Add `FileHistory` `<sha>:<path>` diff target.
-- [unit] Preserve raw line bytes / CRLF endings on `TextDiffLine` for exact hunk/line patch generation.
+- [unit] Preserve raw line bytes / CRLF endings on `TextDiffLine` for exact hunk/line patch generation: done (`TextDiffLine.raw`, tested for stage, unstage and discard in M8).
 - [snap] Render `DiffResult.lfsDiff` (old/new OID and size) in `DiffView` instead of an empty diff placeholder.
 Status: todo
 
