@@ -8,6 +8,8 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public enum Theme: String, Codable, CaseIterable, Sendable { case system, light, dark }
 
     public var theme: Theme = .system
+    /// App icon colour identifier (`forest-jade` uses the compiled native `.icon`).
+    public var appIcon = "forest-jade"
     /// Empty means the system monospaced font.
     public var monospaceFontFamily = ""
     public var editorFontSize: Double = 13
@@ -38,6 +40,7 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         let d = AppPreferences()
         func v<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
         theme = v(.theme, d.theme)
+        appIcon = v(.appIcon, d.appIcon)
         monospaceFontFamily = v(.monospaceFontFamily, d.monospaceFontFamily)
         editorFontSize = v(.editorFontSize, d.editorFontSize)
         defaultCloneDir = v(.defaultCloneDir, d.defaultCloneDir)
