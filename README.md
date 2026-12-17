@@ -35,7 +35,7 @@ To open a repository from the terminal, install the `cairn` command from Setting
 ```sh
 swift test            # unit tests
 tools/grid-lint.sh    # spacing rules
-tools/e2e-test.sh     # drives the installed app; keep it in front while it runs
+tools/e2e-test.sh     # drives the installed app in the background
 ```
 
 `Sources/GitCore` runs git and parses its output. `Sources/CairnMac` is the app. Start with:

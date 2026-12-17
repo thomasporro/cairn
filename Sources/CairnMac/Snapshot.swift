@@ -299,11 +299,22 @@ enum Snapshot {
 
     /// Real clicks on the boxes: tick a line and undo it, tick another, save, and read what reached the file.
     private static func checkConflictLines(sheet: NSWindow) async {
-        // SwiftUI exposes no view for a checkbox, so these are places in the page's snapshot, from the sheet's top left.
-        func click(x: CGFloat, y: CGFloat) async {
+        func scrollViews(in view: NSView?) -> [NSScrollView] {
+            guard let view else { return [] }
+            return (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+        }
+        // SwiftUI exposes no view for a checkbox, so boxes are found by their distance from the end of the file.
+        func click(pane: Int, fromEnd distance: CGFloat) async {
+            let panes = scrollViews(in: sheet.contentView).sorted {
+                let (a, b) = ($0.convert($0.bounds, to: nil), $1.convert($1.bounds, to: nil))
+                return abs(a.maxY - b.maxY) > 1 ? a.maxY > b.maxY : a.minX < b.minX
+            }
+            guard panes.count == 3, let rows = panes[pane].documentView else { return }
+            let y = rows.isFlipped ? rows.bounds.maxY - distance : rows.bounds.minY + distance
+            let location = rows.convert(NSPoint(x: 20, y: y), to: nil)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(
-                    with: type, location: NSPoint(x: x, y: sheet.frame.height - y), modifierFlags: [],
+                    with: type, location: location, modifierFlags: [],
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber,
                     context: nil, eventNumber: 0, clickCount: 1, pressure: 1
                 ) else { continue }
@@ -320,10 +331,12 @@ enum Snapshot {
             ) { _ = sheet.performKeyEquivalent(with: event) }
             try? await Task.sleep(for: .seconds(0.5))
         }
-        await click(x: 561, y: 378)  // Conflict 3, the second line of Theirs.
+        let row = ConflictPaneView.rowHeight
+        await click(pane: 1, fromEnd: row * 4.5)  // Conflict 3, the second line of Theirs.
         await press("z", code: 6, .command)
-        await click(x: 561, y: 354)  // Conflict 3, the first line of Theirs: unticked.
-        await click(x: 20, y: 174)  // Conflict 2, the line of Mine.
+        await click(pane: 1, fromEnd: row * 5.5)  // Conflict 3, the first line of Theirs: unticked.
+        await press(String(UnicodeScalar(NSUpArrowFunctionKey)!), code: 126, [.command, .function, .numericPad])
+        await click(pane: 0, fromEnd: ConflictPaneView.headerHeight + row * 11.5)  // Conflict 2, the line of Mine.
         await press("\r", code: 36)
         try? await Task.sleep(for: .seconds(1))
         let text = (try? String(contentsOf: SeedData.conflictRepoURL.appendingPathComponent("Theme.swift"), encoding: .utf8)) ?? ""
@@ -439,8 +452,7 @@ enum Snapshot {
         }
         func state() -> String { "\(tree.numberOfRows) \(model.selectedRevisionFile ?? "-")" }
 
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        TestRun.bringForward(window)
         var seen: [String] = []
         for step in ["click folder", "click folder", "click file", "left", "left", "right", "right"] {
             switch step {
@@ -1092,8 +1104,7 @@ enum Snapshot {
             print("SNAPSHOT no window")
             return
         }
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        TestRun.bringForward(window)
         try? await Task.sleep(for: .milliseconds(250))
         let size = window.contentView?.bounds.size ?? .zero
         GridProbes.shared.write(to: path.replacingOccurrences(of: ".png", with: "-layout.json"), window: size)
