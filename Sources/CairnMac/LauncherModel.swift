@@ -55,6 +55,7 @@ final class LauncherModel {
     /// The Settings window: its page, and where it is inside Repositories.
     private(set) var settingsTab: SettingsTab = .appearance
     var settingsPath: [SettingsRoute] = []
+    let settingsSearch = SettingsSearch()
     /// Opens the Settings window. Set by ContentView, where the SwiftUI action is available.
     @ObservationIgnored var openSettingsWindow: () -> Void = {}
     /// Set by the palette; runs once the palette sheet is gone so follow-up sheets can present.
@@ -120,14 +121,15 @@ final class LauncherModel {
         return nil
     }
 
-    func showSettings(_ tab: SettingsTab) {
-        settingsPath = []
+    func showSettings(_ tab: SettingsTab, path: [SettingsRoute] = []) {
+        settingsPath = path
         settingsTab = tab
     }
 
     /// Repository Settings… goes straight to the repository, without the list.
     func requestRepositorySettings() {
         guard active.activeSheet == nil, let url = active.url else { return }
+        settingsSearch.clear()
         settingsTab = .repositories
         settingsPath = [.repository(RepositorySettingsModel(url: url, launcher: self))]
         openSettingsWindow()

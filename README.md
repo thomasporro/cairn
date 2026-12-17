@@ -28,7 +28,7 @@ There is no download yet. To build Cairn and install it in `~/Applications`:
 ./build.sh --open
 ```
 
-To open a repository from the terminal, install the `cairn` command from Settings > General, then run `cairn .`
+To open a repository from the terminal, install the `cairn` command from Settings > Tools, then run `cairn .`
 
 ## Develop
 

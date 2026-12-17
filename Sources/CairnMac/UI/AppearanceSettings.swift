@@ -2,21 +2,22 @@ import AppKit
 import GitCore
 import SwiftUI
 
-/// Settings > Appearance: light/dark, accent color, and the code font.
+/// Settings > Appearance: everything about how Cairn looks.
 struct AppearanceSettings: View {
     @Bindable private var store = ThemeStore.shared
     @Bindable private var settings = AppSettings.shared
 
     var body: some View {
         Section {
-            Picker("Theme", selection: $settings.value.theme) {
+            Picker(SettingsItem.theme.title, selection: $settings.value.theme) {
                 Text("Match System").tag(AppPreferences.Theme.system)
                 Text("Light").tag(AppPreferences.Theme.light)
                 Text("Dark").tag(AppPreferences.Theme.dark)
             }
+            .settingsItem(.theme)
             AccentPreview()
                 .padding(.vertical, Space.xs)
-            LabeledContent("Accent color") {
+            LabeledContent(SettingsItem.accentColor.title) {
                 VStack(alignment: .trailing, spacing: Space.xs) {
                     HStack(spacing: Space.sm) {
                         ForEach(Theme.all) { theme in
@@ -30,18 +31,47 @@ struct AppearanceSettings: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .settingsItem(.accentColor)
         }
         Section("Editor Font") {
-            Picker("Font", selection: $settings.value.monospaceFontFamily) {
+            Picker(SettingsItem.editorFont.title, selection: $settings.value.monospaceFontFamily) {
                 Text("System Monospaced").tag("")
                 Divider()
                 ForEach(Self.monospacedFamilies, id: \.self) { Text($0).tag($0) }
             }
+            .settingsItem(.editorFont)
             Stepper(value: $settings.value.editorFontSize, in: 9...24, step: 1) {
-                LabeledContent("Size", value: "\(Int(settings.value.editorFontSize)) pt")
+                LabeledContent(SettingsItem.editorFontSize.title, value: "\(Int(settings.value.editorFontSize)) pt")
             }
+            .settingsItem(.editorFontSize)
             Text("let greeting = \"Hello, Cairn\"")
                 .font(settings.codeFont)
+                .foregroundStyle(.secondary)
+        }
+        Section {
+            Toggle(
+                SettingsItem.collapsedFolders.title,
+                isOn: $settings.value.keepCurrentBranchVisibleInCollapsedFolders
+            )
+            .settingsItem(.collapsedFolders)
+        } header: {
+            Text("Sidebar")
+        } footer: {
+            Text("When enabled, collapsing a branch folder hides sibling branches while keeping the checked-out branch visible.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Section {
+            Toggle(
+                SettingsItem.compactBranchNames.title,
+                isOn: $settings.value.useCompactBranchNamesInGraph
+            )
+            .settingsItem(.compactBranchNames)
+        } header: {
+            Text("Commit Graph")
+        } footer: {
+            Text("Combines a local branch and its matching remote branches on the same commit into a single badge.")
+                .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }

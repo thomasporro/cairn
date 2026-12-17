@@ -459,7 +459,7 @@ private actor AvatarFetcher {
             case .absent: return nil
             }
         }
-        // Prefer an explicit account configured in Cairn Settings > Accounts (Keychain),
+        // Prefer an explicit account configured in Cairn Settings > Git (Keychain),
         // then fall back to `git credential fill`.
         if let configured = accountStore.credential(for: context) {
             credentialCache[key] = .some(configured)

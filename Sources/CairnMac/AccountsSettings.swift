@@ -1,7 +1,7 @@
 import GitCore
 import SwiftUI
 
-/// Settings > Accounts: configure Personal Access Tokens for Azure DevOps, GitHub, GitLab,
+/// Settings > Git > Git Hosting Accounts: configure Personal Access Tokens for Azure DevOps, GitHub, GitLab,
 /// Bitbucket, Codeberg, Gitea/Forgejo, and Gitee (tokens stored in macOS Keychain).
 struct AccountsSettings: View {
     @Bindable private var model = HostingAccountsModel.shared
@@ -79,8 +79,9 @@ struct AccountsSettings: View {
 
                 Spacer()
             }
+            .settingsItem(.hostingAccounts)
         } header: {
-            Text("Git Hosting Accounts")
+            Text(SettingsItem.hostingAccounts.title)
         } footer: {
             Text("When a repository matches an account here, Cairn uses its Keychain token first before falling back to Git's credential helper.")
         }

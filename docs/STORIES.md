@@ -1025,6 +1025,25 @@ UX:
 - Access: text fields save on Return, or when focus leaves them
 Status: done
 
+### S-075 Search in Settings
+As the user, I type what I am looking for in the Settings sidebar and land on that setting.
+Ref: macOS System Settings (not in C#)
+Swift: `Sources/CairnMac/SettingsSearch.swift`, `Sources/CairnMac/SettingsView.swift`, `Sources/CairnMac/UI/SidebarSearchField.swift`
+Depends: S-042, S-074
+Screens: settings-appearance, settings-git, settings-tools, settings-repositories, settings-search-tool, settings-search-fetch, settings-search-zzz
+Acceptance:
+- [self] Every word typed must match the label, page, section or a keyword: "dark mode" finds Theme.
+- [snap] A result opens its page, scrolls to the setting and outlines its row for two seconds.
+- [snap] Results include repositories, and the settings of the repository on screen or in the active tab.
+- [snap] Pages: Appearance (everything visual), Git (identity, hosting accounts, fetch, clone), Tools (merge tool, Open In, `cairn`), Repositories.
+UX:
+- Flow: Command-comma > type, or Command-F -> Return opens the first result, a click any other -> setting highlighted. Clearing the field brings the pages back
+- Surface: search field on top of the sidebar, as in System Settings. It replaces "Filter repositories"
+- States: "No Results for …"; with no repository open, a repository setting leads to the list
+- Words: a result reads like the label on the page, with "Page › Section" below
+- Access: results read as one phrase; the highlight fades and does not move
+Status: done
+
 ## M8 Daily-use gaps (0.4)
 
 Also in this milestone: the CRLF criterion of S-060, S-061 and S-062 (below, under SourceGit Parity Follow-ups).

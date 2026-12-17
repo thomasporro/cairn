@@ -6,6 +6,8 @@ enum SidebarMotion {
     static let hover = Animation.easeOut(duration: 0.14)
     static let toggle = Animation.snappy(duration: 0.2)
     static let disclosure = Animation.default
+    /// A setting found by search losing its highlight.
+    static let highlightFade = Animation.easeOut(duration: 0.6)
 }
 
 /// Precomputed per-render filtered sidebar snapshot so each keystroke filters trees and counts once.
@@ -371,54 +373,11 @@ struct SidebarView: View {
     }
 
     private var sidebarFilterBar: some View {
-        HStack(spacing: Space.sm) {
-            Image(systemName: "magnifyingglass")
-                .font(.callout.weight(.medium))
-                .foregroundStyle(filterFocused ? Palette.accentText : .secondary)
-                .animation(reduceMotion ? nil : SidebarMotion.hover, value: filterFocused)
-            TextField("Filter branches, tags…", text: $model.sidebarFilter)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .focused($filterFocused)
-                .help("Filter branches, tags, submodules, and worktrees (⌘⌥F)")
-                .accessibilityLabel("Filter sidebar")
-                .onChange(of: model.focusSidebarFilterToken) { _, _ in
-                    filterFocused = true
-                }
-                .onExitCommand {
-                    if !model.sidebarFilter.isEmpty {
-                        model.sidebarFilter = ""
-                    } else {
-                        filterFocused = false
-                    }
-                }
-            if !model.sidebarFilter.isEmpty {
-                Button {
-                    model.sidebarFilter = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .transition(.opacity)
-                .help("Clear sidebar filter")
-                .accessibilityLabel("Clear sidebar filter")
-            } else if !filterFocused {
-                Text("⌘⌥F")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .transition(.opacity)
-            }
-        }
-        .animation(reduceMotion ? nil : SidebarMotion.hover, value: model.sidebarFilter.isEmpty)
-        .animation(reduceMotion ? nil : SidebarMotion.hover, value: filterFocused)
-        .padding(.horizontal, Space.md)
-        .frame(minHeight: 32)
-        .background(Surface.countFill, in: Capsule())
-        .overlay(Capsule().strokeBorder(filterFocused ? Palette.accent.opacity(0.45) : Surface.hairline, lineWidth: 1))
-        .padding(.horizontal, Space.sm)
-        .padding(.vertical, Space.sm)
+        SidebarSearchField(
+            prompt: "Filter branches, tags…", text: $model.sidebarFilter, focus: $filterFocused, shortcut: "⌘⌥F",
+            help: "Filter branches, tags, submodules, and worktrees", label: "Sidebar filter"
+        )
+        .onChange(of: model.focusSidebarFilterToken) { filterFocused = true }
     }
 
     @ViewBuilder

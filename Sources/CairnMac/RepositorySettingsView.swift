@@ -3,22 +3,18 @@ import SwiftUI
 
 /// Settings > Repositories: every repository Cairn knows, open ones first.
 struct RepositoriesSettings: View {
+    let open: [URL]
+    let recent: [(entry: RepositoryEntry, exists: Bool)]
     let launcher: LauncherModel
-    @State private var recent: [(entry: RepositoryEntry, exists: Bool)] = []
-    @State private var filter = ""
-
-    private var open: [URL] { launcher.pages.compactMap(\.url) }
 
     var body: some View {
-        let open = open
         let openPaths = Set(open.map(\.path))
-        let openRows = open.filter { matches($0.lastPathComponent, $0.path) }
-        let recentRows = recent.filter { !openPaths.contains($0.entry.path) && matches($0.entry.name, $0.entry.path) }
+        let recentRows = recent.filter { !openPaths.contains($0.entry.path) }
 
         Form {
-            if !openRows.isEmpty {
+            if !open.isEmpty {
                 Section("Open") {
-                    ForEach(openRows, id: \.path) { url in
+                    ForEach(open, id: \.path) { url in
                         row(name: url.lastPathComponent, url: url, exists: true)
                     }
                 }
@@ -30,28 +26,16 @@ struct RepositoriesSettings: View {
                     }
                 }
             }
-            if openRows.isEmpty, recentRows.isEmpty {
-                if filter.isEmpty {
-                    ContentUnavailableView("No Repositories", systemImage: "folder",
-                                           description: Text("Repositories you open in Cairn are listed here."))
-                } else {
-                    ContentUnavailableView.search(text: filter)
-                }
+            if open.isEmpty, recentRows.isEmpty {
+                ContentUnavailableView("No Repositories", systemImage: "folder",
+                                       description: Text("Repositories you open in Cairn are listed here."))
             }
         }
         .formStyle(.grouped)
-        .searchable(text: $filter, prompt: "Filter repositories")
-        .task(id: open) {
-            recent = launcher.active.recentStore.load().map { ($0, $0.exists) }
-        }
-    }
-
-    private func matches(_ name: String, _ path: String) -> Bool {
-        filter.isEmpty || name.localizedCaseInsensitiveContains(filter) || path.localizedCaseInsensitiveContains(filter)
     }
 
     private func row(name: String, url: URL, exists: Bool) -> some View {
-        NavigationLink(value: SettingsRoute.repository(RepositorySettingsModel(url: url, name: name, launcher: launcher))) {
+        SettingsRouteLink(route: .repository(RepositorySettingsModel(url: url, name: name, launcher: launcher))) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
                 Text(exists ? (url.path as NSString).abbreviatingWithTildeInPath : "Folder not found")
@@ -63,6 +47,27 @@ struct RepositoriesSettings: View {
             .help(url.path)
         }
         .disabled(!exists)
+    }
+}
+
+/// A row that opens a page one level deeper.
+private struct SettingsRouteLink<Label: View>: View {
+    let route: SettingsRoute
+    @ViewBuilder let label: Label
+    @Environment(LauncherModel.self) private var launcher
+
+    var body: some View {
+        Button { launcher.settingsPath.append(route) } label: {
+            HStack(spacing: Space.sm) {
+                label.frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -100,36 +105,41 @@ private struct RepositorySettingsView: View {
     @FocusState private var focus: Field?
 
     var body: some View {
-        Form {
+        SettingsForm(isReady: model.isLoaded) {
             SettingsErrorSection(message: model.errorMessage)
             Section("Identity") {
-                TextField("User Name", text: $model.config.userName, prompt: prompt(model.inherited.userName))
+                TextField(SettingsItem.repositoryUserName.title, text: $model.config.userName, prompt: prompt(model.inherited.userName))
                     .focused($focus, equals: .name)
-                TextField("Email", text: $model.config.userEmail, prompt: prompt(model.inherited.userEmail))
+                    .settingsItem(.repositoryUserName)
+                TextField(SettingsItem.repositoryEmail.title, text: $model.config.userEmail, prompt: prompt(model.inherited.userEmail))
                     .focused($focus, equals: .email)
+                    .settingsItem(.repositoryEmail)
             }
             Section("Signing") {
-                overridePicker("Sign commits with GPG", \.gpgSignCommits)
-                overridePicker("Sign tags with GPG", \.gpgSignTags)
-                TextField("Signing Key", text: $model.config.signingKey, prompt: prompt(""))
+                overridePicker(.signCommits, \.gpgSignCommits)
+                overridePicker(.signTags, \.gpgSignTags)
+                TextField(SettingsItem.signingKey.title, text: $model.config.signingKey, prompt: prompt(""))
                     .focused($focus, equals: .signingKey)
+                    .settingsItem(.signingKey)
             }
             fetch
             Section("Network") {
-                TextField("HTTP Proxy", text: $model.config.httpProxy, prompt: Text("http://127.0.0.1:9090"))
+                TextField(SettingsItem.httpProxy.title, text: $model.config.httpProxy, prompt: Text("http://127.0.0.1:9090"))
                     .focused($focus, equals: .proxy)
-                overridePicker("Prune remote branches on fetch", \.pruneOnFetch)
+                    .settingsItem(.httpProxy)
+                overridePicker(.pruneOnFetch, \.pruneOnFetch)
             }
             Section {
-                NavigationLink(value: SettingsRoute.issueTrackers(model)) {
-                    LabeledContent("Issue Trackers", value: count(model.rules.count, "rule"))
+                SettingsRouteLink(route: .issueTrackers(model)) {
+                    LabeledContent(SettingsItem.issueTrackers.title, value: count(model.rules.count, "rule"))
                 }
-                NavigationLink(value: SettingsRoute.templates(model)) {
-                    LabeledContent("Commit Templates", value: count(model.templates.count, "template"))
+                .settingsItem(.issueTrackers)
+                SettingsRouteLink(route: .templates(model)) {
+                    LabeledContent(SettingsItem.commitTemplates.title, value: count(model.templates.count, "template"))
                 }
+                .settingsItem(.commitTemplates)
             }
         }
-        .formStyle(.grouped)
         .disabled(!model.isLoaded)
         .navigationTitle(model.name)
         .task(id: model.isOpen) { await model.load() }
@@ -141,10 +151,11 @@ private struct RepositorySettingsView: View {
 
     private var fetch: some View {
         Section {
-            Toggle("Skip the Fetch sheet", isOn: Binding(
+            Toggle(SettingsItem.skipFetchSheet.title, isOn: Binding(
                 get: { model.savedFetch != nil },
                 set: { model.setSavedFetch($0 ? model.defaultFetch : nil) }
             ))
+            .settingsItem(.skipFetchSheet)
             if let options = model.savedFetch {
                 Picker("Fetch From", selection: binding(options, \.remote)) {
                     Text("All Remotes").tag(String?.none)
@@ -177,8 +188,8 @@ private struct RepositorySettingsView: View {
         count == 0 ? "None" : "\(count) \(noun)\(count == 1 ? "" : "s")"
     }
 
-    private func overridePicker(_ title: String, _ key: WritableKeyPath<RepositoryConfig, Bool?>) -> some View {
-        Picker(title, selection: Binding(
+    private func overridePicker(_ item: SettingsItem, _ key: WritableKeyPath<RepositoryConfig, Bool?>) -> some View {
+        Picker(item.title, selection: Binding(
             get: { model.config[keyPath: key] },
             set: { model.config[keyPath: key] = $0; model.saveConfig() }
         )) {
@@ -187,6 +198,7 @@ private struct RepositorySettingsView: View {
             Text("On").tag(Bool?.some(true))
             Text("Off").tag(Bool?.some(false))
         }
+        .settingsItem(item)
     }
 }
 
