@@ -71,5 +71,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - M9 S-060 (LFS part): old and new object of a Git LFS file in the diff pane (`LFSDiffView.swift`).
 - M9 S-078: more, fewer or all lines around changes (`GitCore/DiffContext.swift`, `DiffView.swift`). `TextDiff.separatingHunks` keeps hunks the same at every context size.
 - M9 S-079: several commits selected in History: cherry-pick, merge, squash, patches, copy (`GitCore/CommitSelection.swift`, `RepoModel+CommitSelection.swift`, `CommitBatchViews.swift`). `selectedCommit` is still the one commit the detail pane and the graph follow.
+- M9 S-080: the last 10 commit messages per repository (`RepoUIState.recentCommitMessages`, `CommitBox.swift`). `CommitEditorLocator` puts text in the editor so that it can be undone; setting `commitMessage` cannot.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059, S-060 and S-063). Terms: `docs/GLOSSARY.md`.

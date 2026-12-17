@@ -258,4 +258,59 @@ enum SnapshotChecks {
             report(name, "\(error)")
         }
     }
+
+    /// Messages of failed and successful commits are kept, and using one can be undone.
+    static func checkRecentMessages(model: RepoModel, window: NSWindow) async {
+        // An event ends the undo group, as a click or a key does.
+        func settle() async {
+            if let event = NSEvent.otherEvent(
+                with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0
+            ) { NSApp.postEvent(event, atStart: false) }
+            try? await Task.sleep(for: .seconds(0.4))
+        }
+        let name = "using a recent message can be undone"
+        guard let editor = CommitEditorLocator.textView(in: window.contentView) else { return report(name, "no editor") }
+        model.commitMessage = ""
+        await settle()
+        window.makeFirstResponder(editor)
+        editor.insertText("Typed first", replacementRange: editor.selectedRange())
+        await settle()
+        let replaced = CommitEditorLocator.replaceText(in: window, with: "Recent\n\nBody")
+        await settle()
+        let used = model.commitMessage
+        editor.insertText("!", replacementRange: editor.selectedRange())
+        await settle()
+        var steps: [String] = []
+        for _ in 1...2 {
+            editor.undoManager?.undo()
+            await settle()
+            steps.append(model.commitMessage)
+        }
+        let ok = replaced && used == "Recent\n\nBody" && steps == ["Recent\n\nBody", "Typed first"]
+        report(name, ok ? nil : "\(replaced) \(used) \(steps)")
+        model.commitMessage = ""
+    }
+
+    static func checkMessagesAreKept() async {
+        let name = "a message is kept when the commit fails"
+        do {
+            let (model, url) = try await probe("recent-messages")
+            defer { model.closeRepository() }
+            let hook = url.appendingPathComponent(".git/hooks/pre-commit")
+            try FileManager.default.createDirectory(at: hook.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "#!/bin/sh\nexit 1\n".write(to: hook, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+            try write("two\n", to: "a.txt", in: url)
+            await model.loadLocalChanges()
+            await model.stageAll()
+            model.commitMessage = "Stopped by a hook"
+            await model.requestCommit()
+            let failed = model.localChangesError != nil
+            let saved = RepoModel.loadUIState(from: model.uiStateStore, path: url.path).recentCommitMessages
+            report(name, failed && saved == ["Stopped by a hook"] ? nil : "\(failed) \(saved)")
+        } catch {
+            report(name, "\(error)")
+        }
+    }
 }

@@ -160,6 +160,12 @@ struct LocalChangesView: View {
         } message: {
             Text((["There are no staged changes to commit."] + model.commitWarnings(autoStage: true)).joined(separator: "\n\n"))
         }
+        .confirmationDialog("Clear Recent Messages?", isPresented: $model.showConfirmClearMessages) {
+            Button("Clear", role: .destructive) { model.clearRecentCommitMessages() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The messages kept for this repository are removed. Your commits do not change.")
+        }
         .confirmationDialog("Commit Anyway?", isPresented: $model.showConfirmCommit) {
             Button("Commit") {
                 Task { await model.runPendingCommit() }

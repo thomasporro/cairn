@@ -47,6 +47,7 @@ enum Snapshot {
         "working-copy",
         "working-copy-amend",
         "working-copy-options",
+        "working-copy-recent",
         "working-copy-conflict",
         "working-copy-conflict-deleted",
         "conflict-editor-sheet",
@@ -156,6 +157,17 @@ enum Snapshot {
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
                     if page == "history-search-path", let main { await checkSearchSuggestions(model: model, window: main) }
                     if page == "conflict-editor-lines-sheet", let sheet = main?.attachedSheet { await checkConflictLines(sheet: sheet) }
+                    if page == "working-copy-recent", let main {
+                        model.showConfirmClearMessages = true
+                        try? await Task.sleep(for: .seconds(0.7))
+                        let asked = main.attachedSheet != nil && model.uiState.recentCommitMessages.count == 3
+                        SnapshotChecks.report("clearing recent messages asks first", asked ? nil : "not asked")
+                        model.showConfirmClearMessages = false
+                        try? await Task.sleep(for: .seconds(0.5))
+                        await SnapshotChecks.checkRecentMessages(model: model, window: main)
+                        await SnapshotChecks.checkMessagesAreKept()
+                        model.clearRecentCommitMessages()
+                    }
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "working-copy-amend" { await model.setAmend(false) }
@@ -950,6 +962,14 @@ enum Snapshot {
             model.amendOptions.resetAuthor = true
             model.setCommitOption(\.signsOffCommits, true)
             model.setCommitOption(\.skipsCommitHooks, true)
+
+        case "working-copy-recent":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            await model.reload()
+            for message in ["Add design tokens", "Fix the sidebar width", "Show progress while exporting"] {
+                model.uiState.addRecentCommitMessage(message)
+            }
 
         case "working-copy-conflict", "working-copy-conflict-deleted":
             model.openRepository(SeedData.conflictRepoURL)

@@ -245,6 +245,8 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     public var savedFetch: FetchOptions?
     public var signsOffCommits: Bool
     public var skipsCommitHooks: Bool
+    /// Newest first.
+    public private(set) var recentCommitMessages: [String] = []
 
     public init(
         expandedNodes: Set<String> = [],
@@ -268,6 +270,18 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         self.skipsCommitHooks = skipsCommitHooks
     }
 
+    /// Mirrors `RepositoryUIStates.AddRecentCommitMessage`.
+    public mutating func addRecentCommitMessage(_ text: String) {
+        let message = text.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else { return }
+        recentCommitMessages.removeAll { $0 == message }
+        recentCommitMessages = Array(([message] + recentCommitMessages).prefix(10))
+    }
+
+    public mutating func clearRecentCommitMessages() {
+        recentCommitMessages = []
+    }
+
     /// Fields added later decode as empty so older files still load.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -280,6 +294,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         savedFetch = try? c.decodeIfPresent(FetchOptions.self, forKey: .savedFetch)
         signsOffCommits = try c.decodeIfPresent(Bool.self, forKey: .signsOffCommits) ?? false
         skipsCommitHooks = try c.decodeIfPresent(Bool.self, forKey: .skipsCommitHooks) ?? false
+        recentCommitMessages = try c.decodeIfPresent([String].self, forKey: .recentCommitMessages) ?? []
     }
 }
 

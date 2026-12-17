@@ -1,3 +1,4 @@
+import AppKit
 import GitCore
 import SwiftUI
 
@@ -6,6 +7,7 @@ import SwiftUI
 struct CommitBox: View {
     @Bindable var model: RepoModel
     let focus: FocusState<LocalChangesView.FocusList?>.Binding
+    @State private var editor = CommitEditorLocator.Anchor()
 
     private var signingTooltip: String {
         let format = model.signingConfig.format.displayName
@@ -34,6 +36,11 @@ struct CommitBox: View {
                 .buttonStyle(.borderless)
                 .help("Build conventional commit message")
                 .accessibilityLabel("Conventional Commit Builder")
+                RecentMessagesMenu(model: model) { message in
+                    if !CommitEditorLocator.replaceText(in: editor.view?.window, with: message) {
+                        model.commitMessage = message
+                    }
+                }
                 if !model.uiState.commitTemplates.isEmpty {
                     Menu("Templates") {
                         ForEach(model.uiState.commitTemplates) { template in
@@ -68,6 +75,7 @@ struct CommitBox: View {
                         RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
                             .strokeBorder(overGuide ? SemanticColor.warning : Surface.hairline, lineWidth: 1)
                     )
+                    .background(CommitEditorLocator(anchor: editor))
                     .focused(focus, equals: .commitMessage)
                     .accessibilityLabel("Commit message")
                     .onChange(of: model.commitMessage) { _, newValue in
@@ -174,5 +182,67 @@ struct CommitBox: View {
         .padding(Space.md)
         .background(.bar)
         .gridArea("commitBox", inset: Space.md)
+    }
+}
+
+private struct RecentMessagesMenu: View {
+    let model: RepoModel
+    let use: (String) -> Void
+
+    var body: some View {
+        let messages = model.uiState.recentCommitMessages
+        Menu("Recent") {
+            ForEach(messages, id: \.self) { message in
+                Button(Self.title(of: message)) { use(message) }
+                    .help(message)
+            }
+            Divider()
+            Button("Clear Recent Messages…") { model.showConfirmClearMessages = true }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .font(.caption)
+        .disabled(messages.isEmpty)
+        .help(messages.isEmpty ? "Messages you commit with are listed here" : "Reuse one of the last messages")
+        .accessibilityLabel("Recent commit messages")
+    }
+
+    private static func title(of message: String) -> String {
+        let line = message.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return line.count > 64 ? line.prefix(64) + "…" : line
+    }
+}
+
+/// Reaches the text view of the commit message, because text set through SwiftUI cannot be undone.
+struct CommitEditorLocator: NSViewRepresentable {
+    final class Anchor { weak var view: NSView? }
+    let anchor: Anchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+
+    /// Replaces the whole message like a paste would, so ⌘Z brings the old one back. False when there is no editor.
+    @MainActor static func replaceText(in window: NSWindow?, with text: String) -> Bool {
+        guard let window, let editor = textView(in: window.contentView) else { return false }
+        window.makeFirstResponder(editor)
+        editor.breakUndoCoalescing()
+        editor.insertText(text, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+        editor.breakUndoCoalescing()
+        return true
+    }
+
+    /// The commit box has the only editable text view of the window; text fields use a field editor.
+    @MainActor static func textView(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        if let text = view as? NSTextView, text.isEditable, !text.isFieldEditor { return text }
+        for child in view.subviews {
+            if let found = textView(in: child) { return found }
+        }
+        return nil
     }
 }
