@@ -20,6 +20,7 @@ enum RepoSheet: Identifiable {
     case pushTag(Tag)
     case deleteTag(Tag)
     case merge(Branch)
+    case mergeCommits([Commit])
     case stash([LocalChange]?)
     case applyStash(Stash)
     case branchFromStash(Stash)
@@ -29,7 +30,7 @@ enum RepoSheet: Identifiable {
     case revert(Commit)
     case reset(Commit, initialMode: ResetMode = .mixed)
     case rebase(RebaseTarget)
-    case interactiveRebase(Commit)
+    case interactiveRebase(Commit, squashing: Set<String> = [])
     case discard([LocalChange])
     case resolveConflicts(LocalChange, previewResolutions: [ConflictResolution?] = [])
     case blame(path: String, revision: String)
@@ -75,6 +76,7 @@ enum RepoSheet: Identifiable {
         case .pushTag(let t): "pushTag:\(t.id)"
         case .deleteTag(let t): "deleteTag:\(t.id)"
         case .merge(let b): "merge:\(b.id)"
+        case .mergeCommits(let cs): "mergeCommits:\(cs.map(\.id).joined(separator: ","))"
         case .stash(let changes): "stash:\(changes?.map(\.id).joined(separator: ",") ?? "all")"
         case .applyStash(let s): "applyStash:\(s.id)"
         case .branchFromStash(let s): "branchFromStash:\(s.id)"
@@ -84,7 +86,7 @@ enum RepoSheet: Identifiable {
         case .revert(let c): "revert:\(c.id)"
         case .reset(let c, let mode): "reset:\(c.id):\(mode.rawValue)"
         case .rebase(let target): "rebase:\(target.id)"
-        case .interactiveRebase(let commit): "interactiveRebase:\(commit.id)"
+        case .interactiveRebase(let commit, let squashing): "interactiveRebase:\(commit.id):\(squashing.count)"
         case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
         case .resolveConflicts(let change, _): "resolveConflicts:\(change.path)"
         case .blame(let path, let revision): "blame:\(revision):\(path)"
@@ -162,6 +164,8 @@ struct RepoSheetContent: View {
             DeleteTagSheet(model: model, tag: tag, onDismiss: dismiss)
         case .merge(let branch):
             MergeSheet(model: model, sourceBranch: branch, onDismiss: dismiss)
+        case .mergeCommits(let commits):
+            MergeCommitsSheet(model: model, commits: commits, onDismiss: dismiss)
         case .stash(let changes):
             StashSheet(model: model, selectedChanges: changes, onDismiss: dismiss)
         case .applyStash(let stash):
@@ -180,8 +184,8 @@ struct RepoSheetContent: View {
             ResetSheet(model: model, targetCommit: commit, initialMode: mode, onDismiss: dismiss)
         case .rebase(let target):
             RebaseSheet(model: model, target: target, onDismiss: dismiss)
-        case .interactiveRebase(let commit):
-            InteractiveRebaseSheet(model: model, baseCommit: commit, onDismiss: dismiss)
+        case .interactiveRebase(let commit, let squashing):
+            InteractiveRebaseSheet(model: model, baseCommit: commit, squashing: squashing, onDismiss: dismiss)
         case .compare(let start, let end):
             CompareSheet(model: model, start: start, end: end, onDismiss: dismiss)
         case .addSubmodule:

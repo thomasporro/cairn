@@ -1143,7 +1143,7 @@ Status: done
 As the user, I select several commits and cherry-pick, merge, squash, save or copy them together.
 Ref: Views/Histories.axaml.cs (`CreateContextMenuForMultipleCommits`), ViewModels/CherryPick.cs, ViewModels/MergeMultiple.cs, Commands/Merge.cs
 Swift: `Sources/CairnMac/HistoryView.swift`, `Sources/CairnMac/CherryPickRevertSheets.swift` (takes a list already), `Sources/CairnMac/InteractiveRebaseSheet.swift`
-Screens: history
+Screens: history-several, merge-commits-sheet, squash-sheet
 Acceptance:
 - [self] Command-click and Shift-click select several commits; arrow keys, the detail pane and double-click work as before for one.
 - [unit] Cherry-pick is offered only without merge commits, and applies the oldest commit first whatever the click order.
@@ -1151,7 +1151,14 @@ Acceptance:
 - [unit] Save as Patch writes one numbered file per commit; copying SHAs, subjects or messages keeps History order.
 - [unit] Squash is offered only for consecutive commits of the current branch without merges, and opens the Interactive Rebase sheet with them set to squash. Nothing is rewritten before the user confirms there. SourceGit only squashes a commit into its parent.
 - [self] Reloading keeps the selection and drops commits that are gone.
-Status: todo
+UX:
+- Flow: ⌘-click, ⇧-click or ⇧↓/⇧↑ in History -> right-click a selected commit, or Actions in the detail pane -> the existing sheet for the action; a click or an arrow key goes back to one commit
+- Surface: context menu and the detail pane (acts on the selection); Merge is a sheet (one task to finish or cancel)
+- States: "3 Commits Selected"; an action that does not apply is not listed; two commits can also be compared; a refused merge keeps the sheet open with git's error
+- Words: "Cherry-Pick 3 Commits…", "Merge 3 Commits…", "Squash 3 Commits…", "Save as Patches…", "Copy SHAs"
+- Access: selected rows have the selected trait; VoiceOver action "Add to or Remove from Selection"
+Differences from SourceGit: patches are numbered from 0001, oldest first, so `git am *.patch` applies them in order (C# gives the newest 0000). Two commits show the same pane as more, with "Compare Commits" in the menu. A selection of more than 20 commits survives a reload. Squash is also left out when a merge is above the commits, because the rebase would flatten it. After a cherry-pick without committing, the joined message goes into the commit box, not `MERGE_MSG`.
+Status: done
 
 ### S-080 Reuse a recent commit message
 As the user, I pick one of my last commit messages instead of typing it again.

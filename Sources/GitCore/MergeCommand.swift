@@ -41,6 +41,31 @@ public enum MergeMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Strategies for merging several commits at once, matching `MergeStrategy.ForMultiple`.
+public enum MergeStrategy: String, CaseIterable, Identifiable, Sendable {
+    case automatic
+    case octopus
+    case ours
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .automatic: "Default"
+        case .octopus: "Octopus"
+        case .ours: "Ours"
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case .automatic: "Let git choose the strategy"
+        case .octopus: "Merge all of them in one commit"
+        case .ours: "Record the merge without changing any file"
+        }
+    }
+}
+
 /// Git merge commands, mirroring `Commands/Merge.cs` and `ViewModels/Merge.cs`.
 public enum MergeCommand {
     public static func args(source: String, mode: MergeMode, edit: Bool = false) -> [String] {
@@ -51,6 +76,22 @@ public enum MergeCommand {
 
     public static func merge(source: String, mode: MergeMode, in repo: URL) async throws {
         _ = try await Git.run(args(source: source, mode: mode, edit: false), in: repo)
+    }
+
+    /// Mirrors the second constructor of `Commands/Merge.cs`.
+    public static func args(sources: [String], strategy: MergeStrategy, commits: Bool) -> [String] {
+        var args = ["merge", "--progress", "--no-edit"]
+        if strategy != .automatic { args.append("--strategy=\(strategy.rawValue)") }
+        if !commits { args.append("--no-commit") }
+        return args + sources
+    }
+
+    /// A branch or tag on the commit makes a better merge message than its SHA.
+    public static func sourceName(for commit: Commit, branches: [Branch], tags: [Tag]) -> String {
+        let here = branches.filter { $0.head == commit.sha && !$0.name.hasSuffix("/HEAD") }
+        return (here.first(where: \.isLocal) ?? here.first)?.name
+            ?? tags.first { $0.sha == commit.sha }?.name
+            ?? commit.sha
     }
 
     public static func isMergeInProgress(in repo: URL) -> Bool {

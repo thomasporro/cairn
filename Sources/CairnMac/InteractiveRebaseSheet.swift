@@ -4,6 +4,8 @@ import SwiftUI
 struct InteractiveRebaseSheet: View {
     @Bindable var model: RepoModel
     let baseCommit: Commit
+    /// Commits that start out squashed into the oldest of them.
+    var squashing: Set<String> = []
     let onDismiss: () -> Void
 
     @State private var items: [InteractiveRebaseItem] = []
@@ -177,7 +179,10 @@ struct InteractiveRebaseSheet: View {
                 return
             }
             do {
-                let loaded = try await InteractiveRebaseCommand.loadCommits(onto: baseCommit.sha, in: url)
+                var loaded = try await InteractiveRebaseCommand.loadCommits(
+                    onto: baseCommit.sha, autosquash: squashing.isEmpty, in: url
+                )
+                if !squashing.isEmpty { InteractiveRebaseCommand.squash(squashing, in: &loaded) }
                 items = loaded
                 selectedID = loaded.first?.id
                 isLoading = false

@@ -42,7 +42,9 @@ struct CommitDetailView: View {
     }
 
     var body: some View {
-        if model.selectedCommit == nil {
+        if let batch = model.selectedBatch {
+            CommitBatchView(model: model, batch: batch)
+        } else if model.selectedCommit == nil {
             ContentUnavailableView("No Commit Selected", systemImage: "doc.text")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

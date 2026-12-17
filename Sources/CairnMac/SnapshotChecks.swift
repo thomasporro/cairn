@@ -155,4 +155,107 @@ enum SnapshotChecks {
         let ok = lines.count == 1 && lines.first! > 200 && heights.max()! - heights.min()! <= 1
         report("\(name) keeps its place", ok ? nil : "\(seen)")
     }
+
+    /// Real clicks and keys on the commit list.
+    static func checkCommitClicks(model: RepoModel, window: NSWindow) async {
+        let name = "clicks and arrows select one or several commits"
+        func scrollViews(in view: NSView?) -> [NSScrollView] {
+            guard let view else { return [] }
+            return (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+        }
+        let height = CGFloat(model.commits.count) * Layout.historyRowHeight
+        guard model.commits.count > 5,
+              let list = scrollViews(in: window.contentView).filter({ ($0.documentView?.bounds.height ?? 0) >= height - 1 })
+                  .max(by: { $0.bounds.width < $1.bounds.width })?.documentView
+        else { return report(name, "no commit list") }
+
+        func click(_ row: Int, _ modifiers: NSEvent.ModifierFlags = [], times: Int = 1) async {
+            let top = (CGFloat(row) + 0.5) * Layout.historyRowHeight
+            let y = list.isFlipped ? top : list.bounds.maxY - top
+            let location = list.convert(NSPoint(x: list.bounds.midX, y: y), to: nil)
+            for count in 1...times {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    guard let event = NSEvent.mouseEvent(
+                        with: type, location: location, modifierFlags: modifiers,
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: count, pressure: 1
+                    ) else { continue }
+                    NSApp.postEvent(event, atStart: false)
+                }
+            }
+            try? await Task.sleep(for: .seconds(0.6))
+        }
+        func down(_ modifiers: NSEvent.ModifierFlags = []) async {
+            let key = String(UnicodeScalar(NSDownArrowFunctionKey)!)
+            if let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers.union([.function, .numericPad]),
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 125
+            ) { window.sendEvent(event) }
+            try? await Task.sleep(for: .seconds(0.4))
+        }
+        var seen: [String] = []
+        func note() {
+            let rows = model.commits.indices.filter { model.commitSelection.contains(model.commits[$0].id) }
+            let lead = model.selectedCommit.flatMap { model.commitIndexByID[$0] } ?? -1
+            seen.append("\(rows)\(lead)\(model.selectedBatch == nil ? "" : "+")\(model.activeSheet == nil ? "" : "!")")
+        }
+        await click(1); note()
+        await click(3, .command); note()
+        await click(5, .shift); note()
+        await click(4, .command); note()
+        await click(2); note()
+        await down(); note()
+        await down(.shift); note()
+        await down(); note()
+        await click(0, .command, times: 2); note()
+        let wanted = ["[1]1", "[1, 3]3+", "[3, 4, 5]5+", "[3, 5]5+", "[2]2", "[3]3", "[3, 4]4+", "[5]5", "[5]5"]
+        report(name, seen == wanted ? nil : "\(seen)")
+
+        let other = model.commits.firstIndex { !$0.isCurrentHead && !$0.isMerged } ?? 1
+        await click(other, times: 2)
+        report("a double-click still checks out one commit", model.activeSheet == nil ? "no sheet for row \(other)" : nil)
+        model.activeSheet = nil
+        try? await Task.sleep(for: .seconds(0.6))
+    }
+
+    /// Three commits to squash on `main`, and three branches to merge into it.
+    static func prepareSeveralRepo() async throws -> URL {
+        let (model, url) = try await probe("several")
+        model.closeRepository()
+        for message in ["Add export command", "Write exported files atomically", "Show progress while exporting"] {
+            _ = try await Git.run(["commit", "--allow-empty", "-m", message], in: url)
+        }
+        for (branch, message) in [("feature/sound", "Play a sound when done"), ("feature/share", "Share from the toolbar"), ("fix/typo", "Fix a typo in Settings")] {
+            _ = try await Git.run(["checkout", "-q", "-b", branch, "main"], in: url)
+            _ = try await Git.run(["commit", "--allow-empty", "-m", message], in: url)
+        }
+        _ = try await Git.run(["checkout", "-q", "main"], in: url)
+        return url
+    }
+
+    static func checkSelectionAfterReload() async {
+        let name = "a reload keeps the selected commits and drops those that are gone"
+        do {
+            let (model, url) = try await probe("commit-selection")
+            defer { model.closeRepository() }
+            for message in ["Second", "Third", "Fourth"] {
+                _ = try await Git.run(["commit", "--allow-empty", "-m", message], in: url)
+            }
+            await model.reload()
+            func subjects() -> [String] { model.selectedBatch?.commits.map(\.subject) ?? [] }
+            for (i, commit) in model.commits.prefix(3).reversed().enumerated() { model.click(commit, i == 0 ? .only : .toggle) }
+            _ = try await Git.run(["commit", "--allow-empty", "-m", "Fifth"], in: url)
+            await model.reload()
+            let kept = subjects()
+            _ = try await Git.run(["reset", "--hard", "HEAD~2"], in: url)
+            await model.reload()
+            let left = subjects()
+            let lead = model.commits.first { $0.id == model.selectedCommit }?.subject
+            let ok = kept == ["Fourth", "Third", "Second"] && left == ["Third", "Second"] && lead == "Third"
+            report(name, ok ? nil : "\(kept) \(left) \(lead ?? "none")")
+        } catch {
+            report(name, "\(error)")
+        }
+    }
 }
