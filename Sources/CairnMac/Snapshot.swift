@@ -45,6 +45,8 @@ enum Snapshot {
         "commit-detail-merge",
         "commit-detail-signed",
         "commit-contained-popover",
+        "history-many-refs",
+        "history-all-refs-popover",
         "commit-contained-none-popover",
         "commit-contained-loading-popover",
         "working-copy",
@@ -681,6 +683,7 @@ enum Snapshot {
     private static func dismissSheets(model: RepoModel) {
         model.activeSheet = nil
         model.showsContainingRefs = false
+        model.allRefsCommit = nil
         launcherForSnapshot?.sheet = nil
         model.clearHistoryFilters()
         model.setHistoryOption(\.focusOnCurrentBranch, false)
@@ -984,6 +987,18 @@ enum Snapshot {
             if page.contains("loading") {
                 try? await Task.sleep(for: .seconds(0.7))
                 model.containingRefs = model.selectedCommit.map { ($0, nil) }
+            }
+
+        case "history-many-refs", "history-all-refs-popover":
+            guard let (url, _) = try? await SnapshotChecks.prepareContainedRepo() else { return print("SEED many refs failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            model.selectedCommit = model.commits.last?.id
+            await model.loadFiles()
+            if page.hasSuffix("popover") {
+                try? await Task.sleep(for: .seconds(0.5))
+                model.allRefsCommit = model.commits.dropFirst().first?.id
             }
 
         case "working-copy-recent":

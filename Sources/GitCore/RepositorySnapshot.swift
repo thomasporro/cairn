@@ -140,7 +140,7 @@ public struct RepositorySnapshot: Sendable {
             let commits = resolvedExtraHeadAncestors.isEmpty
                 ? initialCommits
                 : Log.markMerged(initialCommits, extraHeadAncestors: resolvedExtraHeadAncestors)
-            let commitGraph = CommitGraph.generate(commits: commits, firstParentOnly: options.followsFirstParentOnly)
+            let commitGraph = CommitGraph.generate(commits: commits, firstParentOnly: options.firstParentOnly)
             let localChanges = LocalChanges.parse(statusText)
             let here = (repo.path as NSString).resolvingSymlinksInPath
             let currentWorktreeHead = loadedWorktrees
@@ -203,13 +203,13 @@ public struct RepositorySnapshot: Sendable {
         return await Task.detached(priority: .userInitiated) {
             let nextPage = Log.parse(logText)
             guard !nextPage.isEmpty else {
-                return (existingCommits, CommitGraph.generate(commits: existingCommits, firstParentOnly: options.followsFirstParentOnly), 0)
+                return (existingCommits, CommitGraph.generate(commits: existingCommits, firstParentOnly: options.firstParentOnly), 0)
             }
             var combined = existingCommits
             combined.reserveCapacity(existingCommits.count + nextPage.count)
             combined.append(contentsOf: nextPage)
             let merged = Log.markMerged(combined)
-            let graph = CommitGraph.generate(commits: merged, firstParentOnly: options.followsFirstParentOnly)
+            let graph = CommitGraph.generate(commits: merged, firstParentOnly: options.firstParentOnly)
             return (merged, graph, nextPage.count)
         }.value
     }

@@ -45,6 +45,8 @@ struct CommitSearchHighlight {
 struct CommitHistoryRow: View {
     private static let dateStyle: Date.FormatStyle = .dateTime.year().month().day().hour().minute()
 
+    private static let maxVisibleBadges = 3
+
     let commit: Commit
     let index: Int
     let graph: CommitGraph
@@ -60,6 +62,7 @@ struct CommitHistoryRow: View {
     let searchHighlight: CommitSearchHighlight?
     let badgeActionHint: (CommitRefBadge) -> String?
     let onDoubleClickBadge: (CommitRefBadge) -> Void
+    @Binding var showsAllRefs: Bool
 
     private var rowLayout: CommitGraphRowLayout? {
         index < graph.rowLayouts.count ? graph.rowLayouts[index] : nil
@@ -109,42 +112,7 @@ struct CommitHistoryRow: View {
                 )
                 .frame(width: graphSlotWidth, height: Layout.historyRowHeight)
 
-                HStack(spacing: Space.xs) {
-                    ForEach(classifier.badges(
-                        for: commit.refs,
-                        isCommitHead: commit.isCurrentHead,
-                        compact: useCompactBranchNames
-                    )) { badge in
-                        RefBadgeView(badge: badge, actionHint: badgeActionHint(badge))
-                            // Long ref names (CI branches) shrink before they can push the fixed columns.
-                            .layoutPriority(1)
-                            .saturation(isHighlighted ? 1 : 0.15)
-                            .opacity(badgeOpacity)
-                            .onTapGesture(count: 2) {
-                                onDoubleClickBadge(badge)
-                            }
-                    }
-
-                    if let searchHighlight, isSearchMatch, searchHighlight.mode == .message {
-                        Text(searchHighlight.highlighted(commit.subject, for: .message))
-                            .fontWeight(commit.isCurrentHead ? .semibold : .regular)
-                            .foregroundStyle(.primary)
-                            .opacity(contentOpacity)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .help(commit.subject)
-                    } else {
-                        Text(commit.subject)
-                            .fontWeight(commit.isCurrentHead ? .semibold : .regular)
-                            .foregroundStyle(.primary)
-                            .opacity(contentOpacity)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .help(commit.subject)
-                    }
-
-                    Spacer(minLength: 0)
-                }
+                refsAndSubject
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
@@ -243,6 +211,72 @@ struct CommitHistoryRow: View {
         .accessibilityLabel(accessibilityDescription)
     }
 
+    /// Shows as many refs as leave room for the subject, at most `maxVisibleBadges`, then "+N".
+    @ViewBuilder
+    private var refsAndSubject: some View {
+        let badges = classifier.badges(
+            for: commit.refs,
+            isCommitHead: commit.isCurrentHead,
+            compact: useCompactBranchNames
+        )
+        if badges.count > 1 {
+            ViewThatFits(in: .horizontal) {
+                ForEach((1...min(Self.maxVisibleBadges, badges.count)).reversed(), id: \.self) { shown in
+                    line(badges, shown: shown)
+                }
+            }
+        } else {
+            line(badges, shown: badges.count)
+        }
+    }
+
+    private func line(_ badges: [CommitRefBadge], shown: Int) -> some View {
+        HStack(spacing: Space.xs) {
+            ForEach(badges.prefix(shown)) { badge in
+                RefBadgeView(badge: badge, actionHint: badgeActionHint(badge))
+                    // Long ref names (CI branches) shrink before they can push the fixed columns.
+                    .layoutPriority(1)
+                    .saturation(isHighlighted ? 1 : 0.15)
+                    .opacity(badgeOpacity)
+                    .onTapGesture(count: 2) {
+                        onDoubleClickBadge(badge)
+                    }
+            }
+            if shown < badges.count {
+                MoreRefsButton(
+                    count: badges.count - shown,
+                    badges: badges,
+                    isSelected: isSelected,
+                    showsAll: $showsAllRefs,
+                    actionHint: badgeActionHint,
+                    onDoubleClick: onDoubleClickBadge
+                )
+                .layoutPriority(2)
+            }
+            subject
+                .fontWeight(commit.isCurrentHead ? .semibold : .regular)
+                .foregroundStyle(.primary)
+                .opacity(contentOpacity)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(commit.subject)
+                .frame(
+                    minWidth: badges.isEmpty ? 0 : Layout.commitSubjectMinWidth,
+                    idealWidth: Layout.commitSubjectMinWidth,
+                    maxWidth: .infinity,
+                    alignment: .leading
+                )
+        }
+    }
+
+    private var subject: Text {
+        if let searchHighlight, isSearchMatch, searchHighlight.mode == .message {
+            Text(searchHighlight.highlighted(commit.subject, for: .message))
+        } else {
+            Text(commit.subject)
+        }
+    }
+
     private var rowBackground: Color {
         index.isMultiple(of: 2) ? .clear : Surface.diffEmptyFill
     }
@@ -251,7 +285,11 @@ struct CommitHistoryRow: View {
         var parts: [String] = []
         if commit.isCurrentHead { parts.append("HEAD") }
         if commit.isMerge { parts.append("Merge commit") }
-        if !commit.refs.isEmpty { parts.append(commit.refs.joined(separator: ", ")) }
+        if !commit.refs.isEmpty {
+            parts.append(commit.refs.prefix(Self.maxVisibleBadges).joined(separator: ", "))
+            let more = commit.refs.count - Self.maxVisibleBadges
+            if more > 0 { parts.append("and \(more.formatted()) more branches and tags") }
+        }
         parts.append(commit.subject)
         parts.append(commit.author)
         return parts.joined(separator: ", ")

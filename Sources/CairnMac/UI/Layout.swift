@@ -99,6 +99,8 @@ enum Layout {
 
     // History table columns
     static let historyRowHeight: CGFloat = 28
+    /// Width branches and tags always leave for the subject in a History row.
+    static let commitSubjectMinWidth: CGFloat = 160
     static let historyHeaderHeight: CGFloat = 24
     static let headRowIndicatorWidth: CGFloat = 3
     static let refBadgeIconSize: CGFloat = 12

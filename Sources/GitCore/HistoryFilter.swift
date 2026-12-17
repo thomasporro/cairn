@@ -216,7 +216,7 @@ public struct LiveRefs: Equatable, Sendable {
 
 /// Which commits History lists and in what order, mirroring `HistoryShowFlags` and `RepositoryUIStates.cs`.
 public struct HistoryOptions: Codable, Hashable, Sendable {
-    /// Shows `HEAD` and its upstream only. Filters are kept but not used while this is on.
+    /// Shows everything `HEAD` and its upstream reach, commits merged into them included, like SourceGit. Filters are kept but not used while this is on.
     public var focusOnCurrentBranch = false
     public var topologicalOrder = false
     /// Commits only the reflog still reaches.
@@ -226,14 +226,11 @@ public struct HistoryOptions: Codable, Hashable, Sendable {
 
     public init() {}
 
-    /// Focus lists the first parents of each commit only, so the graph must not draw the others.
-    public var followsFirstParentOnly: Bool { firstParentOnly || focusOnCurrentBranch }
-
     var logArgs: [String] {
         var args = [topologicalOrder ? "--topo-order" : "--date-order"]
         if showLostCommits, !focusOnCurrentBranch { args.append("--reflog") }
-        if followsFirstParentOnly { args.append("--first-parent") }
-        if decoratedOnly || focusOnCurrentBranch { args.append("--simplify-by-decoration") }
+        if firstParentOnly { args.append("--first-parent") }
+        if decoratedOnly { args.append("--simplify-by-decoration") }
         return args
     }
 
