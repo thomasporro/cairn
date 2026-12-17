@@ -213,7 +213,6 @@ final class RepoModel {
     /// Remote-tracking refs the last check found behind their remote, with the commit they were on ("" when missing).
     var outdatedRefs: [String: String] = [:]
     var diffSideBySide = false
-    var settingsTab: SettingsTab = .appearance
 
     var localChanges: [LocalChange] = []
     var unstaged: [LocalChange] = []
@@ -377,7 +376,7 @@ final class RepoModel {
         url = normalized
         lastFetchDate = .distantPast
         outdatedRefs = [:]
-        uiState = uiStateStore.load(for: normalized.path)
+        uiState = Self.loadUIState(from: uiStateStore, path: normalized.path)
         expandedNodes = uiState.expandedNodes
         collapsedSections = uiState.collapsedSections
         if let updated = try? recentStore.recordOpen(normalized) {
@@ -784,6 +783,22 @@ final class RepoModel {
         let path = url.path
         Self.uiStateQueue.async {
             try? store.save(saved, for: path)
+        }
+    }
+
+    /// For a repository without a tab. On the same queue as the saves, so none of them is lost or read too early.
+    static func loadUIState(from store: RepoUIStateStore, path: String) -> RepoUIState {
+        uiStateQueue.sync { store.load(for: path) }
+    }
+
+    static func changeUIState(
+        in store: RepoUIStateStore, path: String, _ change: (inout RepoUIState) -> Void
+    ) -> RepoUIState {
+        uiStateQueue.sync {
+            var state = store.load(for: path)
+            change(&state)
+            try? store.save(state, for: path)
+            return state
         }
     }
 

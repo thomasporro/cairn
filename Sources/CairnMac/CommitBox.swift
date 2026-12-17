@@ -48,7 +48,7 @@ struct CommitBox: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                     .font(.caption)
-                    .help("Fill the message from a commit template (Repository Settings)")
+                    .help("Fill the message from a commit template (Settings > Repositories)")
                 }
                 Text("\(subjectLen)/\(CommitCommand.subjectGuideLength)")
                     .font(.caption.monospacedDigit())

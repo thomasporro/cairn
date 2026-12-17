@@ -125,11 +125,6 @@ extension RepoModel {
         activeSheet = .stash(nil)
     }
 
-    func requestRepositorySettings() {
-        guard url != nil else { return }
-        activeSheet = .repositorySettings
-    }
-
     func requestCommandLog() {
         guard url != nil else { return }
         activeSheet = .commandLog

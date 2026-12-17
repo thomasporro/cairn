@@ -237,6 +237,13 @@ check("invoke_menu Repository > Reflog…", resp["ok"] and mr.get("invoked") is 
 resp = send_cmd({"cmd": "close_sheet"})
 check("close_sheet after menu Reflog", resp["ok"] and resp["state"].get("activeSheet") is None, str(resp))
 
+# Repository Settings… is a page of the Settings window, not a sheet
+resp = send_cmd({"cmd": "invoke_menu", "menu": "Repository", "title": "Repository Settings…"})
+time.sleep(1)
+st = send_cmd({"cmd": "ping"})["state"]
+check("Repository Settings… opens the Settings window", st["isSettingsWindowKey"] is True and st.get("activeSheet") is None, str(st))
+resp = send_cmd({"cmd": "close_settings"})
+
 # Open Settings and verify menu guard disables repo/view commands
 resp = send_cmd({"cmd": "open_settings"})
 st = resp["state"]

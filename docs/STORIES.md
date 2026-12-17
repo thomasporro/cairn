@@ -628,7 +628,7 @@ Status: done
 ### S-044 Repository settings
 As the user, I edit per-repo user identity, GPG signing, issue tracker rules and commit templates.
 Ref: ViewModels/RepositoryConfigure.cs, Views/RepositoryConfigure.axaml
-Screens: repo-settings
+Screens: settings-repositories-repository
 Acceptance:
 - [unit] Values write to the repo's local config.
 Note: Repository menu > Repository Settings…. General also has HTTP proxy and prune-on-fetch like C#. Commit templates are saved per repo in `repo-ui-states.json` and show as a Templates menu over the commit message; no `${files:N}` slices or regex rewrites yet.
@@ -878,15 +878,15 @@ Status: done
 ### S-066 Turn commit signing off for one repository
 As the user, I stop signing commits in one repository while my global git setting signs them everywhere else.
 Ref: ViewModels/RepositoryConfigure.cs (`GPGCommitSigningEnabled`)
-Swift: `Sources/GitCore/RepositoryConfig.swift`, `Sources/CairnMac/RepositorySettingsSheet.swift`
+Swift: `Sources/GitCore/RepositoryConfig.swift`, `Sources/CairnMac/RepositorySettingsView.swift`
 Depends: S-044
-Screens: repo-settings-sheet
+Screens: settings-repositories-repository
 Acceptance:
 - [unit] Off writes `commit.gpgsign=false` locally, On writes `true`, Use Global Setting removes the key.
 - [unit] Every spelling git accepts is read (`yes`, `on`, `1`, a key with no value), and saving without a change writes nothing.
 - [unit] With a global `true` and a local Off, a commit succeeds without a signing key.
 - [unit] "Sign tags with GPG" and "Prune remote branches on fetch" have the same three choices.
-- [snap] `repo-settings-sheet` in light and dark.
+- [snap] `settings-repositories-repository` in light and dark.
 UX:
 - Flow: Repository Settings > General > Signing -> pick On, Off or Use Global Setting -> Save. Escape cancels
 - Surface: inline pop-up menu in the existing form, in place of the checkbox (one value, three states)
@@ -992,9 +992,9 @@ Status: done
 
 ### S-072 Skip the Fetch sheet
 As the user, I save what I chose in the Fetch sheet for a repository, so Fetch runs right away next time.
-Swift: `Sources/CairnMac/FetchSheet.swift`, `Sources/CairnMac/RepositorySettingsSheet.swift`, `Sources/CairnMac/RepoModel+AutoFetch.swift`
+Swift: `Sources/CairnMac/FetchSheet.swift`, `Sources/CairnMac/RepositorySettingsView.swift`, `Sources/CairnMac/RepoModel+AutoFetch.swift`
 Depends: S-044, S-071
-Screens: fetch-sheet, repo-settings-sheet
+Screens: fetch-sheet, settings-repositories-repository
 Acceptance:
 - [unit] The options are saved per repository (`RepoUIState.savedFetch`).
 - [self] With saved options the button, ⌘↓, the menu and the palette fetch without a sheet; Option-click opens it.
@@ -1002,8 +1002,27 @@ Acceptance:
 - [self] When the saved remote was renamed or deleted, Fetch asks again.
 - [self] The dot only counts the remotes that a click would fetch.
 UX:
-- Surface: a toggle in the Fetch sheet; the Fetch tab in Repository Settings
+- Surface: a toggle in the Fetch sheet; the Fetch section in Settings > Repositories
 - Words: "Save these options and skip this sheet", "Skip the Fetch sheet"
+Status: done
+
+### S-073 Repository settings inside Settings
+As the user, I change any repository's settings in the Settings window, without opening it first.
+Ref: ViewModels/RepositoryConfigure.cs (there a dialog for the open repository)
+Swift: `Sources/CairnMac/RepositorySettingsView.swift`, `Sources/CairnMac/RepositorySettingsModel.swift`, `Sources/CairnMac/SettingsView.swift`
+Depends: S-044, S-072
+Screens: settings-repositories, settings-repositories-repository, settings-repositories-issue-trackers, settings-repositories-templates
+Acceptance:
+- [self] Settings > Repositories lists open repositories, then recent ones. One whose folder is gone can't be opened.
+- [self] Changes apply right away and are kept, whether the repository has a tab or not; an open tab never writes old values back.
+- [e2e] Repository > Repository Settings… opens the Settings window on the current repository.
+- [snap] The four pages in light and dark.
+UX:
+- Flow: Command-comma > Repositories > a row, or Repository > Repository Settings… -> change -> saved. Back returns to the list
+- Surface: a page of the Settings window (people come back to it, and it does not block the repository)
+- States: "No Repositories"; "Folder not found"; git errors show at the top of the page
+- Words: "Remove “GitHub”?" with "Remove Rule", "Remove Template" and "Cancel"
+- Access: text fields save on Return, or when focus leaves them
 Status: done
 
 ## SourceGit Parity Follow-ups

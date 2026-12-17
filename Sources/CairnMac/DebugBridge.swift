@@ -291,7 +291,8 @@ enum DebugBridge {
             repo.requestNewBranch()
         case .repositorySettings:
             guard repo.url != nil else { return (.failure("No active repository open.", state: captureState(launcher)), false) }
-            repo.requestRepositorySettings()
+            launcher.requestRepositorySettings()
+            return (.success(state: captureState(launcher)), false) // A page of the Settings window, not a sheet.
         case .commandLog:
             guard repo.url != nil else { return (.failure("No active repository open.", state: captureState(launcher)), false) }
             repo.requestCommandLog()

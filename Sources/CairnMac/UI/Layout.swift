@@ -101,8 +101,6 @@ enum Layout {
     static let statusBadgeSize: CGFloat = 16
     static let welcomeIconWidth: CGFloat = 20
     static let namePromptWidth: CGFloat = 320
-    static let repoSettingsWidth: CGFloat = 560
-    static let repoSettingsHeight: CGFloat = 520
     static let commandLogWidth: CGFloat = 760
     static let commandLogHeight: CGFloat = 560
     static let commandLogOutputHeight: CGFloat = 120
