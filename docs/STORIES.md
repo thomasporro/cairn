@@ -983,6 +983,7 @@ Acceptance:
 - [self] The repository on screen is checked soon after it opens and then every 10 minutes. New commits on any branch put a dot on Fetch; any fetch or pull of them clears it.
 - [self] With the dot, a click fetches right away. Without it, a click opens the Fetch sheet; ⌘↓ always does.
 - [self] Settings > Git: check (default), fetch in the background, or do nothing, and the interval.
+- [unit] Check in Background in a remote's menu leaves that remote out (`remote.<name>.disableautofetch`, shared with SourceGit).
 - [unit] Background work never opens a password dialog.
 UX:
 - States: a background check or fetch that fails shows nothing; the Command Log has the reason. Opening a sheet stops it

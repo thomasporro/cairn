@@ -43,6 +43,25 @@ extension RepoModel {
         if let failure { throw failure }
     }
 
+    /// Leaves a remote out of background work, or takes it back in.
+    func setSkipsBackgroundFetch(_ skips: Bool, for remote: Remote) async {
+        guard let url else { return }
+        autoFetchTask?.cancel() // It may be about to report this remote.
+        do {
+            try await withWatcherSuspended {
+                try await RemoteCommand.setSkipsBackgroundFetch(skips, for: remote.name, in: url)
+            }
+            if skips {
+                outdatedRefs = outdatedRefs.filter { !$0.key.hasPrefix("refs/remotes/\(remote.name)/") }
+            } else {
+                lastFetchDate = .distantPast
+            }
+            await reload()
+        } catch {
+            showFailure("Couldn’t Change the Remote", error)
+        }
+    }
+
     /// Runs while the repository is on screen. Checks often, so a tab that was away catches up soon.
     func autoFetchLoop() async {
         while !Task.isCancelled {
@@ -55,9 +74,10 @@ extension RepoModel {
         let settings = AppSettings.shared.value
         guard settings.backgroundFetch != .off,
               Date.now.timeIntervalSince(lastFetchDate) >= Double(settings.backgroundFetchMinutes * 60),
-              let url, !remotes.isEmpty, !isQuickFetching, activeSheet == nil else { return }
+              let url, !isQuickFetching, activeSheet == nil else { return }
+        let remotes = remotes.filter { !$0.skipsBackgroundFetch }
+        guard !remotes.isEmpty else { return }
 
-        let remotes = remotes
         guard settings.backgroundFetch == .fetch else {
             var remoteHeads: [String: String] = [:]
             let finished = await runInBackground {
