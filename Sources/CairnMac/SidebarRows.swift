@@ -220,7 +220,7 @@ struct BranchTreeNodeRow: View {
     let node: BranchTreeNode
     @Bindable var model: RepoModel
     var forceExpand: Bool = false
-    private var settings = AppSettings.shared
+    private let settings = AppSettings.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appearsActive) private var appearsActive
 

@@ -5,6 +5,9 @@ import Testing
 
 @Suite("Performance & Caching")
 struct PerformanceTests {
+    /// CI runners are several times slower than a Mac on a desk.
+    private static let slack = ProcessInfo.processInfo.environment["CI"] == nil ? 1 : 5
+
     @Test func boundedLRUEvictsLeastRecentlyUsedAndPromotesOnGet() {
         var cache = BoundedLRU<String, Int>(capacity: 3)
         cache.set("a", value: 1)
@@ -68,7 +71,7 @@ struct PerformanceTests {
             matches = RevisionFiles.filterPaths(paths, query: "needle", limit: 100)
         }
         #expect(matches.map(\.path) == ["apps/web/src/needle.ts", "apps/needle/src/other.ts"])
-        #expect(elapsed < .seconds(1))
+        #expect(elapsed < .seconds(1 * Self.slack))
 
         let capped = RevisionFiles.filterPaths(paths, query: "file", limit: 50)
         #expect(capped.count == 50)
@@ -110,7 +113,7 @@ struct PerformanceTests {
         #expect(graph.dots.count == count)
         #expect(graph.rowLayouts.count == count)
         #expect(graph.dots[0].type == .head)
-        #expect(elapsed < .seconds(2))
+        #expect(elapsed < .seconds(2 * Self.slack))
 
         // Verify CommitGraph.firstPointIndex binary search matches linear scan.
         for path in graph.paths.prefix(20) {
@@ -141,7 +144,7 @@ struct PerformanceTests {
         #expect(parsed[0].refs == ["main", "origin/main"])
         #expect(parsed[1].isCurrentHead == false)
         #expect(parsed[1].refs.isEmpty)
-        #expect(elapsed < .seconds(2))
+        #expect(elapsed < .seconds(2 * Self.slack))
     }
 
     // MARK: - Opt-in release benchmark against /tmp/t3code (RUN_BENCH=1)
