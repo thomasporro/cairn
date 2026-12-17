@@ -92,3 +92,16 @@ import Testing
     let data = Data(#"{"expandedNodes":["a"],"historyFilters":[]}"#.utf8)
     #expect(try JSONDecoder().decode(RepoUIState.self, from: data).commitTemplates.isEmpty)
 }
+
+@Test func savedFetchOptionsStayWithTheirRepository() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("ui-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let store = RepoUIStateStore(fileURL: file)
+    let options = FetchOptions(remote: "upstream", prune: true, noTags: true)
+    try store.save(RepoUIState(savedFetch: options), for: "/tmp/a")
+    try store.save(RepoUIState(savedFetch: FetchOptions()), for: "/tmp/all")
+    try store.save(RepoUIState(), for: "/tmp/b")
+    #expect(store.load(for: "/tmp/a").savedFetch == options)
+    #expect(store.load(for: "/tmp/all").savedFetch == FetchOptions(remote: nil))
+    #expect(store.load(for: "/tmp/b").savedFetch == nil)
+}

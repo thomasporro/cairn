@@ -634,13 +634,17 @@ final class RepoModel {
         }
     }
 
-    func quickFetch() async {
+    /// Fetches without the sheet, from all remotes unless `options` says otherwise.
+    func quickFetch(_ options: FetchOptions = FetchOptions()) async {
+        let remotes = remotes.filter { options.remote == nil || $0.name == options.remote }
         guard let url, !remotes.isEmpty, !isQuickFetching else { return }
         isQuickFetching = true
         defer { isQuickFetching = false }
         do {
             try await withWatcherSuspended {
-                try await Self.fetchAll(remotes, allowsPrompts: true, in: url)
+                try await Self.fetchAll(
+                    remotes, prune: options.prune, noTags: options.noTags, allowsPrompts: true, in: url
+                )
             }
             await reload()
             fetchFinished()

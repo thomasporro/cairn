@@ -1,5 +1,19 @@
 import Foundation
 
+/// What the Fetch sheet asks for. Saved per repository when the user skips the sheet.
+public struct FetchOptions: Codable, Equatable, Sendable {
+    /// nil means all remotes.
+    public var remote: String?
+    public var prune: Bool
+    public var noTags: Bool
+
+    public init(remote: String? = nil, prune: Bool = false, noTags: Bool = false) {
+        self.remote = remote
+        self.prune = prune
+        self.noTags = noTags
+    }
+}
+
 /// Fetch command, mirrors src/Commands/Fetch.cs.
 public enum FetchCommand {
     public static func args(
