@@ -34,6 +34,7 @@ enum Snapshot {
         "real-repo",
         "history",
         "history-filtered",
+        "history-focus",
         "history-search",
         "commit-detail",
         "commit-detail-merge",
@@ -139,6 +140,7 @@ enum Snapshot {
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
                     if page == "working-copy-amend" { await model.setAmend(false) }
+                    if page == "history-focus" { await checkFiltersFollowCheckout(model: model) }
                     if page == "init-sheet" { await checkInit() }
                     if page == "submodules" { await checkOpenSubmodule(model: model) }
                     if page == "revision-files", let main { await checkRevisionTree(model: model, window: main) }
@@ -218,6 +220,26 @@ enum Snapshot {
         let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         let ok = text.contains("name = Snapshot User") && text.contains("email = snapshot@example.com")
         print("SELF git identity writes global config: \(ok ? "PASS" : "FAIL")")
+    }
+
+    /// `symbolic-ref` switches branch like a checkout in Terminal, without touching the seeded working tree.
+    private static func checkFiltersFollowCheckout(model: RepoModel) async {
+        guard let url = model.url, let main = model.currentBranch,
+              let other = model.branches.first(where: { $0.isLocal && !$0.isCurrent }) else {
+            print("SELF included filters follow a checkout: FAIL (no branches)")
+            return
+        }
+        model.setHistoryFilter(pattern: main.ref, type: .localBranch, mode: .included)
+        let leftFocus = !model.uiState.historyOptions.focusOnCurrentBranch
+        _ = try? await Git.run(["symbolic-ref", "HEAD", other.ref], in: url)
+        await model.reload()
+        let follows = model.filterMode(for: other.ref, type: .localBranch) == .included
+        _ = try? await Git.run(["symbolic-ref", "HEAD", main.ref], in: url)
+        model.removeHistoryFilters(forDeleted: [other], upstreamsToo: true)
+        let removed = model.filterMode(for: other.ref, type: .localBranch) == .none
+        model.clearHistoryFilters()
+        await model.reload()
+        print("SELF included filters follow a checkout: \(leftFocus && follows && removed ? "PASS" : "FAIL")")
     }
 
     /// Opening an initialized submodule opens it as a repository tab.
@@ -450,6 +472,7 @@ enum Snapshot {
         model.activeSheet = nil
         launcherForSnapshot?.sheet = nil
         model.clearHistoryFilters()
+        model.setHistoryOption(\.focusOnCurrentBranch, false)
         model.closeCommitSearch()
         model.bisectState = nil
         model.bisectMessage = ""
@@ -590,6 +613,23 @@ enum Snapshot {
             if let tag = model.tags.first {
                 model.setHistoryFilter(pattern: tag.name, type: .tag, mode: .included)
             }
+            model.setHistoryFilter(pattern: "refs/heads/feature/removed", type: .localBranch, mode: .included)
+            await model.reload()
+            if let firstCommit = model.commits.first {
+                model.selectedCommit = firstCommit.id
+                await model.loadFiles()
+            }
+
+        case "history-focus":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            model.commitDetailTab = .info
+            model.diffSideBySide = false
+            await model.reload()
+            if let feature = model.branches.first(where: { $0.name == "feature/design-tokens" }) {
+                model.setHistoryFilter(pattern: feature.ref, type: .localBranch, mode: .included)
+            }
+            model.setHistoryOption(\.focusOnCurrentBranch, true)
             await model.reload()
             if let firstCommit = model.commits.first {
                 model.selectedCommit = firstCommit.id

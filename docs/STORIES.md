@@ -1033,11 +1033,21 @@ Status: todo
 ### S-062 History filter single-mode enforcement, ref validation & Focus-on-Current-Branch
 As the user, my history filters stay consistent when refs change and I can toggle Focus-on-Current-Branch (`HEAD <upstream>`) mode.
 Ref: Models/HistoryFilter.cs, Models/RepositoryUIStates.cs (`UpdateHistoryFilters`, `BuildHistoryParams_FocusOnCurrentBranchMode`), ViewModels/Repository.cs
-Swift: `Sources/GitCore/HistoryFilter.swift`, `Sources/CairnMac/RepoModel.swift`
+Swift: `Sources/GitCore/HistoryFilter.swift`, `Sources/CairnMac/HistoryFilterBar.swift`, `Sources/CairnMac/RepoModel.swift`
 Acceptance:
 - [unit] Enforce single `HistoryFilterMode` across active filters, validate filters against live refs (`isValid`), and support folder coverage / branch rename / prefix removal helpers.
 - [unit] Support Focus-on-Current-Branch log arguments (`HEAD <upstream>`) and history flags (`--topo-order`/`--date-order`, `--reflog`, `--first-parent`, `--simplify-by-decoration`).
-Status: todo
+- [self] A branch checked out while filters include branches joins them; a deleted branch or tag takes its filter with it.
+- [snap] A filter that matches nothing any more says "(not found)"; Focus names the branches shown and says the filters are paused.
+UX:
+- Flow: sidebar context menu > Include in History / Exclude from History -> chip in the filter bar -> × or "Clear Filters" removes it. Toolbar, View menu or ⌘K "Focus on Current Branch" -> bar says what is shown -> "Show All" or the same toggle goes back, filters intact
+- Surface: toggle in the toolbar and View menu, bar above the commit list (changes one value on something on screen)
+- States: missing ref "feature/removed (not found)"; nothing to list "No commit matches what History is limited to."; focus without upstream "Focused on main"; detached "Focused on HEAD"
+- Words: "Focus on Current Branch", "Filters paused", "Show All", "Clear Filters"; View > Show in History > "Lost Commits", "First Parent Only", "Decorated Commits Only"; "Order Commits By" > "Date", "Topology"
+- Access: the missing state has an icon and words, not only color; all commands are in the View menu
+Screens: history-filtered, history-focus
+Differences from SourceGit: a checkout keeps Focus on (C# turns it off), also follows checkouts made in Terminal, and marks folder filters that match nothing. The graph in Focus draws first parents only, like the list; the C# graph also draws lanes to merged parents that are not listed.
+Status: done
 
 ### S-063 UI wiring for SourceGit parity fields (Workspaces, Avatars, File Tree)
 As the user, I can configure per-workspace startup restore and default clone directory, force-refetch or set a local override for an author avatar, and toggle folder compaction in file trees.

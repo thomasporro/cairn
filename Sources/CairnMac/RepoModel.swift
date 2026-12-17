@@ -73,6 +73,9 @@ final class RepoModel {
     @ObservationIgnored private var statusError: String?
     /// Every tab writes the same file, so saves run one at a time and in order.
     private static let uiStateQueue = DispatchQueue(label: "it.thomasporro.cairn.uistate", qos: .utility)
+    /// Nil until the first load, when no filter can be judged yet.
+    private(set) var liveRefs: LiveRefs?
+    @ObservationIgnored private var lastCheckedOutRef: String?
     private(set) var refClassifier = CommitRefResolver(branches: [], tags: [], remotesCount: 0)
 
     private static let graphHighlightingDefaultsKey = "cairn.graphHighlighting"
@@ -275,7 +278,7 @@ final class RepoModel {
     /// Changes whenever the history must be reloaded.
     var historyKey: String {
         let filterPart = uiState.historyFilters.map { "\($0.id)=\($0.mode.rawValue)" }.joined(separator: ",")
-        return "\(url?.path ?? "")|\(filterPart)"
+        return "\(url?.path ?? "")|\(filterPart)|\(uiState.historyOptions)"
     }
 
     /// Changes whenever the selected commit's files/details must be loaded.
@@ -391,6 +394,8 @@ final class RepoModel {
         localBranchTree = []
         remoteBranchTree = []
         uiState = RepoUIState()
+        liveRefs = nil
+        lastCheckedOutRef = nil
         expandedNodes = []
         collapsedSections = ["tags"]
         remotes = []
@@ -482,6 +487,7 @@ final class RepoModel {
                 in: url,
                 ref: nil,
                 filters: uiState.historyFilters,
+                options: uiState.historyOptions,
                 limit: limit
             )
             // Reading the index again is only needed while amending.
@@ -510,6 +516,7 @@ final class RepoModel {
         guard let url, hasMoreCommits, !isLoadingMoreCommits else { return }
         let keyBefore = historyKey
         let filters = uiState.historyFilters
+        let options = uiState.historyOptions
         let inProgress = inProgressState != nil
         let existing = commits
         isLoadingMoreCommits = true
@@ -519,6 +526,7 @@ final class RepoModel {
                 in: url,
                 ref: nil,
                 filters: filters,
+                options: options,
                 isInProgress: inProgress,
                 skip: existing.count,
                 limit: Self.commitPageSize,
@@ -551,6 +559,7 @@ final class RepoModel {
         } else {
             commitGraph = CommitGraph.generate(
                 commits: newCommits,
+                firstParentOnly: uiState.historyOptions.followsFirstParentOnly,
                 highlighting: graphHighlighting,
                 highlightExtraCommits: extra.map { [$0] } ?? []
             )
@@ -577,6 +586,7 @@ final class RepoModel {
         lastHighlightedExtraCommit = extra
         commitGraph = CommitGraph.generate(
             commits: commits,
+            firstParentOnly: uiState.historyOptions.followsFirstParentOnly,
             highlighting: graphHighlighting,
             highlightExtraCommits: extra.map { [$0] } ?? []
         )
@@ -593,6 +603,8 @@ final class RepoModel {
         } else if selectedStash == nil {
             selectedStash = stashes.first?.id
         }
+        liveRefs = LiveRefs(branches: snapshot.branches, tags: snapshot.tags)
+        includeCheckedOutBranch()
         applyBranchTree(snapshot.branchTree)
         setCommits(snapshot.commits, graph: snapshot.commitGraph)
         let newHead = snapshot.headSHA ?? headCommitID
@@ -730,28 +742,66 @@ final class RepoModel {
         uiState.historyFilters.first(where: { $0.pattern == pattern && $0.type == type })?.mode ?? .none
     }
 
+    /// Choosing a filter leaves Focus on Current Branch, where filters have no effect.
     func setHistoryFilter(pattern: String, type: HistoryFilterType, mode: HistoryFilterMode) {
-        uiState.historyFilters.removeAll { $0.pattern == pattern && $0.type == type }
-        if mode != .none {
-            // Mirror C# Repository.cs: mixing include and exclude clears opposite mode
-            if mode == .included {
-                uiState.historyFilters.removeAll { $0.mode == .excluded }
-            } else {
-                uiState.historyFilters.removeAll { $0.mode == .included }
+        uiState.historyOptions.focusOnCurrentBranch = false
+        if type == .tag {
+            uiState.historyFilters.update(pattern: pattern, type: type, mode: mode)
+        } else {
+            let upstream = type == .localBranch ? branches.first { $0.ref == pattern }?.filterableUpstream : nil
+            uiState.historyFilters.setBranch(pattern, type: type, upstream: upstream ?? "", mode: mode)
+        }
+        if mode != .none { sidebarSelection = .allBranches }
+        persistUIState()
+    }
+
+    func renameHistoryFilter(branch: Branch, to name: String) {
+        let ref = "refs/heads/\(name)"
+        uiState.historyFilters.renameBranch(from: branch.ref, to: ref)
+        if lastCheckedOutRef == branch.ref { lastCheckedOutRef = ref }
+        persistUIState()
+    }
+
+    func removeHistoryFilters(forDeleted deleted: [Branch], upstreamsToo: Bool) {
+        for branch in deleted {
+            uiState.historyFilters.update(
+                pattern: branch.ref, type: branch.isRemote ? .remoteBranch : .localBranch, mode: .none
+            )
+            if upstreamsToo, branch.isLocal {
+                uiState.historyFilters.update(pattern: branch.upstream, type: .remoteBranch, mode: .none)
             }
-            uiState.historyFilters.append(HistoryFilter(pattern: pattern, type: type, mode: mode))
-            sidebarSelection = .allBranches
         }
         persistUIState()
     }
 
-    func removeHistoryFilter(_ filter: HistoryFilter) {
-        uiState.historyFilters.removeAll { $0.id == filter.id }
+    /// A branch checked out in or outside the app joins the included ones, so `HEAD` stays in view.
+    private func includeCheckedOutBranch() {
+        guard let branch = currentBranch else {
+            lastCheckedOutRef = lastCheckedOutRef ?? ""
+            return
+        }
+        defer { lastCheckedOutRef = branch.ref }
+        guard let last = lastCheckedOutRef, last != branch.ref else { return }
+        let before = uiState.historyFilters
+        uiState.historyFilters.includeCheckedOut(branch)
+        if uiState.historyFilters != before { persistUIState() }
+    }
+
+    func setHistoryOption(_ option: WritableKeyPath<HistoryOptions, Bool>, _ isOn: Bool) {
+        uiState.historyOptions[keyPath: option] = isOn
+        if isOn { sidebarSelection = .allBranches }
         persistUIState()
+    }
+
+    func removeHistoryFilter(pattern: String, type: HistoryFilterType) {
+        if uiState.historyFilters.update(pattern: pattern, type: type, mode: .none) { persistUIState() }
     }
 
     func clearHistoryFilters() {
         uiState.historyFilters.removeAll()
+        uiState.historyOptions.showLostCommits = false
+        uiState.historyOptions.firstParentOnly = false
+        uiState.historyOptions.decoratedOnly = false
         persistUIState()
     }
 
