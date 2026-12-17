@@ -995,7 +995,7 @@ Acceptance:
 UX:
 - Flow: select a conflicted file -> Resolve Conflicts… (card, context menu) -> Use Mine / Use Theirs / Use Both per conflict, or tick single lines, ⌘↓ ⌘↑ to move -> Save and Stage -> sheet closes, file is in Staged. Clear per conflict; ⌘Z undoes the last change; Escape cancels
 - Surface: sheet (one task that must finish or cancel before going on), sized like Blame and Compare
-- States: "2 of 3 conflicts left" / "All conflicts resolved"; changed on disk: warning with Reload; not editable: what is wrong, plus the merge tool; no markers left: Save and Stage marks it resolved
+- States: "2 of 3 conflicts left" / "All conflicts resolved"; single lines picked: warning "1 line left out" in that conflict's Result header, saving stays possible; changed on disk: warning with Reload; not editable: what is wrong, plus the merge tool; no markers left: Save and Stage marks it resolved
 - Words: "Resolve Conflicts…", "Mine", "Theirs", "Result", "Use Mine", "Use Theirs", "Use Both", "Mine First", "Theirs First", "Swap Order", "Clear", "Save and Stage", "Discard Your Choices?"
 - Access: ⌥⌘← Use Mine, ⌥⌘→ Use Theirs, both on the current conflict; ⌘Z Undo; VoiceOver "Use line 16 of Mine: …" on each checkbox; every state is written out, not only colored
 Status: done

@@ -246,6 +246,13 @@ struct ConflictPaneView: View {
         return HStack(spacing: Space.sm) {
             Text("Conflict \(conflict + 1) of \(resolutions.count)").fontWeight(.semibold)
             Text(summary(conflict)).foregroundStyle(.secondary)
+            if pane == .result, case .lines = resolution {
+                // One ticked line is enough to save, so say what the result goes without.
+                Label("\(lines(leftOut(conflict))) left out", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(SemanticColor.warning)
+                    .fixedSize()
+                    .help("Lines without a checkmark are not in the result. Check them before you save.")
+            }
             Spacer(minLength: Space.sm)
             switch pane {
             case .mine:
@@ -291,6 +298,10 @@ struct ConflictPaneView: View {
         } else {
             Button(title, action: action)
         }
+    }
+
+    private func leftOut(_ conflict: Int) -> Int {
+        [ConflictSide.mine, .theirs].reduce(0) { $0 + lineCount($1, conflict) - pickedCount($1, conflict) }
     }
 
     private func summary(_ conflict: Int) -> String {
