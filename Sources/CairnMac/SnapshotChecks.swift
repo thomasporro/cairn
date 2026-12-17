@@ -71,4 +71,29 @@ enum SnapshotChecks {
             report(name, "\(error)")
         }
     }
+
+    /// Local changes in the way: git refuses, the stash stays, and the error reaches the sheet.
+    static func checkBranchFromStash() async {
+        let name = "a refused branch from a stash keeps the stash"
+        do {
+            let (model, url) = try await probe("stash-branch")
+            defer { model.closeRepository() }
+            try write("stashed\n", to: "a.txt", in: url)
+            try await StashCommand.push(message: "Work", includeUntracked: true, onlyStaged: false, afterMode: .discard, in: url)
+            try write("two\n", to: "a.txt", in: url)
+            _ = try await Git.run(["commit", "-am", "Second"], in: url)
+            try write("in the way\n", to: "a.txt", in: url)
+            await model.reload()
+            guard let stash = model.stashes.first else { return report(name, "no stash") }
+            var message: String?
+            do { try await model.createBranch(named: "rescue", from: stash) } catch { message = "\(error)" }
+            let kept = model.stashes.first?.id == stash.id && model.currentBranch?.name == "main"
+            _ = try await Git.run(["checkout", "--", "a.txt"], in: url)
+            try await model.createBranch(named: "rescue", from: stash)
+            let moved = model.stashes.isEmpty && model.currentBranch?.name == "rescue" && model.unstaged.map(\.path) == ["a.txt"]
+            report(name, kept && moved && message?.contains("a.txt") == true ? nil : "\(kept) \(moved) \(message ?? "no error")")
+        } catch {
+            report(name, "\(error)")
+        }
+    }
 }

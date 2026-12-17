@@ -22,6 +22,7 @@ enum RepoSheet: Identifiable {
     case merge(Branch)
     case stash([LocalChange]?)
     case applyStash(Stash)
+    case branchFromStash(Stash)
     case dropStash(Stash)
     case clearStashes
     case cherryPick([Commit])
@@ -76,6 +77,7 @@ enum RepoSheet: Identifiable {
         case .merge(let b): "merge:\(b.id)"
         case .stash(let changes): "stash:\(changes?.map(\.id).joined(separator: ",") ?? "all")"
         case .applyStash(let s): "applyStash:\(s.id)"
+        case .branchFromStash(let s): "branchFromStash:\(s.id)"
         case .dropStash(let s): "dropStash:\(s.id)"
         case .clearStashes: "clearStashes"
         case .cherryPick(let cs): "cherryPick:\(cs.map(\.id).joined(separator: ","))"
@@ -164,6 +166,8 @@ struct RepoSheetContent: View {
             StashSheet(model: model, selectedChanges: changes, onDismiss: dismiss)
         case .applyStash(let stash):
             ApplyStashSheet(model: model, stash: stash, onDismiss: dismiss)
+        case .branchFromStash(let stash):
+            BranchFromStashSheet(model: model, stash: stash, onDismiss: dismiss)
         case .dropStash(let stash):
             DropStashSheet(model: model, stash: stash, onDismiss: dismiss)
         case .clearStashes:
