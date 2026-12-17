@@ -93,7 +93,11 @@ extension RepoModel {
 
     func requestFetch() {
         guard url != nil, !remotes.isEmpty else { return }
-        activeSheet = .fetch
+        if let savedFetch {
+            Task { await quickFetch(savedFetch) }
+        } else {
+            activeSheet = .fetch
+        }
     }
 
     func requestPull() {

@@ -104,6 +104,11 @@ struct ContentView: View {
         }
     }
 
+    private var fetchHelp: String {
+        let action = model.hasCommitsToFetch ? "New commits on the remote: click to fetch them" : "Fetch changes from remotes (⌘↓)"
+        return model.savedFetch == nil ? action : action + ". Option-click to change the options"
+    }
+
     private var repositoryView: some View {
         NavigationSplitView {
             SidebarView(model: model)
@@ -177,7 +182,11 @@ struct ContentView: View {
                 ToolbarSpacer(.flexible)
                 ToolbarItemGroup {
                     Button {
-                        if NSEvent.modifierFlags.contains(.option) || model.hasCommitsToFetch {
+                        let isOptionDown = NSEvent.modifierFlags.contains(.option)
+                        if model.savedFetch != nil {
+                            // Option does the opposite of a click: here it is the way back to the sheet.
+                            if isOptionDown { model.activeSheet = .fetch } else { model.requestFetch() }
+                        } else if isOptionDown || model.hasCommitsToFetch {
                             Task { await model.quickFetch() }
                         } else {
                             model.activeSheet = .fetch
@@ -190,7 +199,7 @@ struct ContentView: View {
                         )
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.isQuickFetching)
-                    .help(model.hasCommitsToFetch ? "New commits on the remote: click to fetch them" : "Fetch changes from remotes (⌘↓)")
+                    .help(fetchHelp)
                     Button {
                         model.activeSheet = .pull
                     } label: {

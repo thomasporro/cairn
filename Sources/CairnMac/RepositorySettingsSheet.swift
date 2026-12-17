@@ -1,14 +1,14 @@
 import GitCore
 import SwiftUI
 
-/// Repository Settings (C# `RepositoryConfigure`): local identity, signing, network,
+/// Repository Settings (C# `RepositoryConfigure`): local identity, signing, network, saved fetch options,
 /// issue tracker rules, and commit templates. Nothing is written until Save.
 struct RepositorySettingsSheet: View {
     @Bindable var model: RepoModel
     let onDismiss: () -> Void
 
     enum Tab: String, CaseIterable, Identifiable {
-        case general = "General", issueTrackers = "Issue Trackers", templates = "Commit Templates"
+        case general = "General", fetch = "Fetch", issueTrackers = "Issue Trackers", templates = "Templates"
         var id: String { rawValue }
     }
 
@@ -23,6 +23,8 @@ struct RepositorySettingsSheet: View {
     @State private var rules: [IssueTrackerRule] = []
     @State private var templates: [CommitTemplate] = []
     @State private var selectedTemplate: CommitTemplate.ID?
+    @State private var skipsFetchSheet = false
+    @State private var fetchOptions = FetchOptions()
     @State private var loaded = false
     @State private var isSaving = false
     @State private var errorMessage: String?
@@ -44,6 +46,7 @@ struct RepositorySettingsSheet: View {
             Group {
                 switch tab {
                 case .general: general
+                case .fetch: fetch
                 case .issueTrackers: IssueTrackerEditor(rules: $rules)
                 case .templates: templatesEditor
                 }
@@ -90,6 +93,28 @@ struct RepositorySettingsSheet: View {
             Section("Network") {
                 TextField("HTTP Proxy", text: $config.httpProxy, prompt: Text("http://127.0.0.1:9090"))
                 overridePicker("Prune remote branches on fetch", selection: $config.pruneOnFetch, inherited: globalPrune)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var fetch: some View {
+        Form {
+            Section {
+                Toggle("Skip the Fetch sheet", isOn: $skipsFetchSheet)
+                if skipsFetchSheet {
+                    Picker("Fetch From", selection: $fetchOptions.remote) {
+                        Text("All Remotes").tag(String?.none)
+                        Divider()
+                        ForEach(model.remotes) { Text($0.name).tag(String?.some($0.name)) }
+                    }
+                    Toggle("Prune deleted remote branches", isOn: $fetchOptions.prune)
+                    Toggle("Don’t fetch tags", isOn: $fetchOptions.noTags)
+                }
+            } footer: {
+                Text("Fetch uses these options right away instead of asking.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -161,6 +186,8 @@ struct RepositorySettingsSheet: View {
         globalSigning = await GitConfig.inheritedBool("commit.gpgsign", in: url, globalFile: globalFile)
         globalTagSigning = await GitConfig.inheritedBool("tag.gpgsign", in: url, globalFile: globalFile)
         globalPrune = await GitConfig.inheritedBool("fetch.prune", in: url, globalFile: globalFile)
+        skipsFetchSheet = model.savedFetch != nil
+        fetchOptions = model.savedFetch ?? FetchOptions(remote: model.remotes.isEmpty ? nil : model.defaultRemoteName)
         rules = model.issueTrackerRules
         templates = model.uiState.commitTemplates
         selectedTemplate = templates.first?.id
@@ -183,6 +210,7 @@ struct RepositorySettingsSheet: View {
             }
             model.uiState.commitTemplates = templates
             model.persistUIState()
+            model.saveFetchOptions(skipsFetchSheet ? fetchOptions : nil)
             await model.reload()
             onDismiss()
         } catch {
