@@ -191,21 +191,21 @@ private struct UnifiedDiffLineRow: View {
                             onApplyHunk(.unstage)
                         }
                         .buttonStyle(.secondaryGlass)
-                        .controlSize(.mini)
+                        .controlSize(.small)
                         .disabled(isApplying)
                     } else {
                         Button("Stage Hunk") {
                             onApplyHunk(.stage)
                         }
                         .buttonStyle(.secondaryGlass)
-                        .controlSize(.mini)
+                        .controlSize(.small)
                         .disabled(isApplying)
 
                         Button("Discard Hunk", role: .destructive) {
                             onApplyHunk(.discard)
                         }
                         .buttonStyle(.secondaryGlass)
-                        .controlSize(.mini)
+                        .controlSize(.small)
                         .disabled(isApplying)
                     }
                 }

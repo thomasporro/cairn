@@ -77,6 +77,8 @@ struct DiffView: View {
     @State private var lastClickedIndex: Int?
     @State private var isApplyingPatch = false
     @State private var patchError: String?
+    /// Lines waiting for the user to confirm a discard, with the dialog's title.
+    @State private var pendingDiscard: (lines: Set<Int>, title: String)?
     @State private var reloadNonce = 0
     @State private var localIsFinding = false
     @State private var localFindQuery = ""
@@ -191,6 +193,17 @@ struct DiffView: View {
             }
             .task(id: loadKey) {
                 await loadDiff()
+            }
+            .confirmationDialog(
+                pendingDiscard?.title ?? "",
+                isPresented: Binding(get: { pendingDiscard != nil }, set: { if !$0 { pendingDiscard = nil } })
+            ) {
+                Button("Discard", role: .destructive) {
+                    if let lines = pendingDiscard?.lines { applyPatch(indices: lines, mode: .discard, confirmed: true) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The changes are removed from the file on disk. This cannot be undone.")
             }
     }
 
@@ -612,7 +625,7 @@ struct DiffView: View {
                         lastClickedIndex: $lastClickedIndex,
                         isApplying: isApplyingPatch,
                         onApplyHunk: { indices, mode in
-                            applyPatch(indices: indices, mode: mode)
+                            applyPatch(indices: indices, mode: mode, isHunk: true)
                         }
                     )
                 }
@@ -696,7 +709,13 @@ struct DiffView: View {
         lastClickedIndex = nil
     }
 
-    private func applyPatch(indices: Set<Int>, mode: PatchApplyMode) {
+    private func applyPatch(indices: Set<Int>, mode: PatchApplyMode, isHunk: Bool = false, confirmed: Bool = false) {
+        // Discarding cannot be undone, so it asks first, like discarding whole files.
+        if mode == .discard, !confirmed {
+            let noun = indices.count == 1 ? "Line" : "Lines"
+            pendingDiscard = (indices, isHunk ? "Discard This Hunk?" : "Discard \(indices.count) \(noun)?")
+            return
+        }
         guard let repoURL,
               let ctx = localPatchContext,
               let diff = result?.textDiff,
