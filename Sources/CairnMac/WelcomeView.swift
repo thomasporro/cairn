@@ -60,13 +60,14 @@ struct WelcomeView: View {
                 } actions: {
                     HStack(spacing: Space.md) {
                         Button("Open Repository…", action: onPickRepository)
-                            .buttonStyle(.glassProminent)
+                            .zoomedButtonStyle(.glassProminent)
                         Button("Clone Repository…", action: onClone)
                             .buttonStyle(.secondaryGlass)
                         Button("Scan Folder…", action: scanFolder)
                             .buttonStyle(.secondaryGlass)
                     }
                 }
+                .zoomedEmptyState()
             } else {
                 VStack(alignment: .leading, spacing: Space.md) {
                     HStack(spacing: Space.sm) {
@@ -87,20 +88,20 @@ struct WelcomeView: View {
                             Button("New Group…") { ask(.newGroup(parent: nil)) }
                             Button("Scan Folder for Repositories…", action: scanFolder)
                         } label: {
-                            Label("Organize", systemImage: "folder.badge.plus")
+                            ZoomedControlLabel(title: "Organize", systemImage: "folder.badge.plus")
                         }
                         .fixedSize()
                         .help("Add a group or find repositories in a folder")
                         Button("Clone Repository…", action: onClone)
                             .buttonStyle(.secondaryGlass)
                         Button("Open Repository…", action: onPickRepository)
-                            .buttonStyle(.glassProminent)
+                            .zoomedButtonStyle(.glassProminent)
                     }
                     .gridProbe("toolbar", area: "welcome")
 
-                    List(selection: $selectedID) {
+                    List(selection: $selectedID) { Group {
                         rows(nodes)
-                    }
+                    }.zoomedListRows() }
                     .listStyle(.inset)
                     .dropDestination(for: String.self) { paths, _ in
                         paths.forEach { model.moveRecentRepository(path: $0, toGroup: nil) }
@@ -191,13 +192,13 @@ struct WelcomeView: View {
                     .lineLimit(1)
                 HStack(spacing: Space.sm) {
                     Text(abbreviatingHome(entry.path))
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if !exists {
                         Text("Folder not found")
-                            .font(.caption)
+                            .font(.scaled(.caption))
                             .foregroundStyle(SemanticColor.warning)
                     }
                 }
@@ -210,7 +211,7 @@ struct WelcomeView: View {
                 Button("Remove from List") {
                     model.removeRecentRepository(entry)
                 }
-                .buttonStyle(.borderless)
+                .zoomedButtonStyle(.borderless)
                 .controlSize(.small)
             }
         }
@@ -276,7 +277,7 @@ struct WelcomeView: View {
                 .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
             Button("Save") { commit(prompt) }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(promptText.trimmingCharacters(in: .whitespaces).isEmpty)
         }

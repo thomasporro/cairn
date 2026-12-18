@@ -74,7 +74,7 @@ struct ConflictPaneView: View {
 
     static var measuringFont: NSFont {
         let settings = AppSettings.shared.value
-        let size = CGFloat(settings.editorFontSize)
+        let size = Zoom.pt(CGFloat(settings.editorFontSize))
         return NSFont(name: settings.monospaceFontFamily, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
     }
 
@@ -209,6 +209,7 @@ struct ConflictPaneView: View {
                 "Use line \(cell.number) of \(title): \(cell.text)",
                 isOn: Binding(get: { cell.isPicked }, set: { _ in toggle(conflict, side, cell.offset) })
             )
+            .zoomDrawn()
             .toggleStyle(.checkbox)
             .labelsHidden()
             .overlay {
@@ -272,19 +273,19 @@ struct ConflictPaneView: View {
                         .tint(.primary)
                         .help("Put the lines of the other side first")
                 }
-                Menu("Use Both") {
+                Menu {
                     Button("Mine First") { resolve(conflict, .bothMineFirst) }
                     Button("Theirs First") { resolve(conflict, .bothTheirsFirst) }
-                }
+                } label: { ZoomedControlLabel(title: "Use Both") }
                 .fixedSize()
                 .tint(.primary)
                 .help("Keep the lines from both sides, one after the other")
             }
         }
-        .font(.body)
+        .font(.scaled(.body))
         .lineLimit(1)
         .controlSize(.regular)
-        .buttonStyle(.bordered)
+        .zoomedButtonStyle(.bordered)
         .padding(.leading, Space.md)
         .padding(.trailing, Space.lg)
         .accessibilityElement(children: .contain)
@@ -296,7 +297,7 @@ struct ConflictPaneView: View {
         if isChosen {
             Button(title, systemImage: "checkmark", action: action)
                 .labelStyle(.titleAndIcon)
-                .buttonStyle(.borderedProminent)
+                .zoomedButtonStyle(.borderedProminent)
                 .accessibilityAddTraits(.isSelected)
         } else {
             // A workspace color or accent would tint the label and wash out the button.

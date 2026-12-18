@@ -30,6 +30,7 @@ struct FetchSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -90,7 +91,7 @@ struct FetchSheet: View {
             Button("Fetch") {
                 startFetch()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning || (!fetchAllRemotes && selectedRemote.isEmpty))
         }

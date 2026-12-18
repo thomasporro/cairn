@@ -31,7 +31,7 @@ struct CommandPaletteView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Search actions, branches, files, repositories", text: $filter)
                     .textFieldStyle(.plain)
-                    .font(.title3)
+                    .font(.scaled(.title3))
                     .focused($focused)
                     .onSubmit { run(items.first { $0.id == selection } ?? items.first) }
                     .onKeyPress(.downArrow) { move(1, in: items); return .handled }
@@ -62,7 +62,7 @@ struct CommandPaletteView: View {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if index == 0 || items[index - 1].section != item.section {
                             Text(item.section)
-                                .font(.caption.weight(.semibold))
+                                .font(.scaled(.caption).weight(.semibold))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, Space.lg)
                                 .padding(.top, Space.sm)
@@ -89,7 +89,7 @@ struct CommandPaletteView: View {
             Text(item.title).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: Space.sm)
             Text(item.subtitle)
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(isSelected ? Palette.onAccent : .secondary)
                 .lineLimit(1)
                 .truncationMode(.head)

@@ -13,22 +13,29 @@ struct RepositoriesSettings: View {
 
         Form {
             if !open.isEmpty {
-                Section("Open") {
+                Section {
                     ForEach(open, id: \.path) { url in
                         row(name: url.lastPathComponent, url: url, exists: true)
                     }
+                } header: {
+                    Text("Open")
+                        .zoomedSectionHeader()
                 }
             }
             if !recentRows.isEmpty {
-                Section("Recent") {
+                Section {
                     ForEach(recentRows, id: \.entry.path) { item in
                         row(name: item.entry.name, url: item.entry.url, exists: item.exists)
                     }
+                } header: {
+                    Text("Recent")
+                        .zoomedSectionHeader()
                 }
             }
             if open.isEmpty, recentRows.isEmpty {
                 ContentUnavailableView("No Repositories", systemImage: "folder",
                                        description: Text("Repositories you open in Cairn are listed here."))
+                                           .zoomedEmptyState()
             }
         }
         .formStyle(.grouped)
@@ -39,7 +46,7 @@ struct RepositoriesSettings: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
                 Text(exists ? (url.path as NSString).abbreviatingWithTildeInPath : "Folder not found")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -61,7 +68,7 @@ private struct SettingsRouteLink<Label: View>: View {
             HStack(spacing: Space.sm) {
                 label.frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -107,27 +114,36 @@ private struct RepositorySettingsView: View {
     var body: some View {
         SettingsForm(isReady: model.isLoaded) {
             SettingsErrorSection(message: model.errorMessage)
-            Section("Identity") {
+            Section {
                 TextField(SettingsItem.repositoryUserName.title, text: $model.config.userName, prompt: prompt(model.inherited.userName))
                     .focused($focus, equals: .name)
                     .settingsItem(.repositoryUserName)
                 TextField(SettingsItem.repositoryEmail.title, text: $model.config.userEmail, prompt: prompt(model.inherited.userEmail))
                     .focused($focus, equals: .email)
                     .settingsItem(.repositoryEmail)
+            } header: {
+                Text("Identity")
+                    .zoomedSectionHeader()
             }
-            Section("Signing") {
+            Section {
                 overridePicker(.signCommits, \.gpgSignCommits)
                 overridePicker(.signTags, \.gpgSignTags)
                 TextField(SettingsItem.signingKey.title, text: $model.config.signingKey, prompt: prompt(""))
                     .focused($focus, equals: .signingKey)
                     .settingsItem(.signingKey)
+            } header: {
+                Text("Signing")
+                    .zoomedSectionHeader()
             }
             fetch
-            Section("Network") {
+            Section {
                 TextField(SettingsItem.httpProxy.title, text: $model.config.httpProxy, prompt: Text("http://127.0.0.1:9090"))
                     .focused($focus, equals: .proxy)
                     .settingsItem(.httpProxy)
                 overridePicker(.pruneOnFetch, \.pruneOnFetch)
+            } header: {
+                Text("Network")
+                    .zoomedSectionHeader()
             }
             Section {
                 SettingsRouteLink(route: .issueTrackers(model)) {
@@ -156,20 +172,25 @@ private struct RepositorySettingsView: View {
                 set: { model.setSavedFetch($0 ? model.defaultFetch : nil) }
             ))
             .settingsItem(.skipFetchSheet)
+            .zoomedFormSwitch(SettingsItem.skipFetchSheet.title)
             if let options = model.savedFetch {
                 Picker("Fetch From", selection: binding(options, \.remote)) {
                     Text("All Remotes").tag(String?.none)
                     Divider()
                     ForEach(model.remotes) { Text($0.name).tag(String?.some($0.name)) }
                 }
+                .zoomedFormPicker("Fetch From")
                 Toggle("Prune deleted remote branches", isOn: binding(options, \.prune))
+                    .zoomedFormSwitch("Prune deleted remote branches")
                 Toggle("Don’t fetch tags", isOn: binding(options, \.noTags))
+                    .zoomedFormSwitch("Don’t fetch tags")
             }
         } header: {
             Text("Fetch")
+                .zoomedSectionHeader()
         } footer: {
             Text("When skipped, Fetch runs right away with these options instead of asking.")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
     }
@@ -199,6 +220,7 @@ private struct RepositorySettingsView: View {
             Text("Off").tag(Bool?.some(false))
         }
         .settingsItem(item)
+        .zoomedFormPicker(item.title)
     }
 }
 
@@ -217,9 +239,9 @@ private struct CommitTemplatesEditor: View {
     var body: some View {
         HStack(alignment: .top, spacing: Space.md) {
             VStack(spacing: 0) {
-                List(templates, selection: $selected) { template in
+                List(templates, selection: $selected) { template in Group {
                     Text(template.name).tag(template.id)
-                }
+                }.zoomedListRows() }
                 .listStyle(.bordered)
                 HStack(spacing: Space.xs) {
                     Button("Add Template", systemImage: "plus") {
@@ -234,7 +256,7 @@ private struct CommitTemplatesEditor: View {
                     Spacer()
                 }
                 .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
+                .zoomedButtonStyle(.borderless)
                 .padding(.top, Space.xs)
             }
             .frame(width: Layout.sidebarMin)
@@ -250,12 +272,13 @@ private struct CommitTemplatesEditor: View {
                         .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).strokeBorder(Surface.hairline, lineWidth: 1))
                     Text("Variables: ${branch_name}, ${files_num}, ${files}, ${pure_files}")
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                 }
             } else {
                 ContentUnavailableView("No Template Selected", systemImage: "text.badge.plus",
                                        description: Text("Templates fill the commit message from Local Changes."))
+                                           .zoomedEmptyState()
             }
         }
         .padding(Space.xl)
@@ -312,7 +335,7 @@ private struct IssueTrackerEditor: View {
     var body: some View {
         Form {
             SettingsErrorSection(message: model.errorMessage)
-            Section("Rules") {
+            Section {
                 if rules.isEmpty {
                     Text("No rules. Matches in commit messages become links.")
                         .foregroundStyle(.secondary)
@@ -322,7 +345,7 @@ private struct IssueTrackerEditor: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(rule.name + (rule.isShared ? " (shared)" : ""))
                             Text("\(rule.regexString) → \(rule.urlTemplate)")
-                                .font(.caption)
+                                .font(.scaled(.caption))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -331,22 +354,25 @@ private struct IssueTrackerEditor: View {
                         if !rule.isShared {
                             Button("Remove", systemImage: "trash") { ruleToRemove = rule }
                                 .labelStyle(.iconOnly)
-                                .buttonStyle(.borderless)
+                                .zoomedButtonStyle(.borderless)
                                 .help("Remove rule \(rule.name)")
                         }
                     }
                 }
+            } header: {
+                Text("Rules")
+                    .zoomedSectionHeader()
             }
             Section {
                 TextField("Name", text: $name, prompt: Text("GitHub"))
                 TextField("Regex", text: $regex, prompt: Text("#(\\d+)"))
                 TextField("URL", text: $urlTemplate, prompt: Text("https://github.com/OWNER/REPO/issues/$1"))
                 HStack {
-                    Menu("Presets") {
+                    Menu {
                         ForEach(Self.presets, id: \.0) { preset in
                             Button(preset.0) { (name, regex, urlTemplate) = preset }
                         }
-                    }
+                    } label: { ZoomedControlLabel(title: "Presets") }
                     .fixedSize()
                     Spacer()
                     Button("Add Rule") {
@@ -357,9 +383,10 @@ private struct IssueTrackerEditor: View {
                 }
             } header: {
                 Text("New Rule")
+                    .zoomedSectionHeader()
             } footer: {
                 Text("$1, $2… in the URL are replaced by the regex groups.")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
             }
         }

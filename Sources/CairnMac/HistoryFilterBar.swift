@@ -30,20 +30,20 @@ struct HistoryFilterBar: View {
     @ViewBuilder
     private var focusSummary: some View {
         Label(focusTitle, systemImage: "scope")
-            .font(.caption.weight(.medium))
+            .font(.scaled(.caption).weight(.medium))
             .foregroundStyle(Palette.accentText)
             .lineLimit(1)
             .truncationMode(.middle)
             .help("History shows the current branch and its upstream: first parents, and only commits with a branch or tag")
         if !model.uiState.historyFilters.isEmpty {
             Text("Filters paused")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
                 .fixedSize()
         }
         Spacer(minLength: Space.xs)
         Button("Show All") { model.setHistoryOption(\.focusOnCurrentBranch, false) }
-            .buttonStyle(.borderless)
+            .zoomedButtonStyle(.borderless)
             .controlSize(.small)
             .help("Turn off Focus on Current Branch")
     }
@@ -59,7 +59,7 @@ struct HistoryFilterBar: View {
     @ViewBuilder
     private var filters: some View {
         Text("Filtered by:")
-            .font(.caption)
+            .font(.scaled(.caption))
             .foregroundStyle(.secondary)
             .fixedSize()
 
@@ -92,7 +92,7 @@ struct HistoryFilterBar: View {
         Spacer(minLength: Space.xs)
 
         Button("Clear Filters") { model.clearHistoryFilters() }
-            .buttonStyle(.borderless)
+            .zoomedButtonStyle(.borderless)
             .controlSize(.small)
     }
 
@@ -105,15 +105,15 @@ struct HistoryFilterBar: View {
     ) -> some View {
         HStack(spacing: Space.xs) {
             Image(systemName: isMissing ? "exclamationmark.triangle" : icon)
-                .font(.caption2)
+                .font(.scaled(.caption2))
                 .accessibilityHidden(true)
             Text(isMissing ? "\(title) (not found)" : title)
-                .font(.caption.weight(.medium))
+                .font(.scaled(.caption).weight(.medium))
                 .lineLimit(1)
                 .help(isMissing ? "No branch or tag matches this filter now. It works again if one comes back." : "")
             Button(action: remove) {
                 Image(systemName: "xmark")
-                    .font(.caption2)
+                    .font(.scaled(.caption2))
             }
             .buttonStyle(.plain)
             .help("Remove filter")

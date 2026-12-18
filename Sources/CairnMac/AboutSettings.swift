@@ -24,9 +24,9 @@ struct AboutSettings: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Space.xs) {
                     HStack(spacing: Space.sm) {
-                        Text("Cairn").font(.title2.weight(.semibold))
+                        Text("Cairn").font(.scaled(.title2).weight(.semibold))
                         Text(AppInfo.stage)
-                            .font(.caption.weight(.medium))
+                            .font(.scaled(.caption).weight(.medium))
                             .padding(.horizontal, Space.sm)
                             .padding(.vertical, 2)
                             .background(Surface.countFill, in: Capsule())
@@ -44,7 +44,9 @@ struct AboutSettings: View {
         Section {
             Toggle(SettingsItem.automaticUpdates.title, isOn: $updater.checksAutomatically)
                 .settingsItem(.automaticUpdates)
+                .zoomedFormSwitch(SettingsItem.automaticUpdates.title)
             Toggle("Download and install updates automatically", isOn: $updater.installsAutomatically)
+                .zoomedFormSwitch("Download and install updates automatically")
                 .disabled(!updater.checksAutomatically)
             LabeledContent {
                 Button("Check Now") { updater.check() }
@@ -58,24 +60,31 @@ struct AboutSettings: View {
             }
         } header: {
             Text("Updates")
+                .zoomedSectionHeader()
         } footer: {
             if !updater.isAvailable {
                 Text("This copy was built from source, so it does not update itself.")
+                    .zoomedSectionFooter()
             }
         }
         .disabled(!updater.isAvailable)
 
-        Section("Links") {
+        Section {
             link("GitHub", AppInfo.repositoryURL)
             link("Release Notes", AppInfo.releasesURL)
             link("License", AppInfo.licenseURL)
             link("SourceGit, which Cairn is based on", AppInfo.sourceGitURL)
+        } header: {
+            Text("Links")
+                .zoomedSectionHeader()
         }
     }
 
     private func link(_ title: String, _ url: URL) -> some View {
         LabeledContent(title) {
             Link(url.absoluteString.replacingOccurrences(of: "https://", with: ""), destination: url)
+                // Under the root button style a Link draws as a bordered button.
+                .buttonStyle(.link)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help("Open in your browser")
@@ -109,7 +118,7 @@ struct BugReportSettings: View {
             VStack(alignment: .leading, spacing: Space.sm) {
                 Text("What happened?")
                 TextEditor(text: $description)
-                    .font(.body)
+                    .font(.scaled(.body))
                     .scrollContentBackground(.hidden)
                     .padding(Space.xs)
                     .frame(height: Layout.commitEditorMaxHeight)
@@ -120,7 +129,7 @@ struct BugReportSettings: View {
                     }
                     .accessibilityLabel("What happened?")
                 Text("What you did, what you expected, and what you saw instead.")
-                    .font(.callout)
+                    .font(.scaled(.callout))
                     .foregroundStyle(.secondary)
             }
         }
@@ -131,6 +140,7 @@ struct BugReportSettings: View {
             LabeledContent("Git", value: gitVersion.isEmpty ? "Not found" : gitVersion)
         } header: {
             Text("Included in the Report")
+                .zoomedSectionHeader()
         } footer: {
             HStack(alignment: .firstTextBaseline, spacing: Space.md) {
                 if issueURL == nil {
@@ -142,9 +152,10 @@ struct BugReportSettings: View {
                 }
                 Spacer(minLength: 0)
                 Button("Continue on GitHub") { issueURL.map { openURL($0) } }
-                    .buttonStyle(.borderedProminent)
+                    .zoomedButtonStyle(.borderedProminent)
                     .disabled(issueURL == nil || title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            .zoomedSectionFooter()
         }
         .task {
             let home = FileManager.default.homeDirectoryForCurrentUser

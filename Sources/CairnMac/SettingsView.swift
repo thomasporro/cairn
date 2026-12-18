@@ -22,20 +22,20 @@ struct SettingsView: View {
     var body: some View {
         let results = search.isActive ? results : []
         NavigationSplitView {
-            List(selection: selection) {
+            List(selection: selection) { Group {
                 if search.isActive {
                     ForEach(results, id: \.self, content: resultRow)
                 } else {
                     ForEach([SettingsTab.appearance, .git, .tools, .repositories], content: pageRow)
                 }
-            }
+            }.zoomedListRows(sidebar: true) }
             .overlay {
-                if search.isActive, results.isEmpty { ContentUnavailableView.search(text: search.query) }
+                if search.isActive, results.isEmpty { ContentUnavailableView.search(text: search.query).zoomedEmptyState() }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // A second list so About and Report a Bug stay at the bottom and keep the sidebar's selection look.
                 if !search.isActive {
-                    List(selection: selection) { ForEach([SettingsTab.about, .reportBug], content: pageRow) }
+                    List(selection: selection) { Group { ForEach([SettingsTab.about, .reportBug], content: pageRow) }.zoomedListRows(sidebar: true) }
                         .scrollDisabled(true)
                         .frame(height: Layout.settingsFooterHeight)
                 }
@@ -63,6 +63,7 @@ struct SettingsView: View {
                         if !launcher.settingsPath.isEmpty {
                             Button("Back", systemImage: "chevron.backward") { launcher.settingsPath.removeLast() }
                                 .keyboardShortcut("[")
+                                .toolbarSystemSize()
                                 .help("Go back (⌘[)")
                         }
                     }
@@ -73,7 +74,11 @@ struct SettingsView: View {
         }
         .environment(launcher)
         .environment(search)
-        .frame(width: Layout.settingsWindowWidth, height: Layout.settingsWindowHeight)
+        // Resizable from the size it opens at.
+        .frame(
+            minWidth: Layout.settingsWindowWidth, idealWidth: Layout.settingsWindowWidth, maxWidth: .infinity,
+            minHeight: Layout.settingsWindowHeight, idealHeight: Layout.settingsWindowHeight, maxHeight: .infinity
+        )
         .noInitialFocus()
         .background(UnifiedToolbar())
         .background {
@@ -149,7 +154,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).lineLimit(2)
                 Text(detail)
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -166,7 +171,7 @@ struct SettingsView: View {
 
     private func badge(_ tab: SettingsTab) -> some View {
         Image(systemName: tab.symbol)
-            .font(.caption.weight(.semibold))
+            .font(.scaled(.caption).weight(.semibold))
             .foregroundStyle(.white)
             .frame(width: Layout.settingsIconBadgeSize, height: Layout.settingsIconBadgeSize)
             .background(tab.badgeColor.gradient, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
@@ -175,13 +180,14 @@ struct SettingsView: View {
 }
 
 /// A Settings scene puts toolbar items on a second, centered row and ignores `.windowToolbarStyle`.
-/// This keeps Back and search beside the title, like System Settings.
+/// This keeps Back and search beside the title, like System Settings, and lets the window resize.
 private struct UnifiedToolbar: NSViewRepresentable {
     func makeNSView(context: Context) -> Probe { Probe() }
     func updateNSView(_ probe: Probe, context: Context) {}
 
     final class Probe: NSView {
         private var observation: NSKeyValueObservation?
+        private var resizable: NSKeyValueObservation?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -189,6 +195,12 @@ private struct UnifiedToolbar: NSViewRepresentable {
             observation = window?.observe(\.toolbarStyle, options: .initial) { window, _ in
                 MainActor.assumeIsolated {
                     if window.toolbarStyle != .unified { window.toolbarStyle = .unified }
+                }
+            }
+            // A Settings window never resizes, whatever its content allows, and SwiftUI takes the flag off again.
+            resizable = window?.observe(\.styleMask, options: .initial) { window, _ in
+                MainActor.assumeIsolated {
+                    if !window.styleMask.contains(.resizable) { window.styleMask.insert(.resizable) }
                 }
             }
         }
@@ -290,12 +302,12 @@ private struct CommandLineToolSettings: View {
             if let errorMessage {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(errorMessage)
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(SemanticColor.error)
                     if let manualCommand {
                         HStack(spacing: Space.sm) {
                             Text(manualCommand)
-                                .font(.caption.monospaced())
+                                .font(.scaled(.caption).monospaced())
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -311,9 +323,10 @@ private struct CommandLineToolSettings: View {
             }
         } header: {
             Text("Command Line Tool (cairn)")
+                .zoomedSectionHeader()
         } footer: {
             Text("Run cairn [path] in Terminal to open a repository in Cairn, or open cairn://open?path=… links.")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
         .onAppear(perform: refreshStatus)
@@ -435,13 +448,14 @@ struct GitSettings: View {
                 .onSubmit(save)
                 .settingsItem(.email)
             if let error {
-                Text(error).font(.caption).foregroundStyle(SemanticColor.error)
+                Text(error).font(.scaled(.caption)).foregroundStyle(SemanticColor.error)
             }
         } header: {
             Text("Identity")
+                .zoomedSectionHeader()
         } footer: {
             Text("Saved to your global git config. Repositories can override it.")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
         AccountsSettings()
@@ -452,19 +466,22 @@ struct GitSettings: View {
                 Text("Do nothing").tag(AppPreferences.BackgroundFetch.off)
             }
             .settingsItem(.backgroundFetch)
+            .zoomedFormPicker(SettingsItem.backgroundFetch.title)
             Picker(SettingsItem.fetchInterval.title, selection: $settings.value.backgroundFetchMinutes) {
                 ForEach(AppPreferences.backgroundFetchIntervals, id: \.self) { Text("\($0) minutes").tag($0) }
             }
             .disabled(settings.value.backgroundFetch == .off)
             .settingsItem(.fetchInterval)
+            .zoomedFormPicker(SettingsItem.fetchInterval.title)
         } header: {
             Text("Fetch")
+                .zoomedSectionHeader()
         } footer: {
             Text("Checking downloads nothing: a dot on the Fetch button tells you there are new commits. Covers the repository you are looking at, and never asks for a password.")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
-        Section("Clone") {
+        Section {
             LabeledContent(SettingsItem.cloneFolder.title) {
                 HStack(spacing: Space.sm) {
                     Text(settings.value.defaultCloneDir)
@@ -475,6 +492,9 @@ struct GitSettings: View {
                 }
             }
             .settingsItem(.cloneFolder)
+        } header: {
+            Text("Clone")
+                .zoomedSectionHeader()
         }
         .task {
             userName = await GitConfig.get("user.name", globalFile: settings.globalGitConfig)
@@ -544,19 +564,24 @@ struct ToolsSettings: View {
                 }
             }
             .settingsItem(.mergeTool)
+            .zoomedFormPicker(SettingsItem.mergeTool.title)
 
             TextField(SettingsItem.mergeCommand.title, text: $settings.value.mergeToolCommand, prompt: Text("Leave empty to use git merge.guitool"))
                 .settingsItem(.mergeCommand)
         } header: {
             Text("External Merge Tool")
+                .zoomedSectionHeader()
         } footer: {
             Text("Supports $BASE, $LOCAL, $REMOTE, and $MERGED placeholders.")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
-        Section("Open In") {
+        Section {
             appPicker(.terminal, selection: $settings.value.terminal, apps: AppPreferences.terminals)
             appPicker(.editor, selection: $settings.value.editor, apps: AppPreferences.editors, none: "None")
+        } header: {
+            Text("Open In")
+                .zoomedSectionHeader()
         }
         CommandLineToolSettings()
     }
@@ -570,6 +595,7 @@ struct ToolsSettings: View {
             ForEach(shown, id: \.self) { Text($0).tag($0) }
         }
         .settingsItem(item)
+        .zoomedFormPicker(item.title)
     }
 
     static func isInstalled(_ app: String) -> Bool {

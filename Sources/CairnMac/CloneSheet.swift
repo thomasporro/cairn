@@ -42,7 +42,7 @@ struct CloneSheet: View {
                     TextField("Repository URL", text: $url, prompt: Text("https://github.com/owner/repo.git"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                         .disabled(isRunning)
                 }
 
@@ -51,12 +51,12 @@ struct CloneSheet: View {
                 SheetRow("Parent Folder") {
                     HStack(spacing: Space.sm) {
                         Text(parentFolder)
-                            .font(.callout.monospaced())
+                            .font(.scaled(.callout).monospaced())
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .help(parentFolder)
                             .foregroundStyle(parentExists ? .secondary : SemanticColor.error)
-                            .frame(maxWidth: 168, alignment: .trailing)
+                            .frame(maxWidth: Zoom.pt(168), alignment: .trailing)
                         Button("Choose…", action: chooseFolder)
                             .controlSize(.small)
                             .disabled(isRunning)
@@ -74,7 +74,7 @@ struct CloneSheet: View {
                     )
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 248)
+                    .frame(width: Zoom.pt(248))
                     .disabled(isRunning)
                 }
 
@@ -84,7 +84,7 @@ struct CloneSheet: View {
                     TextField("Extra Arguments", text: $extraArgs, prompt: Text("Optional, e.g. --depth 1"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                         .disabled(isRunning)
                 }
             }
@@ -93,7 +93,7 @@ struct CloneSheet: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         Text(output.joined(separator: "\n"))
-                            .font(.caption.monospaced())
+                            .font(.scaled(.caption).monospaced())
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,14 +113,14 @@ struct CloneSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel, action: cancel)
                 .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
             Button("Clone", action: start)
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || !urlIsValid || !parentExists)
         }

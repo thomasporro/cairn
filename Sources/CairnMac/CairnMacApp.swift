@@ -115,6 +115,11 @@ struct CairnMacApp: App {
     @State private var launcher = LauncherModel()
     @ObservedObject private var menuBridge = MenuCommandBridge.shared
 
+    init() {
+        // Loads the saved zoom before any view reads a token: List rows built early keep what they read.
+        _ = AppSettings.shared
+    }
+
     var body: some Scene {
         let revision = menuBridge.revision
         let isMainKey = launcher.isMainWindowKey
@@ -268,6 +273,15 @@ private struct AppMenuCommands: Commands {
                 .disabled(!canActOnRepo)
         }
         CommandGroup(before: .sidebar) {
+            Button("Actual Size") { AppSettings.shared.value.uiZoom = 1 }
+                .keyboardShortcut("0", modifiers: [.command])
+            Button("Zoom In") { AppSettings.shared.stepZoom(up: true) }
+                .keyboardShortcut("=", modifiers: [.command])
+            Button("Zoom Out") { AppSettings.shared.stepZoom(up: false) }
+                .keyboardShortcut("-", modifiers: [.command])
+
+            Divider()
+
             Button("Command Palette…") { launcher.requestCommandPalette() }
                 .keyboardShortcut("k", modifiers: [.command])
                 .disabled(!isMainWindowKey)

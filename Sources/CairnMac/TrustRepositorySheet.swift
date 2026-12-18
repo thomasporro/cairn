@@ -28,7 +28,7 @@ struct TrustRepositorySheet: View {
             SheetSection("Repository") {
                 SheetRow("Location") {
                     Text(folder.path)
-                        .font(.callout.monospaced())
+                        .font(.scaled(.callout).monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -43,10 +43,10 @@ struct TrustRepositorySheet: View {
             SheetSection("Global Git Configuration") {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("Trusting adds this path to your global safe directories:")
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                     Text(commandPreview)
-                        .font(.caption.monospaced())
+                        .font(.scaled(.caption).monospaced())
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .truncationMode(.middle)
@@ -72,7 +72,7 @@ struct TrustRepositorySheet: View {
                 .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
             Button("Trust Repository") { Task { await trustAndOpen() } }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .tint(SemanticColor.warning)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)

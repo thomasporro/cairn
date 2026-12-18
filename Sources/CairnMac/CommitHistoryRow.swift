@@ -97,8 +97,8 @@ struct CommitHistoryRow: View {
     }
 
     private var graphSlotWidth: CGFloat {
-        let margin = rowLayout?.leftMargin ?? Double(Layout.graphMinWidth)
-        return min(max(CGFloat(margin), Layout.graphMinWidth), Layout.graphMaxWidth)
+        let margin = rowLayout.map { CGFloat($0.leftMargin) * Zoom.scale } ?? Layout.graphMinWidth
+        return min(max(margin, Layout.graphMinWidth), Layout.graphMaxWidth)
     }
 
     var body: some View {
@@ -142,7 +142,7 @@ struct CommitHistoryRow: View {
 
             if let searchHighlight, isSearchMatch, searchHighlight.mode == .sha {
                 Text(searchHighlight.highlighted(commit.shortSHA, for: .sha))
-                    .font(.system(.callout, design: .monospaced))
+                    .font(.scaled(.callout, design: .monospaced))
                     .fontWeight(commit.isCurrentHead ? .semibold : .regular)
                     .foregroundStyle(.primary)
                     .opacity(contentOpacity)
@@ -150,7 +150,7 @@ struct CommitHistoryRow: View {
                     .frame(width: Layout.shaColumnWidth, alignment: .leading)
             } else {
                 Text(commit.shortSHA)
-                    .font(.system(.callout, design: .monospaced))
+                    .font(.scaled(.callout, design: .monospaced))
                     .fontWeight(commit.isCurrentHead ? .semibold : .regular)
                     .foregroundStyle(.primary)
                     .opacity(contentOpacity)
@@ -159,14 +159,14 @@ struct CommitHistoryRow: View {
             }
 
             Text(commit.date, format: Self.dateStyle)
-                .font(.callout.monospacedDigit())
+                .font(.scaled(.callout).monospacedDigit())
                 .fontWeight(commit.isCurrentHead ? .semibold : .regular)
                 .foregroundStyle(.primary)
                 .opacity(contentOpacity)
                 .lineLimit(1)
                 .frame(width: Layout.dateColumnIdeal, alignment: .trailing)
         }
-        .font(.body)
+        .font(.scaled(.body))
         .padding(.horizontal, Space.sm)
         .frame(height: Layout.historyRowHeight)
         .background {
@@ -305,6 +305,11 @@ private struct CommitGraphRowCanvas: View {
 
     var body: some View {
         Canvas { context, size in
+            // Graph geometry is in 100 % points; the scaled context draws it at the app zoom.
+            let zoom = Zoom.scale
+            let rowHeight = self.rowHeight / zoom
+            context.scaleBy(x: zoom, y: zoom)
+            let size = CGSize(width: size.width / zoom, height: size.height / zoom)
             let top = CGFloat(rowIndex) * rowHeight
             let bottom = top + rowHeight
             let stroke = StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)

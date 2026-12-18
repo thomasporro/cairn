@@ -43,14 +43,14 @@ struct CommitSearchSuggestionList: View {
                     .layoutPriority(1)
                 if !suggestion.detail.isEmpty {
                     Text(suggestion.detail)
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
             }
-            .font(.callout)
+            .font(.scaled(.callout))
             .padding(.horizontal, Space.sm)
             .frame(height: Layout.searchSuggestionRow)
             .background(

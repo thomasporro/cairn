@@ -15,13 +15,13 @@ struct SidebarSearchField: View {
         let isFocused = focus.wrappedValue
         HStack(spacing: Space.sm) {
             Image(systemName: "magnifyingglass")
-                .font(.callout.weight(.medium))
+                .font(.scaled(.callout).weight(.medium))
                 .foregroundStyle(isFocused ? Palette.accentText : .secondary)
                 .animation(reduceMotion ? nil : SidebarMotion.hover, value: isFocused)
                 .accessibilityHidden(true)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
-                .font(.body)
+                .font(.scaled(.body))
                 .focused(focus)
                 .help("\(help) (\(shortcut))")
                 .accessibilityLabel(label)
@@ -31,7 +31,7 @@ struct SidebarSearchField: View {
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.callout)
+                        .font(.scaled(.callout))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -40,7 +40,7 @@ struct SidebarSearchField: View {
                 .accessibilityLabel("Clear \(label.lowercased())")
             } else if !isFocused {
                 Text(shortcut)
-                    .font(.caption.monospaced())
+                    .font(.scaled(.caption).monospaced())
                     .foregroundStyle(.tertiary)
                     .transition(.opacity)
                     .accessibilityHidden(true)
@@ -49,7 +49,7 @@ struct SidebarSearchField: View {
         .animation(reduceMotion ? nil : SidebarMotion.hover, value: text.isEmpty)
         .animation(reduceMotion ? nil : SidebarMotion.hover, value: isFocused)
         .padding(.horizontal, Space.md)
-        .frame(minHeight: 32)
+        .frame(minHeight: Zoom.pt(32))
         .background(Surface.countFill, in: Capsule())
         .overlay(Capsule().strokeBorder(isFocused ? Palette.accent.opacity(0.45) : Surface.hairline, lineWidth: 1))
         .padding(.horizontal, Space.sm)

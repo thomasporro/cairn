@@ -24,7 +24,7 @@ struct BlameSheet: View {
                     Toggle("Ignore Whitespace", isOn: $ignoreWhitespace)
                         .toggleStyle(.checkbox)
                     Button("Done", action: onDismiss)
-                        .buttonStyle(.glassProminent)
+                        .zoomedButtonStyle(.glassProminent)
                         .buttonBorderShape(.capsule)
                         .keyboardShortcut(.cancelAction)
                 }
@@ -43,8 +43,10 @@ struct BlameSheet: View {
     private var content: some View {
         if let errorMessage {
             ContentUnavailableView("Blame Failed", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                .zoomedEmptyState()
         } else if let data, data.isBinary {
             ContentUnavailableView("Binary File", systemImage: "doc", description: Text("Blame is not available for binary files."))
+                .zoomedEmptyState()
         } else if let data {
             ScrollView([.vertical, .horizontal]) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -67,7 +69,7 @@ struct BlameSheet: View {
                 if line.isFirstInGroup {
                     Button(line.sha) { open(line.sha) }
                         .buttonStyle(.link)
-                        .font(.callout.monospaced())
+                        .font(.scaled(.callout).monospaced())
                         .help("Show commit \(line.sha) in History")
                     Text(line.author.trimmingCharacters(in: .whitespaces))
                         .lineLimit(1)
@@ -76,7 +78,7 @@ struct BlameSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .font(.callout)
+            .font(.scaled(.callout))
             .padding(.horizontal, Space.sm)
             .frame(width: Layout.blameGutterWidth, alignment: .leading)
             .overlay(alignment: .top) {
@@ -89,7 +91,7 @@ struct BlameSheet: View {
             Text(line.content.isEmpty ? " " : line.content)
                 .fixedSize()
         }
-        .font(.body.monospaced())
+        .font(.scaled(.body).monospaced())
         .frame(height: Layout.blameRowHeight)
     }
 

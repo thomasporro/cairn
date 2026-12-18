@@ -39,7 +39,7 @@ struct AddWorktreeSheet: View {
                         TextField("Folder", text: $path)
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 184)
+                            .frame(width: Zoom.pt(184))
                             .disabled(isRunning)
                         Button("Choose…", action: choose)
                             .controlSize(.small)
@@ -56,7 +56,8 @@ struct AddWorktreeSheet: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
-                    .frame(width: 224)
+                    .zoomDrawn()
+                    .frame(width: Zoom.pt(224))
                     .disabled(isRunning)
                 }
 
@@ -67,7 +68,7 @@ struct AddWorktreeSheet: View {
                         TextField("Name", text: $newBranch, prompt: Text("feature/name"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 248)
+                            .frame(width: Zoom.pt(248))
                             .disabled(isRunning)
                             .onChange(of: newBranch) { old, new in
                                 // Keep the folder name following the branch until the user edits it.
@@ -79,6 +80,7 @@ struct AddWorktreeSheet: View {
                         Picker("Name", selection: $existingBranch) {
                             ForEach(freeBranches, id: \.self) { Text($0).tag($0) }
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .fixedSize()
@@ -95,14 +97,14 @@ struct AddWorktreeSheet: View {
                 SheetBanner(kind: .error, message: errorMessage)
             }
         } footer: {
-            if isRunning { ProgressView().controlSize(.small) }
+            if isRunning { ProgressView().controlSize(Zoom.controlSize(.small)) }
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
                 .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Add Worktree") { Task { await submit() } }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
         }
@@ -167,7 +169,7 @@ struct RemoveWorktreeSheet: View {
             SheetSection("Worktree") {
                 SheetRow("Folder") {
                     Text(worktree.path)
-                        .font(.callout.monospaced())
+                        .font(.scaled(.callout).monospaced())
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(worktree.path)
@@ -203,7 +205,7 @@ struct RemoveWorktreeSheet: View {
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Remove Worktree", role: .destructive) { Task { await submit() } }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .tint(.red)
                 .disabled(isRunning)
         }

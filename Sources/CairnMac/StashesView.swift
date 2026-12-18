@@ -16,6 +16,7 @@ struct StashesView: View {
                     systemImage: "tray",
                     description: Text("Stash local changes from the toolbar or Repository menu to save work in progress.")
                 )
+                .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .gridProbe("stashesEmpty", area: "stashes")
             } else {
@@ -39,11 +40,11 @@ struct StashesView: View {
         HStack(spacing: Space.sm) {
             HStack(spacing: Space.xs) {
                 Image(systemName: "magnifyingglass")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
                 TextField("Filter stashes", text: $model.stashSearchFilter)
                     .textFieldStyle(.plain)
-                    .font(.callout)
+                    .font(.scaled(.callout))
                     .focused($filterFocused)
                     .onChange(of: model.focusStashesFilterToken) { _, _ in
                         filterFocused = true
@@ -60,7 +61,7 @@ struct StashesView: View {
                         model.stashSearchFilter = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.caption)
+                            .font(.scaled(.caption))
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -76,7 +77,7 @@ struct StashesView: View {
             Button("Clear All…", role: .destructive) {
                 model.activeSheet = .clearStashes
             }
-            .buttonStyle(.borderless)
+            .zoomedButtonStyle(.borderless)
             .controlSize(.small)
             .disabled(model.stashes.isEmpty)
             .help("Remove all stashes")
@@ -91,9 +92,10 @@ struct StashesView: View {
         Group {
             if model.visibleStashes.isEmpty {
                 ContentUnavailableView.search(text: model.stashSearchFilter)
+                    .zoomedEmptyState()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(model.visibleStashes, selection: $model.selectedStash) { stash in
+                List(model.visibleStashes, selection: $model.selectedStash) { stash in Group {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         HStack(spacing: Space.sm) {
                             Text(stash.subject.isEmpty ? stash.name : stash.subject)
@@ -102,13 +104,13 @@ struct StashesView: View {
                                 .truncationMode(.tail)
                             Spacer()
                             Text(stash.name)
-                                .font(.caption2.monospaced())
+                                .font(.scaled(.caption2).monospaced())
                                 .foregroundStyle(.secondary)
                         }
 
                         HStack(spacing: Space.sm) {
                             Text(stash.date, format: .dateTime.day().month().year().hour().minute())
-                                .font(.caption)
+                                .font(.scaled(.caption))
                                 .foregroundStyle(.secondary)
                             Spacer()
                             if model.selectedStash == stash.id {
@@ -116,21 +118,21 @@ struct StashesView: View {
                                     Button("Apply…") {
                                         model.activeSheet = .applyStash(stash)
                                     }
-                                    .buttonStyle(.borderless)
+                                    .zoomedButtonStyle(.borderless)
                                     .controlSize(.mini)
                                     .help("Apply stash")
 
                                     Button("Pop") {
                                         Task { await model.popStash(stash) }
                                     }
-                                    .buttonStyle(.borderless)
+                                    .zoomedButtonStyle(.borderless)
                                     .controlSize(.mini)
                                     .help("Apply and drop stash")
 
                                     Button("Drop…") {
                                         model.activeSheet = .dropStash(stash)
                                     }
-                                    .buttonStyle(.borderless)
+                                    .zoomedButtonStyle(.borderless)
                                     .controlSize(.mini)
                                     .foregroundStyle(SemanticColor.error)
                                     .help("Drop stash")
@@ -159,7 +161,7 @@ struct StashesView: View {
                             model.activeSheet = .dropStash(stash)
                         }
                     }
-                }
+                }.zoomedListRows() }
                 .listStyle(.inset)
             }
         }
@@ -169,11 +171,11 @@ struct StashesView: View {
         VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
                 Text("Changed Files")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
                     .foregroundStyle(.secondary)
                 if !model.stashChanges.isEmpty {
                     Text("(\(model.stashChanges.count))")
-                        .font(.caption.monospacedDigit())
+                        .font(.scaled(.caption).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -185,22 +187,24 @@ struct StashesView: View {
 
             if model.selectedStash == nil {
                 ContentUnavailableView("Select a Stash", systemImage: "tray")
+                    .zoomedEmptyState()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.stashChanges.isEmpty {
                 ContentUnavailableView("No Changed Files", systemImage: "doc")
+                    .zoomedEmptyState()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(model.stashChanges, selection: $model.selectedStashChange) { item in
+                List(model.stashChanges, selection: $model.selectedStashChange) { item in Group {
                     HStack(spacing: Space.sm) {
                         let badgeColor = statusColor(for: item)
                         Text(item.isUntracked ? "?" : String(item.file.status.prefix(1)))
-                            .font(.caption2.monospaced().weight(.bold))
+                            .font(.scaled(.caption2).monospaced().weight(.bold))
                             .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
                             .foregroundStyle(badgeColor)
                             .background(SemanticColor.badgeFill(for: badgeColor), in: RoundedRectangle(cornerRadius: Radius.xs))
 
                         Text(item.file.path)
-                            .font(.callout)
+                            .font(.scaled(.callout))
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .help(item.file.path)
@@ -217,7 +221,7 @@ struct StashesView: View {
                             Button("Copy Full Path") { model.copyToPasteboard(full.path) }
                         }
                     }
-                }
+                }.zoomedListRows() }
                 .listStyle(.inset)
             }
         }

@@ -177,7 +177,7 @@ private struct UnifiedDiffLineRow: View {
 
             if line.noNewLineEndOfFile {
                 Text("⏎ No newline at end of file")
-                    .font(.caption2)
+                    .font(.scaled(.caption2))
                     .foregroundStyle(.secondary)
                     .padding(.leading, Space.sm)
             }
@@ -343,7 +343,7 @@ struct SideBySideDiffBody: View {
 
             if line?.noNewLineEndOfFile == true {
                 Text("⏎")
-                    .font(.caption2)
+                    .font(.scaled(.caption2))
                     .foregroundStyle(.secondary)
                     .padding(.leading, Space.xs)
                     .help("No newline at end of file")

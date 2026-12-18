@@ -110,7 +110,7 @@ private struct Themed: ViewModifier {
     private let store = ThemeStore.shared
 
     func body(content: Content) -> some View {
-        content.tint(store.theme.tint)
+        content.tint(store.theme.tint).zoomedRoot()
     }
 }
 

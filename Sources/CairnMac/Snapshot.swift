@@ -217,6 +217,8 @@ enum Snapshot {
                 let main = launcher.mainWindow
                 openSettings()
                 try? await Task.sleep(for: .seconds(0.9))
+                let settingsWindow = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                print("SELF settings window resizes: \(settingsWindow?.styleMask.contains(.resizable) == true ? "PASS" : "FAIL")")
                 for mode in ["light", "dark"] {
                     NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
                     for tab in SettingsTab.allCases {
@@ -1369,6 +1371,12 @@ enum Snapshot {
         guard let window = window ?? NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) else {
             print("SNAPSHOT no window")
             return
+        }
+        // One screen for every shot: with a Retina and a 1x display, runs minutes apart would not compare pixel for pixel.
+        if let screen = NSScreen.screens.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }),
+           window.screen != screen {
+            let area = screen.visibleFrame
+            window.setFrameOrigin(NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
         }
         TestRun.bringForward(window)
         try? await Task.sleep(for: .milliseconds(250))

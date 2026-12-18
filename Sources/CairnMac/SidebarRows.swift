@@ -39,7 +39,7 @@ struct WorkspaceSidebarRow: View {
                 Spacer()
                 if count > 0 {
                     Text("\(count)")
-                        .font(.caption.monospacedDigit())
+                        .font(.scaled(.caption).monospacedDigit())
                         .foregroundStyle(isSelected && appearsActive ? Palette.onAccent : .primary)
                         .padding(.horizontal, Space.sm)
                         .padding(.vertical, 1)
@@ -50,7 +50,7 @@ struct WorkspaceSidebarRow: View {
                 }
             }
             .padding(.horizontal, Space.sm)
-            .frame(minHeight: 28)
+            .frame(minHeight: Zoom.pt(28))
             .background(
                 isSelected ? activeFill : (isHovering ? Surface.tabHoverFill : .clear),
                 in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
@@ -86,13 +86,13 @@ struct SidebarSectionTitle: View {
     var body: some View {
         Label {
             Text(title.uppercased())
-                .font(.callout.weight(.bold))
+                .font(.scaled(.callout).weight(.bold))
                 .tracking(0.5)
                 .foregroundStyle(appearsActive ? .primary : .secondary)
                 .lineLimit(1)
         } icon: {
             Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
+                .font(.scaled(.body).weight(.semibold))
                 .foregroundStyle(appearsActive ? Palette.accentText : .secondary)
         }
     }
@@ -141,7 +141,7 @@ struct SidebarSectionHeader<Actions: View>: View {
             .animation(reduceMotion ? nil : SidebarMotion.hover, value: isHovering)
 
             Text(countText)
-                .font(.callout.weight(.semibold).monospacedDigit())
+                .font(.scaled(.callout).weight(.semibold).monospacedDigit())
                 .foregroundStyle(appearsActive ? Palette.accentText : .secondary)
                 .contentTransition(.numericText())
                 .animation(reduceMotion ? nil : SidebarMotion.toggle, value: countText)
@@ -193,7 +193,7 @@ struct SidebarHeaderButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.subheadline.weight(.semibold))
+                .font(.scaled(.subheadline).weight(.semibold))
                 .foregroundStyle(isHovering ? .primary : .secondary)
                 .frame(width: Space.xl, height: Space.xl)
                 .contentShape(Rectangle())
@@ -293,7 +293,7 @@ struct BranchTreeNodeRow: View {
                     Spacer()
                     if count > 0 {
                         Text("\(count)")
-                            .font(.caption2.monospacedDigit())
+                            .font(.scaled(.caption2).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -357,7 +357,7 @@ struct BranchTreeNodeRow: View {
             let folderType: HistoryFilterType = node.path.hasPrefix("refs/remotes/") ? .remoteBranchFolder : .localBranchFolder
             folderFilterBadge(for: node.path, type: folderType)
             Text("\(count)")
-                .font(.caption2.monospacedDigit())
+                .font(.scaled(.caption2).monospacedDigit())
                 .foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
@@ -393,12 +393,12 @@ struct BranchTreeNodeRow: View {
 
             if b.isUpstreamGone {
                 Text("Gone")
-                    .font(.caption2)
+                    .font(.scaled(.caption2))
                     .foregroundStyle(SemanticColor.warning)
                     .help("Upstream branch no longer exists on remote")
             } else if b.isUnpushed && !model.remotes.isEmpty {
                 Text("Not pushed")
-                    .font(.caption2)
+                    .font(.scaled(.caption2))
                     .foregroundStyle(.secondary)
                     .help("Local branch has no upstream tracking branch")
             } else if b.ahead > 0 || b.behind > 0 {
@@ -410,7 +410,7 @@ struct BranchTreeNodeRow: View {
                         Text("↓\(b.behind)")
                     }
                 }
-                .font(.caption2.monospacedDigit())
+                .font(.scaled(.caption2).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .help(trackTooltip(ahead: b.ahead, behind: b.behind))
                 .accessibilityLabel(trackTooltip(ahead: b.ahead, behind: b.behind))
@@ -578,13 +578,13 @@ struct BranchTreeNodeRow: View {
         let mode = model.filterMode(for: pattern, type: type)
         if mode == .included {
             Image(systemName: "eye.fill")
-                .font(.caption2)
+                .font(.scaled(.caption2))
                 .foregroundStyle(Palette.accentText)
                 .help("Included in History")
                 .accessibilityLabel("Included in History")
         } else if mode == .excluded {
             Image(systemName: "eye.slash")
-                .font(.caption2)
+                .font(.scaled(.caption2))
                 .foregroundStyle(SemanticColor.warning)
                 .help("Excluded from History")
                 .accessibilityLabel("Excluded from History")
@@ -684,7 +684,7 @@ struct WorktreeRow: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(worktree.name).lineLimit(1)
                     Text(worktree.isDetached ? "Detached at \(worktree.head.prefix(7))" : worktree.branchName)
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -697,7 +697,7 @@ struct WorktreeRow: View {
             Spacer()
             if worktree.isLocked {
                 Image(systemName: "lock.fill")
-                    .font(.caption2)
+                    .font(.scaled(.caption2))
                     .foregroundStyle(.secondary)
                     .help("Locked")
                     .accessibilityLabel("Locked")
