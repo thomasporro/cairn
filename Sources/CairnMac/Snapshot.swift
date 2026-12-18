@@ -64,6 +64,9 @@ enum Snapshot {
         "conflict-editor-resolved-sheet",
         "conflict-editor-lines-sheet",
         "conflict-editor-changed-sheet",
+        "working-copy-stash-conflict",
+        "working-copy-stash-resolved",
+        "conflict-editor-stash-sheet",
         "stashes",
         "stash-branch-sheet",
         "diff-side-by-side",
@@ -165,6 +168,10 @@ enum Snapshot {
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
                     if page.hasPrefix("diff-all-lines") { await SnapshotChecks.checkDiffPlace(model: model, name: page) }
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
+                    // Dark: on the first pass of a run the main window may not be found yet.
+                    if page == "working-copy-stash-conflict", mode == "dark", let main {
+                        await checkStashConflictUI(model: model, window: main)
+                    }
                     if page == "history-search-path", let main { await checkSearchSuggestions(model: model, window: main) }
                     if page == "conflict-editor-lines-sheet", let sheet = main?.attachedSheet { await checkConflictLines(sheet: sheet) }
                     if page == "working-copy-recent", let main {
@@ -1101,6 +1108,9 @@ enum Snapshot {
                 }
                 await model.loadLocalChanges()
             }
+
+        case "working-copy-stash-conflict", "working-copy-stash-resolved", "conflict-editor-stash-sheet":
+            await showStashConflict(page, model: model)
 
         case "stashes":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

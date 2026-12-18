@@ -39,6 +39,18 @@ public enum ConflictSide: String, Hashable, Sendable {
     case theirs
 }
 
+/// What the two sides of a conflict are called. A conflict from a stash calls the branch "Mine"
+/// and the user's own changes "Theirs", which invites picking the wrong one.
+public struct ConflictSideNames: Equatable, Sendable {
+    public let mine: String
+    public let theirs: String
+
+    public static let standard = ConflictSideNames(mine: "Mine", theirs: "Theirs")
+    public static let stash = ConflictSideNames(mine: "Branch", theirs: "Your Changes")
+
+    public func name(_ side: ConflictSide) -> String { side == .mine ? mine : theirs }
+}
+
 public enum ConflictFileState: String, Hashable, Sendable {
     case unknown
     case unmergedText

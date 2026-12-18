@@ -159,6 +159,8 @@ final class RepoModel {
         didSet { if activeSheet != nil { autoFetchTask?.cancel() } }
     }
     var inProgressState: InProgressState?
+    /// The kept stash whose changes were put back with conflicts (`uiState.stashConflict`).
+    var stashConflict: Stash?
     var isLFSEnabled = false
     var gitFlow: GitFlowConfig = .empty
     var signingConfig: CommitSigningConfig = .disabled
@@ -471,6 +473,7 @@ final class RepoModel {
         showConfirmClearMessages = false
         activeSheet = nil
         inProgressState = nil
+        stashConflict = nil
         isLFSEnabled = false
         gitFlow = .empty
         signingConfig = .disabled
@@ -538,6 +541,7 @@ final class RepoModel {
             if headSHA != headBefore, isSearchingCommits, hasRunCommitSearch {
                 Task { await runCommitSearch(selectFirstMatch: false) }
             }
+            await refreshStashConflict()
             error = nil
         } catch is CancellationError {
             return
@@ -1048,7 +1052,19 @@ final class RepoModel {
         guard let url else { return }
         try await withWatcherSuspended {
             let before = try? await Submodules.outOfStep(in: url)
-            try await operation()
+            do {
+                try await operation()
+            } catch let conflict as AutoStashConflict {
+                // The command itself worked, so the sheet must close; only reapplying the stash conflicted.
+                recordStashConflict(conflict.record)
+                showToast(AppToast(
+                    kind: .warning,
+                    title: "Local Changes Reapplied with Conflicts",
+                    message: "Resolve them in Local Changes, or cancel the reapply there. The stash is kept.",
+                    details: conflict.gitMessage
+                ))
+                sidebarSelection = .localChanges
+            }
             guard let before else { return }
             do {
                 try await Submodules.followParent(before: before, in: url)

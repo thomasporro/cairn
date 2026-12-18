@@ -49,6 +49,22 @@ struct LocalChangesView: View {
                 .padding(Space.md)
                 .background(Surface.warningFill)
                 .overlay(alignment: .bottom) { Divider() }
+            } else if let stash = model.stashConflict {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.md) {
+                        stashConflictText(stash)
+                        Spacer(minLength: Space.sm)
+                        stashConflictButtons
+                    }
+                    VStack(alignment: .leading, spacing: Space.md) {
+                        stashConflictText(stash)
+                        stashConflictButtons
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                .padding(Space.md)
+                .background(Surface.warningFill)
+                .overlay(alignment: .bottom) { Divider() }
             } else if model.hasConflicts {
                 warningLabel("Conflicts detected", detail: "Resolve the conflicted files before continuing.")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,12 +175,65 @@ struct LocalChangesView: View {
         )
     }
 
+    /// Git keeps a stash it could not put back cleanly: the way out while files conflict, the cleanup after.
+    private func stashConflictText(_ stash: Stash) -> some View {
+        Group {
+            if model.hasConflicts {
+                warningLabel(
+                    "Stash reapplied with conflicts",
+                    detail: "Resolve them, or cancel to go back to the clean branch. \(stash.name) is kept either way."
+                )
+            } else {
+                // A close button, not a third button below: three do not fit the narrow column.
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    warningLabel(
+                        "Conflicts resolved",
+                        detail: "\(stash.name) is still kept. Drop it if you no longer need it.",
+                        systemImage: "tray.full",
+                        tint: .secondary
+                    )
+                    Spacer(minLength: 0)
+                    Button("Keep Stash", systemImage: "xmark") { model.keepConflictStash() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.quietIcon)
+                        .help("Hide this and keep the stash in the Stashes list")
+                }
+            }
+        }
+        .help(stash.subject)
+    }
+
+    private var stashConflictButtons: some View {
+        HStack(spacing: Space.sm) {
+            Button("Cancel Reapply…", role: .destructive) {
+                Task { await model.cancelStashReapply() }
+            }
+            .buttonStyle(.secondaryGlass)
+            .help("Put the stash’s files back as the branch has them. The stash is kept.")
+
+            if !model.hasConflicts {
+                Button("Drop Stash") {
+                    Task { await model.dropConflictStash() }
+                }
+                .zoomedButtonStyle(.glassProminent)
+                .help("Delete the stash; its changes stay in your working tree")
+            }
+        }
+        .controlSize(.regular)
+        .fixedSize()
+    }
+
     /// The banner's icon and words, large enough to notice: until it is done, nothing else in the repository goes ahead.
-    private func warningLabel(_ title: String, detail: String?) -> some View {
+    private func warningLabel(
+        _ title: String,
+        detail: String?,
+        systemImage: String = "exclamationmark.triangle.fill",
+        tint: Color = SemanticColor.warning
+    ) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Image(systemName: systemImage)
                 .font(.scaled(.title3))
-                .foregroundStyle(SemanticColor.warning)
+                .foregroundStyle(tint)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(title)
@@ -493,10 +562,10 @@ struct LocalChangesView: View {
                     if change.conflictReason.canUseMergeTool {
                         Button("Resolve Conflicts…") { model.activeSheet = .resolveConflicts(change) }
                     }
-                    Button("Use Mine") {
+                    Button("Use \(model.conflictSideNames.mine)") {
                         Task { await model.resolveConflict(targets, side: .mine) }
                     }
-                    Button("Use Theirs") {
+                    Button("Use \(model.conflictSideNames.theirs)") {
                         Task { await model.resolveConflict(targets, side: .theirs) }
                     }
                     if change.conflictReason.canUseMergeTool {

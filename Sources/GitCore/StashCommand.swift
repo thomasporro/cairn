@@ -268,7 +268,8 @@ public enum StashCommand {
 
         let before = try await topStash(in: repo)
         _ = try await Git.run(pushArgs(message: message, includeUntracked: false), in: repo)
-        guard try await topStash(in: repo) != before else { return try await body() }
+        let stashed = try await topStash(in: repo)
+        guard stashed != before else { return try await body() }
 
         do {
             try await body()
@@ -276,7 +277,21 @@ public enum StashCommand {
             try? await popAutoStash(in: repo)
             throw error
         }
-        try await popAutoStash(in: repo)
+        do {
+            try await popAutoStash(in: repo)
+        } catch {
+            // The command itself worked; git keeps the stash when reapplying it conflicts.
+            let unmerged = try? await Git.run(["diff", "--name-only", "--diff-filter=U"], in: repo)
+            if let unmerged, !unmerged.isEmpty {
+                let head = (try? await Git.run(["rev-parse", "HEAD"], in: repo)) ?? ""
+                throw AutoStashConflict(
+                    gitMessage: "\(error)",
+                    record: StashConflictRecord(stashSHA: stashed.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                headSHA: head.trimmingCharacters(in: .whitespacesAndNewlines))
+                )
+            }
+            throw error
+        }
     }
 
     private static func topStash(in repo: URL) async throws -> String {
@@ -293,4 +308,12 @@ public enum StashCommand {
             }
         }.value
     }
+}
+
+/// The command worked, but putting the stashed changes back left conflicts. The stash is kept.
+public struct AutoStashConflict: LocalizedError {
+    public let gitMessage: String
+    /// The kept stash, for a conflict git cannot trace back to it (a file the stash deletes).
+    public let record: StashConflictRecord
+    public var errorDescription: String? { gitMessage }
 }

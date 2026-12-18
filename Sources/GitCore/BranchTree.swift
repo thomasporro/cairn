@@ -247,6 +247,8 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     public var skipsCommitHooks: Bool
     /// Newest first.
     public private(set) var recentCommitMessages: [String] = []
+    /// The stash last put back with conflicts, while it is kept.
+    public var stashConflict: StashConflictRecord?
 
     public init(
         expandedNodes: Set<String> = [],
@@ -295,6 +297,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         signsOffCommits = try c.decodeIfPresent(Bool.self, forKey: .signsOffCommits) ?? false
         skipsCommitHooks = try c.decodeIfPresent(Bool.self, forKey: .skipsCommitHooks) ?? false
         recentCommitMessages = try c.decodeIfPresent([String].self, forKey: .recentCommitMessages) ?? []
+        stashConflict = try? c.decodeIfPresent(StashConflictRecord.self, forKey: .stashConflict)
     }
 }
 

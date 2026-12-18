@@ -96,9 +96,9 @@ struct ConflictEditorSheet: View {
     /// Here and not on the buttons beside each conflict: those are gone while their row is scrolled out of view.
     private var shortcuts: some View {
         Group {
-            Button("Use Mine") { resolveCurrent(.mine) }
+            Button("Use \(model.conflictSideNames.mine)") { resolveCurrent(.mine) }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-            Button("Use Theirs") { resolveCurrent(.theirs) }
+            Button("Use \(model.conflictSideNames.theirs)") { resolveCurrent(.theirs) }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
             Button("Undo", action: undo)
                 .keyboardShortcut("z", modifiers: .command)
@@ -138,9 +138,9 @@ struct ConflictEditorSheet: View {
         } else if document != nil {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    pane(.mine, title: "Mine", label: sides?.mine)
+                    pane(.mine, title: model.conflictSideNames.mine, label: sides?.mine)
                     Divider()
-                    pane(.theirs, title: "Theirs", label: sides?.theirs)
+                    pane(.theirs, title: model.conflictSideNames.theirs, label: sides?.theirs)
                 }
                 Divider()
                 pane(.result, title: "Result", label: nil)
@@ -170,6 +170,7 @@ struct ConflictEditorSheet: View {
             ConflictPaneView(
                 pane: pane,
                 title: title,
+                names: model.conflictSideNames,
                 rows: rows,
                 textWidth: textWidth,
                 resolutions: resolutions,
@@ -238,7 +239,7 @@ struct ConflictEditorSheet: View {
         }
         changedOnDisk = false
         saveError = nil
-        sides = await ConflictCommand.sideLabels(in: url)
+        sides = await model.conflictSideLabels()
     }
 
     /// Another app, or git itself, may write the file while the sheet is open.

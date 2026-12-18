@@ -50,9 +50,9 @@ struct ConflictDetailView: View {
                             contextRow("Operation", value: operation.title)
                             Divider()
                         }
-                        contextRow("Mine", value: sides.mine.name, detail: sides.mine.subject)
+                        contextRow(model.conflictSideNames.mine, value: sides.mine.name, detail: sides.mine.subject)
                         Divider()
-                        contextRow("Theirs", value: sides.theirs.name, detail: sides.theirs.subject)
+                        contextRow(model.conflictSideNames.theirs, value: sides.theirs.name, detail: sides.theirs.subject)
                     }
                     .padding(Space.md)
                     .frame(width: Layout.compactSheetWidth)
@@ -82,22 +82,26 @@ struct ConflictDetailView: View {
                                     model.activeSheet = .resolveConflicts(change)
                                 }
                                 .zoomedButtonStyle(.glassProminent)
-                                .help("Choose Mine, Theirs or both for each conflict in this file")
+                                .help("Choose \(model.conflictSideNames.mine), \(model.conflictSideNames.theirs) or both for each conflict in this file")
                             }
                         }
                         .disabled(isResolving)
                     }
 
                     HStack(spacing: Space.sm) {
-                        Button("Use Theirs") {
+                        Button("Use \(model.conflictSideNames.theirs)") {
                             resolve(side: .theirs)
                         }
-                        .help("Keep incoming changes and stage the file (--theirs)")
+                        .help(model.conflictSideNames == .stash
+                            ? "Keep your stashed changes and stage the file (--theirs)"
+                            : "Keep incoming changes and stage the file (--theirs)")
 
-                        Button("Use Mine") {
+                        Button("Use \(model.conflictSideNames.mine)") {
                             resolve(side: .mine)
                         }
-                        .help("Keep local changes and stage the file (--ours)")
+                        .help(model.conflictSideNames == .stash
+                            ? "Keep the branch’s version and stage the file (--ours)"
+                            : "Keep local changes and stage the file (--ours)")
                     }
                     .disabled(isResolving)
                 }
@@ -127,7 +131,7 @@ struct ConflictDetailView: View {
         .task(id: "\(model.localChangesRevision)|\(change.path)") {
             guard let url = model.url else { return }
             let state = await ConflictCommand.queryFileState(change, in: url)
-            let labels = await ConflictCommand.sideLabels(in: url)
+            let labels = await model.conflictSideLabels()
             let tool = await ConflictCommand.configuredMergeTool(in: url)
             if !Task.isCancelled {
                 fileState = state
