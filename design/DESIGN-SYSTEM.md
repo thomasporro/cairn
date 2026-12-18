@@ -35,6 +35,15 @@ Cairn keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped
 - Shared split-column widths (`sidebarMin/Ideal`, `localChangesMin/Ideal`, `historyMin/Ideal`), table column widths, diff gutter/line-number sizing, and sheet widths (`compactSheetWidth 360`, `sheetWidth 480`, `wideSheetWidth 640`).
 - Controls take their height from `.controlSize`, never fixed heights.
 
+## File Panes (`UI/FilePaneKit.swift`)
+Every page with a file list beside a diff or preview is built from these, so the pages look and measure the same.
+- `.paneHeader()` for the bar at the top of a pane: `Layout.paneHeaderHeight` (`32`) with a divider below. Use it on both sides of a split so the dividers meet.
+- `PaneFieldWell` around a filter field in a pane header, with `ClearFilterButton` at its end.
+- `FileTitleLabel` for a file in a list or header: name first, folder in gray, middle truncation and the full path in the tooltip. Never show a bare full path.
+- `FileStatusBadge` for the status letter. It turns white on the accent selection; `FolderTreeRow` for folders, and `FileChangeTree.fileIndent` to indent files under them.
+- `.background(SplitPaneWidth(name:ideal:))` on the list in an `HSplitView`, so it starts at its ideal width. Put the other pane in one container: a split lays itself out again when its child is replaced.
+- Empty panes use `ContentUnavailableView`; list rows have no separators.
+
 ## Window Behavior (`UI/WindowBehavior.swift`)
 - Put `.noInitialFocus()` on windows and sheets so they open calm with no unasked-for focus ring or cursor (except typing-only panels like `AskpassRunner`).
 - Put `.fitsContent()` on grouped `Form`s inside sheets and Settings tabs so they size to content without unnecessary scroll bars.

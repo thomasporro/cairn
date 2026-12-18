@@ -119,21 +119,25 @@ struct ContentView: View {
                 HSplitView {
                     LocalChangesView(model: model)
                         .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
-                    if let conflict = model.activeConflictedChange {
-                        ConflictDetailView(model: model, change: conflict)
-                            .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
-                    } else {
-                        DiffView(
-                            target: model.activeLocalDiffTarget,
-                            repoURL: model.url,
-                            sideBySide: $model.diffSideBySide,
-                            findModel: model,
-                            onWorkingCopyChanged: {
-                                Task { await model.loadLocalChanges() }
-                            }
-                        )
-                        .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
+                        .background(SplitPaneWidth(name: "localChanges", ideal: Layout.localChangesIdeal))
+                    // One pane for both, so the divider stays put when a conflicted file is selected.
+                    VStack(spacing: 0) {
+                        if let conflict = model.activeConflictedChange {
+                            ConflictDetailView(model: model, change: conflict)
+                        } else {
+                            DiffView(
+                                target: model.activeLocalDiffTarget,
+                                repoURL: model.url,
+                                sideBySide: $model.diffSideBySide,
+                                findModel: model,
+                                onWorkingCopyChanged: {
+                                    Task { await model.loadLocalChanges() }
+                                },
+                                selectedFileCount: model.selectedUnstaged.count + model.selectedStaged.count
+                            )
+                        }
                     }
+                    .frame(minWidth: Layout.detailMin, maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else if model.sidebarSelection == .stashes {
                 HSplitView {

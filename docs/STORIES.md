@@ -1172,7 +1172,7 @@ Acceptance:
 - [self] Picking a message fills the box. If the box holds other text, that text can be brought back with ⌘Z.
 - [self] Clear History asks first.
 UX:
-- Flow: Recent in the commit box header -> pick a message -> it replaces the text and the editor has focus; ⌘Z brings the old text back
+- Flow: the clock button (Recent) in the commit box header -> pick a message -> it replaces the text and the editor has focus; ⌘Z brings the old text back
 - Surface: menu beside Templates (fills one value on screen); "Clear Recent Messages…" opens a confirmation (cannot be undone)
 - States: no messages yet, the menu is dimmed and its tooltip says why; long messages are cut to one line with the full text in a tooltip
 - Words: "Recent", "Clear Recent Messages…", "Clear Recent Messages?" with "Clear" and "Cancel"
@@ -1258,6 +1258,26 @@ UX:
 - Surface: Sparkle's own windows; switches in Settings > About
 - States: "Not checked yet", "Last checked …", "This copy was built from source, so it does not update itself."
 Status: done, waits for the first public release
+
+### S-090 Local Changes and commit details as one system
+As the user, I read file lists and diffs the same way in Local Changes and in a commit, and file names are never hidden behind their folders.
+Swift: `Sources/CairnMac/UI/FilePaneKit.swift`, `LocalChangesView.swift`, `CommitBox.swift`, `CommitDetailView.swift`, `RevisionFilesView.swift`, `DiffView.swift`, `LFSDiffView.swift`, `Sources/GitCore/FileTitle.swift`
+Screens: working-copy-many, working-copy-several, working-copy-clean, working-copy-conflict, commit-changes, commit-changes-binary, diff-lfs, revision-files
+Acceptance:
+- [unit] A file title is its name first, then its folder; a renamed file shows its old name, with both full paths in the tooltip.
+- [unit] A size change reads `1.5 MB → 2.9 MB (+1.4 MB)`, for binary files and Git LFS objects alike.
+- [snap] Headers on both sides of a split are the same height and their dividers meet. The header stays at the top for text, binary, submodule, image and Git LFS files.
+- [snap] The file list starts at 320 pt on every page and keeps that width when the selection or the tab changes.
+- [snap] Clean repository, nothing staged, no match and several files selected each say so in words.
+- [self] Menu shortcuts and the Files tree clicks and arrow keys still work. Context menus, drag and drop and VoiceOver actions are the ones from before.
+UX:
+- Flow: Local Changes > filter or switch list/tree for both lists -> select files -> Stage, double-click, drag or ⌘⌥S -> write the message -> Commit
+- Surface: inline, in the panes that were already there
+- States: "No Local Changes"; "Stage files to include them in the next commit."; "All changes are staged."; "No matching files"; "3 Files Selected"; "Binary File" and "Git LFS Object Changed" with the size change
+- Words: "Stage", "Stage All", "Unstage", "Unstage All", "Commit Message", "Describe your changes", "Show details beside the commit list"
+- Access: icon buttons have a label and a tooltip; a conflict is an icon and the word "Conflict"; status letters stay readable on the accent selection
+Differences from SourceGit: text buttons for staging instead of arrows, and names before folders.
+Status: done
 
 ## SourceGit Parity Follow-ups
 

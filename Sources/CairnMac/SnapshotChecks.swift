@@ -112,6 +112,46 @@ enum SnapshotChecks {
         return url
     }
 
+    /// Every kind of change, in nested folders with long names: in the last commit, and again as local changes.
+    static func prepareChangesRepo() async throws -> URL {
+        let (model, url) = try await probe("changes")
+        model.closeRepository()
+        func queue(_ limit: Int, _ extra: String = "") -> String {
+            let steps = (1...18).map { "    func step\($0)() { run(\($0), limit: \($0 == 14 ? limit * 2 : 4)) }" }.joined(separator: "\n")
+            return "import Foundation\n\n/// Exports one file at a time.\nstruct ExportQueue {\n    let limit = \(limit)\n\(extra)\n\(steps)\n}\n"
+        }
+        let views = ["ExportSheet", "ExportProgressViewWithCancelAndRetry", "ExportHistoryList", "ExportOptions"]
+        for folder in ["Sources/App/Export/Views", "Sources/Core/Queue", "Tests/ExportTests", "Assets"] {
+            try FileManager.default.createDirectory(at: url.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        func commit(_ message: String) async throws {
+            _ = try await Git.run(["add", "-A"], in: url)
+            _ = try await Git.run(["commit", "-m", message], in: url)
+        }
+        for view in views { try write("struct \(view) {}\n", to: "Sources/App/Export/Views/\(view).swift", in: url) }
+        try write(queue(2), to: "Sources/Core/Queue/ExportQueue.swift", in: url)
+        try write("old helper\n", to: "Sources/Core/Queue/LegacyQueue.swift", in: url)
+        try Data([0, 1, 2, 3]).write(to: url.appendingPathComponent("Assets/sounds.bin"))
+        try write("# Export\n", to: "README.md", in: url)
+        try await commit("Add export")
+
+        try write(queue(4, "    let retries = 3"), to: "Sources/Core/Queue/ExportQueue.swift", in: url)
+        for view in views.dropLast() { try write("struct \(view) {\n    let title = \"\(view)\"\n}\n", to: "Sources/App/Export/Views/\(view).swift", in: url) }
+        try FileManager.default.removeItem(at: url.appendingPathComponent("Sources/Core/Queue/LegacyQueue.swift"))
+        try write("struct ExportQueueTests {}\n", to: "Tests/ExportTests/ExportQueueTests.swift", in: url)
+        try Data((0..<4_096).map { UInt8($0 % 251) }).write(to: url.appendingPathComponent("Assets/sounds.bin"))
+        try await commit("Retry failed exports and run four at a time")
+
+        try write(queue(8, "    let retries = 5\n    let timeout = 30"), to: "Sources/Core/Queue/ExportQueue.swift", in: url)
+        try write("# Export\n\nRuns eight exports at a time.\n", to: "README.md", in: url)
+        _ = try await Git.run(["mv", "Sources/App/Export/Views/ExportOptions.swift", "Sources/App/Export/Views/ExportSettings.swift"], in: url)
+        _ = try await Git.run(["add", "README.md"], in: url)
+        for view in views.dropLast() { try write("struct \(view) {}\n", to: "Sources/App/Export/Views/\(view).swift", in: url) }
+        try FileManager.default.removeItem(at: url.appendingPathComponent("Tests/ExportTests/ExportQueueTests.swift"))
+        try write("- Check the sheet at 360 points\n", to: "NOTES.md", in: url)
+        return url
+    }
+
     /// 1,000 lines with a change every 40 lines.
     static func prepareLongFileRepo() async throws -> URL {
         let (model, url) = try await probe("long-file")
