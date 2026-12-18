@@ -35,32 +35,26 @@ struct LocalChangesView: View {
             if let inProgress = model.inProgressState {
                 // Buttons move under the text in a narrow column, instead of squeezing it to a word per line.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.sm) {
+                    HStack(spacing: Space.md) {
                         inProgressText(inProgress)
                         Spacer(minLength: Space.sm)
                         inProgressButtons(inProgress)
                     }
-                    VStack(alignment: .leading, spacing: Space.sm) {
+                    VStack(alignment: .leading, spacing: Space.md) {
                         inProgressText(inProgress)
                         inProgressButtons(inProgress)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
-                .padding(.horizontal, Space.md)
-                .padding(.vertical, Space.sm)
+                .padding(Space.md)
                 .background(Surface.warningFill)
                 .overlay(alignment: .bottom) { Divider() }
             } else if model.hasConflicts {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.warning)
-                    Text("Conflicts detected. Resolve conflicted files before continuing.")
-                        .font(.caption.weight(.medium))
-                    Spacer()
-                }
-                .padding(Space.sm)
-                .background(Surface.warningFill)
-                .overlay(alignment: .bottom) { Divider() }
+                warningLabel("Conflicts detected", detail: "Resolve the conflicted files before continuing.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Space.md)
+                    .background(Surface.warningFill)
+                    .overlay(alignment: .bottom) { Divider() }
             }
 
             if let error = model.localChangesError {
@@ -158,19 +152,31 @@ struct LocalChangesView: View {
     }
 
     private func inProgressText(_ inProgress: InProgressState) -> some View {
-        HStack(spacing: Space.sm) {
+        warningLabel(
+            "\(inProgress.operation.title) in progress",
+            detail: model.hasConflicts ? "Resolve conflicts before continuing." : nil
+        )
+    }
+
+    /// The banner's icon and words, large enough to notice: until it is done, nothing else in the repository goes ahead.
+    private func warningLabel(_ title: String, detail: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
             Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title3)
                 .foregroundStyle(SemanticColor.warning)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(inProgress.operation.title) in progress")
-                    .font(.callout.weight(.semibold))
-                if model.hasConflicts {
-                    Text("Resolve conflicts before continuing.")
-                        .font(.caption)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(title)
+                    .font(.headline)
+                if let detail {
+                    Text(detail)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func inProgressButtons(_ inProgress: InProgressState) -> some View {
@@ -194,7 +200,7 @@ struct LocalChangesView: View {
             }
             .buttonStyle(.secondaryGlass)
         }
-        .controlSize(.small)
+        .controlSize(.regular)
         .fixedSize()
     }
 

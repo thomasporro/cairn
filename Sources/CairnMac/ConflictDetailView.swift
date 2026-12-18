@@ -8,6 +8,7 @@ struct ConflictDetailView: View {
     @State private var fileState: ConflictFileState = .unknown
     @State private var isResolving = false
     @State private var toolError: String?
+    @State private var hasMergeTool = false
     @State private var sides: (mine: ConflictSideLabel, theirs: ConflictSideLabel)?
 
     var body: some View {
@@ -68,10 +69,13 @@ struct ConflictDetailView: View {
                 } else {
                     if fileState != .unmergedBinary, change.conflictReason.canUseMergeTool {
                         HStack(spacing: Space.sm) {
-                            Button("Open Merge Tool") {
-                                openMergeTool()
+                            // Only when an app is set up: without one the button only led to an error.
+                            if hasMergeTool {
+                                Button("Open Merge Tool") {
+                                    openMergeTool()
+                                }
+                                .help("Open the file in your merge app (Settings > Tools)")
                             }
-                            .help("Open configured external merge tool")
 
                             if fileState == .unmergedText {
                                 Button("Resolve Conflicts…") {
@@ -103,7 +107,7 @@ struct ConflictDetailView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(SemanticColor.error)
                         Text(toolError)
-                            .font(.caption)
+                            .font(.callout)
                             .foregroundStyle(SemanticColor.error)
                     }
                     .frame(maxWidth: Layout.sheetWidth)
@@ -124,9 +128,12 @@ struct ConflictDetailView: View {
             guard let url = model.url else { return }
             let state = await ConflictCommand.queryFileState(change, in: url)
             let labels = await ConflictCommand.sideLabels(in: url)
+            let tool = await ConflictCommand.configuredMergeTool(in: url)
             if !Task.isCancelled {
                 fileState = state
                 sides = labels
+                hasMergeTool = !tool.isEmpty
+                    || !AppSettings.shared.value.mergeToolCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
         }
     }
