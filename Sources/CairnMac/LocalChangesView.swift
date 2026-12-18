@@ -62,11 +62,11 @@ struct LocalChangesView: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(SemanticColor.error)
                     Text(error)
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .lineLimit(3)
                     Spacer()
                     Button("Dismiss") { model.localChangesError = nil }
-                        .buttonStyle(.borderless)
+                        .zoomedButtonStyle(.borderless)
                         .controlSize(.small)
                 }
                 .padding(Space.sm)
@@ -80,6 +80,7 @@ struct LocalChangesView: View {
                     systemImage: "checkmark.circle",
                     description: Text("Files you change in this repository appear here.")
                 )
+                .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 localChangesFilterBar
@@ -162,15 +163,15 @@ struct LocalChangesView: View {
     private func warningLabel(_ title: String, detail: String?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.title3)
+                .font(.scaled(.title3))
                 .foregroundStyle(SemanticColor.warning)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(title)
-                    .font(.headline)
+                    .font(.scaled(.headline))
                 if let detail {
                     Text(detail)
-                        .font(.callout)
+                        .font(.scaled(.callout))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -184,7 +185,7 @@ struct LocalChangesView: View {
             Button("Continue") {
                 Task { await model.continueInProgress() }
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .disabled(model.hasConflicts)
             .help(model.hasConflicts ? "Resolve all conflicts before continuing" : "Continue \(inProgress.operation.title.lowercased())")
 
@@ -239,19 +240,19 @@ struct LocalChangesView: View {
         VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
                 Text(title)
-                    .font(.headline)
+                    .font(.scaled(.headline))
                     .lineLimit(1)
                     .layoutPriority(1)
                     .accessibilityAddTraits(.isHeader)
                 Text(isFiltering ? "\(changes.count) of \(total)" : "\(total)")
-                    .font(.callout.monospacedDigit())
+                    .font(.scaled(.callout).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .accessibilityLabel(isFiltering ? "\(changes.count) of \(total) files" : "\(total) files")
 
                 if (isStaged && model.isUnstaging) || (!isStaged && model.isStaging) {
                     ProgressView()
-                        .controlSize(.small)
+                        .controlSize(Zoom.controlSize(.small))
                 }
 
                 Spacer(minLength: 0)
@@ -281,7 +282,7 @@ struct LocalChangesView: View {
             .paneHeader()
             .gridArea(isStaged ? "stagedHeader" : "unstagedHeader", inset: Space.md)
 
-            List(selection: selection) {
+            List(selection: selection) { Group {
                 if changesViewMode == .tree {
                     let collapsed: Set<String> = isFiltering ? [] : isStaged ? collapsedStagedFolders : collapsedUnstagedFolders
                     let tree = FileChangeTree.build(from: changes, id: \.id, path: \.path)
@@ -314,12 +315,12 @@ struct LocalChangesView: View {
                             .listRowSeparator(.hidden)
                     }
                 }
-            }
+            }.zoomedListRows() }
             .listStyle(.inset)
             .overlay {
                 if changes.isEmpty {
                     Text(emptyText(isStaged: isStaged, isFiltered: total > 0))
-                        .font(.callout)
+                        .font(.scaled(.callout))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(Space.md)
@@ -629,7 +630,7 @@ struct ChangeRowView: View {
             if !isStaged && change.isConflicted {
                 Spacer(minLength: 0)
                 Text("Conflict")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
                     .foregroundStyle(SemanticColor.warning)
                     .fixedSize()
             }

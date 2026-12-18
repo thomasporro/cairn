@@ -29,11 +29,11 @@ struct ContainingRefsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             Text("Contained in")
-                .font(.headline)
+                .font(.scaled(.headline))
             switch result {
             case nil:
                 HStack(spacing: Space.sm) {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(Zoom.controlSize(.small))
                     Text("Looking up branches and tags…").foregroundStyle(.secondary)
                 }
             case .failure(let error)?:
@@ -47,7 +47,7 @@ struct ContainingRefsView: View {
                 RefListView(badges: badges(refs))
             }
         }
-        .font(.callout)
+        .font(.scaled(.callout))
         .padding(Space.lg)
         .frame(width: Layout.compactSheetWidth, alignment: .leading)
         .task(id: sha) { await model.findContainingRefs(of: sha) }

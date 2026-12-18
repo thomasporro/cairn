@@ -22,7 +22,7 @@ struct CompareSheet: View {
         VStack(spacing: 0) {
             HStack(spacing: Space.md) {
                 Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: Zoom.pt(16), weight: .semibold))
                     .foregroundStyle(SheetTone.neutral.tint)
                     .frame(width: Layout.sheetIconBadgeSize, height: Layout.sheetIconBadgeSize)
                     .glassEffect(.regular.tint(SheetTone.neutral.glassTint), in: .circle)
@@ -38,11 +38,11 @@ struct CompareSheet: View {
                 Spacer()
                 if let files {
                     Text("\(files.count) \(files.count == 1 ? "file" : "files")")
-                        .font(.callout.monospacedDigit())
+                        .font(.scaled(.callout).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 Button("Done", action: onDismiss)
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .keyboardShortcut(.cancelAction)
             }
@@ -68,9 +68,9 @@ struct CompareSheet: View {
             Image(systemName: revision.isEmpty ? "pencil.and.list.clipboard" : "smallcircle.filled.circle")
                 .foregroundStyle(.secondary)
             if revision.isEmpty {
-                Text("Working Tree").font(.headline)
+                Text("Working Tree").font(.scaled(.headline))
             } else {
-                Text(String(revision.prefix(10))).font(.headline.monospaced())
+                Text(String(revision.prefix(10))).font(.scaled(.headline).monospaced())
                 if let commit {
                     Text(commit.subject).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
                 }
@@ -84,16 +84,17 @@ struct CompareSheet: View {
     private var fileList: some View {
         if let errorMessage {
             ContentUnavailableView("Compare Failed", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                .zoomedEmptyState()
         } else if let files {
             let visible = filteredFiles
             VStack(spacing: 0) {
                 HStack(spacing: Space.xs) {
                     Image(systemName: "magnifyingglass")
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                     TextField("Filter changed files…", text: $filterText)
                         .textFieldStyle(.plain)
-                        .font(.callout)
+                        .font(.scaled(.callout))
                         .accessibilityLabel("Filter changed files")
                         .onExitCommand { filterText = "" }
                     if !filterText.isEmpty {
@@ -101,7 +102,7 @@ struct CompareSheet: View {
                             filterText = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.caption)
+                                .font(.scaled(.caption))
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
@@ -114,10 +115,10 @@ struct CompareSheet: View {
                 .background(.bar)
                 Divider()
 
-                List(visible, selection: $selectedFile) { f in
+                List(visible, selection: $selectedFile) { f in Group {
                     HStack(spacing: Space.sm) {
                         Text(f.status)
-                            .font(.caption.monospaced().bold())
+                            .font(.scaled(.caption).monospaced().bold())
                             .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
                             .background(SemanticColor.badgeFill(for: SemanticColor.forStatus(f.status)),
                                         in: RoundedRectangle(cornerRadius: Radius.badge))
@@ -125,13 +126,15 @@ struct CompareSheet: View {
                         Text(f.path).lineLimit(1).truncationMode(.middle).help(f.path)
                     }
                     .tag(f.id)
-                }
+                }.zoomedListRows() }
                 .listStyle(.inset)
                 .overlay {
                     if files.isEmpty {
                         ContentUnavailableView("No Changes", systemImage: "equal")
+                            .zoomedEmptyState()
                     } else if visible.isEmpty {
                         ContentUnavailableView.search(text: filterText)
+                            .zoomedEmptyState()
                     }
                 }
             }

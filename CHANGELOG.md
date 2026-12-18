@@ -10,6 +10,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Settings > Report a Bug, which fills in a GitHub issue for you
 - Update check and installation inside the app
 - `+N` on commits with many branches and tags, with a list you can filter
+- View > Zoom In, Zoom Out and Actual Size (⌘=, ⌘-, ⌘0) make text and everything around it bigger or smaller, from 80 % to 150 %
 
 ### Changed
 

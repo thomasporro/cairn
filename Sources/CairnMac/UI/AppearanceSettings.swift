@@ -15,6 +15,7 @@ struct AppearanceSettings: View {
                 Text("Dark").tag(AppPreferences.Theme.dark)
             }
             .settingsItem(.theme)
+            .zoomedFormPicker(SettingsItem.theme.title)
             AccentPreview()
                 .padding(.vertical, Space.xs)
             LabeledContent(SettingsItem.accentColor.title) {
@@ -27,7 +28,7 @@ struct AppearanceSettings: View {
                         }
                     }
                     Text(store.theme.name)
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -38,18 +39,20 @@ struct AppearanceSettings: View {
                 .settingsItem(.appIcon)
         } header: {
             Text("App Icon")
+                .zoomedSectionHeader()
         } footer: {
             Text("Light, Dark, Clear, and Tinted icon styles follow your macOS Appearance settings.")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
-        Section("Editor Font") {
+        Section {
             Picker(SettingsItem.editorFont.title, selection: $settings.value.monospaceFontFamily) {
                 Text("System Monospaced").tag("")
                 Divider()
                 ForEach(Self.monospacedFamilies, id: \.self) { Text($0).tag($0) }
             }
             .settingsItem(.editorFont)
+            .zoomedFormPicker(SettingsItem.editorFont.title)
             Stepper(value: $settings.value.editorFontSize, in: 9...24, step: 1) {
                 LabeledContent(SettingsItem.editorFontSize.title, value: "\(Int(settings.value.editorFontSize)) pt")
             }
@@ -57,6 +60,9 @@ struct AppearanceSettings: View {
             Text("let greeting = \"Hello, Cairn\"")
                 .font(settings.codeFont)
                 .foregroundStyle(.secondary)
+        } header: {
+            Text("Editor Font")
+                .zoomedSectionHeader()
         }
         Section {
             Toggle(
@@ -64,11 +70,13 @@ struct AppearanceSettings: View {
                 isOn: $settings.value.keepCurrentBranchVisibleInCollapsedFolders
             )
             .settingsItem(.collapsedFolders)
+            .zoomedFormSwitch(SettingsItem.collapsedFolders.title)
         } header: {
             Text("Sidebar")
+                .zoomedSectionHeader()
         } footer: {
             Text("When enabled, collapsing a branch folder hides sibling branches while keeping the checked-out branch visible.")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
         Section {
@@ -77,11 +85,13 @@ struct AppearanceSettings: View {
                 isOn: $settings.value.useCompactBranchNamesInGraph
             )
             .settingsItem(.compactBranchNames)
+            .zoomedFormSwitch(SettingsItem.compactBranchNames.title)
         } header: {
             Text("Commit Graph")
+                .zoomedSectionHeader()
         } footer: {
             Text("Combines a local branch and its matching remote branches on the same commit into a single badge.")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
     }
@@ -104,7 +114,7 @@ private struct AccentPreview: View {
             Divider()
             content
         }
-        .frame(height: 152)
+        .frame(height: Zoom.pt(152))
         .background(.background, in: shape)
         .clipShape(shape)
         .overlay(shape.strokeBorder(.separator, lineWidth: 1))
@@ -134,7 +144,7 @@ private struct AccentPreview: View {
 
     private func sidebarRow(_ title: String, symbol: String, selected: Bool) -> some View {
         Label(title, systemImage: symbol)
-            .font(.callout)
+            .font(.scaled(.callout))
             .lineLimit(1)
             .foregroundStyle(selected ? Palette.onAccent : .primary)
             .padding(.horizontal, Space.sm)
@@ -146,9 +156,9 @@ private struct AccentPreview: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Local Changes").font(.headline)
+                Text("Local Changes").font(.scaled(.headline))
                 Spacer()
-                Text("2 staged").font(.caption).foregroundStyle(Palette.accentText)
+                Text("2 staged").font(.scaled(.caption)).foregroundStyle(Palette.accentText)
             }
             fileRow("ContentView.swift", staged: true)
             fileRow("Theme.swift", staged: false, badge: "main")
@@ -157,16 +167,16 @@ private struct AccentPreview: View {
             // controls turn gray when the window is not in front.
             HStack {
                 Label("Commit", systemImage: "checkmark")
-                    .font(.callout.weight(.medium))
+                    .font(.scaled(.callout).weight(.medium))
                     .foregroundStyle(Palette.onAccent)
                     .padding(.horizontal, Space.md)
                     .frame(height: Space.xxl)
                     .background(Palette.accent, in: Capsule())
                 Spacer()
-                Text("Amend").font(.caption).foregroundStyle(.secondary)
+                Text("Amend").font(.scaled(.caption)).foregroundStyle(.secondary)
                 Capsule()
                     .fill(Palette.accent)
-                    .frame(width: 28, height: Space.lg)
+                    .frame(width: Zoom.pt(28), height: Space.lg)
                     .overlay(alignment: .trailing) {
                         Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.2), radius: 1, y: 1)
                     }
@@ -185,14 +195,14 @@ private struct AccentPreview: View {
             Spacer()
             if let badge {
                 Text(badge)
-                    .font(.caption.weight(.medium))
+                    .font(.scaled(.caption).weight(.medium))
                     .foregroundStyle(Palette.accentText)
                     .padding(.horizontal, Space.sm)
                     .padding(.vertical, 2)
                     .background(Surface.refFill, in: Capsule())
             }
         }
-        .font(.callout)
+        .font(.scaled(.callout))
     }
 }
 
@@ -209,7 +219,7 @@ private struct AccentSwatch: View {
                 .frame(width: Space.lg, height: Space.lg)
                 .overlay {
                     if selected {
-                        Circle().fill(theme.onAccent).frame(width: 6, height: 6) // grid: ok swatch dot
+                        Circle().fill(theme.onAccent).frame(width: Zoom.pt(6), height: Zoom.pt(6)) // grid: ok swatch dot
                     }
                 }
                 .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 1))
@@ -243,7 +253,7 @@ private struct AppIconPickerRow: View {
                 Text("Color")
                 Spacer()
                 Text(selected.name)
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: Space.xs) {
@@ -277,14 +287,14 @@ private struct AppIconOptionButton: View {
                         .aspectRatio(contentMode: .fit)
                         // Draws the icon body (412 of 512 px) at 40 pt, so the 36 pt clip cuts off its
                         // glass rim, which turns into a broken light outline at this size.
-                        .frame(width: 40 * 512 / 412, height: 40 * 512 / 412)
+                        .frame(width: Zoom.pt(40) * 512 / 412, height: Zoom.pt(40) * 512 / 412)
                 } else {
                     Rectangle().fill(style.swatchColor.gradient)
                 }
             }
-            .frame(width: 36, height: 36)
+            .frame(width: Zoom.pt(36), height: Zoom.pt(36))
             .clipShape(RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
-            .frame(width: 44, height: 44)
+            .frame(width: Zoom.pt(44), height: Zoom.pt(44))
             .overlay {
                 if selected {
                     RoundedRectangle(cornerRadius: Radius.md, style: .continuous)

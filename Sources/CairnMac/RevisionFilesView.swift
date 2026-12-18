@@ -122,6 +122,7 @@ struct RevisionFilesView: View {
                 .id("\(revision):\(node.path)")
         } else {
             ContentUnavailableView("No File Selected", systemImage: "doc")
+                .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -133,7 +134,7 @@ struct RevisionFilesView: View {
                 .onExitCommand { searchQuery = "" }
             if isLoadingSearch {
                 ProgressView()
-                    .controlSize(.mini)
+                    .controlSize(Zoom.controlSize(.mini))
             } else {
                 ClearFilterButton(text: $searchQuery)
             }
@@ -146,12 +147,14 @@ struct RevisionFilesView: View {
     private var treeList: some View {
         if let errorMessage {
             ContentUnavailableView("Files Unavailable", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                .zoomedEmptyState()
         } else if rootNodes != nil {
             if isFiltering && !isLoadingSearch && filteredNodes.isEmpty {
                 ContentUnavailableView("No Matching Files", systemImage: "magnifyingglass")
+                    .zoomedEmptyState()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(visibleRows, selection: $model.selectedRevisionFile) { row in
+                List(visibleRows, selection: $model.selectedRevisionFile) { row in Group {
                     rowView(row)
                         .tag(row.id)
                         .listRowSeparator(.hidden)
@@ -170,7 +173,7 @@ struct RevisionFilesView: View {
                                 Button("Folder History") { model.activeSheet = .fileHistory(path: row.node.path, isDirectory: true) }
                             }
                         }
-                }
+                }.zoomedListRows() }
                 .listStyle(.inset)
                 .focused($isTreeFocused)
                 .onKeyPress(.rightArrow) { moveIntoFolder() }
@@ -203,10 +206,10 @@ struct RevisionFilesView: View {
                         Group {
                             if isLoading {
                                 ProgressView()
-                                    .controlSize(.mini)
+                                    .controlSize(Zoom.controlSize(.mini))
                             } else {
                                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                    .font(.caption2)
+                                    .font(.scaled(.caption2))
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -415,12 +418,12 @@ struct RevisionFilePreview: View {
     private var header: some View {
         HStack(spacing: Space.sm) {
             FileTitleLabel(title: FileTitle(path: node.path))
-                .font(.headline)
+                .font(.scaled(.headline))
                 .layoutPriority(1)
                 .gridProbe("previewTitle", area: "previewHeader", edge: nil)
             if let metadata {
                 Text(metadata)
-                    .font(.caption.monospacedDigit())
+                    .font(.scaled(.caption).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .fixedSize()
             }
@@ -492,17 +495,20 @@ struct RevisionFilePreview: View {
                     .scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: image.size.height)
                 Text("\(image.pixelDescription) · \(Self.format(bytes))")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
             }
             .padding(Space.lg)
         case .binary(let bytes):
             ContentUnavailableView("Binary File", systemImage: "doc.zipper", description: Text(Self.format(bytes)))
+                .zoomedEmptyState()
         case .submodule:
             ContentUnavailableView("Submodule", systemImage: "shippingbox", description: Text("Commit of a submodule at this revision."))
+                .zoomedEmptyState()
         case nil:
             if let errorMessage {
                 ContentUnavailableView("Preview Failed", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                    .zoomedEmptyState()
             } else {
                 ProgressView()
             }

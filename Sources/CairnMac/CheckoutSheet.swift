@@ -50,7 +50,7 @@ struct CheckoutSheet: View {
                         TextField("Local Branch", text: $localBranchName)
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 224)
+                            .frame(width: Zoom.pt(224))
                             .disabled(isRunning)
                             // The choice was about the old name.
                             .onChange(of: targetLocal) { _, _ in allowOverwrite = false }
@@ -79,6 +79,7 @@ struct CheckoutSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .fixedSize()
@@ -101,7 +102,7 @@ struct CheckoutSheet: View {
             Button("Checkout") {
                 performCheckout()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning || (branch.isRemote && targetLocal.isEmpty) || (isNameTaken && !allowOverwrite))
         }
@@ -196,6 +197,7 @@ struct CheckoutAndFastForwardSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .fixedSize()
@@ -218,7 +220,7 @@ struct CheckoutAndFastForwardSheet: View {
             Button("Checkout & Fast-Forward") {
                 performFastForward()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning)
         }
@@ -279,7 +281,7 @@ struct CheckoutDetachedSheet: View {
                 SheetRow("Commit") {
                     HStack(spacing: Space.sm) {
                         Text(commit.shortSHA)
-                            .font(.system(.callout, design: .monospaced))
+                            .font(.scaled(.callout, design: .monospaced))
                             .foregroundStyle(SemanticColor.warning)
                         Text(commit.subject)
                             .lineLimit(1)
@@ -296,6 +298,7 @@ struct CheckoutDetachedSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .fixedSize()
@@ -323,7 +326,7 @@ struct CheckoutDetachedSheet: View {
             Button("Checkout") {
                 performCheckout()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning)
         }

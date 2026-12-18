@@ -204,6 +204,7 @@ struct ContentView: View {
                         )
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.isQuickFetching)
+                    .toolbarSystemSize()
                     .help(fetchHelp)
                     Button {
                         model.activeSheet = .pull
@@ -211,6 +212,7 @@ struct ContentView: View {
                         SyncLabel(title: "Pull", symbol: "arrow.down.to.line", count: model.currentBranch?.behind ?? 0)
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.currentBranch == nil)
+                    .toolbarSystemSize()
                     .help("Pull changes from upstream (⌘⇧↓)")
                     Button {
                         model.activeSheet = .push
@@ -218,11 +220,13 @@ struct ContentView: View {
                         SyncLabel(title: "Push", symbol: "arrow.up.to.line", count: model.currentBranch?.ahead ?? 0)
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.branches.filter({ !$0.isRemote }).isEmpty)
+                    .toolbarSystemSize()
                     .help("Push commits to remote (⌘⇧↑)")
                     Button("Stash", systemImage: "tray.and.arrow.down") {
                         model.activeSheet = .stash(nil)
                     }
                     .disabled(model.url == nil || model.localChanges.isEmpty)
+                    .toolbarSystemSize()
                     .help("Stash local changes (⌘⇧S)")
                 }
                 ToolbarSpacer(.fixed)
@@ -236,6 +240,7 @@ struct ContentView: View {
                                 set: { model.setHistoryOption(\.focusOnCurrentBranch, $0) }
                             )
                         )
+                        .toolbarSystemSize()
                         .help(
                             model.uiState.historyOptions.focusOnCurrentBranch
                                 ? "Show all branches and tags in History"
@@ -249,6 +254,7 @@ struct ContentView: View {
                                 set: { _ in model.toggleGraphHighlighting() }
                             )
                         )
+                        .toolbarSystemSize()
                         .help(
                             model.isGraphHighlightingActive
                                 ? "Highlight Current Branch: On (\(model.graphHighlighting.title)) — click to show all commits equally"
@@ -265,12 +271,14 @@ struct ContentView: View {
                             )
                         )
                         .disabled(model.url == nil)
+                        .toolbarSystemSize()
                         .help(model.isSearchingCommits ? "Hide commit search (Esc)" : "Search commits in History (⌘F)")
                     } else {
                         Button("Search", systemImage: "magnifyingglass") {
                             launcher.requestFind()
                         }
                         .disabled(model.url == nil)
+                        .toolbarSystemSize()
                         .help("Search in the current view (⌘F)")
                     }
                 }
@@ -295,6 +303,7 @@ struct ContentView: View {
                         SettingsLink { Text("Choose Terminal and Editor…") }
                     }
                     .disabled(model.url == nil)
+                    .toolbarSystemSize()
                     .help("Open the repository in Finder, Terminal, or your editor (⌃`)")
                 }
             }

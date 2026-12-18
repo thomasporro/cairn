@@ -134,7 +134,7 @@ private struct ToastCardView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: Space.md) {
                 Image(systemName: toast.kind.symbolName)
-                    .font(.callout.weight(.semibold))
+                    .font(.scaled(.callout).weight(.semibold))
                     .foregroundStyle(toast.kind.tint)
                     .frame(width: Layout.toastIconBadgeSize, height: Layout.toastIconBadgeSize)
                     .background(
@@ -145,13 +145,13 @@ private struct ToastCardView: View {
 
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(toast.title)
-                        .font(.callout.weight(.semibold))
+                        .font(.scaled(.callout).weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(toast.message)
-                        .font(.subheadline)
+                        .font(.scaled(.subheadline))
                         .foregroundStyle(.secondary)
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -160,7 +160,7 @@ private struct ToastCardView: View {
 
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(.caption.weight(.semibold))
+                        .font(.scaled(.caption).weight(.semibold))
                 }
                 .buttonStyle(ToastCloseButtonStyle())
                 .help("Dismiss notification")
@@ -173,13 +173,13 @@ private struct ToastCardView: View {
             if isExpanded, let details = toast.details, !details.isEmpty {
                 ScrollView {
                     Text(details)
-                        .font(.system(.caption, design: .monospaced))
+                        .font(.scaled(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                         .padding(Space.sm)
                 }
-                .frame(maxHeight: 120)
+                .frame(maxHeight: Zoom.pt(120))
                 .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
@@ -275,7 +275,7 @@ private struct ToastFooterButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.caption.weight(.medium))
+            .font(.scaled(.caption).weight(.medium))
             .foregroundStyle(
                 isHighlighted
                     ? Palette.accentText

@@ -26,7 +26,7 @@ struct CleanupSheet: View {
         ) {
             SheetSection("Command") {
                 Text("git gc --prune=now")
-                    .font(.callout.monospaced())
+                    .font(.scaled(.callout).monospaced())
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.md)
@@ -49,7 +49,7 @@ struct CleanupSheet: View {
                 Button("Done") {
                     onDismiss()
                 }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
             } else {
                 Button("Cancel", role: .cancel) {
@@ -61,7 +61,7 @@ struct CleanupSheet: View {
                 Button("Clean Up") {
                     startCleanup()
                 }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || model.url == nil)
             }

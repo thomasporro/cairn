@@ -58,7 +58,7 @@ struct RepoTabBar: View {
                 launcher.newTab()
             } label: {
                 Image(systemName: "plus")
-                    .font(.callout.weight(.medium))
+                    .font(.scaled(.callout).weight(.medium))
                     .foregroundStyle(isHoveringNewTab ? .primary : .secondary)
                     .frame(width: Layout.tabControlHeight, height: Layout.tabControlHeight)
                     .background(isHoveringNewTab ? Surface.controlHoverFill : Color.clear, in: Circle())
@@ -112,17 +112,17 @@ private struct RepoTabItem: View {
         ZStack {
             HStack(spacing: Space.xs) {
                 Image(systemName: isWelcome ? "house" : "folder")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(isActive && appearsActive ? .secondary : .tertiary)
                 Text(title)
-                    .font(.callout)
+                    .font(.scaled(.callout))
                     .fontWeight(isActive ? .semibold : .regular)
                     .foregroundStyle(titleForeground)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if localChangesCount > 0 {
                     Text("\(localChangesCount)")
-                        .font(.caption2.monospacedDigit())
+                        .font(.scaled(.caption2).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, Space.xs)
                         .padding(.vertical, 1)
@@ -134,7 +134,7 @@ private struct RepoTabItem: View {
             HStack {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.caption2.weight(.semibold))
+                        .font(.scaled(.caption2).weight(.semibold))
                         .foregroundStyle(isHoveringClose ? .primary : .secondary)
                         .frame(width: Layout.tabCloseButtonSize, height: Layout.tabCloseButtonSize)
                         .background(isHoveringClose ? Surface.controlHoverFill : Color.clear, in: Circle())
@@ -212,6 +212,9 @@ struct RepoTabBarAccessory: NSViewRepresentable {
             attacher.attach(to: window)
         }
         context.coordinator.isHidden = launcher.pages.count < 2
+        // The strip is as tall as the zoom makes its tabs: AppKit keeps the height it was given.
+        context.coordinator.view.frame.size.height = Layout.tabBarHeight
+        context.coordinator.fullScreenMinHeight = Layout.tabBarHeight
     }
 
     final class WindowAttacher: NSView {

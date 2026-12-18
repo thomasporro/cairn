@@ -48,7 +48,7 @@ struct CustomActionsSheet: View {
                         TextField("Name", text: $draftName, prompt: Text("Run Tests"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 280)
+                            .frame(width: Zoom.pt(280))
                     }
 
                     SheetRowDivider()
@@ -59,6 +59,7 @@ struct CustomActionsSheet: View {
                                 Text(scope.title).tag(scope)
                             }
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .fixedSize()
@@ -69,9 +70,9 @@ struct CustomActionsSheet: View {
                     SheetRow("Executable") {
                         TextField("Executable", text: $draftExecutable, prompt: Text("/usr/bin/swift"))
                             .labelsHidden()
-                            .font(.system(.body, design: .monospaced))
+                            .font(.scaled(.body, design: .monospaced))
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 280)
+                            .frame(width: Zoom.pt(280))
                     }
 
                     SheetRowDivider()
@@ -79,9 +80,9 @@ struct CustomActionsSheet: View {
                     SheetRow("Arguments") {
                         TextField("Arguments", text: $draftArguments, prompt: Text("test --package-path ${REPO}"))
                             .labelsHidden()
-                            .font(.system(.body, design: .monospaced))
+                            .font(.scaled(.body, design: .monospaced))
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 280)
+                            .frame(width: Zoom.pt(280))
                     }
 
                     SheetRowDivider()
@@ -94,7 +95,7 @@ struct CustomActionsSheet: View {
 
                 HStack {
                     Text("Placeholders: ${REPO}, ${BRANCH}, ${SHA}, ${TAG}, ${REMOTE}, ${FILE}")
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Add Action") {
@@ -109,7 +110,7 @@ struct CustomActionsSheet: View {
                         model.saveCustomActions(actions)
                         isAdding = false
                     }
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .controlSize(.small)
                     .disabled(!canAddDraft)
@@ -120,7 +121,8 @@ struct CustomActionsSheet: View {
                     systemImage: "terminal",
                     description: Text("Define shell commands with placeholders like ${REPO}, ${BRANCH}, or ${SHA} to run from menus.")
                 )
-                .frame(maxWidth: .infinity, minHeight: 200)
+                .zoomedEmptyState()
+                .frame(maxWidth: .infinity, minHeight: Zoom.pt(200))
             } else {
                 SheetSection {
                     ScrollView {
@@ -135,14 +137,14 @@ struct CustomActionsSheet: View {
                                             Text(action.name)
                                                 .fontWeight(.medium)
                                             Text(action.scope.title)
-                                                .font(.caption2)
+                                                .font(.scaled(.caption2))
                                                 .padding(.horizontal, Space.sm)
                                                 .padding(.vertical, 1)
                                                 .background(Surface.refFill, in: Capsule())
                                                 .foregroundStyle(Palette.accentText)
                                         }
                                         Text("\(action.executable) \(action.arguments)".trimmingCharacters(in: .whitespaces))
-                                            .font(.system(.caption, design: .monospaced))
+                                            .font(.scaled(.caption, design: .monospaced))
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                             .truncationMode(.middle)
@@ -152,14 +154,14 @@ struct CustomActionsSheet: View {
                                         Button("Run") {
                                             model.runCustomAction(action, context: model.customActionContext())
                                         }
-                                        .buttonStyle(.borderless)
+                                        .zoomedButtonStyle(.borderless)
                                         .controlSize(.small)
                                     }
                                     Button("Delete", role: .destructive) {
                                         actions.removeAll { $0.id == action.id }
                                         model.saveCustomActions(actions)
                                     }
-                                    .buttonStyle(.borderless)
+                                    .zoomedButtonStyle(.borderless)
                                     .controlSize(.small)
                                 }
                                 .padding(.horizontal, Space.md)
@@ -167,17 +169,17 @@ struct CustomActionsSheet: View {
                             }
                         }
                     }
-                    .frame(minHeight: 200, maxHeight: 300)
+                    .frame(minHeight: Zoom.pt(200), maxHeight: Zoom.pt(300))
                 }
             }
         } footer: {
             Text("Placeholders: ${REPO}, ${BRANCH}, ${SHA}, ${TAG}, ${REMOTE}, ${FILE}")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
                 .opacity(isAdding ? 0 : 1)
             Spacer()
             Button("Done") { onDismiss() }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.cancelAction)
         }
         .onAppear {
@@ -212,7 +214,7 @@ struct ExecuteCustomActionSheet: View {
         ) {
             if let exitCode {
                 Text("Exit \(exitCode)")
-                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .font(.scaled(.caption).monospacedDigit().weight(.semibold))
                     .padding(.horizontal, Space.sm)
                     .padding(.vertical, 2)
                     .background(exitCode == 0 ? Surface.refFill : Surface.errorFill, in: Capsule())
@@ -221,7 +223,7 @@ struct ExecuteCustomActionSheet: View {
         } content: {
             SheetSection("Command") {
                 Text("$ \(commandPreview)")
-                    .font(.system(.callout, design: .monospaced))
+                    .font(.scaled(.callout, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.md)
@@ -231,12 +233,12 @@ struct ExecuteCustomActionSheet: View {
                 SheetSection("Output") {
                     ScrollView {
                         Text(output)
-                            .font(.system(.caption, design: .monospaced))
+                            .font(.scaled(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(Space.md)
                     }
-                    .frame(minHeight: 120, maxHeight: 240)
+                    .frame(minHeight: Zoom.pt(120), maxHeight: Zoom.pt(240))
                 }
             }
 
@@ -256,7 +258,7 @@ struct ExecuteCustomActionSheet: View {
             Button("Run") {
                 Task { await execute() }
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning)
         }

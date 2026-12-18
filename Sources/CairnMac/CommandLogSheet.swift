@@ -66,7 +66,7 @@ struct CommandLogSheet: View {
                 }
                 .width(min: Layout.commandLogTimeWidth, max: Layout.commandLogTimeWidth)
                 TableColumn("Command") { entry in
-                    Text(entry.commandLine).font(.system(.body, design: .monospaced)).lineLimit(1).truncationMode(.tail).help(entry.commandLine)
+                    Text(entry.commandLine).font(.scaled(.body, design: .monospaced)).lineLimit(1).truncationMode(.tail).help(entry.commandLine)
                 }
                 TableColumn("Duration") { entry in
                     Text("\(Int((entry.duration * 1000).rounded())) ms").monospacedDigit().foregroundStyle(.secondary)
@@ -91,7 +91,7 @@ struct CommandLogSheet: View {
 
             ScrollView {
                 Text(entries.first { $0.id == selection }?.output.nilIfEmpty ?? (selection == nil ? "Select a command to see its output." : "No output."))
-                    .font(.system(.caption, design: .monospaced))
+                    .font(.scaled(.caption, design: .monospaced))
                     .foregroundStyle(selection == nil ? .secondary : .primary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -102,10 +102,10 @@ struct CommandLogSheet: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).strokeBorder(Surface.hairline, lineWidth: 1))
 
             HStack {
-                Text("\(entries.count) commands").font(.caption).foregroundStyle(.secondary)
+                Text("\(entries.count) commands").font(.scaled(.caption)).foregroundStyle(.secondary)
                 Spacer()
                 Button("Done", action: onDismiss)
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .keyboardShortcut(.defaultAction)
             }

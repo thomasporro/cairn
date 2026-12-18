@@ -58,6 +58,7 @@ struct SetUpstreamSheet: View {
                                 Text(branch.name).tag(branch.ref)
                             }
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .fixedSize()
@@ -80,7 +81,7 @@ struct SetUpstreamSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -93,7 +94,7 @@ struct SetUpstreamSheet: View {
             Button("Save") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }

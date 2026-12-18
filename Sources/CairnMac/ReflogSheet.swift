@@ -113,11 +113,12 @@ struct ReflogSheet: View {
                         ? "This repository has no recorded HEAD movements yet."
                         : "Try a different selector, SHA, or keyword.")
                 )
+                .zoomedEmptyState()
             } else {
-                List(filteredEntries, selection: $selectedID) { entry in
+                List(filteredEntries, selection: $selectedID) { entry in Group {
                     rowView(entry)
                         .tag(entry.id)
-                }
+                }.zoomedListRows() }
                 .listStyle(.inset)
             }
         }
@@ -132,14 +133,14 @@ struct ReflogSheet: View {
     private func rowView(_ entry: ReflogEntry) -> some View {
         HStack(spacing: Space.sm) {
             Text(entry.selector)
-                .font(.caption.monospaced())
+                .font(.scaled(.caption).monospaced())
                 .foregroundStyle(Palette.accentText)
                 .padding(.horizontal, Space.xs)
                 .padding(.vertical, 2)
                 .background(Surface.refFill, in: RoundedRectangle(cornerRadius: Radius.badge))
 
             Text(entry.action)
-                .font(.caption.weight(.medium))
+                .font(.scaled(.caption).weight(.medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, Space.xs)
                 .padding(.vertical, 2)
@@ -154,11 +155,11 @@ struct ReflogSheet: View {
             Spacer(minLength: Space.sm)
 
             Text(entry.shortSHA)
-                .font(.caption.monospaced())
+                .font(.scaled(.caption).monospaced())
                 .foregroundStyle(.secondary)
 
             Text(entry.authorDate, style: .relative)
-                .font(.caption.monospacedDigit())
+                .font(.scaled(.caption).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: Layout.commandLogTimeWidth, alignment: .trailing)
         }
@@ -169,9 +170,9 @@ struct ReflogSheet: View {
             if let entry = selectedEntry {
                 HStack(spacing: Space.sm) {
                     Text(entry.selector)
-                        .font(.callout.monospaced().weight(.semibold))
+                        .font(.scaled(.callout).monospaced().weight(.semibold))
                     Text(entry.sha)
-                        .font(.caption.monospaced())
+                        .font(.scaled(.caption).monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -184,7 +185,7 @@ struct ReflogSheet: View {
                     } label: {
                         Image(systemName: "doc.on.doc")
                     }
-                    .buttonStyle(.borderless)
+                    .zoomedButtonStyle(.borderless)
                     .controlSize(.small)
                     .help("Copy full commit SHA")
                     .accessibilityLabel("Copy full commit SHA")
@@ -194,17 +195,17 @@ struct ReflogSheet: View {
                     Label(entry.authorName, systemImage: "person")
                     Label(entry.authorDate.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
                 }
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
 
                 Text(fullCommitMessage.isEmpty ? entry.commitSubject : fullCommitMessage)
-                    .font(.callout)
+                    .font(.scaled(.callout))
                     .lineLimit(3)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Text("Select a reflog entry to inspect its commit and recover it.")
-                    .font(.callout)
+                    .font(.scaled(.callout))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -229,7 +230,7 @@ struct ReflogSheet: View {
                 Button("Create Branch Here…") {
                     openCreateBranch()
                 }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .disabled(selectedEntry == nil || isRecovering)
 
                 Spacer()

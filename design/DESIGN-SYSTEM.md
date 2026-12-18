@@ -35,6 +35,23 @@ Cairn keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped
 - Shared split-column widths (`sidebarMin/Ideal`, `localChangesMin/Ideal`, `historyMin/Ideal`), table column widths, diff gutter/line-number sizing, and sheet widths (`compactSheetWidth 360`, `sheetWidth 480`, `wideSheetWidth 640`).
 - Controls take their height from `.controlSize`, never fixed heights.
 
+## Zoom (`UI/Zoom.swift`)
+View > Zoom In / Zoom Out / Actual Size (⌘= ⌘- ⌘0) scales text and layout from 80 % to 150 %, saved as `AppPreferences.uiZoom`.
+- Text styles go through `.font(.scaled(.caption))`, never `.font(.caption)`: macOS ignores `dynamicTypeSize`, so the system styles never grow. Chain as usual: `.scaled(.callout).weight(.semibold)`, `.scaled(.body, design: .monospaced)`.
+- `Space`, `Radius` and `Layout` tokens already follow the zoom. A size without a token is `Zoom.pt(240)`, never a bare number; a fixed point size in a font is `.system(size: Zoom.pt(16))`.
+- Put `.zoomedListRows()` on the content inside every `List` (`sidebar: true` for a sidebar-style List): a List ignores a font set above it, and keeps a label's title at a fixed x, so a zoomed icon would run into it.
+- Buttons: `.zoomedButtonStyle(.glassProminent)` (or `.glass`, `.bordered`, `.borderedProminent`, `.borderless`), never `.buttonStyle(...)` with those: system buttons ignore a `.font` on the button and only grow with a font on their label, which the style adds. Unstyled buttons get it from the window root. Keep `.controlSize(.small)` as it is.
+- A `Link` in a view needs `.buttonStyle(.link)`, or the root button style draws it as a bordered button.
+- `.controlSize(Zoom.controlSize(.small))` only on what has no label to scale: `ProgressView`, `.toggleStyle(.button)`, `.toggleStyle(.switch)` outside a Form.
+- Native controls ignore fonts, and `scaleEffect` blurs text AppKit draws. Pop-up pickers: `.zoomedPopup()` (drawn in a scaled AppKit view, sharp). Segmented pickers, switches and checkboxes without a title: `.zoomDrawn()`. Checkboxes with a title: nothing, the title follows the root font. Put either right after the control and its own modifiers (`.fixedSize()`, `.settingsItem(…)`).
+- In a Form, a pop-up or switch row is `.zoomedFormPicker(title)` / `.zoomedFormSwitch(title)`: the title stays text, only the control is scaled.
+- Toolbar controls get `.toolbarSystemSize()`: the toolbar and window title stay at system size at every zoom, as in Safari and Mail. Zoom scales content, not window chrome.
+- A `Menu` label is `ZoomedControlLabel(title:systemImage:)`: a menu only takes a font set on the text inside it.
+- `ContentUnavailableView` gets `.zoomedEmptyState()`.
+- Form section headers get `.zoomedSectionHeader()`, and footers without a font `.zoomedSectionFooter()`: the Form styles them only while no font is set. Write `Section { … } header: { Text("…").zoomedSectionHeader() }`, not `Section("…")`.
+- At 100 % the zoom must change nothing: no `controlSize` or other environment value at the root (Form switches size themselves only while it is unset). Check with a base-vs-branch snapshot diff, not by eye.
+- The window, the History and detail panes, and the blame and conflict sheets keep their minimum sizes, so 150 % still fits a laptop screen. The grid checks (`tools/grid-lint.sh`, `check-layout.swift`) hold at 100 % only.
+
 ## File Panes (`UI/FilePaneKit.swift`)
 Every page with a file list beside a diff or preview is built from these, so the pages look and measure the same.
 - `.paneHeader()` for the bar at the top of a pane: `Layout.paneHeaderHeight` (`32`) with a divider below. Use it on both sides of a split so the dividers meet.

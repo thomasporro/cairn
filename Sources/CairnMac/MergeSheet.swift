@@ -38,6 +38,7 @@ struct MergeSheet: View {
                             Text(m.title).tag(m)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -60,7 +61,7 @@ struct MergeSheet: View {
             Button("Merge") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning)
         }

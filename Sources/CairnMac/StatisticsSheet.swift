@@ -27,26 +27,27 @@ struct StatisticsSheet: View {
                     options: StatisticsPeriod.allCases,
                     selection: $period
                 ) { $0.title }
-                .frame(width: 240)
+                .frame(width: Zoom.pt(240))
             }
             .gridProbe("statsHeader", area: "statisticsSheet")
 
             if isLoading {
                 ProgressView("Loading statistics…")
-                    .frame(maxWidth: .infinity, minHeight: 340)
+                    .frame(maxWidth: .infinity, minHeight: Zoom.pt(340))
             } else if let errorMessage {
                 ContentUnavailableView(
                     "Unable to Load Statistics",
                     systemImage: "exclamationmark.triangle",
                     description: Text(errorMessage)
                 )
-                .frame(maxWidth: .infinity, minHeight: 340)
+                .zoomedEmptyState()
+                .frame(maxWidth: .infinity, minHeight: Zoom.pt(340))
             } else if let report = currentReport {
                 HStack(spacing: Space.md) {
                     Label("\(report.total) commits", systemImage: "point.3.connected.trianglepath.dotted")
-                        .font(.callout.monospacedDigit())
+                        .font(.scaled(.callout).monospacedDigit())
                     Label("\(report.authors.count) \(report.authors.count == 1 ? "author" : "authors")", systemImage: "person.2")
-                        .font(.callout.monospacedDigit())
+                        .font(.scaled(.callout).monospacedDigit())
                         .foregroundStyle(.secondary)
                     Spacer()
                     if let selectedAuthorID,
@@ -54,12 +55,12 @@ struct StatisticsSheet: View {
                     {
                         HStack(spacing: Space.xs) {
                             Text(author.name)
-                                .font(.caption.weight(.medium))
+                                .font(.scaled(.caption).weight(.medium))
                             Button {
                                 self.selectedAuthorID = nil
                             } label: {
                                 Image(systemName: "xmark")
-                                    .font(.caption2)
+                                    .font(.scaled(.caption2))
                             }
                             .buttonStyle(.plain)
                             .help("Show all authors")
@@ -83,7 +84,7 @@ struct StatisticsSheet: View {
             HStack {
                 Spacer()
                 Button("Done") { onDismiss() }
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .keyboardShortcut(.cancelAction)
             }
@@ -126,7 +127,7 @@ struct StatisticsSheet: View {
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 7))
         }
-        .frame(height: 160)
+        .frame(height: Zoom.pt(160))
         .padding(Space.md)
         .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).stroke(Surface.hairline, lineWidth: 1))
@@ -136,9 +137,10 @@ struct StatisticsSheet: View {
         Group {
             if report.authors.isEmpty {
                 ContentUnavailableView("No Commits in This Period", systemImage: "chart.bar")
-                    .frame(maxWidth: .infinity, minHeight: 160)
+                    .zoomedEmptyState()
+                    .frame(maxWidth: .infinity, minHeight: Zoom.pt(160))
             } else {
-                List(report.authors, selection: $selectedAuthorID) { author in
+                List(report.authors, selection: $selectedAuthorID) { author in Group {
                     HStack(spacing: Space.sm) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(author.name)
@@ -146,7 +148,7 @@ struct StatisticsSheet: View {
                                 .lineLimit(1)
                             if !author.email.isEmpty {
                                 Text(author.email)
-                                    .font(.caption)
+                                    .font(.scaled(.caption))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
@@ -154,16 +156,16 @@ struct StatisticsSheet: View {
                         }
                         Spacer()
                         Text("\(author.count)")
-                            .font(.callout.monospacedDigit().weight(.semibold))
+                            .font(.scaled(.callout).monospacedDigit().weight(.semibold))
                             .padding(.horizontal, Space.sm)
                             .padding(.vertical, 2)
                             .background(Surface.countFill, in: Capsule())
                     }
                     .padding(.vertical, Space.xs)
                     .tag(author.id)
-                }
+                }.zoomedListRows() }
                 .listStyle(.inset)
-                .frame(minHeight: 160, maxHeight: 220)
+                .frame(minHeight: Zoom.pt(160), maxHeight: Zoom.pt(220))
                 .overlay(RoundedRectangle(cornerRadius: Radius.xs).stroke(Surface.hairline, lineWidth: 1))
             }
         }

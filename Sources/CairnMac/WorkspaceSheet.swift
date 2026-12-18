@@ -57,7 +57,7 @@ struct WorkspaceSheet: View {
                     Button("Done") {
                         dismiss()
                     }
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                 }
             }
@@ -78,7 +78,7 @@ struct WorkspaceSheet: View {
 
     private var workspaceListColumn: some View {
         VStack(spacing: Space.sm) {
-            List(launcher.workspaces, selection: $selectedID) { workspace in
+            List(launcher.workspaces, selection: $selectedID) { workspace in Group {
                 HStack(spacing: Space.sm) {
                     Circle()
                         .fill(launcher.accentColor(for: workspace))
@@ -93,19 +93,19 @@ struct WorkspaceSheet: View {
 
                     if workspace.id == launcher.activeWorkspaceID {
                         Text("Active")
-                            .font(.caption2.weight(.medium))
+                            .font(.scaled(.caption2).weight(.medium))
                             .foregroundStyle(Palette.accentText)
                             .padding(.horizontal, Space.xs)
                             .padding(.vertical, 2)
                             .background(Surface.refFill, in: Capsule())
                     } else if !workspace.repos.isEmpty {
                         Text("\(workspace.repos.count)")
-                            .font(.caption2.monospacedDigit())
+                            .font(.scaled(.caption2).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
                 }
                 .tag(workspace.id)
-            }
+            }.zoomedListRows() }
             .listStyle(.inset)
             .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs))
             .overlay(
@@ -181,7 +181,7 @@ struct WorkspaceSheet: View {
             VStack(alignment: .leading, spacing: Space.md) {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("Name")
-                        .font(.caption.weight(.semibold))
+                        .font(.scaled(.caption).weight(.semibold))
                         .foregroundStyle(.secondary)
                     TextField("Workspace name", text: nameBinding)
                         .textFieldStyle(.roundedBorder)
@@ -189,7 +189,7 @@ struct WorkspaceSheet: View {
 
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("Accent Color")
-                        .font(.caption.weight(.semibold))
+                        .font(.scaled(.caption).weight(.semibold))
                         .foregroundStyle(.secondary)
                     HStack(spacing: Space.sm) {
                         ForEach(Theme.all) { theme in
@@ -203,7 +203,7 @@ struct WorkspaceSheet: View {
                                         .frame(width: Space.lg, height: Space.lg)
                                     if isSelected {
                                         Image(systemName: "checkmark")
-                                            .font(.caption2.bold())
+                                            .font(.scaled(.caption2).bold())
                                             .foregroundStyle(theme.onAccent)
                                     }
                                 }
@@ -218,12 +218,12 @@ struct WorkspaceSheet: View {
 
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("Saved Tabs (\(workspace.repos.count))")
-                        .font(.caption.weight(.semibold))
+                        .font(.scaled(.caption).weight(.semibold))
                         .foregroundStyle(.secondary)
 
                     if workspace.repos.isEmpty {
                         Text("No open repositories saved in this workspace yet.")
-                            .font(.caption)
+                            .font(.scaled(.caption))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .padding(Space.sm)
@@ -238,13 +238,13 @@ struct WorkspaceSheet: View {
                                 ForEach(workspace.repos, id: \.self) { path in
                                     HStack(spacing: Space.xs) {
                                         Image(systemName: "folder")
-                                            .font(.caption)
+                                            .font(.scaled(.caption))
                                             .foregroundStyle(.secondary)
                                         Text((path as NSString).lastPathComponent)
-                                            .font(.callout.weight(.medium))
+                                            .font(.scaled(.callout).weight(.medium))
                                             .lineLimit(1)
                                         Text(path)
-                                            .font(.caption)
+                                            .font(.scaled(.caption))
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                             .truncationMode(.middle)

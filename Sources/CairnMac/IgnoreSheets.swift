@@ -34,6 +34,7 @@ struct AddToIgnoreSheet: View {
                             Text(target.displayName).tag(target.id)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -49,9 +50,9 @@ struct AddToIgnoreSheet: View {
                 SheetRow("Pattern") {
                     TextField("Pattern", text: $pattern)
                         .labelsHidden()
-                        .font(.system(.body, design: .monospaced))
+                        .font(.scaled(.body, design: .monospaced))
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                 }
             }
 
@@ -67,7 +68,7 @@ struct AddToIgnoreSheet: View {
             Button("Add") {
                 Task { await submit() }
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(trimmedPattern.isEmpty || selectedTarget == nil)
         }
@@ -115,21 +116,22 @@ struct AssumeUnchangedSheet: View {
             onCancel: onDismiss
         ) {
             Text("\(files.count)")
-                .font(.caption.monospacedDigit().weight(.medium))
+                .font(.scaled(.caption).monospacedDigit().weight(.medium))
                 .padding(.horizontal, Space.sm)
                 .padding(.vertical, 2)
                 .background(Surface.countFill, in: Capsule())
         } content: {
             if isLoading {
                 ProgressView("Loading…")
-                    .frame(maxWidth: .infinity, minHeight: 160)
+                    .frame(maxWidth: .infinity, minHeight: Zoom.pt(160))
             } else if files.isEmpty {
                 ContentUnavailableView(
                     "No Assume-Unchanged Files",
                     systemImage: "eye.slash",
                     description: Text("Mark a tracked file as Assume Unchanged from its context menu in Local Changes.")
                 )
-                .frame(maxWidth: .infinity, minHeight: 160)
+                .zoomedEmptyState()
+                .frame(maxWidth: .infinity, minHeight: Zoom.pt(160))
             } else {
                 SheetSection {
                     ScrollView {
@@ -140,7 +142,7 @@ struct AssumeUnchangedSheet: View {
                                 }
                                 HStack(spacing: Space.sm) {
                                     Text(path)
-                                        .font(.system(.callout, design: .monospaced))
+                                        .font(.scaled(.callout, design: .monospaced))
                                         .lineLimit(1)
                                         .truncationMode(.middle)
                                         .help(path)
@@ -148,7 +150,7 @@ struct AssumeUnchangedSheet: View {
                                     Button("Track Again") {
                                         Task { await remove(path) }
                                     }
-                                    .buttonStyle(.borderless)
+                                    .zoomedButtonStyle(.borderless)
                                     .controlSize(.small)
                                 }
                                 .padding(.horizontal, Space.md)
@@ -156,7 +158,7 @@ struct AssumeUnchangedSheet: View {
                             }
                         }
                     }
-                    .frame(minHeight: 160, maxHeight: 280)
+                    .frame(minHeight: Zoom.pt(160), maxHeight: Zoom.pt(280))
                 }
             }
 
@@ -166,7 +168,7 @@ struct AssumeUnchangedSheet: View {
         } footer: {
             Spacer()
             Button("Done") { onDismiss() }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.cancelAction)
         }
         .task { await load() }

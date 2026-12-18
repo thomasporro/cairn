@@ -219,11 +219,11 @@ struct DiffView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(SemanticColor.error)
                         Text(patchError)
-                            .font(.caption)
+                            .font(.scaled(.caption))
                             .lineLimit(2)
                         Spacer()
                         Button("Dismiss") { self.patchError = nil }
-                            .buttonStyle(.borderless)
+                            .zoomedButtonStyle(.borderless)
                             .controlSize(.small)
                     }
                     .padding(.horizontal, Space.md)
@@ -240,9 +240,11 @@ struct DiffView: View {
                     systemImage: "doc.on.doc",
                     description: Text("Select one file to see its changes.")
                 )
+                .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ContentUnavailableView("No File Selected", systemImage: "doc.text")
+                    .zoomedEmptyState()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -361,17 +363,17 @@ struct DiffView: View {
                     .onExitCommand { closeFind() }
                 if !activeFindQuery.isEmpty {
                     Text("\(displayIndex) of \(matches.count)")
-                        .font(.caption.monospacedDigit())
+                        .font(.scaled(.caption).monospacedDigit())
                         .foregroundStyle(matches.isEmpty ? SemanticColor.error : .secondary)
                 }
             }
 
             Toggle(isOn: findCaseSensitiveBinding) {
                 Text("Aa")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
             }
             .toggleStyle(.button)
-            .controlSize(.small)
+            .controlSize(Zoom.controlSize(.small))
             .help("Match case")
             .accessibilityLabel("Case Sensitive")
 
@@ -380,7 +382,7 @@ struct DiffView: View {
             } label: {
                 Image(systemName: "chevron.up")
             }
-            .buttonStyle(.borderless)
+            .zoomedButtonStyle(.borderless)
             .disabled(matches.isEmpty)
             .help("Find previous match (⌘⇧G)")
             .accessibilityLabel("Find Previous")
@@ -390,7 +392,7 @@ struct DiffView: View {
             } label: {
                 Image(systemName: "chevron.down")
             }
-            .buttonStyle(.borderless)
+            .zoomedButtonStyle(.borderless)
             .disabled(matches.isEmpty)
             .help("Find next match (⌘G)")
             .accessibilityLabel("Find Next")
@@ -400,7 +402,7 @@ struct DiffView: View {
             } label: {
                 Image(systemName: "xmark")
             }
-            .buttonStyle(.borderless)
+            .zoomedButtonStyle(.borderless)
             .help("Close Find in Diff (Esc)")
             .accessibilityLabel("Close Find in Diff")
         }
@@ -410,7 +412,7 @@ struct DiffView: View {
     private func header(for target: DiffTarget) -> some View {
         HStack(spacing: Space.sm) {
             FileTitleLabel(title: FileTitle(path: target.path, originalPath: target.originalPath))
-                .font(.headline)
+                .font(.scaled(.headline))
                 .layoutPriority(1)
                 .gridProbe("diffTitle", area: "diffHeader", edge: nil)
 
@@ -436,7 +438,7 @@ struct DiffView: View {
                         Button("Stage \(count) \(noun)") {
                             applyPatch(indices: selectedLineIndices, mode: .stage)
                         }
-                        .buttonStyle(.glassProminent)
+                        .zoomedButtonStyle(.glassProminent)
                         .controlSize(.small)
                         .disabled(isApplyingPatch)
 
@@ -452,7 +454,7 @@ struct DiffView: View {
                         selectedLineIndices = []
                         lastClickedIndex = nil
                     }
-                    .buttonStyle(.borderless)
+                    .zoomedButtonStyle(.borderless)
                     .controlSize(.small)
                 }
             }
@@ -586,6 +588,7 @@ struct DiffView: View {
                     systemImage: "doc.zipper",
                     description: result.binaryInfo.map { Text(SizeChange.text(old: $0.oldSize, new: $0.newSize)) }
                 )
+                .zoomedEmptyState()
             } else if result.isTooLarge {
                 ContentUnavailableView {
                     Label("Diff Too Large to Show", systemImage: "doc.badge.ellipsis")
@@ -594,8 +597,10 @@ struct DiffView: View {
                         allowLarge = true
                     }
                 }
+                .zoomedEmptyState()
             } else if result.isSubmoduleChange {
                 ContentUnavailableView("Submodule Changed", systemImage: "shippingbox")
+                    .zoomedEmptyState()
             } else if let lfs = result.lfsDiff {
                 LFSDiffView(diff: lfs)
             } else if let textDiff = result.textDiff {
@@ -631,6 +636,7 @@ struct DiffView: View {
                 }
             } else {
                 ContentUnavailableView("No Text Changes", systemImage: "doc.text")
+                    .zoomedEmptyState()
             }
         } else {
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -40,3 +40,12 @@ import Testing
     let prefs = try JSONDecoder().decode(AppPreferences.self, from: Data(#"{"backgroundFetch":"off","backgroundFetchMinutes":0}"#.utf8))
     #expect(prefs.backgroundFetch == .off && prefs.backgroundFetchMinutes == 10)
 }
+
+@Test func zoomStepsStopAtBothEndsAndDropUnknownValues() throws {
+    #expect(AppPreferences.zoomStep(from: 1, up: true) == 1.1)
+    #expect(AppPreferences.zoomStep(from: 1, up: false) == 0.9)
+    #expect(AppPreferences.zoomStep(from: 1.5, up: true) == nil)
+    #expect(AppPreferences.zoomStep(from: 0.8, up: false) == nil)
+    let prefs = try JSONDecoder().decode(AppPreferences.self, from: Data(#"{"uiZoom":7}"#.utf8))
+    #expect(prefs.uiZoom == 1)
+}

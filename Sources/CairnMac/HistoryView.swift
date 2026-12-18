@@ -9,6 +9,7 @@ struct HistoryView: View {
     var body: some View {
         if let error = model.error {
             ContentUnavailableView("Git Error", systemImage: "exclamationmark.triangle", description: Text(error))
+                .zoomedEmptyState()
         } else {
             VStack(spacing: 0) {
                 if let bisect = model.bisectState {
@@ -65,6 +66,7 @@ struct HistoryView: View {
                     systemImage: "magnifyingglass",
                     description: Text("Try a different query or search all branches.")
                 )
+                .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .gridProbe("historyList", area: "history")
             } else {
@@ -75,6 +77,7 @@ struct HistoryView: View {
                         ? Text("No commit matches what History is limited to.")
                         : nil
                 )
+                .zoomedEmptyState()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .gridProbe("historyList", area: "history")
             }
@@ -274,15 +277,15 @@ struct HistoryView: View {
                                 if !model.searchFilterGraph && model.hasMoreCommits {
                                     HStack(spacing: Space.sm) {
                                         if model.isLoadingMoreCommits {
-                                            ProgressView().controlSize(.small)
+                                            ProgressView().controlSize(Zoom.controlSize(.small))
                                             Text("Loading more commits…")
-                                                .font(.caption)
+                                                .font(.scaled(.caption))
                                                 .foregroundStyle(.secondary)
                                         } else {
                                             Button("Load More Commits") {
                                                 Task { await model.loadMoreCommits() }
                                             }
-                                            .buttonStyle(.borderless)
+                                            .zoomedButtonStyle(.borderless)
                                             .controlSize(.small)
                                         }
                                     }
@@ -320,16 +323,16 @@ struct HistoryView: View {
                 .foregroundStyle(SemanticColor.warning)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Bisect in progress")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
                 Text(model.bisectMessage.isEmpty ? "Started from \(bisect.startRef)" : model.bisectMessage)
-                    .font(.caption2)
+                    .font(.scaled(.caption2))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
             Spacer()
             Button("Good") { Task { await model.bisectGood() } }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .controlSize(.small)
                 .help("Mark current commit as good")
             Button("Bad") { Task { await model.bisectBad() } }
@@ -365,11 +368,11 @@ struct HistoryView: View {
                 Spacer()
                 if model.hasConflicts {
                     Label("Conflict", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(SemanticColor.warning)
                 }
                 Image(systemName: "chevron.right")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, Space.md)

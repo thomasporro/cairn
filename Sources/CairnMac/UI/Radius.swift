@@ -3,17 +3,17 @@ import CoreGraphics
 /// Corner radius scale. Nested corners are concentric: inner = outer - inset.
 enum Radius {
     /// Compact 16x16 status badges.
-    static let badge: CGFloat = 4
+    static var badge: CGFloat { Zoom.pt(4) }
     /// Chips, key caps, compact code wells, and inline banners.
-    static let xs: CGFloat = 6
+    static var xs: CGFloat { Zoom.pt(6) }
     /// Controls and sidebar row highlights.
-    static let sm: CGFloat = 8
+    static var sm: CGFloat { Zoom.pt(8) }
     /// Row hover fills.
-    static let row: CGFloat = 10
+    static var row: CGFloat { Zoom.pt(10) }
     /// Cards and preview frames.
-    static let md: CGFloat = 12
+    static var md: CGFloat { Zoom.pt(12) }
     /// Widgets.
-    static let lg: CGFloat = 18
+    static var lg: CGFloat { Zoom.pt(18) }
     /// Floating glass panels.
-    static let xl: CGFloat = 26
+    static var xl: CGFloat { Zoom.pt(26) }
 }
