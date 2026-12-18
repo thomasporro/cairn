@@ -661,6 +661,18 @@ enum Snapshot {
         let ok = work?.children?.contains { $0.id == seedRepoURL.standardizedFileURL.path } == true
             && model.recentStore.load().first { $0.path == seedRepoURL.standardizedFileURL.path }?.group == "Work"
         print("SELF drag repo into group: \(ok ? "PASS" : "FAIL")")
+
+        // More than five opened repositories, so Recent shows, and a worktree that nests under its main repository.
+        await SeedData.prepareSubmoduleRepo()
+        let worktree = SeedData.submoduleRepoURL.deletingLastPathComponent().appendingPathComponent("Cairn-seed-submodules-login")
+        for url in [SeedData.imageRepoURL, SeedData.submoduleRepoURL, worktree] {
+            _ = try? model.recentStore.recordOpen(url)
+        }
+        model.recentRepositories = model.recentStore.load()
+        let heads = model.welcomeHeads
+        let nested = model.welcomeWorktrees(heads: heads)[SeedData.submoduleRepoURL.path]?.map(\.path) == [worktree.path]
+            && !model.welcomeTree(heads: heads).contains { $0.id == worktree.path }
+        print("SELF worktree nests under its repository: \(nested ? "PASS" : "FAIL")")
     }
 
     /// "tabs": the seed repo, the conflict repo, and a New Tab (welcome page).

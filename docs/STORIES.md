@@ -1279,6 +1279,41 @@ UX:
 Differences from SourceGit: text buttons for staging instead of arrows, and names before folders.
 Status: done
 
+### S-091 Repository list that is easy to scan
+As the user, I find a repository on the welcome page by its branch or when I last opened it, and worktrees sit under the repository they belong to.
+Swift: `Sources/GitCore/RepositoryHead.swift`, `Sources/GitCore/RecentRepositories.swift` (`lastOpened`), `Sources/GitCore/RepositoryGroups.swift` (`recent`, sort by name), `Sources/CairnMac/RepoModel+Groups.swift`, `Sources/CairnMac/WelcomeView.swift`
+Screens: welcome
+Acceptance:
+- [unit] The branch and the main repository of a worktree come from `.git` and `HEAD` without running git; a detached HEAD shows the short commit id.
+- [unit] Opening a repository stamps when it was opened; Recent lists the 5 most recently opened, newest first.
+- [unit] Groups, then repositories, are sorted by name.
+- [snap] Each row shows the current branch and when it was last opened, in columns on a page up to 960 pt wide.
+- [self] A worktree whose main repository is listed shows under it, titled by its branch, and not again at the top level.
+UX:
+- Flow: New Tab -> Recent (when the list has more than 5) or All Repositories -> click or Return opens
+- Surface: inline, in the existing list
+- States: Recent is hidden while filtering and when it would repeat the whole list; entries saved before this have no date until opened again
+- Words: "Recent", "All Repositories", "Worktree of <repository>", tooltips "Current branch", "Detached at <id>", "Last opened <date>"
+- Access: the row's VoiceOver label reads name, branch or "worktree", when it was opened, and the path
+Differences from SourceGit: C# shows name and path only, in the order of the saved list.
+Status: done
+
+### S-092 Repository icons that say what a row is
+As the user, I tell a repository, a worktree and a submodule apart at a glance on the welcome page, and I can point a missing repository at its new folder.
+Swift: `Sources/CairnMac/WelcomeView.swift`, `Sources/GitCore/RepositoryHead.swift`
+Screens: welcome
+Acceptance:
+- [unit] A row is a repository, a linked worktree (`.git/worktrees/`) or a submodule (`.git/modules/`), read from `.git`.
+- [snap] Each kind has its own icon; a group can give its repositories one color (shown as a colored initial or tint).
+- [snap] A missing folder keeps the warning icon and the words "Folder not found".
+- [self] "Locate…" in a missing repository's context menu picks a folder, keeps the name and group, and the row works again.
+UX:
+- Flow: right-click a missing repository -> Locate… -> choose its folder -> the row updates in place
+- Surface: inline icon; Locate… opens the standard folder picker
+- Words: "Locate…", tooltips "Repository", "Worktree of <repository>", "Submodule of <repository>"
+- Access: the kind is in the VoiceOver label, never only in the icon or its color
+Status: todo
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.

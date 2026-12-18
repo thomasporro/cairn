@@ -49,3 +49,42 @@ import Testing
     }
     #expect(RepositoryScanner.scan(root).map(\.lastPathComponent) == ["two", "one"])
 }
+
+@Test func welcomeTreeSortsRepositoriesByName() {
+    let entries = [RepositoryEntry(path: "/r/zeta"), RepositoryEntry(path: "/r/Alpha"), RepositoryEntry(path: "/r/beta")]
+    #expect(RepositoryGroups.tree(entries: entries, groups: []).map(\.name) == ["Alpha", "beta", "zeta"])
+}
+
+@Test func recentListsOpenedEntriesNewestFirst() {
+    var entries = (0..<4).map { RepositoryEntry(path: "/r/\($0)") }
+    entries[1].lastOpened = Date(timeIntervalSince1970: 100)
+    entries[2].lastOpened = Date(timeIntervalSince1970: 300)
+    entries[3].lastOpened = Date(timeIntervalSince1970: 200)
+    #expect(RepositoryGroups.recent(entries, limit: 2).map(\.path) == ["/r/2", "/r/3"])
+}
+
+@Test func recordOpenStampsLastOpened() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("recent-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let store = RecentRepositoryStore(fileURL: file)
+    try store.recordOpen(URL(fileURLWithPath: "/r/a"))
+    #expect(store.load().first?.lastOpened != nil)
+}
+
+@Test func repositoryHeadReadsBranchWorktreeAndDetached() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-head-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let fm = FileManager.default
+    let main = root.appendingPathComponent("main")
+    let wtGitDir = main.appendingPathComponent(".git/worktrees/feature")
+    try fm.createDirectory(at: wtGitDir, withIntermediateDirectories: true)
+    try Data("ref: refs/heads/develop\n".utf8).write(to: main.appendingPathComponent(".git/HEAD"))
+    try Data("0123456789abcdef0123456789abcdef01234567\n".utf8).write(to: wtGitDir.appendingPathComponent("HEAD"))
+    let wt = root.appendingPathComponent("wt")
+    try fm.createDirectory(at: wt, withIntermediateDirectories: true)
+    try Data("gitdir: \(wtGitDir.path)\n".utf8).write(to: wt.appendingPathComponent(".git"))
+
+    #expect(RepositoryHead.read(main.path) == RepositoryHead(branch: "develop", isDetached: false, worktreeOf: nil))
+    #expect(RepositoryHead.read(wt.path) == RepositoryHead(branch: "0123456", isDetached: true, worktreeOf: main.standardizedFileURL.path))
+    #expect(RepositoryHead.read(root.path) == nil)
+}
