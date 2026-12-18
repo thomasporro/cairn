@@ -88,10 +88,10 @@ struct CommitSearchBar: View {
                 Divider()
                 HStack(spacing: Space.xs) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(SemanticColor.error)
                     Text(error)
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(SemanticColor.error)
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -102,13 +102,13 @@ struct CommitSearchBar: View {
                 Divider()
                 HStack(spacing: Space.sm) {
                     Text("No matches on current branch")
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     Button("Search All Branches") {
                         model.searchOnlyCurrentBranch = false
                     }
-                    .buttonStyle(.borderless)
+                    .zoomedButtonStyle(.borderless)
                     .controlSize(.small)
                     .foregroundStyle(Palette.accentText)
                 }
@@ -119,7 +119,7 @@ struct CommitSearchBar: View {
                 mergedStatus(of: match)
             }
         }
-        .frame(width: 496)
+        .frame(width: Zoom.pt(496))
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
         .shadow(color: Surface.tabShadow, radius: Space.sm, y: 2)
         .onAppear {
@@ -174,7 +174,7 @@ struct CommitSearchBar: View {
             commit.isMerged ? "Merged into \(branch)" : "Not merged into \(branch)",
             systemImage: commit.isMerged ? "checkmark.circle.fill" : "circle.dashed"
         )
-        .font(.caption)
+        .font(.scaled(.caption))
         .foregroundStyle(commit.isMerged ? SemanticColor.added : .secondary)
         .lineLimit(1)
         .truncationMode(.middle)
@@ -230,16 +230,16 @@ struct CommitSearchBar: View {
         } label: {
             HStack(spacing: Space.xs) {
                 Image(systemName: modeSymbol(model.searchMode))
-                    .font(.caption)
+                    .font(.scaled(.caption))
                 Text(shortModeTitle)
-                    .font(.callout.weight(.medium))
+                    .font(.scaled(.callout).weight(.medium))
                     .lineLimit(1)
             }
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .menuStyle(.borderlessButton)
-        .frame(width: 96)
+        .frame(width: Zoom.pt(96))
         .help("Choose what to search (Message, Author, SHA, File Path, or Content)")
         .accessibilityLabel("Search mode: \(model.searchMode.title)")
     }
@@ -248,7 +248,7 @@ struct CommitSearchBar: View {
         HStack(spacing: Space.xs) {
             TextField(placeholder, text: $model.searchQuery)
                 .textFieldStyle(.plain)
-                .font(.callout)
+                .font(.scaled(.callout))
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .focused($fieldFocused)
                 .accessibilityLabel("Search commits")
@@ -278,7 +278,7 @@ struct CommitSearchBar: View {
                 fieldFocused = true
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)
@@ -302,20 +302,20 @@ struct CommitSearchBar: View {
         HStack(spacing: Space.xs) {
             Toggle(isOn: $model.searchCaseSensitive) {
                 Text("Aa")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
             }
             .toggleStyle(.button)
-            .controlSize(.small)
+            .controlSize(Zoom.controlSize(.small))
             .disabled(!supportsTextOptions)
             .help("Match case")
             .accessibilityLabel("Case Sensitive")
 
             Toggle(isOn: $model.searchUseRegex) {
                 Text(".*")
-                    .font(.caption.monospaced().weight(.semibold))
+                    .font(.scaled(.caption).monospaced().weight(.semibold))
             }
             .toggleStyle(.button)
-            .controlSize(.small)
+            .controlSize(Zoom.controlSize(.small))
             .disabled(!supportsTextOptions)
             .help("Use regular expression")
             .accessibilityLabel("Regular Expression")
@@ -326,10 +326,10 @@ struct CommitSearchBar: View {
     private var statusCluster: some View {
         if model.isSearchingCommitResults {
             ProgressView()
-                .controlSize(.mini)
+                .controlSize(Zoom.controlSize(.mini))
         } else if let text = matchCounterText {
             Text(text)
-                .font(.caption.monospacedDigit())
+                .font(.scaled(.caption).monospacedDigit())
                 .foregroundStyle(model.searchResults.isEmpty ? SemanticColor.error : .secondary)
                 .lineLimit(1)
                 .fixedSize()
@@ -342,9 +342,9 @@ struct CommitSearchBar: View {
                 model.stepCommitSearch(delta: -1)
             } label: {
                 Image(systemName: "chevron.up")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
             }
-            .buttonStyle(.borderless)
+            .zoomedButtonStyle(.borderless)
             .controlSize(.small)
             .disabled(model.searchResults.isEmpty)
             .help("Previous match (⌘⇧G)")
@@ -354,9 +354,9 @@ struct CommitSearchBar: View {
                 model.stepCommitSearch(delta: 1)
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
             }
-            .buttonStyle(.borderless)
+            .zoomedButtonStyle(.borderless)
             .controlSize(.small)
             .disabled(model.searchResults.isEmpty)
             .help("Next match (⌘G)")
@@ -387,7 +387,7 @@ struct CommitSearchBar: View {
             }
         } label: {
             Image(systemName: hasActiveOptions ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                .font(.callout)
+                .font(.scaled(.callout))
                 .foregroundStyle(hasActiveOptions ? Palette.accentText : .secondary)
         }
         .menuStyle(.borderlessButton)
@@ -405,9 +405,9 @@ struct CommitSearchBar: View {
             model.closeCommitSearch()
         } label: {
             Image(systemName: "xmark")
-                .font(.caption.weight(.semibold))
+                .font(.scaled(.caption).weight(.semibold))
         }
-        .buttonStyle(.borderless)
+        .zoomedButtonStyle(.borderless)
         .controlSize(.small)
         .help("Close search (Esc)")
         .accessibilityLabel("Close Search")

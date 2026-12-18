@@ -83,6 +83,7 @@ struct ImageDiffView: View {
                         .frame(maxWidth: image.image.size.width, maxHeight: image.image.size.height)
                 } else {
                     ContentUnavailableView(title == "Old" ? "Added" : "Deleted", systemImage: "photo")
+                        .zoomedEmptyState()
                 }
             }
             .frame(maxWidth: .infinity)
@@ -93,7 +94,7 @@ struct ImageDiffView: View {
 
     private func caption(_ title: String, _ image: LoadedImage?) -> some View {
         Text("\(title): \(image?.caption ?? "none")")
-            .font(.caption)
+            .font(.scaled(.caption))
             .foregroundStyle(.secondary)
     }
 

@@ -55,6 +55,7 @@ struct PullSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -72,6 +73,7 @@ struct PullSheet: View {
                             Text(name).tag(name)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -95,6 +97,7 @@ struct PullSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .fixedSize()
@@ -122,7 +125,7 @@ struct PullSheet: View {
             Button("Pull") {
                 startPull()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning || selectedRemote.isEmpty || selectedRemoteBranch.isEmpty)
         }

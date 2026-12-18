@@ -47,7 +47,7 @@ struct GlassSegmentedControl<Option: Hashable & Identifiable>: View where Option
                         }
                     } label: {
                         Text(label(option))
-                            .font(.callout.weight(isSelected ? .semibold : .medium))
+                            .font(.scaled(.callout).weight(isSelected ? .semibold : .medium))
                             .foregroundStyle(isSelected ? .primary : .secondary)
                             .lineLimit(1)
                             .padding(.horizontal, Space.md)
@@ -104,7 +104,7 @@ struct QuietIconButtonStyle: ButtonStyle {
         var body: some View {
             label
                 .labelStyle(.iconOnly)
-                .font(.callout)
+                .font(.scaled(.callout))
                 .foregroundStyle(isEnabled ? AnyShapeStyle(isOn ? .primary : .secondary) : AnyShapeStyle(.quaternary))
                 .frame(width: Layout.headerIconWidth, height: Layout.headerIconHeight)
                 .background(fill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
@@ -137,7 +137,7 @@ struct QuietIconToggleStyle: ToggleStyle {
 struct SecondaryGlassButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button(configuration)
-            .buttonStyle(.glass)
+            .zoomedButtonStyle(.glass)
             .tint(nil)
     }
 }
@@ -214,7 +214,7 @@ struct DiffStatLabel: View {
             Text("+\(added)").foregroundStyle(SemanticColor.added)
             Text("-\(deleted)").foregroundStyle(SemanticColor.deleted)
         }
-        .font(.caption.monospacedDigit())
+        .font(.scaled(.caption).monospacedDigit())
         .lineLimit(1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(added) lines added, \(deleted) lines deleted")

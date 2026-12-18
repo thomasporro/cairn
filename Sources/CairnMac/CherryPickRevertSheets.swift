@@ -37,7 +37,7 @@ struct CherryPickSheet: View {
                     SheetRow("Commit") {
                         HStack(spacing: Space.xs) {
                             Text(first.shortSHA)
-                                .font(.callout.monospaced())
+                                .font(.scaled(.callout).monospaced())
                                 .foregroundStyle(Palette.accentText)
                             Text(first.subject)
                                 .lineLimit(1)
@@ -60,9 +60,10 @@ struct CherryPickSheet: View {
                                 Text(parentLabel(for: parentSHA, index: idx + 1)).tag(idx + 1)
                             }
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
-                        .frame(maxWidth: 224)
+                        .frame(maxWidth: Zoom.pt(224))
                         .disabled(isRunning)
                     }
                 }
@@ -92,7 +93,7 @@ struct CherryPickSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -105,7 +106,7 @@ struct CherryPickSheet: View {
             Button("Cherry-Pick") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning || commits.isEmpty)
         }
@@ -184,7 +185,7 @@ struct RevertSheet: View {
                 SheetRow("Commit") {
                     HStack(spacing: Space.xs) {
                         Text(commit.shortSHA)
-                            .font(.callout.monospaced())
+                            .font(.scaled(.callout).monospaced())
                             .foregroundStyle(Palette.accentText)
                         Text(commit.subject)
                             .lineLimit(1)
@@ -201,9 +202,10 @@ struct RevertSheet: View {
                                 Text(parentLabel(for: parentSHA, index: idx + 1)).tag(idx + 1)
                             }
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
-                        .frame(maxWidth: 224)
+                        .frame(maxWidth: Zoom.pt(224))
                         .disabled(isRunning)
                     }
                 }
@@ -224,7 +226,7 @@ struct RevertSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -237,7 +239,7 @@ struct RevertSheet: View {
             Button("Revert") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning)
         }

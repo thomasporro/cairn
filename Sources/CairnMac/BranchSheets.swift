@@ -48,7 +48,7 @@ struct RenameBranchSheet: View {
                     TextField("New Name", text: $newName)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 240)
+                        .frame(width: Zoom.pt(240))
                         .disabled(isRunning)
                 }
             }
@@ -67,7 +67,7 @@ struct RenameBranchSheet: View {
             Button("Rename") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }
@@ -182,7 +182,7 @@ struct DeleteBranchesSheet: View {
                             }
                         }
                     }
-                    .frame(maxHeight: 200)
+                    .frame(maxHeight: Zoom.pt(200))
                 }
             } else if let single = targets.first {
                 SheetSection("Branch") {
@@ -240,7 +240,7 @@ struct DeleteBranchesSheet: View {
             Button("Delete", role: .destructive) {
                 submit(forceOverride: forceDelete)
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .tint(.red)
             .disabled(isRunning || targets.isEmpty)
         }

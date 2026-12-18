@@ -17,15 +17,15 @@ struct ConflictDetailView: View {
 
             VStack(spacing: Space.lg) {
                 Image(systemName: fileState == .resolved ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .font(.system(size: 40)) // grid: ok hero icon
+                    .font(.system(size: Zoom.pt(40))) // grid: ok hero icon
                     .foregroundStyle(fileState == .resolved ? SemanticColor.added : SemanticColor.warning)
 
                 VStack(spacing: Space.xs) {
                     Text(fileState == .resolved ? "Conflict Resolved" : "Unresolved Conflict")
-                        .font(.title3.weight(.semibold))
+                        .font(.scaled(.title3).weight(.semibold))
 
                     Text(change.path)
-                        .font(.callout.monospaced())
+                        .font(.scaled(.callout).monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -33,14 +33,14 @@ struct ConflictDetailView: View {
 
                 HStack(spacing: Space.sm) {
                     Text(change.conflictReason.marker)
-                        .font(.caption.monospaced().weight(.bold))
+                        .font(.scaled(.caption).monospaced().weight(.bold))
                         .padding(.horizontal, Space.sm)
                         .padding(.vertical, Space.xs)
                         .foregroundStyle(SemanticColor.error)
                         .background(SemanticColor.badgeFill(for: SemanticColor.error), in: Capsule())
 
                     Text(change.conflictReason.description)
-                        .font(.callout)
+                        .font(.scaled(.callout))
                         .foregroundStyle(.secondary)
                 }
 
@@ -64,7 +64,7 @@ struct ConflictDetailView: View {
                     Button("Stage Resolved File") {
                         Task { await model.stage([change]) }
                     }
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .disabled(isResolving)
                 } else {
                     if fileState != .unmergedBinary, change.conflictReason.canUseMergeTool {
@@ -81,7 +81,7 @@ struct ConflictDetailView: View {
                                 Button("Resolve Conflicts…") {
                                     model.activeSheet = .resolveConflicts(change)
                                 }
-                                .buttonStyle(.glassProminent)
+                                .zoomedButtonStyle(.glassProminent)
                                 .help("Choose Mine, Theirs or both for each conflict in this file")
                             }
                         }
@@ -107,7 +107,7 @@ struct ConflictDetailView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(SemanticColor.error)
                         Text(toolError)
-                            .font(.callout)
+                            .font(.scaled(.callout))
                             .foregroundStyle(SemanticColor.error)
                     }
                     .frame(maxWidth: Layout.sheetWidth)
@@ -151,7 +151,7 @@ struct ConflictDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .font(.callout)
+        .font(.scaled(.callout))
         .lineLimit(1)
         .help(detail)
     }

@@ -36,7 +36,7 @@ struct GitFlowInitSheet: View {
                     TextField("Production Branch", text: $production)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 224)
+                        .frame(width: Zoom.pt(224))
                         .disabled(isRunning)
                 }
 
@@ -46,7 +46,7 @@ struct GitFlowInitSheet: View {
                     TextField("Development Branch", text: $develop)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 224)
+                        .frame(width: Zoom.pt(224))
                         .disabled(isRunning)
                 }
             }
@@ -56,7 +56,7 @@ struct GitFlowInitSheet: View {
                     TextField("Feature Prefix", text: $feature)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 224)
+                        .frame(width: Zoom.pt(224))
                         .disabled(isRunning)
                 }
 
@@ -66,7 +66,7 @@ struct GitFlowInitSheet: View {
                     TextField("Release Prefix", text: $release)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 224)
+                        .frame(width: Zoom.pt(224))
                         .disabled(isRunning)
                 }
 
@@ -76,7 +76,7 @@ struct GitFlowInitSheet: View {
                     TextField("Hotfix Prefix", text: $hotfix)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 224)
+                        .frame(width: Zoom.pt(224))
                         .disabled(isRunning)
                 }
 
@@ -86,7 +86,7 @@ struct GitFlowInitSheet: View {
                     TextField("Version Tag Prefix", text: $versionTag, prompt: Text("Optional (e.g. v)"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 224)
+                        .frame(width: Zoom.pt(224))
                         .disabled(isRunning)
                 }
             }
@@ -95,7 +95,7 @@ struct GitFlowInitSheet: View {
                 SheetBanner(kind: .error, message: errorMessage)
             }
         } footer: {
-            if isRunning { ProgressView().controlSize(.small) }
+            if isRunning { ProgressView().controlSize(Zoom.controlSize(.small)) }
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
@@ -104,7 +104,7 @@ struct GitFlowInitSheet: View {
             Button("Initialize") {
                 Task { await submit() }
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }
@@ -168,7 +168,7 @@ struct GitFlowStartSheet: View {
             SheetSection("Branch") {
                 SheetRow("Prefix") {
                     Text(prefix)
-                        .font(.system(.callout, design: .monospaced))
+                        .font(.scaled(.callout, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
 
@@ -178,7 +178,7 @@ struct GitFlowStartSheet: View {
                     TextField("Name", text: $name, prompt: Text(type == .feature ? "new-feature" : "1.0.0"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 240)
+                        .frame(width: Zoom.pt(240))
                         .disabled(isRunning)
                 }
             }
@@ -187,7 +187,7 @@ struct GitFlowStartSheet: View {
                 SheetBanner(kind: .error, message: errorMessage)
             }
         } footer: {
-            if isRunning { ProgressView().controlSize(.small) }
+            if isRunning { ProgressView().controlSize(Zoom.controlSize(.small)) }
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
@@ -196,7 +196,7 @@ struct GitFlowStartSheet: View {
             Button("Start") {
                 Task { await submit() }
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(trimmedName.isEmpty || isRunning)
         }
@@ -274,7 +274,7 @@ struct GitFlowFinishSheet: View {
                 SheetBanner(kind: .error, message: errorMessage)
             }
         } footer: {
-            if isRunning { ProgressView().controlSize(.small) }
+            if isRunning { ProgressView().controlSize(Zoom.controlSize(.small)) }
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
@@ -283,7 +283,7 @@ struct GitFlowFinishSheet: View {
             Button("Finish") {
                 Task { await submit() }
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning)
         }

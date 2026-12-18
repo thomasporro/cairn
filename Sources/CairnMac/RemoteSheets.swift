@@ -12,7 +12,7 @@ private struct SSHKeyRow: View {
                 TextField("SSH Key", text: $path, prompt: Text("Use default key"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 184)
+                    .frame(width: Zoom.pt(184))
                     .help(path)
                     .disabled(disabled)
                 Button("Choose…", action: choose)
@@ -92,7 +92,7 @@ struct AddRemoteSheet: View {
                     TextField("Name", text: $name, prompt: Text("upstream"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                         .disabled(isRunning)
                 }
 
@@ -102,7 +102,7 @@ struct AddRemoteSheet: View {
                     TextField("URL", text: $remoteURL, prompt: Text("https://github.com/org/repo.git"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                         .disabled(isRunning)
                 }
 
@@ -135,7 +135,7 @@ struct AddRemoteSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -148,7 +148,7 @@ struct AddRemoteSheet: View {
             Button("Add Remote") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }
@@ -262,7 +262,7 @@ struct EditRemoteSheet: View {
                     TextField("Name", text: $name)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                         .disabled(isRunning)
                 }
 
@@ -272,7 +272,7 @@ struct EditRemoteSheet: View {
                     TextField("URL", text: $remoteURL)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                         .disabled(isRunning)
                 }
 
@@ -298,7 +298,7 @@ struct EditRemoteSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -311,7 +311,7 @@ struct EditRemoteSheet: View {
             Button("Save") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }
@@ -379,7 +379,7 @@ struct DeleteRemoteSheet: View {
             SheetSection("Remote") {
                 SheetRow("Name") {
                     Label(remote.name, systemImage: "network")
-                        .font(.body.weight(.medium))
+                        .font(.scaled(.body).weight(.medium))
                         .lineLimit(1)
                 }
 
@@ -387,7 +387,7 @@ struct DeleteRemoteSheet: View {
 
                 SheetRow("URL") {
                     Text(remote.url)
-                        .font(.callout.monospaced())
+                        .font(.scaled(.callout).monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -410,7 +410,7 @@ struct DeleteRemoteSheet: View {
             Button("Delete Remote", role: .destructive) {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .tint(.red)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning)

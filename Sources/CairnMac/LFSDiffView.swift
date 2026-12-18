@@ -27,16 +27,17 @@ struct LFSDiffView: View {
             }
             .frame(maxWidth: Layout.lfsDiffMaxWidth)
         }
+        .zoomedEmptyState()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func row(_ side: String, oid: String) -> some View {
         GridRow {
             Text(side)
-                .font(.callout)
+                .font(.scaled(.callout))
                 .foregroundStyle(.secondary)
             Text(oid)
-                .font(.callout.monospaced())
+                .font(.scaled(.callout).monospaced())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)

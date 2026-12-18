@@ -24,12 +24,12 @@ struct CommitBox: View {
         return VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
                 Text("Commit Message")
-                    .font(.headline)
+                    .font(.scaled(.headline))
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 if subjectLen > 0 {
                     Text("\(subjectLen)/\(CommitCommand.subjectGuideLength)")
-                        .font(.callout.monospacedDigit())
+                        .font(.scaled(.callout).monospacedDigit())
                         .foregroundStyle(overGuide ? SemanticColor.warning : .secondary)
                         .fixedSize()
                         .help("Recommended subject line length is \(CommitCommand.subjectGuideLength) characters")
@@ -68,7 +68,7 @@ struct CommitBox: View {
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $model.commitMessage)
-                    .font(.system(.body, design: .monospaced))
+                    .font(.scaled(.body, design: .monospaced))
                     .frame(minHeight: Layout.commitEditorMinHeight, maxHeight: Layout.commitEditorMaxHeight)
                     .scrollContentBackground(.hidden)
                     .padding(Space.xs)
@@ -95,7 +95,7 @@ struct CommitBox: View {
 
                 if model.commitMessage.isEmpty {
                     Text("Describe your changes")
-                        .font(.system(.body, design: .monospaced))
+                        .font(.scaled(.body, design: .monospaced))
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, Space.sm)
                         .padding(.vertical, Space.xs)
@@ -107,7 +107,7 @@ struct CommitBox: View {
 
             if let validationError = model.commitValidationError {
                 Text(validationError)
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(SemanticColor.error)
                     .gridProbe("commitError", area: "commitBox")
             }
@@ -118,7 +118,7 @@ struct CommitBox: View {
                 resetAuthor: model.amendOptions.resetAuthor
             ) {
                 Label(summary, systemImage: model.uiState.skipsCommitHooks ? "exclamationmark.triangle" : "info.circle")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(model.uiState.skipsCommitHooks ? SemanticColor.warning : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .help("Change this in Options")
@@ -133,7 +133,7 @@ struct CommitBox: View {
                 .toggleStyle(.checkbox)
                 .help("Replace the last commit. Staged shows everything it will contain.")
 
-                Menu("Options") {
+                Menu {
                     Toggle("Sign Off", isOn: Binding(
                         get: { model.uiState.signsOffCommits },
                         set: { model.setCommitOption(\.signsOffCommits, $0) }
@@ -145,7 +145,7 @@ struct CommitBox: View {
                     if model.useAmend {
                         Toggle("Reset Author", isOn: $model.amendOptions.resetAuthor)
                     }
-                }
+                } label: { ZoomedControlLabel(title: "Options") }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Sign off commits, skip hooks, or take over authorship when amending")
@@ -153,9 +153,9 @@ struct CommitBox: View {
                 if model.signingConfig.isEnabled {
                     HStack(spacing: Space.xs) {
                         Image(systemName: "checkmark.seal.fill")
-                            .font(.caption2)
+                            .font(.scaled(.caption2))
                         Text(model.signingConfig.format.displayName)
-                            .font(.caption2.weight(.medium))
+                            .font(.scaled(.caption2).weight(.medium))
                     }
                     .foregroundStyle(SemanticColor.added)
                     .padding(.horizontal, Space.xs)
@@ -169,13 +169,13 @@ struct CommitBox: View {
 
                 if model.isCommitting {
                     ProgressView()
-                        .controlSize(.small)
+                        .controlSize(Zoom.controlSize(.small))
                 }
 
                 Button("Commit") {
                     Task { await model.requestCommit() }
                 }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .disabled(model.isCommitting)
                 .keyboardShortcut(.return, modifiers: .command)
                 .help("Commit staged changes (⌘↩)")

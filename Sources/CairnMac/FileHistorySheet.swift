@@ -25,7 +25,7 @@ struct FileHistorySheet: View {
                 symbol: isDirectory ? "folder.fill" : "clock.arrow.circlepath"
             ) {
                 Button("Done", action: onDismiss)
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .keyboardShortcut(.cancelAction)
             }
@@ -49,13 +49,14 @@ struct FileHistorySheet: View {
     private var versionList: some View {
         if let errorMessage {
             ContentUnavailableView("History Failed", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                .zoomedEmptyState()
         } else if let versions {
-            List(versions, selection: $selected) { v in
+            List(versions, selection: $selected) { v in Group {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     HStack(spacing: Space.sm) {
                         if let status = v.change?.status, !isDirectory {
                             Text(status)
-                                .font(.caption.monospaced().bold())
+                                .font(.scaled(.caption).monospaced().bold())
                                 .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
                                 .background(SemanticColor.badgeFill(for: SemanticColor.forStatus(status)),
                                             in: RoundedRectangle(cornerRadius: Radius.badge))
@@ -64,12 +65,12 @@ struct FileHistorySheet: View {
                         Text(v.commit.subject).lineLimit(1)
                     }
                     HStack(spacing: Space.sm) {
-                        Text(String(v.commit.sha.prefix(10))).font(.caption.monospaced())
+                        Text(String(v.commit.sha.prefix(10))).font(.scaled(.caption).monospaced())
                         Text(v.commit.author).lineLimit(1)
                         Spacer()
                         Text(v.commit.date, format: .dateTime.year().month(.twoDigits).day(.twoDigits))
                     }
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, Space.xs)
@@ -81,10 +82,10 @@ struct FileHistorySheet: View {
                         model.selectCommit(sha: v.commit.sha)
                     }
                 }
-            }
+            }.zoomedListRows() }
             .listStyle(.inset)
             .overlay {
-                if versions.isEmpty { ContentUnavailableView("No History", systemImage: "clock") }
+                if versions.isEmpty { ContentUnavailableView("No History", systemImage: "clock").zoomedEmptyState() }
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -96,9 +97,9 @@ struct FileHistorySheet: View {
         if let version {
             if isDirectory {
                 VSplitView {
-                    List(folderFiles, selection: $selectedFolderFile) { f in
+                    List(folderFiles, selection: $selectedFolderFile) { f in Group {
                         Text(f.path).lineLimit(1).truncationMode(.middle).help(f.path).tag(f.id)
-                    }
+                    }.zoomedListRows() }
                     .listStyle(.inset)
                     .frame(minHeight: Layout.commitFilesMinHeight, idealHeight: Layout.commitFilesIdealHeight)
                     DiffView(target: folderFiles.first { $0.id == selectedFolderFile }.map { .commit(version.commit, $0) },
@@ -111,6 +112,7 @@ struct FileHistorySheet: View {
             }
         } else {
             ContentUnavailableView("No Commit Selected", systemImage: "doc.text")
+                .zoomedEmptyState()
         }
     }
 

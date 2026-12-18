@@ -46,6 +46,7 @@ struct CommitDetailView: View {
             CommitBatchView(model: model, batch: batch)
         } else if model.selectedCommit == nil {
             ContentUnavailableView("No Commit Selected", systemImage: "doc.text")
+                .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
@@ -76,6 +77,7 @@ struct CommitDetailView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            .zoomDrawn()
             .help("Switch between Info (⌥⌘1), Changes (⌥⌘2), and Files (⌥⌘3)")
 
             // The Info tab already shows all of this in full.
@@ -128,7 +130,7 @@ struct CommitDetailView: View {
             HStack(spacing: Space.sm) {
                 if showsFileCount {
                     Text(fileCountText)
-                        .font(.caption.monospacedDigit())
+                        .font(.scaled(.caption).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 if let stat = model.selectedCommitStat {
@@ -148,11 +150,11 @@ struct CommitDetailView: View {
             AuthorAvatarView(name: commit.author, email: commit.email, size: Layout.avatarSize)
                 .help(commit.author)
             Text(commit.shortSHA)
-                .font(.caption.monospaced())
+                .font(.scaled(.caption).monospaced())
                 .foregroundStyle(.secondary)
                 .fixedSize()
             Text(commit.subject)
-                .font(.callout)
+                .font(.scaled(.callout))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(commit.subject)
@@ -230,7 +232,7 @@ struct CommitDetailView: View {
     private func headingSection(_ details: CommitDetails) -> some View {
         VStack(alignment: .leading, spacing: Space.lg) {
             Text(attributedMessage(details.subject))
-                .font(.title3.weight(.semibold))
+                .font(.scaled(.title3).weight(.semibold))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -246,7 +248,7 @@ struct CommitDetailView: View {
     private func bodySection(_ details: CommitDetails) -> some View {
         if !details.body.isEmpty {
             Text(attributedMessage(details.body))
-                .font(.body)
+                .font(.scaled(.body))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -279,7 +281,7 @@ struct CommitDetailView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(role)
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
                     .foregroundStyle(.secondary)
                 HStack(spacing: Space.xs) {
                     Text(name)
@@ -292,11 +294,11 @@ struct CommitDetailView: View {
                             .truncationMode(.middle)
                     }
                 }
-                .font(.callout)
+                .font(.scaled(.callout))
                 .help(shownEmail.isEmpty ? name : "\(name) <\(shownEmail)>")
 
                 Text("\(date, format: .relative(presentation: .numeric)) · \(date, format: .dateTime.year().month().day().hour().minute())")
-                    .font(.caption.monospacedDigit())
+                    .font(.scaled(.caption).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .help(Text(date, format: .dateTime.year().month().day().hour().minute().second().timeZone()))
@@ -307,7 +309,7 @@ struct CommitDetailView: View {
 
     private func metadataLabel(_ title: String) -> some View {
         Text(title)
-            .font(.caption.weight(.semibold))
+            .font(.scaled(.caption).weight(.semibold))
             .foregroundStyle(.secondary)
     }
 
@@ -319,7 +321,7 @@ struct CommitDetailView: View {
 
                 HStack(spacing: Space.xs) {
                     Text(details.sha)
-                        .font(.callout.monospaced())
+                        .font(.scaled(.callout).monospaced())
                         .textSelection(.enabled)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -387,12 +389,12 @@ struct CommitDetailView: View {
         } label: {
             HStack(spacing: Space.sm) {
                 Text(short)
-                    .font(.caption.monospaced())
+                    .font(.scaled(.caption).monospaced())
                     .foregroundStyle(Palette.accentText)
                     .fixedSize()
                 if let subject {
                     Text(subject)
-                        .font(.callout)
+                        .font(.scaled(.callout))
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -411,7 +413,7 @@ struct CommitDetailView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
                 Text("\(fileCountText) changed")
-                    .font(.callout)
+                    .font(.scaled(.callout))
                 if let stat = model.selectedCommitStat {
                     DiffStatLabel(added: stat.added, deleted: stat.deleted)
                     if let fraction = stat.addedFraction {
@@ -445,9 +447,9 @@ struct CommitDetailView: View {
         } label: {
             HStack(spacing: Space.xs) {
                 Image(systemName: icon)
-                    .font(.caption)
+                    .font(.scaled(.caption))
                 Text("\(signature.status.badgeLabel) (\(signature.format.displayName))")
-                    .font(.caption.weight(.medium))
+                    .font(.scaled(.caption).weight(.medium))
             }
             .foregroundStyle(color)
             .padding(.horizontal, Space.sm)
@@ -470,9 +472,9 @@ struct CommitDetailView: View {
                 Image(systemName: icon)
                     .foregroundStyle(color)
                 Text(signature.status.badgeLabel)
-                    .font(.headline)
+                    .font(.scaled(.headline))
                 Text(signature.format.displayName)
-                    .font(.caption.weight(.medium))
+                    .font(.scaled(.caption).weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, Space.xs)
                     .padding(.vertical, 2)
@@ -480,7 +482,7 @@ struct CommitDetailView: View {
             }
 
             Text(signature.status.summary)
-                .font(.callout)
+                .font(.scaled(.callout))
                 .foregroundStyle(.secondary)
 
             Divider()
@@ -489,23 +491,23 @@ struct CommitDetailView: View {
                 if signature.hasSigner {
                     GridRow {
                         Text("Signer")
-                            .font(.caption.weight(.semibold))
+                            .font(.scaled(.caption).weight(.semibold))
                             .foregroundStyle(.secondary)
                             .gridColumnAlignment(.trailing)
                         Text(signature.signer)
-                            .font(.callout)
+                            .font(.scaled(.callout))
                             .textSelection(.enabled)
                     }
                 }
                 if !signature.key.isEmpty {
                     GridRow {
                         Text("Key")
-                            .font(.caption.weight(.semibold))
+                            .font(.scaled(.caption).weight(.semibold))
                             .foregroundStyle(.secondary)
                             .gridColumnAlignment(.trailing)
                         HStack(spacing: Space.xs) {
                             Text(signature.key)
-                                .font(.caption.monospaced())
+                                .font(.scaled(.caption).monospaced())
                                 .textSelection(.enabled)
                             CopyButton(title: "Copy signing key fingerprint", text: signature.key)
                         }
@@ -514,11 +516,11 @@ struct CommitDetailView: View {
                 if !signature.trustLevel.isEmpty && signature.trustLevel != "undefined" {
                     GridRow {
                         Text("Trust")
-                            .font(.caption.weight(.semibold))
+                            .font(.scaled(.caption).weight(.semibold))
                             .foregroundStyle(.secondary)
                             .gridColumnAlignment(.trailing)
                         Text(signature.trustLevel.capitalized)
-                            .font(.callout)
+                            .font(.scaled(.callout))
                     }
                 }
             }
@@ -660,7 +662,7 @@ struct CommitDetailView: View {
                 Group {
                     if changesViewMode == .tree {
                         let rows = FileChangeTree.flatten(tree, collapsedFolders: isFilteringCommitFiles ? [] : collapsedFolders)
-                        List(rows, selection: $model.selectedCommitFile) { row in
+                        List(rows, selection: $model.selectedCommitFile) { row in Group {
                             switch row.node.kind {
                             case .folder(let fileCount):
                                 FolderTreeRow(
@@ -684,24 +686,26 @@ struct CommitDetailView: View {
                                     .tag(f.id)
                                     .contextMenu { fileChangeContextMenu(f) }
                             }
-                        }
+                        }.zoomedListRows() }
                         .onChange(of: model.selectedCommit) { _, _ in
                             collapsedFolders = []
                         }
                         .overlay {
                             if isFilteringCommitFiles && visibleFiles.isEmpty {
                                 ContentUnavailableView.search(text: model.commitFilesFilter)
+                                    .zoomedEmptyState()
                             }
                         }
                     } else {
-                        List(visibleFiles, selection: $model.selectedCommitFile) { f in
+                        List(visibleFiles, selection: $model.selectedCommitFile) { f in Group {
                             fileRow(f, isInTree: false)
                             .tag(f.id)
                             .contextMenu { fileChangeContextMenu(f) }
-                        }
+                        }.zoomedListRows() }
                         .overlay {
                             if isFilteringCommitFiles && visibleFiles.isEmpty {
                                 ContentUnavailableView.search(text: model.commitFilesFilter)
+                                    .zoomedEmptyState()
                             }
                         }
                     }

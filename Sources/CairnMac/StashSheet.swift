@@ -55,6 +55,7 @@ struct StashSheet: View {
                             Text(mode.title).tag(mode)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -67,7 +68,7 @@ struct StashSheet: View {
                     TextField("Message", text: $message, prompt: Text("Optional stash description"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 240)
+                        .frame(width: Zoom.pt(240))
                         .disabled(isRunning)
                 }
             }
@@ -99,7 +100,7 @@ struct StashSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -112,7 +113,7 @@ struct StashSheet: View {
             Button("Stash") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }
@@ -207,7 +208,7 @@ struct ApplyStashSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -220,7 +221,7 @@ struct ApplyStashSheet: View {
             Button("Apply") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning)
         }
@@ -298,7 +299,7 @@ struct DropStashSheet: View {
             Button("Drop", role: .destructive) {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .tint(.red)
             .disabled(isRunning)
         }
@@ -356,7 +357,7 @@ struct ClearStashesSheet: View {
             Button("Clear All", role: .destructive) {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .tint(.red)
             .disabled(isRunning)
         }

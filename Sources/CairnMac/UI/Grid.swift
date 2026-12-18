@@ -5,15 +5,15 @@ import SwiftUI
 ///   APP_GRID=1 Cairn     draw the grid, margins, and probes over the window
 /// Snapshot mode also writes <page>-<mode>-layout.json, which tools/check-layout.swift checks.
 enum Space {
-    static let xs: CGFloat = 4
-    static let sm: CGFloat = 8
-    static let md: CGFloat = 12
-    static let lg: CGFloat = 16
-    static let xl: CGFloat = 20
-    static let xxl: CGFloat = 24
-    static let section: CGFloat = 32
+    static var xs: CGFloat { Zoom.pt(4) }
+    static var sm: CGFloat { Zoom.pt(8) }
+    static var md: CGFloat { Zoom.pt(12) }
+    static var lg: CGFloat { Zoom.pt(16) }
+    static var xl: CGFloat { Zoom.pt(20) }
+    static var xxl: CGFloat { Zoom.pt(24) }
+    static var section: CGFloat { Zoom.pt(32) }
     /// Window and page margins.
-    static let margin: CGFloat = 20
+    static var margin: CGFloat { Zoom.pt(20) }
 }
 
 extension View {

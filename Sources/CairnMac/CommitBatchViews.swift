@@ -47,10 +47,11 @@ struct CommitBatchView: View {
         } description: {
             Text("Select one commit to see its details.")
         } actions: {
-            Menu("Actions") { CommitBatchMenu(model: model, batch: batch) }
+            Menu { CommitBatchMenu(model: model, batch: batch) } label: { ZoomedControlLabel(title: "Actions") }
                 .fixedSize()
                 .help("Act on the selected commits")
         }
+        .zoomedEmptyState()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -80,7 +81,7 @@ struct MergeCommitsSheet: View {
                         ForEach(commits) { commit in
                             HStack(spacing: Space.sm) {
                                 Text(commit.shortSHA)
-                                    .font(.callout.monospaced())
+                                    .font(.scaled(.callout).monospaced())
                                     .foregroundStyle(Palette.accentText)
                                 Text(commit.subject)
                                     .lineLimit(1)
@@ -102,6 +103,7 @@ struct MergeCommitsSheet: View {
                     Picker("Strategy", selection: $strategy) {
                         ForEach(MergeStrategy.allCases) { Text($0.title).tag($0) }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -124,7 +126,7 @@ struct MergeCommitsSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
@@ -133,7 +135,7 @@ struct MergeCommitsSheet: View {
                 .disabled(isRunning)
 
             Button("Merge") { submit() }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
         }

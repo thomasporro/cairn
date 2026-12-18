@@ -18,6 +18,7 @@ final class AppSettings {
             try? store.save(value)
             if value.theme != oldValue.theme { applyTheme() }
             if value.appIcon != oldValue.appIcon { applyAppIcon() }
+            if value.uiZoom != oldValue.uiZoom { Zoom.state.scale = value.uiZoom }
         }
     }
 
@@ -34,6 +35,13 @@ final class AppSettings {
             self.globalGitConfig = nil
         }
         value = self.store.exists ? self.store.load() : Self.migrated()
+        Zoom.state.scale = value.uiZoom
+    }
+
+    /// View > Zoom In / Zoom Out; beeps at the smallest and largest step.
+    func stepZoom(up: Bool) {
+        guard let next = AppPreferences.zoomStep(from: value.uiZoom, up: up) else { return NSSound.beep() }
+        value.uiZoom = next
     }
 
     /// First launch after S-042: pick up the settings older builds kept in UserDefaults.
@@ -61,7 +69,7 @@ final class AppSettings {
 
     /// Font for diffs and code (Settings > Appearance > Editor font).
     var codeFont: Font {
-        let size = CGFloat(value.editorFontSize)
+        let size = Zoom.pt(CGFloat(value.editorFontSize))
         return value.monospaceFontFamily.isEmpty
             ? .system(size: size, design: .monospaced)
             : .custom(value.monospaceFontFamily, size: size)

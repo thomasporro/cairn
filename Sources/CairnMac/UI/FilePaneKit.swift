@@ -22,13 +22,13 @@ struct PaneFieldWell<Content: View>: View {
     var body: some View {
         HStack(spacing: Space.xs) {
             Image(systemName: "magnifyingglass")
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             content
         }
         .textFieldStyle(.plain)
-        .font(.callout)
+        .font(.scaled(.callout))
         .padding(.horizontal, Space.sm)
         .frame(height: Layout.paneFieldHeight)
         .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
@@ -44,7 +44,7 @@ struct ClearFilterButton: View {
         if !text.isEmpty {
             Button { text = "" } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
@@ -63,7 +63,7 @@ struct FileStatusBadge: View {
     var body: some View {
         let isOnAccent = prominence == .increased
         Text(letter)
-            .font(.caption.monospaced().bold())
+            .font(.scaled(.caption).monospaced().bold())
             .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
             .foregroundStyle(isOnAccent ? AnyShapeStyle(.primary) : AnyShapeStyle(color))
             .background(
@@ -89,7 +89,7 @@ struct FileTitleLabel: View {
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                     name.layoutPriority(1)
                     Text(detail)
-                        .font(.callout.weight(.regular))
+                        .font(.scaled(.callout).weight(.regular))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -121,7 +121,7 @@ struct FolderTreeRow: View {
         HStack(spacing: Space.xs) {
             Button(action: toggle) {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.caption2)
+                    .font(.scaled(.caption2))
                     .foregroundStyle(.secondary)
                     .frame(width: Space.md, height: Space.md)
                     .contentShape(Rectangle())
@@ -141,7 +141,7 @@ struct FolderTreeRow: View {
             Spacer()
 
             Text("\(fileCount)")
-                .font(.caption2.monospacedDigit())
+                .font(.scaled(.caption2).monospacedDigit())
                 .foregroundStyle(.secondary)
         }
         .padding(.leading, CGFloat(depth) * Space.lg)
@@ -158,7 +158,8 @@ extension FileChangeTree {
 }
 
 /// Start width of the first pane of an `HSplitView`, which ignores `idealWidth` when both panes can grow.
-/// Panes with the same `name` share the width the user drags, until the app quits.
+/// Panes with the same `name` share the width the user drags, until the app quits. It is kept at 100 %
+/// and laid out at the app zoom, so the pane grows with its text.
 struct SplitPaneWidth: NSViewRepresentable {
     let name: String
     let ideal: CGFloat
@@ -176,13 +177,14 @@ struct SplitPaneWidth: NSViewRepresentable {
             if window != nil { DispatchQueue.main.async { [weak self] in self?.apply() } }
         }
 
-        private func apply() {
+        func apply() {
             var view: NSView? = self
             while let current = view, !(current is NSSplitView) { view = current.superview }
             guard let split = view as? NSSplitView, split.isVertical, split.arrangedSubviews.count > 1 else { return }
             // The split runs on under the sidebar, so its first pane is wider than what shows of it.
             let hidden = split.arrangedSubviews[0].frame.width - bounds.width
-            split.setPosition(hidden + (SplitPaneWidth.widths[name] ?? ideal), ofDividerAt: 0)
+            split.setPosition(hidden + (SplitPaneWidth.widths[name].map { $0 * Zoom.scale } ?? ideal), ofDividerAt: 0)
+            NotificationCenter.default.removeObserver(self)
             NotificationCenter.default.addObserver(
                 self, selector: #selector(didResize), name: NSSplitView.didResizeSubviewsNotification, object: split
             )
@@ -191,7 +193,7 @@ struct SplitPaneWidth: NSViewRepresentable {
         @objc private func didResize(_ note: Notification) {
             // SwiftUI and window resizes move the divider too. Only a drag of it is a choice of width.
             guard let window, !window.inLiveResize, NSApp.currentEvent?.type == .leftMouseDragged else { return }
-            SplitPaneWidth.widths[name] = bounds.width
+            SplitPaneWidth.widths[name] = bounds.width / Zoom.scale
         }
     }
 
@@ -202,5 +204,10 @@ struct SplitPaneWidth: NSViewRepresentable {
         return probe
     }
 
-    func updateNSView(_ view: Probe, context: Context) {}
+    func updateNSView(_ view: Probe, context: Context) {
+        // `ideal` is a zoomed token: a new value means a new zoom, so the pane takes its width at it.
+        guard view.ideal != ideal else { return }
+        view.ideal = ideal
+        if view.window != nil { view.apply() }
+    }
 }

@@ -77,7 +77,7 @@ struct ConflictEditorSheet: View {
                 systemImage: unresolvedCount == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
             )
             .foregroundStyle(unresolvedCount == 0 ? SemanticColor.added : SemanticColor.warning)
-            .font(.callout.monospacedDigit())
+            .font(.scaled(.callout).monospacedDigit())
 
             HStack(spacing: 0) {
                 Button("Previous Conflict", systemImage: "chevron.up") { step(-1) }
@@ -127,12 +127,14 @@ struct ConflictEditorSheet: View {
     private var content: some View {
         if let loadError {
             ContentUnavailableView("Can’t Resolve This File Here", systemImage: "doc.badge.ellipsis", description: Text(loadError))
+                .zoomedEmptyState()
         } else if document != nil, resolutions.isEmpty {
             ContentUnavailableView(
                 "No Conflicts Left",
                 systemImage: "checkmark.circle",
                 description: Text("This file has no conflict markers. Save and Stage marks it as resolved.")
             )
+            .zoomedEmptyState()
         } else if document != nil {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -158,7 +160,7 @@ struct ConflictEditorSheet: View {
                 }
                 Spacer(minLength: 0)
             }
-            .font(.callout)
+            .font(.scaled(.callout))
             .lineLimit(1)
             .help(label?.subject ?? "")
             .padding(.horizontal, Space.md)
@@ -195,13 +197,13 @@ struct ConflictEditorSheet: View {
                         .buttonStyle(.secondaryGlass)
                 }
                 Spacer()
-                if isSaving { ProgressView().controlSize(.small) }
+                if isSaving { ProgressView().controlSize(Zoom.controlSize(.small)) }
                 Button("Cancel", role: .cancel, action: close)
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.secondaryGlass)
                 Button("Save and Stage", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .disabled(document == nil || unresolvedCount > 0 || changedOnDisk || isSaving)
                     .help(unresolvedCount > 0 ? "Resolve every conflict first" : "Write the result to the file and stage it (↩)")
             }

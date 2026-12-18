@@ -117,7 +117,7 @@ struct SidebarView: View {
         let submodulesExpanded = sectionExpandedBinding("submodules", isFiltering: data.isFiltering)
         let worktreesExpanded = sectionExpandedBinding("worktrees", isFiltering: data.isFiltering)
 
-        List(selection: $model.sidebarSelection) {
+        List(selection: $model.sidebarSelection) { Group {
             DisclosureGroup(isExpanded: localExpanded) {
                 ForEach(data.localTree) { node in
                     BranchTreeNodeRow(node: node, model: model, forceExpand: data.isFiltering)
@@ -284,7 +284,7 @@ struct SidebarView: View {
                 }
             }
             .id("section-worktrees")
-        }
+        }.zoomedListRows(sidebar: true) }
         .safeAreaInset(edge: .top, spacing: 0) {
             sidebarTopHeader(data: data)
         }
@@ -350,14 +350,14 @@ struct SidebarView: View {
                     let total = data.totalAll(model: model)
                     HStack(spacing: Space.xs) {
                         Text("Viewing")
-                            .font(.callout)
+                            .font(.scaled(.callout))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 0) {
                             Text("\(matched)")
                                 .contentTransition(.numericText())
                             Text("/\(total)")
                         }
-                        .font(.callout.weight(.semibold).monospacedDigit())
+                        .font(.scaled(.callout).weight(.semibold).monospacedDigit())
                         .foregroundStyle(Palette.accentText)
                         .animation(reduceMotion ? nil : SidebarMotion.toggle, value: matched)
                         Spacer()
@@ -385,13 +385,13 @@ struct SidebarView: View {
         let mode = model.filterMode(for: pattern, type: type)
         if mode == .included {
             Image(systemName: "eye.fill")
-                .font(.caption2)
+                .font(.scaled(.caption2))
                 .foregroundStyle(Palette.accentText)
                 .help("Included in History")
                 .accessibilityLabel("Included in History")
         } else if mode == .excluded {
             Image(systemName: "eye.slash")
-                .font(.caption2)
+                .font(.scaled(.caption2))
                 .foregroundStyle(SemanticColor.warning)
                 .help("Excluded from History")
                 .accessibilityLabel("Excluded from History")

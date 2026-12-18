@@ -48,7 +48,7 @@ struct BranchFromStashSheet: View {
                     TextField("Name", text: $name, prompt: Text("feature/my-branch"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 240)
+                        .frame(width: Zoom.pt(240))
                         .disabled(isRunning)
                         .onChange(of: name) { errorMessage = nil }
                 }
@@ -63,7 +63,7 @@ struct BranchFromStashSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -76,7 +76,7 @@ struct BranchFromStashSheet: View {
             Button("Create") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }

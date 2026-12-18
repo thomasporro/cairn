@@ -57,7 +57,7 @@ struct RefListView: View {
                 }
             } header: {
                 Text("\(title) (\(badges.count.formatted()))")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
                     .foregroundStyle(.secondary)
                     .padding(.top, Space.xs)
                     .accessibilityAddTraits(.isHeader)
@@ -78,7 +78,7 @@ struct MoreRefsButton: View {
     var body: some View {
         Button { showsAll.toggle() } label: {
             Text("+\(count.formatted())")
-                .font(.callout.weight(.medium))
+                .font(.scaled(.callout).weight(.medium))
                 .monospacedDigit()
                 .fixedSize()
                 .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.secondary))
@@ -93,13 +93,13 @@ struct MoreRefsButton: View {
         .popover(isPresented: $showsAll, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: Space.md) {
                 Text("Branches and Tags")
-                    .font(.headline)
+                    .font(.scaled(.headline))
                 RefListView(badges: badges, actionHint: actionHint) { badge in
                     showsAll = false
                     onDoubleClick(badge)
                 }
             }
-            .font(.callout)
+            .font(.scaled(.callout))
             .padding(Space.lg)
             .frame(width: Layout.compactSheetWidth, alignment: .leading)
         }
