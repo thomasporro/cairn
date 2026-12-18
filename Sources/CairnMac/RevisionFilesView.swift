@@ -77,7 +77,9 @@ struct RevisionFilesView: View {
                             maxWidth: Layout.commitFilesMaxWidth,
                             maxHeight: .infinity
                         )
-                    previewPane
+                        .background(SplitPaneWidth(name: "commitFiles", ideal: Layout.commitFilesIdealWidth))
+                    // One container: a split lays itself out again when its child is replaced.
+                    VStack(spacing: 0) { previewPane }
                         .frame(minWidth: Layout.diffMinWidth, maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -109,7 +111,6 @@ struct RevisionFilesView: View {
     private var filePane: some View {
         VStack(spacing: 0) {
             filterBar
-            Divider()
             treeList
         }
     }
@@ -126,34 +127,19 @@ struct RevisionFilesView: View {
     }
 
     private var filterBar: some View {
-        HStack(spacing: Space.xs) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        PaneFieldWell {
             TextField("Filter files…", text: $searchQuery)
-                .textFieldStyle(.plain)
-                .font(.callout)
+                .accessibilityLabel("Filter files")
+                .onExitCommand { searchQuery = "" }
             if isLoadingSearch {
                 ProgressView()
                     .controlSize(.mini)
-            } else if !searchQuery.isEmpty {
-                Button {
-                    searchQuery = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Clear file filter")
-                .accessibilityLabel("Clear file filter")
+            } else {
+                ClearFilterButton(text: $searchQuery)
             }
         }
-        // Same height as the Changes filter bar, so switching tabs does not move the list.
-        .frame(minHeight: Layout.headerIconHeight)
-        .padding(.horizontal, Space.sm)
-        .padding(.vertical, Space.xs)
-        .background(.bar)
+        .paneHeader()
+        .gridArea("revisionFilter", inset: Space.md)
     }
 
     @ViewBuilder
@@ -168,6 +154,7 @@ struct RevisionFilesView: View {
                 List(visibleRows, selection: $model.selectedRevisionFile) { row in
                     rowView(row)
                         .tag(row.id)
+                        .listRowSeparator(.hidden)
                         .contextMenu {
                             if row.node.kind == .blob {
                                 Button("Quick Look") {
@@ -427,11 +414,9 @@ struct RevisionFilePreview: View {
 
     private var header: some View {
         HStack(spacing: Space.sm) {
-            Text(node.path)
+            FileTitleLabel(title: FileTitle(path: node.path))
                 .font(.headline)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(node.path)
+                .layoutPriority(1)
                 .gridProbe("previewTitle", area: "previewHeader", edge: nil)
             if let metadata {
                 Text(metadata)
@@ -457,11 +442,8 @@ struct RevisionFilePreview: View {
                 }
             }
         }
-        .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.xs)
-        .background(.bar)
+        .paneHeader()
         .gridArea("previewHeader", inset: Space.md)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var metadata: String? {

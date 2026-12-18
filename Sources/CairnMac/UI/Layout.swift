@@ -66,12 +66,17 @@ enum Layout {
     static let commitFilesIdealHeight: CGFloat = 180
     static let commitFilesMaxHeight: CGFloat = 280
     static let commitFilesMinWidth: CGFloat = 220
-    static let commitFilesIdealWidth: CGFloat = 280
+    static let commitFilesIdealWidth: CGFloat = 320
     static let commitFilesMaxWidth: CGFloat = 400
     /// Width from which the commit Info tab puts metadata beside the message.
     static let commitInfoTwoColumnWidth: CGFloat = 760
     static let commitInfoMetadataWidth: CGFloat = 360
     static let commitHeaderHeight: CGFloat = 36
+    /// Bar on top of a file list, a diff or a file preview.
+    static let paneHeaderHeight: CGFloat = 32
+    static let paneFieldHeight: CGFloat = 24
+    /// Room the folder beside a file name needs to say anything.
+    static let fileDetailMinWidth: CGFloat = 48
     static let commitSummaryMinWidth: CGFloat = 160
     static let diffStatBarWidth: CGFloat = 120
     static let headerIconWidth: CGFloat = 24

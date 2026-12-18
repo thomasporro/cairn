@@ -12,36 +12,32 @@ struct LFSDiffView: View {
     }
 
     var body: some View {
-        VStack(spacing: Space.lg) {
+        ContentUnavailableView {
             Label(title, systemImage: "externaldrive")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.md, verticalSpacing: Space.sm) {
-                if !diff.oldOid.isEmpty { row("Old", oid: diff.oldOid, size: diff.oldSize) }
-                if !diff.newOid.isEmpty { row("New", oid: diff.newOid, size: diff.newSize) }
+        } description: {
+            Text(SizeChange.text(
+                old: diff.oldOid.isEmpty ? nil : diff.oldSize,
+                new: diff.newOid.isEmpty ? nil : diff.newSize
+            ))
+            .monospacedDigit()
+        } actions: {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.sm, verticalSpacing: Space.xs) {
+                if !diff.oldOid.isEmpty { row("Old", oid: diff.oldOid) }
+                if !diff.newOid.isEmpty { row("New", oid: diff.newOid) }
             }
-            .padding(Space.md)
-            .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Surface.hairline, lineWidth: 1))
             .frame(maxWidth: Layout.lfsDiffMaxWidth)
-            .gridProbe("lfsObjects", area: "lfsDiff", edge: nil)
         }
-        .padding(Space.margin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .gridArea("lfsDiff", inset: Space.margin)
     }
 
-    private func row(_ side: String, oid: String, size: Int64) -> some View {
+    private func row(_ side: String, oid: String) -> some View {
         GridRow {
             Text(side)
+                .font(.callout)
                 .foregroundStyle(.secondary)
-            Text(size, format: .byteCount(style: .file))
-                .monospacedDigit()
-                .gridColumnAlignment(.trailing)
-                .fixedSize()
             Text(oid)
-                .font(.system(.callout, design: .monospaced))
+                .font(.callout.monospaced())
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)

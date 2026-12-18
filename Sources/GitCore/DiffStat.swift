@@ -60,3 +60,14 @@ public enum HunkNavigation {
         return starts.lastIndex { $0 < top } ?? 0
     }
 }
+
+/// Old and new size of a file without a text diff: `1.5 MB → 2.9 MB (+1.4 MB)`.
+public enum SizeChange {
+    /// Pass nil for the side that does not exist.
+    public static func text(old: Int64?, new: Int64?) -> String {
+        func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+        guard let old, let new else { return (new ?? old).map(size) ?? "" }
+        if old == new { return "\(size(new)), same size" }
+        return "\(size(old)) → \(size(new)) (\(new > old ? "+" : "−")\(size(abs(new - old))))"
+    }
+}
