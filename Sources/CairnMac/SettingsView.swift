@@ -26,13 +26,19 @@ struct SettingsView: View {
                 if search.isActive {
                     ForEach(results, id: \.self, content: resultRow)
                 } else {
-                    Section { ForEach([SettingsTab.appearance, .git, .tools], content: pageRow) }
-                    Section { pageRow(.repositories) }
-                    Section { ForEach([SettingsTab.about, .reportBug], content: pageRow) }
+                    ForEach([SettingsTab.appearance, .git, .tools, .repositories], content: pageRow)
                 }
             }
             .overlay {
                 if search.isActive, results.isEmpty { ContentUnavailableView.search(text: search.query) }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // A second list so About and Report a Bug stay at the bottom and keep the sidebar's selection look.
+                if !search.isActive {
+                    List(selection: selection) { ForEach([SettingsTab.about, .reportBug], content: pageRow) }
+                        .scrollDisabled(true)
+                        .frame(height: Layout.settingsFooterHeight)
+                }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 SidebarSearchField(
