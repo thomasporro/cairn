@@ -30,14 +30,14 @@ struct HistoryFilterBar: View {
     @ViewBuilder
     private var focusSummary: some View {
         Label(focusTitle, systemImage: "scope")
-            .font(.scaled(.caption).weight(.medium))
+            .font(.scaled(.callout).weight(.medium))
             .foregroundStyle(Palette.accentText)
             .lineLimit(1)
             .truncationMode(.middle)
             .help("History shows the current branch and its upstream: first parents, and only commits with a branch or tag")
         if !model.uiState.historyFilters.isEmpty {
             Text("Filters paused")
-                .font(.scaled(.caption))
+                .font(.scaled(.callout))
                 .foregroundStyle(.secondary)
                 .fixedSize()
         }
@@ -59,7 +59,7 @@ struct HistoryFilterBar: View {
     @ViewBuilder
     private var filters: some View {
         Text("Filtered by:")
-            .font(.scaled(.caption))
+            .font(.scaled(.callout))
             .foregroundStyle(.secondary)
             .fixedSize()
 
@@ -105,15 +105,15 @@ struct HistoryFilterBar: View {
     ) -> some View {
         HStack(spacing: Space.xs) {
             Image(systemName: isMissing ? "exclamationmark.triangle" : icon)
-                .font(.scaled(.caption2))
+                .font(.scaled(.caption))
                 .accessibilityHidden(true)
             Text(isMissing ? "\(title) (not found)" : title)
-                .font(.scaled(.caption).weight(.medium))
+                .font(.scaled(.callout).weight(.medium))
                 .lineLimit(1)
                 .help(isMissing ? "No branch or tag matches this filter now. It works again if one comes back." : "")
             Button(action: remove) {
                 Image(systemName: "xmark")
-                    .font(.scaled(.caption2))
+                    .font(.scaled(.caption))
             }
             .buttonStyle(.plain)
             .help("Remove filter")
