@@ -33,6 +33,7 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Tag | A named pointer to a Commit, either lightweight or annotated with a message | label, release, version |
 | Merge | Combine another Branch into the current Branch | join, combine, integrate |
 | Stash | A saved snapshot of local changes stored off the branch so you can restore it later | shelf, shelve, savepoint |
+| Recent (repositories) | The 5 repositories opened last, at the top of the welcome page | history, latest |
 | Recent (messages) | The last commit messages used in a repository | history, previous |
 | Contained in | The Branches and Tags that have this Commit in their History | reachable from, relation |
 | Squash | Join several consecutive Commits into one, in Interactive Rebase | combine, fold |

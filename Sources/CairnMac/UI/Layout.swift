@@ -104,7 +104,10 @@ enum Layout {
     static var aboutIconSize: CGFloat { Zoom.pt(64) }
     /// Space the system puts around the content of a grouped Form row.
     static var settingsRowInset: CGFloat { Zoom.pt(10) }
-    static var welcomeMaxWidth: CGFloat { Zoom.pt(720) }
+    static var welcomeMaxWidth: CGFloat { Zoom.pt(960) }
+    /// Welcome page row columns: current branch and when the repository was last opened.
+    static var welcomeBranchWidth: CGFloat { Zoom.pt(200) }
+    static var welcomeDateWidth: CGFloat { Zoom.pt(112) }
     static var previewSidebarWidth: CGFloat { Zoom.pt(156) }
 
     // History table columns

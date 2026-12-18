@@ -42,15 +42,27 @@ struct WelcomeView: View {
 
     private var entries: [RepositoryEntry] { model.recentRepositories }
 
+    private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     /// Search shows matching repositories flat, like the C# filter.
-    private var nodes: [WelcomeNode] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return model.welcomeTree }
+    private func nodes(heads: [String: RepositoryHead]) -> [WelcomeNode] {
+        guard !query.isEmpty else { return model.welcomeTree(heads: heads) }
         return entries.filter {
             $0.name.localizedCaseInsensitiveContains(query) ||
-            $0.path.localizedCaseInsensitiveContains(query)
+            $0.path.localizedCaseInsensitiveContains(query) ||
+            (heads[$0.path]?.branch.localizedCaseInsensitiveContains(query) ?? false)
         }.map(WelcomeNode.repository)
     }
+
+    /// Recent is left out when it would repeat the whole list.
+    private var recent: [RepositoryEntry] {
+        guard query.isEmpty else { return [] }
+        let recent = RepositoryGroups.recent(entries, limit: Self.recentLimit)
+        return entries.count > Self.recentLimit ? recent : []
+    }
+
+    private static let recentLimit = 5
+    private static let recentTagPrefix = "recent:"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,8 +111,26 @@ struct WelcomeView: View {
                     }
                     .gridProbe("toolbar", area: "welcome")
 
+                    let heads = model.welcomeHeads
+                    let worktrees = model.welcomeWorktrees(heads: heads)
+                    let recent = recent
                     List(selection: $selectedID) { Group {
-                        rows(nodes)
+                        if recent.isEmpty {
+                            rows(nodes(heads: heads), heads: heads, worktrees: worktrees)
+                        } else {
+                            Section {
+                                ForEach(recent) { entry in
+                                    repositoryRow(entry, head: heads[entry.path], tag: Self.recentTagPrefix + entry.id)
+                                }
+                            } header: {
+                                SidebarSectionTitle(title: "Recent", systemImage: "clock")
+                            }
+                            Section {
+                                rows(nodes(heads: heads), heads: heads, worktrees: worktrees)
+                            } header: {
+                                SidebarSectionTitle(title: "All Repositories", systemImage: "square.stack.3d.up")
+                            }
+                        }
                     }.zoomedListRows() }
                     .listStyle(.inset)
                     .dropDestination(for: String.self) { paths, _ in
@@ -109,7 +139,8 @@ struct WelcomeView: View {
                     }
                     .gridProbe("list", area: "welcome")
                     .onKeyPress(.return) {
-                        if let id = selectedID,
+                        if let tag = selectedID,
+                           case let id = tag.hasPrefix(Self.recentTagPrefix) ? String(tag.dropFirst(Self.recentTagPrefix.count)) : tag,
                            let entry = entries.first(where: { $0.id == id }),
                            entry.exists {
                             onOpenRepository(entry)
@@ -141,7 +172,9 @@ struct WelcomeView: View {
         }
     }
 
-    private func rows(_ nodes: [WelcomeNode]) -> AnyView {
+    private func rows(
+        _ nodes: [WelcomeNode], heads: [String: RepositoryHead], worktrees: [String: [RepositoryEntry]]
+    ) -> AnyView {
         AnyView(ForEach(nodes) { node in
             switch node {
             case .group(let path, let children):
@@ -149,12 +182,23 @@ struct WelcomeView: View {
                     get: { !collapsed.contains(path) },
                     set: { if $0 { collapsed.remove(path) } else { collapsed.insert(path) } }
                 )) {
-                    rows(children)
+                    rows(children, heads: heads, worktrees: worktrees)
                 } label: {
                     groupRow(path: path, name: node.name)
                 }
             case .repository(let entry):
-                repositoryRow(entry)
+                if let nested = worktrees[entry.path], query.isEmpty {
+                    DisclosureGroup(isExpanded: Binding(
+                        get: { !collapsed.contains(entry.path) },
+                        set: { if $0 { collapsed.remove(entry.path) } else { collapsed.insert(entry.path) } }
+                    )) {
+                        ForEach(nested) { repositoryRow($0, head: heads[$0.path]) }
+                    } label: {
+                        repositoryRow(entry, head: heads[entry.path])
+                    }
+                } else {
+                    repositoryRow(entry, head: heads[entry.path])
+                }
             }
         })
     }
@@ -164,6 +208,7 @@ struct WelcomeView: View {
             .fontWeight(.medium)
             .padding(.vertical, Space.xs)
             .contentShape(Rectangle())
+            .listRowSeparator(.hidden)
             .tag(node: "group:\(path)")
             .dropDestination(for: String.self) { paths, _ in
                 paths.forEach { model.moveRecentRepository(path: $0, toGroup: path) }
@@ -178,19 +223,30 @@ struct WelcomeView: View {
             .accessibilityLabel("Group \(name)")
     }
 
-    private func repositoryRow(_ entry: RepositoryEntry) -> some View {
+    private func repositoryRow(_ entry: RepositoryEntry, head: RepositoryHead?, tag: String? = nil) -> some View {
         let exists = entry.exists
+        let tag = tag ?? entry.id
+        let isWorktree = head?.worktreeOf != nil
+        // A worktree's folder is often a generated id; its branch says what it is, unless the user renamed it.
+        let title = isWorktree && entry.name == entry.url.lastPathComponent ? head!.branch : entry.name
         return HStack(spacing: Space.md) {
             Image(systemName: exists ? "folder.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(exists ? Palette.accent : SemanticColor.warning)
                 .frame(width: Layout.welcomeIconWidth)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name)
+                Text(title)
                     .fontWeight(.medium)
                     .foregroundStyle(exists ? .primary : .secondary)
                     .lineLimit(1)
+                    .truncationMode(.middle)
                 HStack(spacing: Space.sm) {
+                    if let main = head?.worktreeOf {
+                        Text("Worktree of \(URL(fileURLWithPath: main).lastPathComponent)")
+                            .font(.scaled(.caption))
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
                     Text(abbreviatingHome(entry.path))
                         .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
@@ -205,26 +261,53 @@ struct WelcomeView: View {
             }
             .help(entry.path)
 
-            Spacer()
+            Spacer(minLength: Space.md)
+
+            Group {
+                if let head, !isWorktree {
+                    RefBadgeView(name: head.branch, kind: .localBranch, isSelected: selectedID == tag)
+                        .help(head.isDetached ? "Detached at \(head.branch)" : "Current branch")
+                } else {
+                    Color.clear
+                }
+            }
+            .font(.scaled(.caption))
+            .foregroundStyle(.secondary)
+            .frame(width: Layout.welcomeBranchWidth, alignment: .leading)
+
+            Group {
+                if let lastOpened = entry.lastOpened {
+                    Text(lastOpened, format: .relative(presentation: .named))
+                        .help("Last opened \(lastOpened.formatted(date: .abbreviated, time: .shortened))")
+                } else {
+                    Color.clear
+                }
+            }
+            .font(.scaled(.caption))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(width: Layout.welcomeDateWidth, alignment: .trailing)
 
             if !exists {
-                Button("Remove from List") {
+                Button("Remove from List", role: .destructive) {
                     model.removeRecentRepository(entry)
                 }
                 .zoomedButtonStyle(.borderless)
+                .foregroundStyle(SemanticColor.error)
                 .controlSize(.small)
             }
         }
         .padding(.vertical, Space.xs)
         .contentShape(Rectangle())
+        .listRowSeparator(.hidden)
         .opacity(exists ? 1.0 : 0.7)
-        .tag(node: entry.id)
+        .tag(node: tag)
         .draggable(entry.path)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(exists ? "\(entry.name), \(entry.path)" : "\(entry.name), \(entry.path), Folder not found")
+        .accessibilityLabel(accessibilityLabel(entry, title: title, head: head, exists: exists))
         .simultaneousGesture(
             TapGesture().onEnded {
-                selectedID = entry.id
+                selectedID = tag
                 if exists {
                     onOpenRepository(entry)
                 }
@@ -254,6 +337,17 @@ struct WelcomeView: View {
                 model.removeRecentRepository(entry)
             }
         }
+    }
+
+    private func accessibilityLabel(_ entry: RepositoryEntry, title: String, head: RepositoryHead?, exists: Bool) -> String {
+        var parts = [title]
+        if let head { parts.append(head.worktreeOf != nil ? "worktree" : "branch \(head.branch)") }
+        if let lastOpened = entry.lastOpened {
+            parts.append("opened \(lastOpened.formatted(.relative(presentation: .named)))")
+        }
+        parts.append(entry.path)
+        if !exists { parts.append("Folder not found") }
+        return parts.joined(separator: ", ")
     }
 
     private func namePromptSheet(_ prompt: NamePrompt) -> some View {

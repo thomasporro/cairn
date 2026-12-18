@@ -3,8 +3,28 @@ import GitCore
 
 /// Welcome page groups (C# `CreateGroup`, `MoveRepositoryNode`, `ScanRepositories`, `EditRepositoryNode`).
 extension RepoModel {
-    var welcomeTree: [WelcomeNode] {
-        RepositoryGroups.tree(entries: recentRepositories, groups: recentGroups)
+    var welcomeTree: [WelcomeNode] { welcomeTree(heads: welcomeHeads) }
+
+    /// Branch and worktree parent of each listed repository, read from its `.git`.
+    /// shortcut: reads two small files per repository on each call; cache it if lists reach hundreds.
+    var welcomeHeads: [String: RepositoryHead] {
+        Dictionary(recentRepositories.compactMap { entry in RepositoryHead.read(entry.path).map { (entry.path, $0) } },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The tree without worktrees whose main repository is listed: those show under it (`welcomeWorktrees`).
+    func welcomeTree(heads: [String: RepositoryHead]) -> [WelcomeNode] {
+        let listed = Set(recentRepositories.map(\.path))
+        let shown = recentRepositories.filter { heads[$0.path]?.worktreeOf.map { !listed.contains($0) } ?? true }
+        return RepositoryGroups.tree(entries: shown, groups: recentGroups)
+    }
+
+    /// Listed worktrees by the path of their listed main repository, sorted by branch.
+    func welcomeWorktrees(heads: [String: RepositoryHead]) -> [String: [RepositoryEntry]] {
+        let listed = Set(recentRepositories.map(\.path))
+        let nested = recentRepositories.filter { heads[$0.path]?.worktreeOf.map(listed.contains) ?? false }
+        return Dictionary(grouping: nested) { heads[$0.path]!.worktreeOf! }
+            .mapValues { $0.sorted { heads[$0.path]!.branch.localizedStandardCompare(heads[$1.path]!.branch) == .orderedAscending } }
     }
 
     /// Every group path, including parents implied by entries, for "Move to Group" menus.
