@@ -49,6 +49,35 @@ public enum FileHistory {
         return versions
     }
 
+    /// The file's change in one version (C# `DiffOption(FileVersion)`): a rename diffs
+    /// `<parent>:<old path>` with `<sha>:<path>`, so it is one diff, not a delete and an add.
+    public static func diffTarget(for version: FileVersion) -> DiffTarget? {
+        guard let change = version.change else { return nil }
+        guard !change.originalPath.isEmpty, let parent = version.commit.parents.first else {
+            return .commit(version.commit, change)
+        }
+        return .fileVersions(base: parent, target: version.commit.sha, file: change)
+    }
+
+    /// The file from one version to another (C# `DiffOption(FileVersion, FileVersion)`).
+    public static func diffTarget(from start: FileVersion, to end: FileVersion) -> DiffTarget? {
+        guard let startChange = start.change, let endChange = end.change else { return nil }
+        let startSHA = start.commit.sha, endSHA = end.commit.sha
+        if startChange.status == "D" {
+            return .revisions(base: TextDiffCommand.emptyTree(for: endSHA), target: endSHA,
+                              file: FileChange(status: "A", path: endChange.path))
+        }
+        if endChange.status == "D" {
+            return .revisions(base: startSHA, target: TextDiffCommand.emptyTree(for: startSHA),
+                              file: FileChange(status: "D", path: startChange.path))
+        }
+        if startChange.path != endChange.path {
+            return .fileVersions(base: startSHA, target: endSHA,
+                                 file: FileChange(status: "R", path: endChange.path, originalPath: startChange.path))
+        }
+        return .revisions(base: startSHA, target: endSHA, file: FileChange(status: "M", path: startChange.path))
+    }
+
     public static func load(path: String, head: String? = nil, isDirectory: Bool = false,
                             in repo: URL) async throws -> [FileVersion] {
         parse(try await Git.run([Staging.literal] + args(path: path, head: head, isDirectory: isDirectory), in: repo))

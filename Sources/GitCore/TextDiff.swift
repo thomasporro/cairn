@@ -172,6 +172,9 @@ public enum DiffTarget: Hashable, Sendable {
     case local(LocalChange, isStaged: Bool)
     case commit(Commit, FileChange)
     case revisions(base: String, target: String, file: FileChange)
+    /// Two versions of one file diffed blob to blob, `<base>:<originalPath>` and `<target>:<path>`,
+    /// so a file that was renamed still shows one diff (C# `DiffOption(FileVersion)` in File History).
+    case fileVersions(base: String, target: String, file: FileChange)
     /// A file saved by Recover Lost Work next to the same file on disk now.
     case recovery(RecoveryDiffSource)
 
@@ -179,7 +182,7 @@ public enum DiffTarget: Hashable, Sendable {
         switch self {
         case .local(let change, _): change.path
         case .commit(_, let file): file.path
-        case .revisions(_, _, let file): file.path
+        case .revisions(_, _, let file), .fileVersions(_, _, let file): file.path
         case .recovery(let source): source.path
         }
     }
@@ -188,7 +191,7 @@ public enum DiffTarget: Hashable, Sendable {
         switch self {
         case .local(let change, _): change.originalPath
         case .commit(_, let file): file.originalPath
-        case .revisions(_, _, let file): file.originalPath
+        case .revisions(_, _, let file), .fileVersions(_, _, let file): file.originalPath
         case .recovery: ""
         }
     }
@@ -268,6 +271,11 @@ public enum TextDiffCommand {
                 result.append(file.originalPath)
             }
             result.append(file.path)
+
+        case .fileVersions(let base, let target, let file):
+            // Blobs, so no pathspec (C# `_ignorePaths`).
+            let oldPath = file.originalPath.isEmpty ? file.path : file.originalPath
+            result += ["\(base):\(oldPath)", "\(target):\(file.path)"]
 
         case .recovery:
             // Loaded by `RecoveryStore.loadDiff` from the store, not the repository.
@@ -520,6 +528,9 @@ public enum TextDiffCommand {
         case .revisions(let base, let end, let file):
             guard isImmutableHexSHA(base) && isImmutableHexSHA(end) else { return nil }
             return "\(repo.path)|rev|\(base)|\(end)|\(file.originalPath)|\(file.path)|\(contextLines)|\(ignoreWhitespace)|\(ignoreCRAtEOL)|\(allowLarge)"
+        case .fileVersions(let base, let end, let file):
+            guard isImmutableHexSHA(base) && isImmutableHexSHA(end) else { return nil }
+            return "\(repo.path)|blobs|\(base)|\(end)|\(file.originalPath)|\(file.path)|\(contextLines)|\(ignoreWhitespace)|\(ignoreCRAtEOL)|\(allowLarge)"
         case .recovery:
             // The file on disk can change.
             return nil
@@ -608,7 +619,7 @@ public enum TextDiffCommand {
             let newSize = await objectSize(spec: "\(commit.sha):\(file.path)", in: repo)
             return BinaryDiffInfo(oldSize: oldSize, newSize: newSize)
 
-        case .revisions(let base, let target, let file):
+        case .revisions(let base, let target, let file), .fileVersions(let base, let target, let file):
             let oldPath = file.originalPath.isEmpty ? file.path : file.originalPath
             let oldSize = await objectSize(spec: "\(base):\(oldPath)", in: repo)
             let newSize = await objectSize(spec: "\(target):\(file.path)", in: repo)

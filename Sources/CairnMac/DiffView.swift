@@ -177,6 +177,8 @@ struct DiffView: View {
             targetKey = "commit|\(commit.sha)|\(file.path)"
         case .revisions(let base, let target, let file):
             targetKey = "revisions|\(base)|\(target)|\(file.path)"
+        case .fileVersions(let base, let target, let file):
+            targetKey = "blobs|\(base)|\(target)|\(file.originalPath)|\(file.path)"
         case .recovery(let source):
             targetKey = "recovery|\(source.commit)|\(source.path)"
         case nil:
@@ -570,7 +572,7 @@ struct DiffView: View {
             Self.isNewLocalFile(change) ? nil : change.committedRevision
         case .commit(let commit, let file):
             file.status == "D" ? nil : commit.sha
-        case .revisions(_, let end, let file):
+        case .revisions(_, let end, let file), .fileVersions(_, let end, let file):
             file.status == "D" || end.isEmpty ? nil : end
         case .recovery:
             nil

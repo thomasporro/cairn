@@ -1356,12 +1356,11 @@ As the user, I can inspect amend-mode staged diffs, single/two-version file-hist
 Ref: Commands/Diff.cs, Models/DiffOption.cs, Models/Change.cs (`ChangeDataForAmend`), Views/TextDiffView.axaml
 Swift: `Sources/GitCore/TextDiff.swift`, `Sources/GitCore/LocalChanges.swift`, `Sources/CairnMac/DiffView.swift`
 Acceptance:
-- [unit] Amend-mode staged diff target: done in S-065. Add `FileHistory` `<sha>:<path>` diff target.
+- [unit] Amend-mode staged diff target: done in S-065. `FileHistory` `<sha>:<path>` diff target: done (`DiffTarget.fileVersions`, `FileHistory.diffTarget`). A renamed version diffs `<parent>:<old>` with `<sha>:<new>`; two selected versions compare with Swap, like C# `FileHistoriesCompareRevisions`.
 - [unit] Preserve raw line bytes / CRLF endings on `TextDiffLine` for exact hunk/line patch generation: done (`TextDiffLine.raw`, tested for stage, unstage and discard in M8).
 - [snap] Render `DiffResult.lfsDiff` (old/new OID and size) in `DiffView` instead of an empty diff placeholder: done in M9 (`LFSDiffView.swift`). Unlike C#, it shows the OIDs too, and a file moved out of LFS shows its text diff. The image preview of LFS images (`LFSImageDiff`) is not ported.
-Left: the `FileHistory` `<sha>:<path>` diff target.
-Screens: diff-lfs
-Status: todo
+Screens: diff-lfs, file-history-compare
+Status: done
 
 ### S-061 Commit search `IsMerged` status & autocomplete suggestions
 As the user, I see whether searched commits are merged into the current branch and get live author and file-path autocomplete suggestions in the search bar.

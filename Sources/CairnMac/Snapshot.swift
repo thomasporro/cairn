@@ -12,6 +12,8 @@ import SwiftUI
 enum Snapshot {
     private static var started = false
     private static weak var launcherForSnapshot: LauncherModel?
+    /// File History opens with its two newest versions selected, to show the comparison.
+    static var fileHistoryComparesTwo = false
 
     private static let allPages: [String] = [
         "welcome",
@@ -24,6 +26,7 @@ enum Snapshot {
         "command-palette-sheet",
         "blame-sheet",
         "file-history-sheet",
+        "file-history-compare",
         "compare-sheet",
         "command-log-sheet",
         "revision-files",
@@ -808,8 +811,9 @@ enum Snapshot {
                 model.activeSheet = .compare(start: oldest.id, end: newest.id)
             }
 
-        case "file-history-sheet":
+        case "file-history-sheet", "file-history-compare":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            fileHistoryComparesTwo = page == "file-history-compare"
             model.activeSheet = .fileHistory(path: "Sources/AppConfig.swift", isDirectory: false)
 
         case "blame-sheet":

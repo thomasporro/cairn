@@ -10,12 +10,16 @@ struct FileHistorySheet: View {
     let onDismiss: () -> Void
 
     @State private var versions: [FileVersion]?
-    @State private var selected: FileVersion.ID?
+    @State private var selection: Set<FileVersion.ID> = []
+    /// Compare the newer selected version to the older one, not the other way round.
+    @State private var swapped = false
     @State private var folderFiles: [FileChange] = []
     @State private var selectedFolderFile: FileChange.ID?
     @State private var errorMessage: String?
 
-    private var version: FileVersion? { versions?.first { $0.id == selected } }
+    /// Newest first, like the list.
+    private var selectedVersions: [FileVersion] { versions?.filter { selection.contains($0.id) } ?? [] }
+    private var version: FileVersion? { selectedVersions.count == 1 ? selectedVersions[0] : nil }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,7 +46,8 @@ struct FileHistorySheet: View {
         .frame(width: Layout.blameSheetWidth, height: Layout.blameSheetHeight)
         .gridArea("fileHistorySheet", inset: 0)
         .task { await load() }
-        .task(id: selected) { await loadFolderFiles() }
+        .task(id: version?.id) { await loadFolderFiles() }
+        .onChange(of: selection) { _, _ in swapped = false }
     }
 
     @ViewBuilder
@@ -51,7 +56,7 @@ struct FileHistorySheet: View {
             ContentUnavailableView("History Failed", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
                 .zoomedEmptyState()
         } else if let versions {
-            List(versions, selection: $selected) { v in Group {
+            List(versions, selection: $selection) { v in Group {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     HStack(spacing: Space.sm) {
                         if let status = v.change?.status, !isDirectory {
@@ -107,12 +112,40 @@ struct FileHistorySheet: View {
                         .frame(minHeight: Layout.commitDiffMinHeight)
                 }
             } else {
-                DiffView(target: version.change.map { .commit(version.commit, $0) },
+                DiffView(target: FileHistory.diffTarget(for: version),
                          repoURL: model.url, sideBySide: $model.diffSideBySide)
             }
+        } else if !isDirectory, selectedVersions.count == 2 {
+            let older = selectedVersions[1], newer = selectedVersions[0]
+            compare(from: swapped ? newer : older, to: swapped ? older : newer)
+        } else if selectedVersions.count > 1 {
+            ContentUnavailableView("\(selectedVersions.count) Commits Selected", systemImage: "doc.on.doc",
+                                   description: Text(isDirectory ? "Select one commit to see its changes."
+                                                                 : "Select one commit to see its changes, or two to compare them."))
+                .zoomedEmptyState()
         } else {
             ContentUnavailableView("No Commit Selected", systemImage: "doc.text")
                 .zoomedEmptyState()
+        }
+    }
+
+    /// The file from one selected version to the other (C# `FileHistoriesCompareRevisions`).
+    private func compare(from start: FileVersion, to end: FileVersion) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Space.sm) {
+                Text(String(start.commit.sha.prefix(10))).help(start.commit.subject)
+                Image(systemName: "arrow.right").foregroundStyle(.secondary).accessibilityLabel("to")
+                Text(String(end.commit.sha.prefix(10))).help(end.commit.subject)
+                Spacer()
+                Button("Swap", systemImage: "arrow.left.arrow.right") { swapped.toggle() }
+                    .help("Compare the other way round")
+            }
+            .font(.scaled(.caption).monospaced())
+            .padding(.horizontal, Space.margin)
+            .padding(.vertical, Space.sm)
+            Divider()
+            DiffView(target: FileHistory.diffTarget(from: start, to: end),
+                     repoURL: model.url, sideBySide: $model.diffSideBySide)
         }
     }
 
@@ -121,7 +154,7 @@ struct FileHistorySheet: View {
         do {
             let loaded = try await FileHistory.load(path: path, isDirectory: isDirectory, in: url)
             versions = loaded
-            selected = loaded.first?.id
+            selection = Set(loaded.prefix(Snapshot.fileHistoryComparesTwo ? 2 : 1).map(\.id))
         } catch {
             errorMessage = "\(error)"
         }
