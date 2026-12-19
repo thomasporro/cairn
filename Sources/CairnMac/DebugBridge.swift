@@ -278,6 +278,9 @@ enum DebugBridge {
             launcher.sheet = .palette
         case .workspaces:
             launcher.sheet = .workspaces
+        case .newTab:
+            guard repo.url != nil else { return (.failure("No active repository open.", state: captureState(launcher)), false) }
+            launcher.sheet = .newTab
         case .clone:
             launcher.sheet = .clone()
         case .reflog:
@@ -525,6 +528,7 @@ enum DebugBridge {
                 switch sheet {
                 case .palette: return "commandPalette"
                 case .workspaces: return "workspaces"
+                case .newTab: return "newTab"
                 case .clone: return "clone"
                 case .initRepo: return "initRepo"
                 case .trustRepo: return "trustRepo"

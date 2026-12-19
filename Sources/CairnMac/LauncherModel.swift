@@ -7,6 +7,8 @@ import SwiftUI
 enum LauncherSheet: Identifiable {
     case palette
     case workspaces
+    /// ⌘T / + over an open repository: pick one to open in a new tab.
+    case newTab
     /// `start` begins cloning right away (snapshot mode shows live output).
     case clone(url: String = "", start: Bool = false)
     /// The folder is not inside a repository; offer `git init` (C# `ViewModels/Init.cs`).
@@ -17,6 +19,7 @@ enum LauncherSheet: Identifiable {
         switch self {
         case .palette: "palette"
         case .workspaces: "workspaces"
+        case .newTab: "newTab"
         case .clone: "clone"
         case .initRepo(let url, _): "init:\(url.path)"
         case .trustRepo(let url, _, _): "trust:\(url.path)"
@@ -285,6 +288,16 @@ final class LauncherModel {
         let folder = CairnURL.resolveFolder(for: localURL)
         await openOrInit(folder)
         TestRun.bringForward(mainWindow)
+    }
+
+    /// ⌘T and +: the New Tab sheet over a repository; on the welcome page, focus its filter instead.
+    func requestNewTab() {
+        guard let repo = activeRepoForMenuCommand, repo.activeSheet == nil, sheet == nil else { return }
+        if repo.url == nil {
+            focusWelcomeFilterToken += 1
+        } else {
+            sheet = .newTab
+        }
     }
 
     func newTab() {

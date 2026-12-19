@@ -197,10 +197,8 @@ private struct AppMenuCommands: Commands {
             .disabled(!isMainWindowKey)
         }
         CommandGroup(before: .newItem) {
-            Button("New Tab") {
-                if launcher.activeRepoForMenuCommand != nil {
-                    launcher.newTab()
-                }
+            Button("New Tab…") {
+                launcher.requestNewTab()
             }
             .keyboardShortcut("t", modifiers: [.command])
             .disabled(!isMainWindowKey)

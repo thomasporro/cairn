@@ -8,6 +8,8 @@ struct WelcomeView: View {
     let onOpenRepository: (RepositoryEntry) -> Void
     let onPickRepository: () -> Void
     let onClone: () -> Void
+    /// Set when shown in the New Tab sheet: no Organize menu, and Escape on an empty filter closes it.
+    var onCancel: (() -> Void)? = nil
 
     @State private var selectedID: String?
     @State private var searchText = ""
@@ -16,6 +18,8 @@ struct WelcomeView: View {
     @State private var prompt: NamePrompt?
     @State private var promptText = ""
     @State private var groupToDelete: String?
+    @State private var recentExpanded = true
+    @State private var allExpanded = true
 
     /// The name sheet's purpose: new group (in a parent), rename group, or rename repository.
     enum NamePrompt: Identifiable {
@@ -63,6 +67,14 @@ struct WelcomeView: View {
 
     private static let recentLimit = 5
     private static let recentTagPrefix = "recent:"
+    private var isSheet: Bool { onCancel != nil }
+
+    /// The repository a list row's tag stands for (Recent rows carry a prefix).
+    static func entry(forTag tag: String?, in entries: [RepositoryEntry]) -> RepositoryEntry? {
+        guard let tag else { return nil }
+        let id = tag.hasPrefix(recentTagPrefix) ? String(tag.dropFirst(recentTagPrefix.count)) : tag
+        return entries.first { $0.id == id }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -92,30 +104,36 @@ struct WelcomeView: View {
                             .onExitCommand {
                                 if !searchText.isEmpty {
                                     searchText = ""
+                                } else if let onCancel {
+                                    onCancel()
                                 } else {
                                     filterFocused = false
                                 }
                             }
-                        Menu {
-                            Button("New Group…") { ask(.newGroup(parent: nil)) }
-                            Button("Scan Folder for Repositories…", action: scanFolder)
-                        } label: {
-                            ZoomedControlLabel(title: "Organize", systemImage: "folder.badge.plus")
+                        if !isSheet {
+                            Menu {
+                                Button("New Group…") { ask(.newGroup(parent: nil)) }
+                                Button("Scan Folder for Repositories…", action: scanFolder)
+                            } label: {
+                                ZoomedControlLabel(title: "Organize", systemImage: "folder.badge.plus")
+                            }
+                            .fixedSize()
+                            .help("Add a group or find repositories in a folder")
+                            Button("Clone Repository…", action: onClone)
+                                .buttonStyle(.secondaryGlass)
+                            Button("Open Repository…", action: onPickRepository)
+                                .zoomedButtonStyle(.glassProminent)
                         }
-                        .fixedSize()
-                        .help("Add a group or find repositories in a folder")
-                        Button("Clone Repository…", action: onClone)
-                            .buttonStyle(.secondaryGlass)
-                        Button("Open Repository…", action: onPickRepository)
-                            .zoomedButtonStyle(.glassProminent)
                     }
-                    .gridProbe("toolbar", area: "welcome")
+                    .gridProbe("toolbar", area: isSheet ? "welcomeSheet" : "welcome")
 
                     let heads = model.welcomeHeads
                     let worktrees = model.welcomeWorktrees(heads: heads)
                     let recent = recent
                     List(selection: $selectedID) { Group {
-                        if recent.isEmpty {
+                        if isSheet {
+                            sheetSections(recent: recent, heads: heads, worktrees: worktrees)
+                        } else if recent.isEmpty {
                             rows(nodes(heads: heads), heads: heads, worktrees: worktrees)
                         } else {
                             Section {
@@ -131,27 +149,24 @@ struct WelcomeView: View {
                                 SidebarSectionTitle(title: "All Repositories", systemImage: "square.stack.3d.up")
                             }
                         }
-                    }.zoomedListRows() }
-                    .listStyle(.inset)
+                    }.zoomedListRows(sidebar: isSheet) }
+                    .modifier(SheetListCard(enabled: isSheet))
                     .dropDestination(for: String.self) { paths, _ in
                         paths.forEach { model.moveRecentRepository(path: $0, toGroup: nil) }
                         return !paths.isEmpty
                     }
-                    .gridProbe("list", area: "welcome")
+                    .gridProbe("list", area: isSheet ? "welcomeSheet" : "welcome")
                     .onKeyPress(.return) {
-                        if let tag = selectedID,
-                           case let id = tag.hasPrefix(Self.recentTagPrefix) ? String(tag.dropFirst(Self.recentTagPrefix.count)) : tag,
-                           let entry = entries.first(where: { $0.id == id }),
-                           entry.exists {
+                        if let entry = Self.entry(forTag: selectedID, in: entries), entry.exists {
                             onOpenRepository(entry)
                             return .handled
                         }
                         return .ignored
                     }
                 }
-                .padding(Space.margin)
-                .frame(maxWidth: Layout.welcomeMaxWidth, maxHeight: .infinity)
-                .gridArea("welcome", inset: Space.margin)
+                .padding(isSheet ? 0 : Space.margin)
+                .frame(maxWidth: isSheet ? .infinity : Layout.welcomeMaxWidth, maxHeight: .infinity)
+                .gridArea(isSheet ? "welcomeSheet" : "welcome", inset: isSheet ? 0 : Space.margin)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -169,6 +184,81 @@ struct WelcomeView: View {
             }
         } message: {
             Text("Its repositories are removed from this list. Folders on disk are not touched.")
+        }
+    }
+
+    /// The New Tab sheet groups the list like the branch sidebar: collapsible sections with a count.
+    @ViewBuilder
+    private func sheetSections(
+        recent: [RepositoryEntry], heads: [String: RepositoryHead], worktrees: [String: [RepositoryEntry]]
+    ) -> some View {
+        if !recent.isEmpty {
+            DisclosureGroup(isExpanded: $recentExpanded) {
+                ForEach(recent) { entry in
+                    repositoryRow(entry, head: heads[entry.path], tag: Self.recentTagPrefix + entry.id)
+                }
+            } label: {
+                SidebarSectionHeader(title: "Recent", systemImage: "clock", countText: "\(recent.count)",
+                                     onToggle: { recentExpanded.toggle() })
+            }
+        }
+        let shown = nodes(heads: heads)
+        DisclosureGroup(isExpanded: query.isEmpty ? $allExpanded : .constant(true)) {
+            rows(shown, heads: heads, worktrees: worktrees)
+        } label: {
+            SidebarSectionHeader(title: query.isEmpty ? "All Repositories" : "Matches", systemImage: "square.stack.3d.up",
+                                 countText: "\(query.isEmpty ? entries.count : shown.count)",
+                                 onToggle: { if query.isEmpty { allExpanded.toggle() } })
+        }
+    }
+
+    /// One line plus a caption, like a sidebar row: branch (or worktree, or a missing folder) under the name.
+    private func compactRowContent(
+        _ entry: RepositoryEntry, title: String, head: RepositoryHead?, exists: Bool
+    ) -> some View {
+        let detail: String = if !exists {
+            "Folder not found"
+        } else if let main = head?.worktreeOf {
+            "Worktree of \(URL(fileURLWithPath: main).lastPathComponent)"
+        } else if let head {
+            head.isDetached ? "Detached at \(head.branch)" : head.branch
+        } else {
+            abbreviatingHome(entry.path)
+        }
+        return HStack(spacing: Space.xs) {
+            Label {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title)
+                        .foregroundStyle(exists ? .primary : .secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(detail)
+                        .font(.scaled(.caption))
+                        .foregroundStyle(exists ? AnyShapeStyle(.secondary) : AnyShapeStyle(SemanticColor.warning))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            } icon: {
+                Image(systemName: exists ? "folder.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(exists ? Palette.accent : SemanticColor.warning)
+            }
+            .help(entry.path)
+            Spacer(minLength: Space.md)
+            if let lastOpened = entry.lastOpened {
+                Text(lastOpened, format: .relative(presentation: .named))
+                    .font(.scaled(.caption))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .help("Last opened \(lastOpened.formatted(date: .abbreviated, time: .shortened))")
+            }
+            if !exists {
+                Button("Remove from List", role: .destructive) {
+                    model.removeRecentRepository(entry)
+                }
+                .zoomedButtonStyle(.borderless)
+                .foregroundStyle(SemanticColor.error)
+                .controlSize(.small)
+            }
         }
     }
 
@@ -233,7 +323,9 @@ struct WelcomeView: View {
         let isWorktree = head?.worktreeOf != nil
         // A worktree's folder is often a generated id; its branch says what it is, unless the user renamed it.
         let title = isWorktree && entry.name == entry.url.lastPathComponent ? head!.branch : entry.name
-        return HStack(spacing: Space.md) {
+        return Group { if isSheet {
+            compactRowContent(entry, title: title, head: head, exists: exists)
+        } else { HStack(spacing: Space.md) {
             Image(systemName: exists ? "folder.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(exists ? Palette.accent : SemanticColor.warning)
                 .frame(width: Layout.welcomeIconWidth)
@@ -249,7 +341,8 @@ struct WelcomeView: View {
                         Text("Worktree of \(URL(fileURLWithPath: main).lastPathComponent)")
                             .font(.scaled(.caption))
                             .foregroundStyle(.secondary)
-                            .fixedSize()
+                            .lineLimit(1)
+                            .layoutPriority(1)
                     }
                     Text(abbreviatingHome(entry.path))
                         .font(.scaled(.caption))
@@ -300,8 +393,8 @@ struct WelcomeView: View {
                 .foregroundStyle(SemanticColor.error)
                 .controlSize(.small)
             }
-        }
-        .padding(.vertical, Space.xs)
+        } } }
+        .padding(.vertical, isSheet ? 0 : Space.xs)
         .contentShape(Rectangle())
         .listRowSeparator(.hidden)
         .opacity(exists ? 1.0 : 0.7)
@@ -309,6 +402,8 @@ struct WelcomeView: View {
         .draggable(entry.path)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel(entry, title: title, head: head, exists: exists))
+        .accessibilityAddTraits(exists ? .isButton : [])
+        .accessibilityAction { if exists { onOpenRepository(entry) } }
         .simultaneousGesture(
             TapGesture().onEnded {
                 selectedID = tag
@@ -424,4 +519,21 @@ struct WelcomeView: View {
 
 private extension View {
     func tag(node id: String) -> some View { tag(Optional(id)) }
+}
+
+/// In the New Tab sheet the list sits in a card, like the other sheets' sections, and looks like the sidebar.
+private struct SheetListCard: ViewModifier {
+    let enabled: Bool
+    func body(content: Content) -> some View {
+        if enabled {
+            SheetSection {
+                content
+                    .listStyle(.sidebar)
+                    .scrollContentBackground(.hidden)
+                    .frame(height: Layout.sheetListHeight)
+            }
+        } else {
+            content.listStyle(.inset)
+        }
+    }
 }

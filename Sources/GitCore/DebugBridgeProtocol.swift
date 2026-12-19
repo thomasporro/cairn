@@ -51,6 +51,7 @@ public enum DebugBridgeSheet: String, Codable, Equatable, Sendable, CaseIterable
     case push
     case addRemote
     case stash
+    case newTab
 }
 
 /// Tab switch direction when `switch_tab` is called without an explicit index.

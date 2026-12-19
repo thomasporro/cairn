@@ -57,7 +57,7 @@ struct RepoTabBar: View {
             }
 
             Button {
-                launcher.newTab()
+                launcher.requestNewTab()
             } label: {
                 Image(systemName: "plus")
                     .font(.scaled(.callout).weight(.medium))
@@ -68,7 +68,7 @@ struct RepoTabBar: View {
             }
             .buttonStyle(.plain)
             .onHover { isHoveringNewTab = $0 }
-            .help("New Tab (⌘T)")
+            .help("Open a repository in a new tab (⌘T)")
             .accessibilityLabel("New Tab")
         }
         .padding(.horizontal, Space.sm)

@@ -49,6 +49,7 @@ struct LauncherView: View {
             switch sheet {
             case .palette: CommandPaletteView(launcher: launcher)
             case .workspaces: WorkspaceSheet(launcher: launcher)
+            case .newTab: NewTabSheet(launcher: launcher)
             case .clone(let url, let start): CloneSheet(launcher: launcher, url: url, startImmediately: start)
             case .initRepo(let url, let reason): InitSheet(launcher: launcher, folder: url, reason: reason)
             case .trustRepo(let url, let safeDirectory, let reason):

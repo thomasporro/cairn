@@ -107,6 +107,7 @@ enum Snapshot {
         "conventional-commit-sheet",
         "reflog-sheet",
         "workspaces-sheet",
+        "new-tab-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -1407,6 +1408,10 @@ enum Snapshot {
                 launcher.replaceWorkspacesForSnapshot([work, oss, experiments], activeID: work.id)
                 launcher.sheet = .workspaces
             }
+
+        case "new-tab-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            launcherForSnapshot?.sheet = .newTab
 
         default:
             break

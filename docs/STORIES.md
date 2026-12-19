@@ -1338,6 +1338,24 @@ Not covered (said in the sheet footer and in Settings): gitignored files, files 
 Differences from SourceGit: not in C#.
 Status: done
 
+### S-093a New Tab sheet
+As the user, I open another repository from a sheet over the one I am working in, without an empty tab.
+Swift: `Sources/CairnMac/NewTabSheet.swift`, `Sources/CairnMac/WelcomeView.swift` (`onCancel`), `Sources/CairnMac/LauncherModel.swift` (`requestNewTab`, `LauncherSheet.newTab`)
+Screens: new-tab-sheet, welcome
+Acceptance:
+- [snap] ⌘T and + over a repository open the New Tab sheet with the filter, Recent and All Repositories; Organize is left out.
+- [snap] The list looks like the branch sidebar: collapsible Recent and All Repositories headers with counts, one-line rows with the branch (or "Worktree of …") under the name and the path in the tooltip.
+- [self] A single click or Return opens the repository in a new tab, or switches to its tab when it is already open; Clone Repository… and Open Repository… close the sheet first.
+- [self] With no repository open, the welcome page stays the window's content and ⌘T focuses its filter.
+UX:
+- Flow: ⌘T, File > New Tab…, tab bar + -> filter has focus -> one click or Return opens in a new tab -> Escape (or Cancel) closes
+- Surface: sheet in `SheetShell` like the other dialogs, list in a `SheetSection` card (one short task that must finish or cancel before going on); the welcome page stays when no tab is open (a place people come back to)
+- States: empty list shows "No Repositories" with Open, Clone and Scan Folder; Escape first clears a typed filter
+- Words: "New Tab", "Click a repository to open it in a new tab", footer "Clone Repository…", "Open Repository…", "Cancel", tooltip "Open a repository in a new tab (⌘T)"
+- Access: Return opens, Escape cancels; the list rows keep their VoiceOver labels
+Differences from SourceGit: C# adds a tab that shows the Welcome page.
+Status: in progress (the [self] lines have no self-test yet)
+
 ## M11 Context menus
 
 ### S-094 Context menu parity

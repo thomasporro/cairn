@@ -107,6 +107,8 @@ enum Layout {
     /// Space the system puts around the content of a grouped Form row.
     static var settingsRowInset: CGFloat { Zoom.pt(10) }
     static var welcomeMaxWidth: CGFloat { Zoom.pt(960) }
+    /// Height of a list inside a sheet, such as New Tab's repositories.
+    static var sheetListHeight: CGFloat { Zoom.pt(320) }
     /// Welcome page row columns: current branch and when the repository was last opened.
     static var welcomeBranchWidth: CGFloat { Zoom.pt(200) }
     static var welcomeDateWidth: CGFloat { Zoom.pt(112) }
