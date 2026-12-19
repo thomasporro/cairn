@@ -61,12 +61,14 @@ public struct RepositorySnapshot: Sendable {
     }
 
     /// Loads all repository sections concurrently and parses them off the main actor into one value.
+    /// Without `includeLocalChanges`, `git status` is not run and `localChanges` is empty.
     public static func load(
         in repo: URL,
         ref: String? = nil,
         filters: [HistoryFilter] = [],
         options: HistoryOptions = HistoryOptions(),
-        limit: Int = 2000
+        limit: Int = 2000,
+        includeLocalChanges: Bool = true
     ) async throws -> RepositorySnapshot {
         let detectedInProgress = InProgressCommand.detect(in: repo)
         async let branchesOut = Git.run(Branches.args, in: repo)
@@ -88,7 +90,7 @@ public struct RepositorySnapshot: Sendable {
                 in: repo
             )
         }()
-        async let statusOut = Git.run(LocalChanges.args(), in: repo)
+        async let statusOut = includeLocalChanges ? Git.run(LocalChanges.args(), in: repo) : ""
         async let rulesOut = IssueTracker.loadRules(in: repo)
         async let submodulesOut = Submodules.load(in: repo)
         async let worktreesOut = Worktrees.load(in: repo)

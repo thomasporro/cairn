@@ -67,6 +67,24 @@ def timed(sock, payload):
     rt = (time.perf_counter() - t) * 1000
     return rt + bench(sock, "settle")["settleMs"]
 
+def open_watched(sock, path, fields):
+    """Opens `path`; returns ms until each `fields` count in the app state is above zero, and the total."""
+    import threading
+    t0 = time.perf_counter()
+    seen = {}
+    th = threading.Thread(target=lambda: send(sock, {"cmd": "open_repo", "path": path}))
+    th.start()
+    while th.is_alive():
+        st = send(sock, {"cmd": "state"})["state"]
+        if os.path.realpath(st.get("activeRepoPath") or "") == os.path.realpath(path):
+            for f in fields:
+                if f not in seen and st.get(f, 0) > 0:
+                    seen[f] = (time.perf_counter() - t0) * 1000
+        time.sleep(0.005)
+    th.join()
+    total = (time.perf_counter() - t0) * 1000
+    return {f: seen.get(f, total) for f in fields}, total
+
 def one_run(n):
     sock = f"{tmp}/bridge-{n}.sock"
     env = dict(os.environ, APP_STORE=f"{tmp}/store-{n}/recent.json", GIT_CONFIG_GLOBAL=f"{tmp}/gitconfig",
@@ -91,7 +109,9 @@ def one_run(n):
         r["idle_rss_mb"] = bench(sock, "report")["rssMB"]
 
         bench(sock, "reset")
-        r["open_repo_ms"] = timed(sock, {"cmd": "open_repo", "path": repo})
+        seen, total = open_watched(sock, repo, ["commitCount"])
+        r["open_repo_history_ms"] = seen["commitCount"]
+        r["open_repo_ms"] = total + bench(sock, "settle")["settleMs"]
         rep = bench(sock, "report")
         r["open_repo_max_stall_ms"] = rep["maxStallMs"]
         r["open_repo_rss_mb"] = rep["rssMB"]
@@ -122,7 +142,10 @@ def one_run(n):
         r["idle_cpu_ms_per_10s"] = bench(sock, "idle", 10)["cpuMs"]
 
         bench(sock, "reset")
-        r["open_dirty_repo_ms"] = timed(sock, {"cmd": "open_repo", "path": dirty})
+        seen, total = open_watched(sock, dirty, ["commitCount", "unstagedCount"])
+        r["open_dirty_history_ms"] = seen["commitCount"]
+        r["open_dirty_changes_ms"] = seen["unstagedCount"]
+        r["open_dirty_repo_ms"] = total + bench(sock, "settle")["settleMs"]
         r["local_changes_page_ms"] = timed(sock, {"cmd": "switch_page", "page": "changes"})
         r["stage_all_ms"] = timed(sock, {"cmd": "stage_all"})
         r["unstage_all_ms"] = timed(sock, {"cmd": "unstage_all"})

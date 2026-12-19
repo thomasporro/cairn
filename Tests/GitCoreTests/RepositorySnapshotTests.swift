@@ -100,6 +100,11 @@ import Testing
     #expect(snapshot.issueTrackerRules.map(\.name) == ["GitHub"])
     #expect(snapshot.inProgress == nil)
 
+    // History without `git status`: Local Changes load on their own.
+    let historyOnly = try await RepositorySnapshot.load(in: repo, includeLocalChanges: false)
+    #expect(historyOnly.localChanges.isEmpty)
+    #expect(historyOnly.commits.map(\.id) == snapshot.commits.map(\.id))
+
     // Ref filter: only commits reachable from main (excludes "Feature commit")
     let mainOnly = try await RepositorySnapshot.load(in: repo, ref: "refs/heads/main")
     #expect(mainOnly.commits.count == 2)

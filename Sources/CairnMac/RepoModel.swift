@@ -517,6 +517,17 @@ final class RepoModel {
 
     func reload() async {
         guard let url else { return }
+        // Local Changes load on their own, as SourceGit refreshes them: History does not wait for `git status`.
+        // Both are done when this returns.
+        async let changes: Void = loadLocalChanges()
+        let loaded = await reloadHistory(in: url)
+        await changes
+        guard loaded else { return }
+        await refreshStashConflict()
+    }
+
+    /// Everything but Local Changes. False when it failed or a newer load won.
+    private func reloadHistory(in url: URL) async -> Bool {
         let key = historyKey
         let ticket = nextTicket()
         let limit = max(Self.commitPageSize, commits.count)
@@ -526,28 +537,28 @@ final class RepoModel {
                 ref: nil,
                 filters: uiState.historyFilters,
                 options: uiState.historyOptions,
-                limit: limit
+                limit: limit,
+                includeLocalChanges: false
             )
-            // Reading the index again is only needed while amending.
-            let amended = useAmend ? try await AmendedChanges.load(in: url) : nil
             // Reloads overlap; one that started earlier must not replace newer state.
-            guard !Task.isCancelled, historyKey == key, ticket > appliedReload else { return }
+            guard !Task.isCancelled, historyKey == key, ticket > appliedReload else { return false }
             appliedReload = ticket
             let headBefore = headSHA
-            apply(snapshot, amended: amended, requestedLimit: limit, ticket: ticket)
+            apply(snapshot, requestedLimit: limit)
             loadedHistoryKey = key
             await CommitSearch.clearCache()
             // Which results are merged depends on HEAD.
             if headSHA != headBefore, isSearchingCommits, hasRunCommitSearch {
                 Task { await runCommitSearch(selectFirstMatch: false) }
             }
-            await refreshStashConflict()
             error = nil
+            return true
         } catch is CancellationError {
-            return
+            return false
         } catch {
-            guard historyKey == key else { return }
+            guard historyKey == key else { return false }
             self.error = "\(error)"
+            return false
         }
     }
 
@@ -636,7 +647,7 @@ final class RepoModel {
         )
     }
 
-    private func apply(_ snapshot: RepositorySnapshot, amended: [LocalChange]?, requestedLimit: Int, ticket: Int) {
+    private func apply(_ snapshot: RepositorySnapshot, requestedLimit: Int) {
         branches = snapshot.branches
         remotes = snapshot.remotes
         tags = snapshot.tags
@@ -653,7 +664,11 @@ final class RepoModel {
         setCommits(snapshot.commits, graph: snapshot.commitGraph)
         let newHead = snapshot.headSHA ?? headCommitID
         // The message belongs to the old commit: amending would put it on another one.
-        if useAmend, headSHA != nil, newHead != headSHA { stopAmending() }
+        if useAmend, headSHA != nil, newHead != headSHA {
+            stopAmending()
+            // Local Changes may already show the amended commit: Staged goes back to the index.
+            applyLocalChanges(localChanges)
+        }
         headSHA = newHead
         hasMoreCommits = snapshot.commits.count >= requestedLimit
         issueTrackerRules = snapshot.issueTrackerRules
@@ -664,11 +679,6 @@ final class RepoModel {
         signingConfig = snapshot.signingConfig
         bisectState = snapshot.bisectState
         if bisectState == nil { bisectMessage = "" }
-        if ticket > appliedLocalChanges {
-            appliedLocalChanges = ticket
-            inProgressState = snapshot.inProgress
-            applyLocalChanges(snapshot.localChanges, amended: amended)
-        }
         let selected = selectedCommit
         var kept = commitSelection
         kept.keep(only: commitIndexByID)
