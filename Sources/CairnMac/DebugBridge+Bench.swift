@@ -29,7 +29,8 @@ extension DebugBridge {
         case "scroll_history":
             return scrollHistory(count ?? 200, window: launcher.mainWindow)
         case "context_menu":
-            return contextMenu(list: count ?? 0, window: launcher.mainWindow)
+            // `count` is row * 100 + list.
+            return contextMenu(list: (count ?? 0) % 100, row: (count ?? 0) / 100, window: launcher.mainWindow)
         default:
             return .failure("Unknown bench action: \(action)")
         }
@@ -102,8 +103,8 @@ extension DebugBridge {
         return .success(message: json(result))
     }
 
-    /// Titles of the context menu of the first row of the `list`-th scroll view, left to right.
-    private static func contextMenu(list: Int, window: NSWindow?) -> DebugBridgeResponse {
+    /// Titles of the context menu of a row (24 pt each) of the `list`-th scroll view, left to right.
+    private static func contextMenu(list: Int, row: Int, window: NSWindow?) -> DebugBridgeResponse {
         guard let window, let root = window.contentView else { return .failure("No main window.") }
         var scrollViews: [NSScrollView] = []
         func collect(_ view: NSView) {
@@ -115,21 +116,35 @@ extension DebugBridge {
         let order = scrollViews.indices.sorted { (frames[$0].minX, -frames[$0].maxY) < (frames[$1].minX, -frames[$1].maxY) }
         guard order.indices.contains(list) else { return .failure("Only \(order.count) lists.") }
         let frame = frames[order[list]]
-        let point = NSPoint(x: frame.midX, y: frame.maxY - 14)
-        guard let event = NSEvent.mouseEvent(
-            with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-        ), let hit = root.hitTest(root.convert(point, from: nil)) else { return .failure("No view at the first row.") }
-        var view: NSView? = hit
-        while let v = view {
-            if let menu = v.menu(for: event) {
-                func titles(_ m: NSMenu) -> [String] {
-                    m.items.map { $0.isSeparatorItem ? "-" : $0.submenu.map { "\($0.title)[\(titles($0).joined(separator: ","))]" } ?? $0.title }
-                }
-                return .success(message: titles(menu).joined(separator: "|"))
-            }
-            view = v.superview
+        let point = NSPoint(x: frame.midX, y: frame.maxY - scrollViews[order[list]].contentInsets.top - 12 - CGFloat(row) * 24)
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            )
         }
+        guard let down = event(.rightMouseDown), let up = event(.rightMouseUp) else { return .failure("No event.") }
+        func titles(_ m: NSMenu) -> [String] {
+            m.items.map { $0.isSeparatorItem ? "-" : $0.submenu.map { "\($0.title)[\(titles($0).joined(separator: ","))]" } ?? $0.title }
+        }
+        // The menu opens in a modal loop: read it as it starts tracking, then close it.
+        final class Found: @unchecked Sendable { var titles: [String]? }
+        let found = Found()
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil
+        ) { note in
+            nonisolated(unsafe) let object = note.object
+            MainActor.assumeIsolated {
+                guard let menu = object as? NSMenu else { return }
+                if found.titles == nil { found.titles = titles(menu) }
+                // Too early inside the notification; close it on the menu's own run loop turn.
+                RunLoop.main.perform(inModes: [.common, .eventTracking]) { menu.cancelTrackingWithoutAnimation() }
+            }
+        }
+        window.sendEvent(down)
+        window.sendEvent(up)
+        NotificationCenter.default.removeObserver(observer)
+        if let titles = found.titles { return .success(message: titles.joined(separator: "|")) }
         return .failure("No menu at the first row of list \(list).")
     }
 

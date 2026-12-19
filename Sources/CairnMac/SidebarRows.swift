@@ -423,146 +423,8 @@ struct BranchTreeNodeRow: View {
         .simultaneousGesture(TapGesture(count: 1).onEnded {
             model.navigateToBranch(b)
         })
-        .contextMenu {
-            if b.isLocal {
-                if b.isCurrent {
-                    if !model.remotes.isEmpty {
-                        Button("Pull…") { model.activeSheet = .pull }
-                        Button("Push…") { model.activeSheet = .push }
-                        Divider()
-                    }
-                } else {
-                    Button(model.localChanges.isEmpty ? "Checkout" : "Checkout…") {
-                        model.requestCheckout(b)
-                    }
-                    if let current = model.currentBranch {
-                        Button("Merge into \(current.name)…") {
-                            model.activeSheet = .merge(b)
-                        }
-                        Button("Rebase \(current.name) onto \(b.name)…") {
-                            model.activeSheet = .rebase(.branch(b))
-                        }
-                    }
-                }
-                Button("New Branch…") {
-                    model.activeSheet = .createBranch(.branch(b))
-                }
-                if let flowType = model.gitFlow.branchType(for: b.name) {
-                    Button("Finish \(flowType.title)…") {
-                        model.activeSheet = .gitFlowFinish(b, flowType)
-                    }
-                }
-                Button("Rename…") {
-                    model.activeSheet = .renameBranch(b)
-                }
-                if !model.remotes.isEmpty || !b.upstream.isEmpty {
-                    Button("Set Upstream…") {
-                        model.activeSheet = .setUpstream(b)
-                    }
-                }
-                Divider()
-                if !b.isCurrent {
-                    Button("Compare with HEAD") {
-                        model.activeSheet = .compare(start: b.ref, end: "HEAD")
-                    }
-                }
-                if !b.upstream.isEmpty, !b.isUpstreamGone {
-                    Button("Compare with Upstream") {
-                        model.activeSheet = .compare(start: b.upstream, end: b.ref)
-                    }
-                }
-                if let prURL = model.pullRequestURL(for: b) {
-                    Button("Create Pull Request…") {
-                        NSWorkspace.shared.open(prURL)
-                    }
-                }
-                branchFilterMenuItems(pattern: b.ref, type: .localBranch)
-                Divider()
-                Button("Copy Branch Name") {
-                    model.copyToPasteboard(b.name)
-                }
-                Button("Export Archive…") {
-                    model.activeSheet = .archive(revision: b.ref, label: b.name)
-                }
-                let branchActions = model.customActions(for: .branch)
-                if !branchActions.isEmpty {
-                    Menu("Custom Actions") {
-                        ForEach(branchActions) { action in
-                            Button(action.name) {
-                                model.runCustomAction(action, context: model.customActionContext(branch: b))
-                            }
-                        }
-                    }
-                }
-                Divider()
-                if !b.isCurrent {
-                    Button("Delete…", role: .destructive) {
-                        model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
-                    }
-                }
-                if model.branches.filter({ !$0.isCurrent }).count > 1 {
-                    Button("Delete Multiple Branches…", role: .destructive) {
-                        model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: b.isCurrent ? [] : [b], allowMultiSelect: true))
-                    }
-                }
-            } else {
-                Button("Checkout…") {
-                    model.requestCheckout(b)
-                }
-                if let current = model.currentBranch {
-                    Button("Merge into \(current.name)…") {
-                        model.activeSheet = .merge(b)
-                    }
-                    Button("Rebase \(current.name) onto \(b.name)…") {
-                        model.activeSheet = .rebase(.branch(b))
-                    }
-                }
-                Button("New Branch…") {
-                    model.activeSheet = .createBranch(.branch(b))
-                }
-                if let flowType = model.gitFlow.branchType(for: b.name) {
-                    Button("Finish \(flowType.title)…") {
-                        model.activeSheet = .gitFlowFinish(b, flowType)
-                    }
-                }
-                Divider()
-                Button("Compare with HEAD") {
-                    model.activeSheet = .compare(start: b.ref, end: "HEAD")
-                }
-                if let prURL = model.pullRequestURL(for: b) {
-                    Button("Create Pull Request…") {
-                        NSWorkspace.shared.open(prURL)
-                    }
-                }
-                branchFilterMenuItems(pattern: b.ref, type: .remoteBranch)
-                Divider()
-                Button("Copy Branch Name") {
-                    model.copyToPasteboard(b.name)
-                }
-                Button("Export Archive…") {
-                    model.activeSheet = .archive(revision: b.ref, label: b.name)
-                }
-                let branchActions = model.customActions(for: .branch)
-                if !branchActions.isEmpty {
-                    Menu("Custom Actions") {
-                        ForEach(branchActions) { action in
-                            Button(action.name) {
-                                model.runCustomAction(action, context: model.customActionContext(branch: b))
-                            }
-                        }
-                    }
-                }
-                Divider()
-                Button("Delete…", role: .destructive) {
-                    model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
-                }
-                if model.branches.filter({ !$0.isCurrent }).count > 1 {
-                    Button("Delete Multiple Branches…", role: .destructive) {
-                        model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: true))
-                    }
-                }
-            }
-        }
+        // Built when the menu opens, not with every row: it looks through every branch.
+        .contextMenu { BranchMenu(model: model, b: b) }
         .tag(SidebarSelection.branch(b.id))
     }
 
@@ -591,8 +453,18 @@ struct BranchTreeNodeRow: View {
         }
     }
 
-    @ViewBuilder
     private func branchFilterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
+        BranchFilterMenuItems(model: model, pattern: pattern, type: type)
+    }
+}
+
+/// Include, exclude or clear a History filter for a branch, tag or folder.
+private struct BranchFilterMenuItems: View {
+    let model: RepoModel
+    let pattern: String
+    let type: HistoryFilterType
+
+    var body: some View {
         let current = model.filterMode(for: pattern, type: type)
         if current != .included {
             Button("Include in History") {
@@ -609,6 +481,157 @@ struct BranchTreeNodeRow: View {
                 model.setHistoryFilter(pattern: pattern, type: type, mode: .none)
             }
         }
+    }
+}
+
+/// The context menu of a branch row.
+private struct BranchMenu: View {
+    let model: RepoModel
+    let b: Branch
+
+    var body: some View {
+        if b.isLocal {
+            if b.isCurrent {
+                if !model.remotes.isEmpty {
+                    Button("Pull…") { model.activeSheet = .pull }
+                    Button("Push…") { model.activeSheet = .push }
+                    Divider()
+                }
+            } else {
+                Button(model.localChanges.isEmpty ? "Checkout" : "Checkout…") {
+                    model.requestCheckout(b)
+                }
+                if let current = model.currentBranch {
+                    Button("Merge into \(current.name)…") {
+                        model.activeSheet = .merge(b)
+                    }
+                    Button("Rebase \(current.name) onto \(b.name)…") {
+                        model.activeSheet = .rebase(.branch(b))
+                    }
+                }
+            }
+            Button("New Branch…") {
+                model.activeSheet = .createBranch(.branch(b))
+            }
+            if let flowType = model.gitFlow.branchType(for: b.name) {
+                Button("Finish \(flowType.title)…") {
+                    model.activeSheet = .gitFlowFinish(b, flowType)
+                }
+            }
+            Button("Rename…") {
+                model.activeSheet = .renameBranch(b)
+            }
+            if !model.remotes.isEmpty || !b.upstream.isEmpty {
+                Button("Set Upstream…") {
+                    model.activeSheet = .setUpstream(b)
+                }
+            }
+            Divider()
+            if !b.isCurrent {
+                Button("Compare with HEAD") {
+                    model.activeSheet = .compare(start: b.ref, end: "HEAD")
+                }
+            }
+            if !b.upstream.isEmpty, !b.isUpstreamGone {
+                Button("Compare with Upstream") {
+                    model.activeSheet = .compare(start: b.upstream, end: b.ref)
+                }
+            }
+            if let prURL = model.pullRequestURL(for: b) {
+                Button("Create Pull Request…") {
+                    NSWorkspace.shared.open(prURL)
+                }
+            }
+            branchFilterMenuItems(pattern: b.ref, type: .localBranch)
+            Divider()
+            Button("Copy Branch Name") {
+                model.copyToPasteboard(b.name)
+            }
+            Button("Export Archive…") {
+                model.activeSheet = .archive(revision: b.ref, label: b.name)
+            }
+            let branchActions = model.customActions(for: .branch)
+            if !branchActions.isEmpty {
+                Menu("Custom Actions") {
+                    ForEach(branchActions) { action in
+                        Button(action.name) {
+                            model.runCustomAction(action, context: model.customActionContext(branch: b))
+                        }
+                    }
+                }
+            }
+            Divider()
+            if !b.isCurrent {
+                Button("Delete…", role: .destructive) {
+                    model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
+                }
+            }
+            if model.branches.filter({ !$0.isCurrent }).count > 1 {
+                Button("Delete Multiple Branches…", role: .destructive) {
+                    model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: b.isCurrent ? [] : [b], allowMultiSelect: true))
+                }
+            }
+        } else {
+            Button("Checkout…") {
+                model.requestCheckout(b)
+            }
+            if let current = model.currentBranch {
+                Button("Merge into \(current.name)…") {
+                    model.activeSheet = .merge(b)
+                }
+                Button("Rebase \(current.name) onto \(b.name)…") {
+                    model.activeSheet = .rebase(.branch(b))
+                }
+            }
+            Button("New Branch…") {
+                model.activeSheet = .createBranch(.branch(b))
+            }
+            if let flowType = model.gitFlow.branchType(for: b.name) {
+                Button("Finish \(flowType.title)…") {
+                    model.activeSheet = .gitFlowFinish(b, flowType)
+                }
+            }
+            Divider()
+            Button("Compare with HEAD") {
+                model.activeSheet = .compare(start: b.ref, end: "HEAD")
+            }
+            if let prURL = model.pullRequestURL(for: b) {
+                Button("Create Pull Request…") {
+                    NSWorkspace.shared.open(prURL)
+                }
+            }
+            branchFilterMenuItems(pattern: b.ref, type: .remoteBranch)
+            Divider()
+            Button("Copy Branch Name") {
+                model.copyToPasteboard(b.name)
+            }
+            Button("Export Archive…") {
+                model.activeSheet = .archive(revision: b.ref, label: b.name)
+            }
+            let branchActions = model.customActions(for: .branch)
+            if !branchActions.isEmpty {
+                Menu("Custom Actions") {
+                    ForEach(branchActions) { action in
+                        Button(action.name) {
+                            model.runCustomAction(action, context: model.customActionContext(branch: b))
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Delete…", role: .destructive) {
+                model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
+            }
+            if model.branches.filter({ !$0.isCurrent }).count > 1 {
+                Button("Delete Multiple Branches…", role: .destructive) {
+                    model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: true))
+                }
+            }
+        }
+    }
+
+    private func branchFilterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
+        BranchFilterMenuItems(model: model, pattern: pattern, type: type)
     }
 }
 

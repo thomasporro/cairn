@@ -467,15 +467,6 @@ struct LocalChangesView: View {
             .compactMap { model.fileURL(for: $0.path) }
     }
 
-    private func dragPayload(for change: LocalChange, isStaged: Bool) -> String {
-        let selected = isStaged ? model.selectedStaged : model.selectedUnstaged
-        let source = isStaged ? model.staged : model.unstaged
-        let ids: [String] = selected.contains(change.id)
-            ? source.filter { selected.contains($0.id) }.map(\.id)
-            : [change.id]
-        return StagingDragPayload(fromStaged: isStaged, ids: ids).encode()
-    }
-
     private func handleDrop(items: [String], intoStaged: Bool) -> Bool {
         let payloads = items.compactMap(StagingDragPayload.decode).filter { $0.fromStaged != intoStaged }
         let ids = Set(payloads.flatMap(\.ids))
@@ -508,8 +499,23 @@ struct LocalChangesView: View {
         }
     }
 
-    @ViewBuilder
     private func changeRowContent(_ change: LocalChange, isStaged: Bool, isInTree: Bool) -> some View {
+        // A struct in a one-view container, so List counts its rows without building them,
+        // and builds the gestures and menus only for rows on screen.
+        ZStack(alignment: .leading) {
+            LocalChangeRow(model: model, change: change, isStaged: isStaged, isInTree: isInTree)
+        }
+    }
+}
+
+/// A Local Changes row: drag, double-click to stage or unstage, and its context menu.
+private struct LocalChangeRow: View {
+    let model: RepoModel
+    let change: LocalChange
+    let isStaged: Bool
+    let isInTree: Bool
+
+    var body: some View {
         ChangeRowView(change: change, isStaged: isStaged, isInTree: isInTree)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -532,160 +538,179 @@ struct LocalChangesView: View {
                     }
                 }
             }
-            .contextMenu {
-                if model.fileExistsOnDisk(change.path) {
-                    Button("Quick Look") {
-                        if let url = model.fileURL(for: change.path) {
-                            QuickLookController.shared.preview(urls: [url])
-                        }
-                    }
-                    Button("Open File") { model.openFile(change.path) }
-                    Button("Show in Finder") { model.revealFile(change.path) }
-                    Divider()
-                }
-                if change.index != .added && change.workTree != .untracked && change.workTree != .added {
-                    Button("Blame") { model.activeSheet = .blame(path: change.path, revision: change.committedRevision) }
-                    Button("File History") { model.activeSheet = .fileHistory(path: change.path, isDirectory: false) }
-                    let folder = (change.path as NSString).deletingLastPathComponent
-                    if !folder.isEmpty {
-                        Button("Folder History") { model.activeSheet = .fileHistory(path: folder, isDirectory: true) }
-                    }
-                    Divider()
-                }
-                if isStaged {
-                    Button("Unstage") {
-                        let targets = model.selectedStaged.contains(change.id)
-                            ? model.staged.filter { model.selectedStaged.contains($0.id) }
-                            : [change]
-                        Task { await model.unstage(targets) }
-                    }
-                    Button("Save as Patch…") {
-                        let targets = model.selectedStaged.contains(change.id)
-                            ? model.staged.filter { model.selectedStaged.contains($0.id) }
-                            : [change]
-                        model.saveLocalChangesAsPatch(targets, isStaged: true)
-                    }
-                } else if change.isConflicted {
-                    let targets = model.selectedUnstaged.contains(change.id)
-                        ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) && $0.isConflicted }
-                        : [change]
-                    if change.conflictReason.canUseMergeTool {
-                        Button("Resolve Conflicts…") { model.activeSheet = .resolveConflicts(change) }
-                    }
-                    Button("Use \(model.conflictSideNames.mine)") {
-                        Task { await model.resolveConflict(targets, side: .mine) }
-                    }
-                    Button("Use \(model.conflictSideNames.theirs)") {
-                        Task { await model.resolveConflict(targets, side: .theirs) }
-                    }
-                    if change.conflictReason.canUseMergeTool {
-                        Button("Open Merge Tool") {
-                            Task {
-                                do {
-                                    try await model.openExternalMergeTool(for: change)
-                                } catch {
-                                    model.localChangesError = error.localizedDescription
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Stage") {
-                        Task { await model.stage(targets) }
-                    }
-                } else {
-                    Button("Stage") {
-                        let targets = model.selectedUnstaged.contains(change.id)
-                            ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
-                            : [change]
-                        Task { await model.stage(targets) }
-                    }
-                    Button("Stash Selected…") {
-                        let targets = model.selectedUnstaged.contains(change.id)
-                            ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
-                            : [change]
-                        model.activeSheet = .stash(targets)
-                    }
-                    Button("Save as Patch…") {
-                        let targets = model.selectedUnstaged.contains(change.id)
-                            ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
-                            : [change]
-                        model.saveLocalChangesAsPatch(targets, isStaged: false)
-                    }
-                    if change.workTree != .untracked && change.index != .added {
-                        Button("Assume Unchanged") {
-                            Task { await model.assumeUnchanged(change.path) }
-                        }
-                    }
-                    if change.workTree == .untracked {
-                        Menu("Add to .gitignore") {
-                            Button("Ignore \"\(change.path)\"…") {
-                                model.activeSheet = .addToIgnore(pattern: change.path)
-                            }
-                            let ext = (change.path as NSString).pathExtension
-                            let dir = (change.path as NSString).deletingLastPathComponent
-                            if !ext.isEmpty {
-                                Button("Ignore all *.\(ext)…") {
-                                    model.activeSheet = .addToIgnore(pattern: "*.\(ext)")
-                                }
-                                if !dir.isEmpty {
-                                    Button("Ignore *.\(ext) in \(dir)…") {
-                                        model.activeSheet = .addToIgnore(pattern: "\(dir)/*.\(ext)")
-                                    }
-                                }
-                            }
-                            if !dir.isEmpty {
-                                Button("Ignore folder \(dir)/…") {
-                                    model.activeSheet = .addToIgnore(pattern: "\(dir)/")
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Discard Changes…", role: .destructive) {
-                        let targets = model.selectedUnstaged.contains(change.id)
-                            ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
-                            : [change]
-                        model.activeSheet = .discard(targets)
-                    }
-                }
-                Divider()
-                if model.isLFSEnabled {
-                    Menu("Git LFS") {
-                        Button("Track \"\(change.path)\"…") {
-                            model.activeSheet = .lfsTrack(pattern: change.path)
-                        }
-                        let ext = (change.path as NSString).pathExtension
-                        if !ext.isEmpty {
-                            Button("Track *.\(ext)…") {
-                                model.activeSheet = .lfsTrack(pattern: "*.\(ext)")
-                            }
-                        }
-                        if !model.remotes.isEmpty {
-                            Divider()
-                            Button("Lock") {
-                                Task {
-                                    await model.runLFSAction { url, remote in
-                                        try await LFSCommand.lock(remote: remote, path: change.path, in: url)
-                                    }
-                                }
-                            }
-                            Button("Unlock") {
-                                Task {
-                                    await model.runLFSAction { url, remote in
-                                        try await LFSCommand.unlock(remote: remote, path: change.path, force: false, in: url)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-                }
-                Button("Copy Relative Path") { model.copyToPasteboard(change.path) }
-                if let full = model.fileURL(for: change.path) {
-                    Button("Copy Full Path") { model.copyToPasteboard(full.path) }
+            // Built when the menu opens, not with every row: it reads the disk.
+            .contextMenu { LocalChangeMenu(model: model, change: change, isStaged: isStaged) }
+    }
+
+    private func dragPayload(for change: LocalChange, isStaged: Bool) -> String {
+        let selected = isStaged ? model.selectedStaged : model.selectedUnstaged
+        let source = isStaged ? model.staged : model.unstaged
+        let ids: [String] = selected.contains(change.id)
+            ? source.filter { selected.contains($0.id) }.map(\.id)
+            : [change.id]
+        return StagingDragPayload(fromStaged: isStaged, ids: ids).encode()
+    }
+}
+
+/// The context menu of a Local Changes row.
+private struct LocalChangeMenu: View {
+    let model: RepoModel
+    let change: LocalChange
+    let isStaged: Bool
+
+    var body: some View {
+        if model.fileExistsOnDisk(change.path) {
+            Button("Quick Look") {
+                if let url = model.fileURL(for: change.path) {
+                    QuickLookController.shared.preview(urls: [url])
                 }
             }
+            Button("Open File") { model.openFile(change.path) }
+            Button("Show in Finder") { model.revealFile(change.path) }
+            Divider()
+        }
+        if change.index != .added && change.workTree != .untracked && change.workTree != .added {
+            Button("Blame") { model.activeSheet = .blame(path: change.path, revision: change.committedRevision) }
+            Button("File History") { model.activeSheet = .fileHistory(path: change.path, isDirectory: false) }
+            let folder = (change.path as NSString).deletingLastPathComponent
+            if !folder.isEmpty {
+                Button("Folder History") { model.activeSheet = .fileHistory(path: folder, isDirectory: true) }
+            }
+            Divider()
+        }
+        if isStaged {
+            Button("Unstage") {
+                let targets = model.selectedStaged.contains(change.id)
+                    ? model.staged.filter { model.selectedStaged.contains($0.id) }
+                    : [change]
+                Task { await model.unstage(targets) }
+            }
+            Button("Save as Patch…") {
+                let targets = model.selectedStaged.contains(change.id)
+                    ? model.staged.filter { model.selectedStaged.contains($0.id) }
+                    : [change]
+                model.saveLocalChangesAsPatch(targets, isStaged: true)
+            }
+        } else if change.isConflicted {
+            let targets = model.selectedUnstaged.contains(change.id)
+                ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) && $0.isConflicted }
+                : [change]
+            if change.conflictReason.canUseMergeTool {
+                Button("Resolve Conflicts…") { model.activeSheet = .resolveConflicts(change) }
+            }
+            Button("Use \(model.conflictSideNames.mine)") {
+                Task { await model.resolveConflict(targets, side: .mine) }
+            }
+            Button("Use \(model.conflictSideNames.theirs)") {
+                Task { await model.resolveConflict(targets, side: .theirs) }
+            }
+            if change.conflictReason.canUseMergeTool {
+                Button("Open Merge Tool") {
+                    Task {
+                        do {
+                            try await model.openExternalMergeTool(for: change)
+                        } catch {
+                            model.localChangesError = error.localizedDescription
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Stage") {
+                Task { await model.stage(targets) }
+            }
+        } else {
+            Button("Stage") {
+                let targets = model.selectedUnstaged.contains(change.id)
+                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                    : [change]
+                Task { await model.stage(targets) }
+            }
+            Button("Stash Selected…") {
+                let targets = model.selectedUnstaged.contains(change.id)
+                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                    : [change]
+                model.activeSheet = .stash(targets)
+            }
+            Button("Save as Patch…") {
+                let targets = model.selectedUnstaged.contains(change.id)
+                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                    : [change]
+                model.saveLocalChangesAsPatch(targets, isStaged: false)
+            }
+            if change.workTree != .untracked && change.index != .added {
+                Button("Assume Unchanged") {
+                    Task { await model.assumeUnchanged(change.path) }
+                }
+            }
+            if change.workTree == .untracked {
+                Menu("Add to .gitignore") {
+                    Button("Ignore \"\(change.path)\"…") {
+                        model.activeSheet = .addToIgnore(pattern: change.path)
+                    }
+                    let ext = (change.path as NSString).pathExtension
+                    let dir = (change.path as NSString).deletingLastPathComponent
+                    if !ext.isEmpty {
+                        Button("Ignore all *.\(ext)…") {
+                            model.activeSheet = .addToIgnore(pattern: "*.\(ext)")
+                        }
+                        if !dir.isEmpty {
+                            Button("Ignore *.\(ext) in \(dir)…") {
+                                model.activeSheet = .addToIgnore(pattern: "\(dir)/*.\(ext)")
+                            }
+                        }
+                    }
+                    if !dir.isEmpty {
+                        Button("Ignore folder \(dir)/…") {
+                            model.activeSheet = .addToIgnore(pattern: "\(dir)/")
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Discard Changes…", role: .destructive) {
+                let targets = model.selectedUnstaged.contains(change.id)
+                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                    : [change]
+                model.activeSheet = .discard(targets)
+            }
+        }
+        Divider()
+        if model.isLFSEnabled {
+            Menu("Git LFS") {
+                Button("Track \"\(change.path)\"…") {
+                    model.activeSheet = .lfsTrack(pattern: change.path)
+                }
+                let ext = (change.path as NSString).pathExtension
+                if !ext.isEmpty {
+                    Button("Track *.\(ext)…") {
+                        model.activeSheet = .lfsTrack(pattern: "*.\(ext)")
+                    }
+                }
+                if !model.remotes.isEmpty {
+                    Divider()
+                    Button("Lock") {
+                        Task {
+                            await model.runLFSAction { url, remote in
+                                try await LFSCommand.lock(remote: remote, path: change.path, in: url)
+                            }
+                        }
+                    }
+                    Button("Unlock") {
+                        Task {
+                            await model.runLFSAction { url, remote in
+                                try await LFSCommand.unlock(remote: remote, path: change.path, force: false, in: url)
+                            }
+                        }
+                    }
+                }
+            }
+            Divider()
+        }
+        Button("Copy Relative Path") { model.copyToPasteboard(change.path) }
+        if let full = model.fileURL(for: change.path) {
+            Button("Copy Full Path") { model.copyToPasteboard(full.path) }
+        }
     }
 }
 
