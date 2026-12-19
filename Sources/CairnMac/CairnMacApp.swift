@@ -302,6 +302,9 @@ private struct AppMenuCommands: Commands {
             Button("Stashes") { launcher.activeRepoForMenuCommand?.showPage(.stashes) }
                 .keyboardShortcut("3", modifiers: [.command])
                 .disabled(!canActOnRepo)
+            Button("Statistics") { launcher.activeRepoForMenuCommand?.showPage(.statistics) }
+                .keyboardShortcut("4", modifiers: [.command])
+                .disabled(!canActOnRepo)
 
             Divider()
 
@@ -477,7 +480,7 @@ private struct AppMenuCommands: Commands {
                 .disabled(!canActOnRepo)
             Button("Custom Actions…") { launcher.activeRepoForMenuCommand?.requestCustomActions() }
                 .disabled(!canActOnRepo)
-            Button("Statistics…") { launcher.activeRepoForMenuCommand?.requestStatistics() }
+            Button("Statistics") { launcher.activeRepoForMenuCommand?.requestStatistics() }
                 .disabled(!canActOnRepo)
             Button("Reflog…") { launcher.activeRepoForMenuCommand?.requestReflog() }
                 .disabled(!canActOnRepo)

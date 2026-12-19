@@ -109,14 +109,7 @@ public enum StatisticsCommand {
     }
 
     public static func parse(_ output: String, now: Date = Date(), calendar: Calendar = .current) -> RepositoryStatistics {
-        struct Entry {
-            let date: Date
-            let emailKey: String
-            let name: String
-            let email: String
-        }
-
-        var entries: [Entry] = []
+        var commits: [StatCommit] = []
         for rawLine in output.split(whereSeparator: \.isNewline) {
             let line = String(rawLine)
             guard let dollar = line.firstIndex(of: "$"),
@@ -131,16 +124,18 @@ public enum StatisticsCommand {
                 name = authorPart
                 email = ""
             }
-            let emailKey = (email.isEmpty ? name : email).lowercased()
-            entries.append(Entry(date: Date(timeIntervalSince1970: ts), emailKey: emailKey, name: name, email: email))
+            commits.append(StatCommit(date: Date(timeIntervalSince1970: ts), name: name, email: email))
         }
+        return build(commits, now: now, calendar: calendar)
+    }
 
+    /// The four period reports, from commits already read (`parse` or `StatisticsLog`).
+    public static func build(_ commits: [StatCommit], now: Date = Date(), calendar: Calendar = .current) -> RepositoryStatistics {
+        let entries = commits
         let today = calendar.startOfDay(for: now)
-        let weekStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
-        let monthStart = calendar.date(byAdding: .day, value: -29, to: today) ?? today
-        let yearComps = calendar.dateComponents([.year, .month], from: today)
-        let thisMonthStart = calendar.date(from: yearComps) ?? today
-        let yearStart = calendar.date(byAdding: .month, value: -11, to: thisMonthStart) ?? thisMonthStart
+        let weekStart = StatisticsPeriod.week.start(now: now, calendar: calendar) ?? today
+        let monthStart = StatisticsPeriod.month.start(now: now, calendar: calendar) ?? today
+        let yearStart = StatisticsPeriod.year.start(now: now, calendar: calendar) ?? today
 
         let weekdaySymbols = calendar.shortWeekdaySymbols
         let dayFmt = DateFormatter()
@@ -170,11 +165,11 @@ public enum StatisticsCommand {
                 guard let key = bucketID(entry.date) else { continue }
                 totalCommits += 1
                 totals[key, default: 0] += 1
-                authorCounts[entry.emailKey, default: 0] += 1
-                if authorNames[entry.emailKey] == nil {
-                    authorNames[entry.emailKey] = (entry.name, entry.email)
+                authorCounts[entry.authorKey, default: 0] += 1
+                if authorNames[entry.authorKey] == nil {
+                    authorNames[entry.authorKey] = (entry.name, entry.email)
                 }
-                perAuthor[entry.emailKey, default: [:]][key, default: 0] += 1
+                perAuthor[entry.authorKey, default: [:]][key, default: 0] += 1
             }
 
             let authors = authorCounts.map { key, count in

@@ -55,7 +55,11 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Git LFS | Git Large File Storage for tracking, transferring, and locking large binary assets | LFS storage, large files |
 | Git Flow | A branching workflow using production, development, feature, release, and hotfix branches | flow, branching model |
 | Custom Action | A user-defined shell command with placeholders (`${REPO}`, `${BRANCH}`, `${SHA}`, etc.) run on a Repository, Commit, Branch, Tag, Remote, or file | script, hook, macro |
-| Statistics | Commit activity chart and per-author commit counts over Week, Month, Year, or All time | analytics, metrics, contributors |
+| Statistics | The page with commit activity, authors and hotspots over Week, Month, Year, or All time | analytics, metrics, insights |
+| Activity (Statistics) | Commits per day over the last 12 months, as a heatmap | contributions, calendar |
+| Commit Times | Commits by weekday and hour | punch card, schedule |
+| Hotspots | The files, folders and file types changed in the most commits | churn, top files |
+| Active Days | Days with at least one commit | working days |
 | Bisect | Binary search across Commit history marking commits Good, Bad, or Skip to isolate the first bad commit | binary search, bug hunt |
 | Conventional Commit | A structured Commit message following `type(scope)!: description` with optional body, breaking change, and issue footer | structured commit, semantic commit |
 | Reflog | The local log of HEAD movements (`HEAD@{n}`) used to inspect and recover lost commits or branches | reference log, undo log |

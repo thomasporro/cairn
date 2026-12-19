@@ -519,6 +519,7 @@ enum DebugBridge {
             switch active.sidebarSelection {
             case .localChanges: return "changes"
             case .stashes: return "stashes"
+            case .statistics: return "statistics"
             case .allBranches, .branch, nil: return "history"
             }
         }()

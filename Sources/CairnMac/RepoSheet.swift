@@ -58,7 +58,6 @@ enum RepoSheet: Identifiable {
     case gitFlowFinish(Branch, GitFlowBranchType)
     case customActions
     case executeCustomAction(CustomAction, CustomActionContext)
-    case statistics
     case conventionalCommit
     case reflog
     case recoverLostWork(selected: String?)
@@ -118,7 +117,6 @@ enum RepoSheet: Identifiable {
         case .gitFlowFinish(let b, let type): "gitFlowFinish:\(type.rawValue):\(b.id)"
         case .customActions: "customActions"
         case .executeCustomAction(let action, _): "executeCustomAction:\(action.id.uuidString)"
-        case .statistics: "statistics"
         case .conventionalCommit: "conventionalCommit"
         case .reflog: "reflog"
         case .recoverLostWork(let selected): "recoverLostWork:\(selected ?? "")"
@@ -247,8 +245,6 @@ struct RepoSheetContent: View {
             CustomActionsSheet(model: model, onDismiss: dismiss)
         case .executeCustomAction(let action, let context):
             ExecuteCustomActionSheet(model: model, action: action, context: context, onDismiss: dismiss)
-        case .statistics:
-            StatisticsSheet(model: model, onDismiss: dismiss)
         case .conventionalCommit:
             ConventionalCommitSheet(model: model, onDismiss: dismiss)
         case .reflog:

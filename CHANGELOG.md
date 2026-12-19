@@ -11,6 +11,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Update check and installation inside the app
 - `+N` on commits with many branches and tags, with a list you can filter
 - View > Zoom In, Zoom Out and Actual Size (⌘=, ⌘-, ⌘0) make text and everything around it bigger or smaller, from 80 % to 150 %
+- Statistics is now a page in the sidebar (⌘4, also in ⌘K): an activity heatmap, commit times, each author's numbers and the most changed files, folders and file types
 
 ### Changed
 

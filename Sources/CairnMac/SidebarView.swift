@@ -351,6 +351,16 @@ struct SidebarView: View {
                     model.sidebarSelection = .stashes
                 }
                 .padding(.leading, Space.sm)
+
+                WorkspaceSidebarRow(
+                    title: "Statistics",
+                    systemImage: "chart.bar",
+                    count: 0,
+                    isSelected: model.sidebarSelection == .statistics
+                ) {
+                    model.sidebarSelection = .statistics
+                }
+                .padding(.leading, Space.sm)
             }
             .padding(.horizontal, Space.sm)
             .padding(.top, Space.xs)

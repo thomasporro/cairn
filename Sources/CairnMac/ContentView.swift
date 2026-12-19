@@ -140,6 +140,9 @@ struct ContentView: View {
                     }
                     .frame(minWidth: Layout.detailMin, maxWidth: .infinity, maxHeight: .infinity)
                 }
+            } else if model.sidebarSelection == .statistics {
+                StatisticsView(model: model)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.sidebarSelection == .stashes {
                 HSplitView {
                     StashesView(model: model)

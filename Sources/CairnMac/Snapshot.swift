@@ -102,7 +102,8 @@ enum Snapshot {
         "lfs-locks-sheet",
         "gitflow-sheet",
         "custom-action-sheet",
-        "statistics-sheet",
+        "statistics",
+        "statistics-author",
         "bisect-banner",
         "conventional-commit-sheet",
         "reflog-sheet",
@@ -1357,10 +1358,16 @@ enum Snapshot {
             ])
             model.activeSheet = .customActions
 
-        case "statistics-sheet":
-            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
-            model.sidebarSelection = .allBranches
-            model.activeSheet = .statistics
+        case "statistics", "statistics-author":
+            // APP_SNAPSHOT_REPO shows a repository with real history; the seed's commits are all from today.
+            if let path = ProcessInfo.processInfo.environment["APP_SNAPSHOT_REPO"] {
+                model.openRepository(URL(fileURLWithPath: path))
+                await model.reload()
+            } else {
+                await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            }
+            model.statisticsAuthor = page == "statistics-author" ? "alex@cairn.dev" : nil
+            model.sidebarSelection = .statistics
 
         case "bisect-banner":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

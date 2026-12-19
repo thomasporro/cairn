@@ -1686,6 +1686,28 @@ Acceptance:
 Differences from SourceGit: not in C#.
 Status: todo
 
+## M13 Statistics
+
+### S-110 Statistics page
+As the user, I see who works on a repository, when, and on which files, in a page I can find from the sidebar, the menu and ⌘K.
+Ref: `src/Views/Statistics.axaml`, `src/Commands/Statistics.cs` (the commit chart and author list)
+Swift: `Sources/GitCore/StatisticsDetail.swift` (`StatisticsLog`, `StatisticsDetail`), `Sources/GitCore/StatisticsCommand.swift` (`build`), `Sources/CairnMac/StatisticsView.swift`, `Sources/CairnMac/StatisticsParts.swift`
+Screens: statistics, statistics-author
+Acceptance:
+- [unit] Commits, authors and dates load first; a second `git log --numstat --no-renames` adds the changed files without blocking the page (`StatisticsLog`).
+- [unit] For a period, a branch and an optional author: commits, authors, active days, lines added and removed, commits by weekday and hour, and the top files, folders and file types by commits (a folder or type counts once per commit) (`StatisticsDetail`).
+- [unit] The activity heatmap covers the 53 weeks ending this week and follows the author, not the period.
+- [snap] The page shows summary tiles, the commit chart, the activity heatmap, authors with their share, Share of Commits or the chosen author's numbers, Commit Times and Hotspots.
+- [snap] Choosing an author filters every card, and the chip in the header clears it.
+UX:
+- Flow: Workspace › Statistics, View › Statistics (⌘4), Repository › Statistics, or ⌘K "Statistics" -> pick a period and a branch -> click an author to see only their commits -> × on the chip or click the author again to go back
+- Surface: sidebar page (a place people come back to), not a sheet
+- States: loading "Loading statistics…"; no commits "No Commits Yet"; error "Unable to Load Statistics" with git's message; file pass running "Counting changed files…" and "…" in Lines Changed; empty period "No commits in this period"
+- Words: "Statistics", "All Branches", "Commits", "Activity", "Authors", "Share of Commits", "Commit Times", "Hotspots", "Files", "Folders", "File Types", "Lines Changed", "Active Days"; tooltips on every heatmap cell ("3 commits on 18 Dec 2026")
+- Access: each heatmap is one VoiceOver element with a summary value; authors are buttons with name, commits and share, and say they are selected; line counts read "N lines added, M removed", never only green and red
+Differences from SourceGit: C# has a dialog with the commit chart and author list; the page, heatmaps, author detail and hotspots are not in C#.
+Status: done
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.

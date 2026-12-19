@@ -7,6 +7,7 @@ enum SidebarSelection: Hashable {
     case localChanges
     case allBranches
     case stashes
+    case statistics
     case branch(String)
 }
 
@@ -30,6 +31,10 @@ final class RepoModel {
     var openInTab: ((URL) -> Void)?
     var url: URL?
     var sidebarSelection: SidebarSelection? = .allBranches
+    /// Statistics page choices, kept while switching pages. A nil branch counts all branches and remotes.
+    var statisticsPeriod: StatisticsPeriod = .year
+    var statisticsBranch: String?
+    var statisticsAuthor: String?
 
     var branches: [Branch] = []
     var localBranchTree: [BranchTreeNode] = []
@@ -92,7 +97,7 @@ final class RepoModel {
     var commitGraph: CommitGraph = .empty
     @ObservationIgnored private var lastActiveGraphHighlighting: CommitGraphHighlighting = .currentBranchAndSelectedCommits
     var isShowingHistory: Bool {
-        url != nil && sidebarSelection != .localChanges && sidebarSelection != .stashes
+        url != nil && sidebarSelection != .localChanges && sidebarSelection != .stashes && sidebarSelection != .statistics
     }
     var isGraphHighlightingActive: Bool {
         graphHighlighting != .all

@@ -5,7 +5,7 @@ import SwiftUI
 /// Commit search: open, run, step through matches.
 extension RepoModel {
     func openCommitSearch() {
-        if sidebarSelection == .localChanges || sidebarSelection == .stashes {
+        if sidebarSelection == .localChanges || sidebarSelection == .stashes || sidebarSelection == .statistics {
             sidebarSelection = .allBranches
         }
         isSearchingCommits = true
