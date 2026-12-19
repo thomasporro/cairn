@@ -64,7 +64,7 @@ final class RepoModel {
     @ObservationIgnored var commitSearchTask: Task<Void, Never>?
     @ObservationIgnored var navigateCommitTask: Task<Void, Never>?
     @ObservationIgnored private var loadedHistoryKey: String?
-    @ObservationIgnored private var loadedCommitKey: String?
+    @ObservationIgnored private(set) var loadedCommitKey: String?
     @ObservationIgnored private var inFlightLoad: InFlightLoad?
     /// Numbers every refresh by start time, so an older result never lands on top of a newer one.
     @ObservationIgnored private var lastTicket = 0

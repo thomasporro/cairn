@@ -259,6 +259,9 @@ enum DebugBridge {
             launcher.updateMainWindowKeyState()
             return (.success(state: captureState(launcher)), false)
 
+        case .bench(let action, let count):
+            return (await bench(action, count: count, launcher: launcher), false)
+
         case .quit:
             return (.success(message: "quitting", state: captureState(launcher)), true)
         }
