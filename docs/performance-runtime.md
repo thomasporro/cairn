@@ -52,7 +52,7 @@ GitCore, same run: `RepositorySnapshot.load` 479 ms with `git status`, 378 ms wi
 1. **Context menus are built when they open** (`HistoryView`, `SidebarRows`, `LocalChangesView`). SwiftUI built every
    row's menu with the row: a disk check and a URL per changed file, a pass over all 8,040 branches per sidebar row,
    a checkout lookup per History row. The menus are now views of their own. Their items are unchanged: compared with
-   the baseline by opening each menu through the bridge (`context_menu` probe).
+   the baseline by opening each menu through the bridge (`context_menu` probe; index is offset in points * 100 + list).
 2. **Local Changes rows are cheap to count.** A row sits in a one-view container, so `List` knows each file is one
    row without building its gestures and menu. The tree of each list is kept until its files change.
 3. **History does not wait for `git status`.** `reload()` loads Local Changes beside the rest, as SourceGit refreshes

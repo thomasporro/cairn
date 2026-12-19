@@ -1390,7 +1390,6 @@ Acceptance:
 - [self] Tags can be selected together; with two selected the menu offers "Compare", with more "Delete N Tags…" (a sheet listing them, with "Also delete from all remotes").
 - [self] The Menu key or ⇧F10 opens the context menu of the focused row in History, the sidebar and file lists.
 - [self] Rows that already have VoiceOver custom actions get the S-094 actions too.
-- [unit] Copy as Patch from a commit diff gives a patch that `git apply --check` accepts on the parent.
 - [unit] A stash's Save as Patch… includes its untracked files (`stash^3`).
 Status: todo
 

@@ -102,3 +102,161 @@ private func commit(_ name: String, in dir: URL) async throws -> String {
     }
     #expect(offenders.isEmpty, "\(offenders)")
 }
+
+// MARK: - What the remaining menu items run, against real repositories
+
+private func scratchRepo(_ tag: String) async throws -> URL {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-s094-\(tag)-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    _ = try await git(["init", "-b", "main"], repo)
+    _ = try await git(["config", "user.name", "Test"], repo)
+    _ = try await git(["config", "user.email", "t@example.com"], repo)
+    return repo
+}
+
+private func write(_ text: String, _ name: String, in dir: URL) throws {
+    try text.write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+}
+
+private func read(_ name: String, in dir: URL) throws -> String {
+    try String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8)
+}
+
+/// Fast-Forward to <upstream>: `branch -f <local> <upstream>` moves a branch that is not checked out,
+/// and git refuses it for the checked-out one (the menu hides it there).
+@Test func fastForwardMovesOnlyABranchThatIsNotCheckedOut() async throws {
+    let repo = try await scratchRepo("ff")
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await commit("one", in: repo)
+    _ = try await git(["branch", "old"], repo)
+    let two = try await commit("two", in: repo)
+
+    _ = try await Git.run(BranchCommand.createArgs(name: "old", basedOn: "main", force: true), in: repo)
+    #expect(try await git(["rev-parse", "old"], repo) == two)
+    #expect(try await git(["branch", "--show-current"], repo) == "main")
+
+    _ = try await git(["switch", "old"], repo)
+    await #expect(throws: (any Error).self) {
+        try await Git.run(BranchCommand.createArgs(name: "old", basedOn: "main~1", force: true), in: repo)
+    }
+}
+
+/// Copy as Patch: one line of a commit's diff, and one line of a local change, apply with `git apply --check`.
+@Test func copyAsPatchOfOneLineApplies() async throws {
+    let repo = try await scratchRepo("copy-patch")
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let base = (1...20).map { "line \($0)" }
+    try write(base.joined(separator: "\n") + "\n", "f.txt", in: repo)
+    _ = try await git(["add", "-A"], repo)
+    _ = try await git(["commit", "-m", "base"], repo)
+    var edited = base
+    edited[1] = "line 2 edited"
+    edited.insert("new A", at: 5)
+    edited[18] = "line 18 edited"
+    try write(edited.joined(separator: "\n") + "\n", "f.txt", in: repo)
+    _ = try await git(["commit", "-am", "edit"], repo)
+    let sha = try await git(["rev-parse", "HEAD"], repo)
+
+    let commitDiff = try #require(await TextDiffCommand.load(
+        for: .revisions(base: "\(sha)^", target: sha, file: FileChange(status: "M", path: "f.txt")), in: repo).textDiff)
+    let added = try #require(commitDiff.lines.firstIndex { $0.type == .added && $0.content == "new A" })
+    let deleted = try #require(commitDiff.lines.firstIndex { $0.type == .deleted && $0.content == "line 18" })
+    let patchFile = repo.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).patch")
+    defer { try? FileManager.default.removeItem(at: patchFile) }
+    for selection in [Set([added]), Set([deleted]), Set([added, deleted])] {
+        let patch = try #require(PatchGenerator.generate(path: "f.txt", diff: commitDiff, selectedLineIndices: selection, revert: false))
+        try patch.write(to: patchFile)
+        _ = try await git(["switch", "--detach", "\(sha)^"], repo)
+        _ = try await git(["apply", "--check", patchFile.path], repo)
+        _ = try await git(["switch", "main"], repo)
+    }
+
+    // A local change: the patch goes onto the index, the old side of an unstaged diff.
+    edited[10] = "line 10 local"
+    try write(edited.joined(separator: "\n") + "\n", "f.txt", in: repo)
+    let local = try #require(await TextDiffCommand.load(
+        for: .local(LocalChange(index: .none, workTree: .modified, path: "f.txt"), isStaged: false), in: repo).textDiff)
+    let line = try #require(local.lines.firstIndex { $0.type == .added && $0.content == "line 10 local" })
+    let patch = try #require(PatchGenerator.generate(path: "f.txt", diff: local, selectedLineIndices: [line], revert: false))
+    try patch.write(to: patchFile)
+    _ = try await git(["apply", "--check", "--cached", patchFile.path], repo)
+}
+
+/// Commit detail and Compare: Save as Patch… of the root commit (from the empty tree) and of a later one,
+/// and Restore from Parent Revision brings back the file before the commit.
+@Test func revisionPatchAndRestoreFromParent() async throws {
+    let repo = try await scratchRepo("rev-patch")
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let root = try await commit("first", in: repo)
+    try write("first\nmore\n", "first.txt", in: repo)
+    _ = try await commit("second", in: repo)
+    let sha = try await git(["rev-parse", "HEAD"], repo)
+
+    let patchFile = repo.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).patch")
+    defer { try? FileManager.default.removeItem(at: patchFile) }
+    // Root commit: no parent, so the start is the empty tree.
+    try await PatchArchiveCommand.saveRevisionDiffAsPatch(
+        paths: ["first.txt"], start: TextDiffCommand.emptyTree(for: root), end: root, saveTo: patchFile, in: repo)
+    let rootPatch = try String(contentsOf: patchFile, encoding: .utf8)
+    #expect(rootPatch.contains("new file mode") && rootPatch.contains("+first"))
+
+    try await PatchArchiveCommand.saveRevisionDiffAsPatch(
+        paths: ["first.txt", "second.txt"], start: "\(sha)^", end: sha, saveTo: patchFile, in: repo)
+    let text = try String(contentsOf: patchFile, encoding: .utf8)
+    #expect(text.contains("+more") && text.contains("second.txt"))
+    _ = try await git(["switch", "--detach", "\(sha)^"], repo)
+    _ = try await git(["apply", "--check", patchFile.path], repo)
+    _ = try await git(["switch", "main"], repo)
+
+    try await CheckoutCommand.checkoutFile("first.txt", at: "\(sha)^", in: repo)
+    #expect(try read("first.txt", in: repo) == "first\n")
+}
+
+/// Stashes: Restore This File… takes a tracked file from the stash and an untracked one from `stash^3`;
+/// Save as Patch… (`stash^..stash`) holds the tracked change.
+@Test func stashRestoreFileAndPatch() async throws {
+    let repo = try await scratchRepo("stash")
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await commit("tracked", in: repo)
+    try write("stashed\n", "tracked.txt", in: repo)
+    try write("new\n", "untracked.txt", in: repo)
+    _ = try await git(["stash", "push", "-u"], repo)
+    let stash = try #require(try await StashList.load(in: repo).first)
+    #expect(!FileManager.default.fileExists(atPath: repo.appendingPathComponent("untracked.txt").path))
+
+    try await CheckoutCommand.checkoutFile("tracked.txt", at: stash.sha, in: repo)
+    try await CheckoutCommand.checkoutFile("untracked.txt", at: "\(stash.sha)^3", in: repo)
+    #expect(try read("tracked.txt", in: repo) == "stashed\n")
+    #expect(try read("untracked.txt", in: repo) == "new\n")
+    #expect(try await StashList.load(in: repo).count == 1)
+
+    let patchFile = repo.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).patch")
+    defer { try? FileManager.default.removeItem(at: patchFile) }
+    try await PatchArchiveCommand.saveRevisionDiffAsPatch(
+        paths: [], start: "\(stash.sha)^", end: stash.sha, saveTo: patchFile, in: repo)
+    #expect(try String(contentsOf: patchFile, encoding: .utf8).contains("+stashed"))
+}
+
+/// Submodules: Set URL…, Set Branch… (and back to none), Deinit… keeps the `.gitmodules` entry.
+@Test func submoduleSetURLBranchAndDeinit() async throws {
+    let sub = try await scratchRepo("sub")
+    let repo = try await scratchRepo("super")
+    defer { for d in [sub, repo] { try? FileManager.default.removeItem(at: d) } }
+    _ = try await commit("lib", in: sub)
+    _ = try await commit("app", in: repo)
+    _ = try await git(["-c", "protocol.file.allow=always", "submodule", "add", sub.path, "lib"], repo)
+    _ = try await git(["commit", "-m", "add lib"], repo)
+
+    _ = try await Git.run(Submodules.setURLArgs(path: "lib", url: "https://example.com/lib.git"), in: repo)
+    _ = try await Git.run(Submodules.setBranchArgs(path: "lib", branch: "dev"), in: repo)
+    var modules = await Submodules.load(in: repo)
+    #expect(modules.first?.url == "https://example.com/lib.git")
+    #expect(modules.first?.branch == "dev")
+    _ = try await Git.run(Submodules.setBranchArgs(path: "lib", branch: ""), in: repo)
+    #expect(await Submodules.load(in: repo).first?.branch == "")
+
+    _ = try await Git.run(Submodules.deinitArgs(path: "lib"), in: repo)
+    modules = await Submodules.load(in: repo)
+    #expect(modules.map(\.path) == ["lib"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: repo.appendingPathComponent("lib").path).isEmpty)
+}

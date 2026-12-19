@@ -29,8 +29,8 @@ extension DebugBridge {
         case "scroll_history":
             return scrollHistory(count ?? 200, window: launcher.mainWindow)
         case "context_menu":
-            // `count` is row * 100 + list.
-            return contextMenu(list: (count ?? 0) % 100, row: (count ?? 0) / 100, window: launcher.mainWindow)
+            // `count` is offset * 100 + list: the click is `offset` points lower than the first row's middle.
+            return contextMenu(list: (count ?? 0) % 100, offset: (count ?? 0) / 100, window: launcher.mainWindow)
         default:
             return .failure("Unknown bench action: \(action)")
         }
@@ -104,7 +104,7 @@ extension DebugBridge {
     }
 
     /// Titles of the context menu of a row (24 pt each) of the `list`-th scroll view, left to right.
-    private static func contextMenu(list: Int, row: Int, window: NSWindow?) -> DebugBridgeResponse {
+    private static func contextMenu(list: Int, offset: Int, window: NSWindow?) -> DebugBridgeResponse {
         guard let window, let root = window.contentView else { return .failure("No main window.") }
         var scrollViews: [NSScrollView] = []
         func collect(_ view: NSView) {
@@ -116,16 +116,22 @@ extension DebugBridge {
         let order = scrollViews.indices.sorted { (frames[$0].minX, -frames[$0].maxY) < (frames[$1].minX, -frames[$1].maxY) }
         guard order.indices.contains(list) else { return .failure("Only \(order.count) lists.") }
         let frame = frames[order[list]]
-        let point = NSPoint(x: frame.midX, y: frame.maxY - scrollViews[order[list]].contentInsets.top - 12 - CGFloat(row) * 24)
+        let point = NSPoint(x: frame.midX, y: frame.maxY - scrollViews[order[list]].contentInsets.top - 12 - CGFloat(offset))
         func event(_ type: NSEvent.EventType) -> NSEvent? {
             NSEvent.mouseEvent(
                 with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
             )
         }
-        guard let down = event(.rightMouseDown), let up = event(.rightMouseUp) else { return .failure("No event.") }
+        // Mouse-down only: the menu opens on it, and a mouse-up in its tracking loop can choose the first item.
+        guard let down = event(.rightMouseDown) else { return .failure("No event.") }
         func titles(_ m: NSMenu) -> [String] {
-            m.items.map { $0.isSeparatorItem ? "-" : $0.submenu.map { "\($0.title)[\(titles($0).joined(separator: ","))]" } ?? $0.title }
+            // A disabled item is "~Title".
+            m.items.map { item in
+                if item.isSeparatorItem { return "-" }
+                let title = item.isEnabled ? item.title : "~" + item.title
+                return item.submenu.map { "\(title)[\(titles($0).joined(separator: ","))]" } ?? title
+            }
         }
         // The menu opens in a modal loop: read it as it starts tracking, then close it.
         final class Found: @unchecked Sendable { var titles: [String]? }
@@ -142,7 +148,6 @@ extension DebugBridge {
             }
         }
         window.sendEvent(down)
-        window.sendEvent(up)
         NotificationCenter.default.removeObserver(observer)
         if let titles = found.titles { return .success(message: titles.joined(separator: "|")) }
         return .failure("No menu at the first row of list \(list).")
