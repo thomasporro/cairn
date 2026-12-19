@@ -1033,7 +1033,10 @@ final class RepoModel {
             }
             // Counting lines is slow on huge commits, so the files and details above show first.
             let statText = try? await statOut
-            let stat = await Task.detached(priority: .userInitiated) { statText.map(DiffStat.parse) }.value
+            // Parsed here unless large: leaving the main actor costs a second render of the pane (~20 ms a step).
+            let stat = (statText?.utf8.count ?? 0) < 64_000
+                ? statText.map(DiffStat.parse)
+                : await Task.detached(priority: .userInitiated) { statText.map(DiffStat.parse) }.value
             let parentSubjects = (try? await subjectsOut) ?? [:]
             guard !Task.isCancelled, selectedCommit == selectedID else { return }
             selectedCommitStat = stat
