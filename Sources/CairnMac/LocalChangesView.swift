@@ -29,6 +29,8 @@ struct LocalChangesView: View {
     @AppStorage("localChangesViewMode") private var changesViewMode: FileChangeViewMode = .list
     @State private var collapsedUnstagedFolders: Set<String> = []
     @State private var collapsedStagedFolders: Set<String> = []
+    /// The last tree of each list: building it for thousands of files took tens of ms on every redraw.
+    @State private var trees = TreeCache()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -364,7 +366,7 @@ struct LocalChangesView: View {
             List(selection: selection) { Group {
                 if changesViewMode == .tree {
                     let collapsed: Set<String> = isFiltering ? [] : isStaged ? collapsedStagedFolders : collapsedUnstagedFolders
-                    let tree = FileChangeTree.build(from: changes, id: \.id, path: \.path)
+                    let tree = trees.tree(for: changes, isStaged: isStaged)
                     let rows = FileChangeTree.flatten(tree, collapsedFolders: collapsed)
                     let hasFolders = rows.contains { if case .folder = $0.node.kind { true } else { false } }
                     ForEach(rows) { row in
@@ -505,6 +507,18 @@ struct LocalChangesView: View {
         ZStack(alignment: .leading) {
             LocalChangeRow(model: model, change: change, isStaged: isStaged, isInTree: isInTree)
         }
+    }
+}
+
+/// Not observed: a cache filled while drawing.
+private final class TreeCache {
+    private var built: [Bool: (changes: [LocalChange], tree: [FileChangeTreeNode<LocalChange>])] = [:]
+
+    func tree(for changes: [LocalChange], isStaged: Bool) -> [FileChangeTreeNode<LocalChange>] {
+        if let cached = built[isStaged], cached.changes == changes { return cached.tree }
+        let tree = FileChangeTree.build(from: changes, id: \.id, path: \.path)
+        built[isStaged] = (changes, tree)
+        return tree
     }
 }
 

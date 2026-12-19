@@ -1032,7 +1032,8 @@ final class RepoModel {
                 selectedCommitFile = files.first?.id
             }
             // Counting lines is slow on huge commits, so the files and details above show first.
-            let stat = (try? await statOut).map(DiffStat.parse)
+            let statText = try? await statOut
+            let stat = await Task.detached(priority: .userInitiated) { statText.map(DiffStat.parse) }.value
             let parentSubjects = (try? await subjectsOut) ?? [:]
             guard !Task.isCancelled, selectedCommit == selectedID else { return }
             selectedCommitStat = stat
