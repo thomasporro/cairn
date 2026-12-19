@@ -530,7 +530,7 @@ private struct AppMenuCommands: Commands {
                 .disabled(!canActOnRepo)
             Button("Command Log") { launcher.activeRepoForMenuCommand?.requestCommandLog() }
                 .disabled(!canActOnRepo)
-            Button("Reveal in Finder") {
+            Button("Show in Finder") {
                 if let url = launcher.activeRepoForMenuCommand?.url { NSWorkspace.shared.open(url) }
             }
             .keyboardShortcut("e", modifiers: [.command])

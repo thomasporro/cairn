@@ -15,8 +15,43 @@ private struct ActiveHunkMark: View {
     }
 }
 
+/// Copy and Copy as Patch on diff lines (C# `TextDiffView` Copy / CopyAsPatch).
+struct DiffLineMenu: View {
+    let diff: TextDiff
+    let path: String
+    /// Indices into `diff.lines`: the selected lines, or the line under the pointer.
+    let indices: Set<Int>
+
+    var body: some View {
+        let sorted = indices.sorted().filter { diff.lines.indices.contains($0) }
+        let changed = Set(sorted.filter { [.added, .deleted].contains(diff.lines[$0].type) })
+        Button("Copy") {
+            copy(sorted.map { diff.lines[$0].content }.joined(separator: "\n"))
+        }
+        Button("Copy as Patch") {
+            if let patch = PatchGenerator.generate(path: path, diff: diff, selectedLineIndices: changed, revert: false) {
+                copy(String(decoding: patch, as: UTF8.self))
+            }
+        }
+        .disabled(changed.isEmpty)
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// The selection when the line under the pointer is in it; a hunk header stands for its changed lines.
+    static func indices(at index: Int, selected: Set<Int>, hunk: DiffHunk?) -> Set<Int> {
+        if selected.contains(index) { return selected }
+        if let hunk { return hunk.changedLineIndices }
+        return [index]
+    }
+}
+
 struct UnifiedDiffBody: View {
     let diff: TextDiff
+    let path: String
     let highlightedLines: [Int: AttributedString]
     let matchingLineIndices: Set<Int>
     let activeMatchLineIndex: Int?
@@ -70,6 +105,12 @@ struct UnifiedDiffBody: View {
                                 }
                             )
                             .overlay(alignment: .leading) { ActiveHunkMark(isActive: hunkJump?.row == index) }
+                            .contextMenu {
+                                DiffLineMenu(
+                                    diff: diff, path: path,
+                                    indices: DiffLineMenu.indices(at: index, selected: selectedLineIndices, hunk: hunk)
+                                )
+                            }
                             .id(index)
                         }
                     }
@@ -252,6 +293,7 @@ private struct UnifiedDiffLineRow: View {
 
 struct SideBySideDiffBody: View {
     let diff: TextDiff
+    let path: String
     let rows: [SideBySideRow]
     let highlightedLines: [Int: AttributedString]
     let matchingRowIndices: Set<Int>
@@ -288,9 +330,11 @@ struct SideBySideDiffBody: View {
                             HStack(spacing: 0) {
                                 sideCell(line: row.old, isNewSide: false, isMatch: isMatch, isActiveMatch: isActive)
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contextMenu { lineMenu(row.old) }
                                 Divider()
                                 sideCell(line: row.new, isNewSide: true, isMatch: isMatch, isActiveMatch: isActive)
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contextMenu { lineMenu(row.new) }
                             }
                             .id(index)
                         }
@@ -317,6 +361,13 @@ struct SideBySideDiffBody: View {
         }
         .textSelection(.enabled)
         .background(Surface.editor)
+    }
+
+    @ViewBuilder
+    private func lineMenu(_ line: TextDiffLine?) -> some View {
+        if let line, let index = diff.lines.firstIndex(where: { $0.id == line.id }) {
+            DiffLineMenu(diff: diff, path: path, indices: [index])
+        }
     }
 
     private func sideCell(line: TextDiffLine?, isNewSide: Bool, isMatch: Bool, isActiveMatch: Bool) -> some View {

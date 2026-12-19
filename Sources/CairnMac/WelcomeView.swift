@@ -215,6 +215,10 @@ struct WelcomeView: View {
                 return !paths.isEmpty
             }
             .contextMenu {
+                let inGroup = entries.filter { $0.exists && ($0.group == path || $0.group?.hasPrefix(path + "/") == true) }
+                Button("Open All") { inGroup.forEach(onOpenRepository) }
+                    .disabled(inGroup.isEmpty)
+                Divider()
                 Button("New Group…") { ask(.newGroup(parent: path)) }
                 Button("Rename…") { ask(.renameGroup(path), text: name) }
                 Divider()
@@ -315,13 +319,20 @@ struct WelcomeView: View {
         )
         .contextMenu {
             if exists {
-                Button("Open Repository…") {
+                Button("Open Repository") {
                     onOpenRepository(entry)
                 }
                 Button("Show in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([entry.url])
                 }
+                Button("Open in Terminal") {
+                    AppSettings.shared.openInTerminal(entry.url)
+                }
                 Divider()
+            }
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(entry.path, forType: .string)
             }
             Menu("Move to Group") {
                 Button("Top Level") { model.moveRecentRepository(path: entry.path, toGroup: nil) }

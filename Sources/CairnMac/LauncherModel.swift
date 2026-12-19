@@ -323,6 +323,15 @@ final class LauncherModel {
         save()
     }
 
+    /// Closes every tab after the one at `index` (C# `PageTabBar.Tab.CloseRight`).
+    func closeRight(of index: Int) {
+        guard pages.indices.contains(index), index < pages.count - 1 else { return }
+        for page in pages[(index + 1)...] { page.closeRepository() }
+        pages.removeSubrange((index + 1)...)
+        activeIndex = min(activeIndex, index)
+        save()
+    }
+
     func select(_ index: Int) {
         guard pages.indices.contains(index), index != activeIndex else { return }
         activeIndex = index

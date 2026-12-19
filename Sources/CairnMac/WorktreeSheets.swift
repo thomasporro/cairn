@@ -6,9 +6,12 @@ import SwiftUI
 struct AddWorktreeSheet: View {
     @Bindable var model: RepoModel
     let onDismiss: () -> Void
+    /// Checkout as Worktree: a free local branch is picked, a remote branch gets a new tracking branch.
+    var preset: Branch?
 
     @State private var path = ""
     @State private var createBranch = true
+    @State private var tracking: String?
     @State private var newBranch = ""
     @State private var existingBranch = ""
     @State private var isRunning = false
@@ -109,8 +112,17 @@ struct AddWorktreeSheet: View {
                 .disabled(!canSubmit)
         }
         .onAppear {
-            path = suggestedPath(for: newBranch)
             existingBranch = freeBranches.first ?? ""
+            if let preset, let pair = preset.remoteAndBranch {
+                newBranch = pair.branch
+                tracking = preset.name
+            } else if let preset, freeBranches.contains(preset.name) {
+                createBranch = false
+                existingBranch = preset.name
+                path = suggestedPath(for: preset.name)
+                return
+            }
+            path = suggestedPath(for: newBranch)
         }
     }
 
@@ -135,7 +147,7 @@ struct AddWorktreeSheet: View {
         isRunning = true
         defer { isRunning = false }
         let args = createBranch
-            ? Worktrees.addArgs(path: path, newBranch: newBranch)
+            ? Worktrees.addArgs(path: path, newBranch: newBranch, tracking: tracking)
             : Worktrees.addArgs(path: path, existingBranch: existingBranch)
         do {
             _ = try await Git.run(args, in: url)

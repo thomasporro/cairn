@@ -74,3 +74,11 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Recover Lost Work | The sheet (⌥⌘Z) listing the Copies Cairn saved before actions that remove work, and putting them back | time machine, backups, history, undo history |
 | Copy | What Recover Lost Work saves before one action: files of a worktree, and the commits of a branch or stash it removes | snapshot, backup, checkpoint |
 | Restore | Write a Copy's files back into the worktree, or put its branch or stash back | recover (that is the feature), revert, undo |
+| New Branch | The menu action that makes a Branch from a Branch, Tag, Commit or Stash | Create Branch, Branch from |
+| Show in Finder | Open Finder with the file or folder selected | Reveal in Finder, Explore, Open Folder |
+| Fast-Forward | Move a Branch to its Upstream when it only lacks the Upstream's Commits | update, sync, catch up |
+| Worktree | A second checkout of the same Repository in another folder | working tree (in menus), clone, copy |
+| Reword | Change only a Commit's message, in Interactive Rebase | edit message, rename commit |
+| Fixup | Join a Commit into its parent and drop its message, in Interactive Rebase | squash (that keeps both messages), meld |
+| Drop | Remove a Commit from the Branch, in Interactive Rebase; for a Stash, delete it | delete commit, skip |
+| New Tag | The menu action that makes a Tag on a Commit | Create Tag, Add Tag |

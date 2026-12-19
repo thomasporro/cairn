@@ -213,6 +213,20 @@ resp = send_cmd({"cmd": "search_commits", "close": True})
 st = resp["state"]
 check("search_commits close clears search", resp["ok"] and st["isSearchingCommits"] is False, str(st))
 
+# S-094: the History row menu, read from the real NSMenu. `index` is row * 100 + list, lists left to right.
+menu_titles = None
+for list_index in range(4):
+    resp = send_cmd({"cmd": "bench", "mode": "context_menu", "index": list_index})
+    titles = (resp.get("message") or "").split("|")
+    if resp["ok"] and "Interactive Rebase from Here…" in titles:
+        menu_titles = titles
+        break
+check("History row menu found", menu_titles is not None, str(resp))
+menu_titles = menu_titles or []
+for title in ("New Branch…", "New Tag…", "Reword…", "Squash into Parent…", "Fixup into Parent…", "Drop…"):
+    check(f"History row menu has {title}", title in menu_titles, "|".join(menu_titles))
+check("History row menu has no old names", "Create Branch…" not in menu_titles and "Create Tag…" not in menu_titles, "|".join(menu_titles))
+
 # 3. Open & close sheets
 for sheet_name in ("reflog", "statistics", "workspaces", "commandPalette", "cleanup", "createBranch"):
     resp = send_cmd({"cmd": "open_sheet", "sheet": sheet_name})

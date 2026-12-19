@@ -149,10 +149,14 @@ struct StashesView: View {
                         Button("Pop") {
                             Task { await model.popStash(stash) }
                         }
-                        Button("Create Branch…") {
+                        Button("New Branch…") {
                             model.activeSheet = .branchFromStash(stash)
                         }
                         Divider()
+                        // shortcut: tracked changes only (`stash^..stash`); untracked files in `stash^3` are left out.
+                        Button("Save as Patch…") {
+                            model.saveRevisionDiffAsPatch(paths: [], start: "\(stash.sha)^", end: stash.sha)
+                        }
                         Button("Copy Message") {
                             model.copyToPasteboard(stash.subject.isEmpty ? stash.name : stash.subject)
                         }
@@ -214,6 +218,12 @@ struct StashesView: View {
                         if model.fileExistsOnDisk(item.file.path) {
                             Button("Open File") { model.openFile(item.file.path) }
                             Button("Show in Finder") { model.revealFile(item.file.path) }
+                            Divider()
+                        }
+                        if let stash = model.stashes.first(where: { $0.id == model.selectedStash }), item.file.status != "D" {
+                            Button("Restore This File…") {
+                                Task { await model.restoreFile(item.file.path, from: stash, untracked: item.isUntracked) }
+                            }
                             Divider()
                         }
                         Button("Copy Relative Path") { model.copyToPasteboard(item.file.path) }

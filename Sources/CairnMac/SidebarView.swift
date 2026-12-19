@@ -199,6 +199,11 @@ struct SidebarView: View {
                                     model.activeSheet = .pushTag(tag)
                                 }
                             }
+                            if let current = model.currentBranch {
+                                Button("Merge into \(current.name)…") {
+                                    model.activeSheet = .mergeTag(tag)
+                                }
+                            }
                             Divider()
                             Button("Compare with HEAD") {
                                 model.activeSheet = .compare(start: tag.sha, end: "HEAD")
@@ -207,6 +212,16 @@ struct SidebarView: View {
                                 model.activeSheet = .archive(revision: tag.sha, label: tag.name)
                             }
                             filterMenuItems(pattern: tag.name, type: .tag)
+                            let tagActions = model.customActions(for: .tag)
+                            if !tagActions.isEmpty {
+                                Menu("Custom Actions") {
+                                    ForEach(tagActions) { action in
+                                        Button(action.name) {
+                                            model.runCustomAction(action, context: model.customActionContext(tag: tag))
+                                        }
+                                    }
+                                }
+                            }
                             Divider()
                             Menu("Copy") {
                                 Button("Copy Name") { model.copyToPasteboard(tag.name) }

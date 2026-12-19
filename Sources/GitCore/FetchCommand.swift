@@ -55,6 +55,20 @@ public enum FetchCommand {
         )
     }
 
+    /// `fetch <remote> <branch>:<local>`: updates a local branch that is not checked out from its upstream (C# `FetchInto`).
+    public static func intoArgs(remote: String, remoteBranch: String, localBranch: String) -> [String] {
+        ["fetch", "--progress", "--verbose", remote, "\(remoteBranch):\(localBranch)"]
+    }
+
+    public static func fetchInto(remote: String, remoteBranch: String, localBranch: String, in repo: URL) async throws {
+        try await Git.runStreaming(
+            intoArgs(remote: remote, remoteBranch: remoteBranch, localBranch: localBranch),
+            in: repo,
+            extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo),
+            onOutput: { _ in }
+        )
+    }
+
     /// Fetches one by one, so each remote uses its own SSH key and one that is offline does not stop the rest.
     public static func fetchAll(
         _ remotes: [Remote],

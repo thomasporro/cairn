@@ -41,7 +41,12 @@ public enum Worktrees {
     }
 
     /// `newBranch` creates a branch (`-b`); otherwise `existingBranch` is checked out (`-B` keeps C# behaviour).
-    public static func addArgs(path: String, newBranch: String? = nil, existingBranch: String? = nil) -> [String] {
+    public static func addArgs(
+        path: String, newBranch: String? = nil, existingBranch: String? = nil, tracking: String? = nil
+    ) -> [String] {
+        if let newBranch, !newBranch.isEmpty, let tracking, !tracking.isEmpty {
+            return ["worktree", "add", "--track", "-b", newBranch, path, tracking]
+        }
         if let newBranch, !newBranch.isEmpty { return ["worktree", "add", "-b", newBranch, path] }
         if let existingBranch, !existingBranch.isEmpty { return ["worktree", "add", "-B", existingBranch, path, existingBranch] }
         return ["worktree", "add", path]

@@ -614,6 +614,7 @@ struct DiffView: View {
                 if sideBySide {
                     SideBySideDiffBody(
                         diff: textDiff,
+                        path: target.path,
                         rows: sideBySideRows,
                         highlightedLines: highlightedLines,
                         matchingRowIndices: matches,
@@ -625,6 +626,7 @@ struct DiffView: View {
                 } else {
                     UnifiedDiffBody(
                         diff: textDiff,
+                        path: target.path,
                         highlightedLines: highlightedLines,
                         matchingLineIndices: matches,
                         activeMatchLineIndex: activeMatchIndex,

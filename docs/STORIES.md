@@ -1338,6 +1338,62 @@ Not covered (said in the sheet footer and in Settings): gitignored files, files 
 Differences from SourceGit: not in C#.
 Status: done
 
+## M11 Context menus
+
+### S-094 Context menu parity
+As the user, I right-click anything in Cairn (a branch, commit, file, diff line, tag, remote, submodule, tab or repository) and find the action I would find in SourceGit, with the same name for the same action everywhere.
+Ref: `src/Views/BranchTree.axaml.cs`, `Histories.axaml.cs`, `TextDiffView.axaml.cs`, `Compare.axaml.cs`, `RevisionCompare.axaml.cs`, `CommitDetail.axaml.cs`, `TagsView.axaml.cs`, `SubmodulesView.axaml.cs`, `LauncherTabBar.axaml.cs`, `Welcome.axaml.cs`, `StashesPage.axaml.cs`, `CommitBaseInfo.axaml.cs`; view models `FetchInto.cs`, `PushRevision.cs`, `CheckoutAsWorktree.cs`, `ResetWithoutCheckout.cs`, `ChangeSubmoduleUrl.cs`, `SetSubmoduleBranch.cs`, `DeinitSubmodule.cs`, `DeleteMultipleTags.cs`, `SetUpstream.cs`
+Swift: `Sources/CairnMac/SidebarRows.swift` (`BranchMenu`, remote, submodule rows), `SidebarView.swift` (tags), `HistoryView.swift` (`CommitRowMenu`), `DiffView.swift`, `CompareSheet.swift`, `CommitDetailView.swift` (`fileChangeContextMenu`, info header), `StashesView.swift`, `RepoTabBar.swift`, `WelcomeView.swift`, `InteractiveRebaseSheet.swift`; git commands in `Sources/GitCore/` with the same arguments as C#
+Screens: history, branch-sidebar, commit-detail, compare-sheet, diff, stashes, welcome, tab-bar
+
+Slice A: branches, commits, diff, Compare, commit detail files
+- [unit] A local branch that is not current and is behind its upstream offers "Fast-Forward to <upstream>"; with no worktree on it, it moves without a checkout (C# `BranchCM.FastForward`). A branch checked out in another worktree does not offer it.
+- [unit] "Fetch <upstream> into <branch>" fetches the upstream straight into a local branch that is not current (C# `FetchInto`).
+- [self] A local branch that is not current offers "Push…", which opens the Push sheet with that branch as the source.
+- [self] A local branch that is not checked out anywhere offers "Checkout as Worktree…", which opens Add Worktree with the branch filled in. Remote branches offer it too and create a tracking branch (C# `CheckoutRemoteBranchAsWorktree`).
+- [self] A remote branch menu leaves out Rename and Set Upstream and starts with Checkout…, then Merge and Rebase, then Compare, then Copy.
+- [self] A commit on the current branch offers "Reword…", "Squash into Parent…", "Fixup into Parent…" and "Drop…". Each opens the Interactive Rebase sheet from its parent (Squash and Fixup from the grandparent, so the parent they join is listed) with that step already set on the commit; Start runs it, Cancel changes nothing. The root commit and merge commits offer none of them; Squash and Fixup also need a parent that is loaded, not a merge and not the root.
+- [unit] A commit that the current branch's upstream does not contain offers "Push up to Here…", which pushes `<sha>:<upstream branch>` after a confirmation (C# `PushRevision`).
+- [self] The commit menu is grouped with dividers in this order: New Branch/Tag, Checkout, Compare, Apply (Cherry-Pick, Revert), Rewrite (Reset, Rebase, Interactive Rebase, the four quick steps), Push up to Here, Save as Patch and Export Archive, Bisect, Custom Actions, Copy.
+- [self] Right-clicking selected lines in the diff offers "Copy" and "Copy as Patch". Copy as Patch puts a patch that `git apply --check` accepts on the clipboard. With nothing selected, the line under the pointer is used.
+- [self] Files in the Compare sheet have a context menu: Open File, Show in Finder, "Reset File to <revision>", Save as Patch…, Copy Relative Path and Copy Full Path. Reset is disabled when one side is the working tree.
+- [self] Files in the commit detail pane add Quick Look, "Restore from Parent Revision" (not for added files), Save as Patch… (keeps renames), and Custom Actions with file scope, next to the items they have today.
+
+Slice B: tags, remotes, submodules, tabs, Welcome, stashes, commit info
+- [self] A tag offers "Merge into <current>…" (the Merge sheet titled Merge Tag) and Custom Actions.
+- [self] A remote offers the S-071 toggle "Check in Background" / "Fetch in Background" (already there before S-094; it writes `remote.<name>.disableautofetch`).
+- [self] A remote offers "Set Push URL…".
+- [self] A submodule offers Copy Path, Set URL…, Set Branch…, Deinit… and History (opens File History on the submodule path).
+- [self] A tab offers "Close Tabs to the Right" (disabled on the last tab) and "Copy Path".
+- [self] A repository on the Welcome page offers "Open in Terminal" and "Copy Path"; a group offers "Open All" (opens each repository as a tab).
+- [self] A stash offers "Save as Patch…" (tracked changes; untracked files are left out); a file inside a stash offers "Restore This File…", which asks, then writes that file into the worktree (C# `StashCM.ApplyFileChanges`).
+- [self] Right-clicking the author or committer in the commit info offers "Copy Name", "Copy Email" and "Copy Name and Email".
+
+Both slices, naming:
+- [unit] `menusUseGlossaryNames` (`Tests/GitCoreTests/ContextMenuParityTests.swift`) fails on "Create Branch…", "Create Tag…", "Reveal in Finder" or "Copy Branch Name" in a button.
+- [e2e] `tools/e2e-test.sh` right-clicks a History row in the test app and checks the real menu has New Branch…, New Tag…, Reword…, Squash into Parent…, Fixup into Parent… and Drop….
+- [self] Every "make a branch from here" item is "New Branch…" (and "New Tag…" for tags); every Finder item is "Show in Finder", the Repository menu too; branch and tag both use "Copy Name"; the Welcome row's "Open Repository" has no ellipsis, as it asks nothing.
+UX:
+- Flow: right-click (or Control-click, or the Menu key) on a row -> pick an item -> no input: it runs and a toast says what happened; needs input (…): its sheet opens prefilled -> Return confirms, Escape cancels
+- Surface: context menu (actions on the item under the pointer); the sheets that already exist for input (Push, Add Worktree, Interactive Rebase, Merge, Delete); a confirmation alert for Push up to Here, Deinit… and Restore This File…; a one-field alert for Set Push URL…, Set URL… and Set Branch…
+- States: an item that cannot run right now is disabled, not hidden, when people expect it there (Close Tabs to the Right on the last tab, Reset File with the working tree); an item that never applies to this kind of row is left out (Rename on a remote branch); a running fetch or push shows the toolbar progress the existing commands use; failures go to the existing error toast with git's message
+- Words: "Fast-Forward to origin/main", "Fetch origin/main into main", "Push…", "Checkout as Worktree…", "Reword…", "Squash into Parent…", "Fixup into Parent…", "Drop…", "Push up to Here…", "Copy", "Copy as Patch", "Reset File to <short sha>", "Restore from Parent Revision", "Merge into main…", "Set Push URL…", "Set URL…", "Set Branch…", "Deinit…", "Close Tabs to the Right", "Copy Path", "Open in Terminal", "Open All", "Restore This File…", "Copy Name", "Copy Email", "Copy Name and Email"; confirmations "Push abc1234 to origin/main?" with "Push" and "Cancel", "Deinit <path>?" with "Deinit" and "Cancel", "Restore <file> from the Stash?" with "Restore" and "Cancel"
+- Access: every item is a SwiftUI menu item, so VoiceOver reads its title (keyboard opening of menus and VoiceOver custom actions: S-094a)
+Differences from SourceGit: no Pin Branch, Edit Description or AI commit message; the quick rebase steps open the Interactive Rebase sheet as in C#; Cairn keeps Copy Short SHA, Copy SHA and Subject, Pop and Bisect, which C# does not have in these menus.
+Status: done
+
+### S-094a Context menu parity, the rest
+As the user, I can act on several tags at once and reach the new menu actions without a mouse.
+Ref: `src/Views/TagsView.axaml.cs` (`TagCM.CompareTwo`, `TagCM.DeleteMultiple`), `ViewModels/DeleteMultipleTags.cs`
+Swift: `Sources/CairnMac/SidebarView.swift`, `Sources/CairnMac/TagSheets.swift`, `Sources/CairnMac/DiffBodies.swift`
+Acceptance:
+- [self] Tags can be selected together; with two selected the menu offers "Compare", with more "Delete N Tags…" (a sheet listing them, with "Also delete from all remotes").
+- [self] The Menu key or ⇧F10 opens the context menu of the focused row in History, the sidebar and file lists.
+- [self] Rows that already have VoiceOver custom actions get the S-094 actions too.
+- [unit] Copy as Patch from a commit diff gives a patch that `git apply --check` accepts on the parent.
+- [unit] A stash's Save as Patch… includes its untracked files (`stash^3`).
+Status: todo
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.

@@ -214,7 +214,7 @@ public enum TextDiffCommand {
     public static let emptyTreeSHA1 = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
     public static let emptyTreeSHA256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
     /// The empty tree in the hash format of `sha`.
-    static func emptyTree(for sha: String) -> String {
+    public static func emptyTree(for sha: String) -> String {
         sha.count == 40 ? emptyTreeSHA1 : emptyTreeSHA256
     }
 

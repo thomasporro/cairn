@@ -99,6 +99,25 @@ public enum PatchArchiveCommand {
         try combined.write(to: saveTo, options: .atomic)
     }
 
+    /// Files' changes between two revisions (`end` empty means the working tree), C# `SaveChangesAsPatch`.
+    /// A renamed file passes both paths, so the patch keeps the rename.
+    public static func revisionDiffArgs(paths: [String], start: String, end: String) -> [String] {
+        var args = ["diff", "--no-color", "--no-ext-diff", "--binary", "-M", start]
+        if !end.isEmpty { args.append(end) }
+        return args + ["--"] + paths
+    }
+
+    public static func saveRevisionDiffAsPatch(
+        paths: [String], start: String, end: String, saveTo: URL, in repo: URL
+    ) async throws {
+        let result = try await Git.runCapture([Staging.literal] + revisionDiffArgs(paths: paths, start: start, end: end), in: repo)
+        guard result.exitCode == 0 else {
+            let msg = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw GitError(message: msg.isEmpty ? "git diff exited with \(result.exitCode)" : msg)
+        }
+        try result.stdoutData.write(to: saveTo, options: .atomic)
+    }
+
     public static func archiveArgs(revision: String, saveTo: URL) -> [String] {
         ["archive", "--format=zip", "--verbose", "--output=\(saveTo.path)", revision]
     }

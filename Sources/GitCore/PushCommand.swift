@@ -41,6 +41,20 @@ public enum PushCommand {
         return result
     }
 
+    /// Pushes one commit and its ancestors to a remote branch (C# `Push(repo, revision, remote, remoteBranch, force)`).
+    public static func revisionArgs(sha: String, remote: String, remoteBranch: String) -> [String] {
+        ["push", "--progress", "--verbose", remote, "\(sha):refs/heads/\(remoteBranch)"]
+    }
+
+    public static func pushRevision(sha: String, remote: String, remoteBranch: String, in repo: URL) async throws {
+        try await Git.runStreaming(
+            revisionArgs(sha: sha, remote: remote, remoteBranch: remoteBranch),
+            in: repo,
+            extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo),
+            onOutput: { _ in }
+        )
+    }
+
     public static func defaultTarget(for localBranch: Branch, remotes: [Remote]) -> DefaultTarget {
         if let upstream = localBranch.upstreamRemoteAndBranch,
            !localBranch.isUpstreamGone,

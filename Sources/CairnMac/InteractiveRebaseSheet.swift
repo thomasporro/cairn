@@ -6,6 +6,7 @@ struct InteractiveRebaseSheet: View {
     let baseCommit: Commit
     /// Commits that start out squashed into the oldest of them.
     var squashing: Set<String> = []
+    var preset: [String: InteractiveRebaseAction] = [:]
     let onDismiss: () -> Void
 
     @State private var items: [InteractiveRebaseItem] = []
@@ -181,11 +182,12 @@ struct InteractiveRebaseSheet: View {
             }
             do {
                 var loaded = try await InteractiveRebaseCommand.loadCommits(
-                    onto: baseCommit.sha, autosquash: squashing.isEmpty, in: url
+                    onto: baseCommit.sha, autosquash: squashing.isEmpty && preset.isEmpty, in: url
                 )
                 if !squashing.isEmpty { InteractiveRebaseCommand.squash(squashing, in: &loaded) }
+                if !preset.isEmpty { InteractiveRebaseCommand.apply(preset, in: &loaded) }
                 items = loaded
-                selectedID = loaded.first?.id
+                selectedID = preset.keys.first.flatMap { id in loaded.first { $0.id == id }?.id } ?? loaded.first?.id
                 isLoading = false
             } catch {
                 errorMessage = "\(error)"

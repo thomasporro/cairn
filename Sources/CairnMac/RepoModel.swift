@@ -84,6 +84,8 @@ final class RepoModel {
     @ObservationIgnored var commitIndexByID: [String: Int] = [:]
     @ObservationIgnored private var lastHighlightedExtraCommit: Commit.ID?
     var headCommitID: String?
+    /// Commits the current branch's upstream does not have (`rev-list @{u}..HEAD`); empty when not ahead.
+    var unpushedCommits: Set<String> = []
     var headSHA: String?
     var hasMoreCommits = false
     var isLoadingMoreCommits = false
@@ -523,6 +525,7 @@ final class RepoModel {
         let loaded = await reloadHistory(in: url)
         await changes
         guard loaded else { return }
+        await loadUnpushedCommits()
         await refreshStashConflict()
     }
 

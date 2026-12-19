@@ -328,6 +328,9 @@ struct BranchTreeNodeRow: View {
                     Button("Add Remote…") {
                         model.activeSheet = .addRemote
                     }
+                    Button("Set Push URL…") {
+                        Task { await model.setPushURL(remote) }
+                    }
                     Button("Copy URL") {
                         model.copyToPasteboard(remote.url)
                     }
@@ -501,6 +504,11 @@ private struct BranchMenu: View {
                 Button(model.localChanges.isEmpty ? "Checkout" : "Checkout…") {
                     model.requestCheckout(b)
                 }
+                if !model.isCheckedOutAnywhere(b) {
+                    Button("Checkout as Worktree…") {
+                        model.activeSheet = .addWorktreeFor(b)
+                    }
+                }
                 if let current = model.currentBranch {
                     Button("Merge into \(current.name)…") {
                         model.activeSheet = .merge(b)
@@ -510,6 +518,23 @@ private struct BranchMenu: View {
                     }
                 }
             }
+            if !b.isCurrent, let upstream = model.upstreamBranch(of: b), !model.isCheckedOutAnywhere(b) {
+                Divider()
+                Button("Fast-Forward to \(upstream.name)") {
+                    Task { await model.fastForward(b) }
+                }
+                .disabled(!(b.ahead == 0 && b.behind > 0))
+                Button("Fetch \(upstream.name) into \(b.name)") {
+                    Task { await model.fetchInto(b) }
+                }
+                .disabled(b.ahead != 0)
+            }
+            if !b.isCurrent, !model.remotes.isEmpty {
+                Button("Push…") {
+                    model.activeSheet = .pushBranch(b)
+                }
+            }
+            if !b.isCurrent { Divider() }
             Button("New Branch…") {
                 model.activeSheet = .createBranch(.branch(b))
             }
@@ -544,7 +569,7 @@ private struct BranchMenu: View {
             }
             branchFilterMenuItems(pattern: b.ref, type: .localBranch)
             Divider()
-            Button("Copy Branch Name") {
+            Button("Copy Name") {
                 model.copyToPasteboard(b.name)
             }
             Button("Export Archive…") {
@@ -575,6 +600,11 @@ private struct BranchMenu: View {
             Button("Checkout…") {
                 model.requestCheckout(b)
             }
+            if let pair = b.remoteAndBranch, !model.branches.contains(where: { $0.isLocal && $0.name == pair.branch }) {
+                Button("Checkout as Worktree…") {
+                    model.activeSheet = .addWorktreeFor(b)
+                }
+            }
             if let current = model.currentBranch {
                 Button("Merge into \(current.name)…") {
                     model.activeSheet = .merge(b)
@@ -602,7 +632,7 @@ private struct BranchMenu: View {
             }
             branchFilterMenuItems(pattern: b.ref, type: .remoteBranch)
             Divider()
-            Button("Copy Branch Name") {
+            Button("Copy Name") {
                 model.copyToPasteboard(b.name)
             }
             Button("Export Archive…") {
@@ -683,13 +713,18 @@ struct SubmoduleRow: View {
                 Task { await model.updateSubmodules([submodule.path], remote: true) }
             }
             .disabled(!submodule.isInitialized)
+            Button("History") { model.activeSheet = .fileHistory(path: submodule.path, isDirectory: false) }
+            Divider()
+            Button("Set URL…") { Task { await model.setSubmoduleURL(submodule) } }
+            Button("Set Branch…") { Task { await model.setSubmoduleBranch(submodule) } }
+            Divider()
+            Button("Copy Path") { model.copyToPasteboard(submodule.path) }
             if !submodule.url.isEmpty {
-                Button("Copy URL") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(submodule.url, forType: .string)
-                }
+                Button("Copy URL") { model.copyToPasteboard(submodule.url) }
             }
             Divider()
+            Button("Deinit…", role: .destructive) { Task { await model.deinitSubmodule(submodule) } }
+                .disabled(!submodule.isInitialized)
             Button("Remove…", role: .destructive) { model.activeSheet = .removeSubmodule(submodule) }
         }
         .accessibilityAction(named: "Open Submodule") { model.openSubmodule(submodule) }

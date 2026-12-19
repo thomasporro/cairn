@@ -310,11 +310,39 @@ private struct CommitRowMenu: View {
         if let batch, model.commitSelection.contains(commit.id) {
             CommitBatchMenu(model: model, batch: batch)
         } else {
-            Button("Create Branch…") {
+            Button("New Branch…") {
                 model.activeSheet = .createBranch(.commit(commit))
             }
-            Button("Create Tag…") {
+            Button("New Tag…") {
                 model.activeSheet = .createTag(commit)
+            }
+            if !commit.isCurrentHead {
+                Divider()
+                let checkoutTarget = CommitCheckoutResolver.resolve(
+                    commit: commit,
+                    branches: model.branches,
+                    classifier: classifier,
+                    isBisecting: model.bisectState != nil
+                )
+                switch checkoutTarget {
+                case .checkoutLocal(let branch):
+                    Button("Checkout \(branch.name)") {
+                        model.requestCheckout(branch)
+                    }
+                case .checkoutAndFastForward(let local, let remote):
+                    Button("Checkout & Fast-Forward \(local.name)…") {
+                        model.requestCheckoutAndFastForward(local: local, remote: remote)
+                    }
+                case .createFromRemote(let remote):
+                    Button("Checkout \(remote.name)…") {
+                        model.activeSheet = .checkout(remote)
+                    }
+                case .checkoutDetached, .noAction:
+                    EmptyView()
+                }
+                Button("Checkout (Detached HEAD)…") {
+                    model.activeSheet = .checkoutDetached(commit)
+                }
             }
             Divider()
             if let selected = model.selectedCommit, selected != commit.id {
@@ -348,33 +376,20 @@ private struct CommitRowMenu: View {
                 Button("Interactive Rebase from Here…") {
                     model.activeSheet = .interactiveRebase(commit)
                 }
-            }
-            if !commit.isCurrentHead {
-                Divider()
-                let checkoutTarget = CommitCheckoutResolver.resolve(
-                    commit: commit,
-                    branches: model.branches,
-                    classifier: classifier,
-                    isBisecting: model.bisectState != nil
-                )
-                switch checkoutTarget {
-                case .checkoutLocal(let branch):
-                    Button("Checkout \(branch.name)") {
-                        model.requestCheckout(branch)
+                // Steps on one commit of this branch; the root has no parent to rebase onto.
+                if commit.isMerged, !commit.isMerge, !commit.parents.isEmpty, model.bisectState == nil {
+                    Button("Reword…") { model.requestQuickRebase(.reword, on: commit) }
+                    if model.canJoinParent(commit) {
+                        Button("Squash into Parent…") { model.requestQuickRebase(.squash, on: commit) }
+                        Button("Fixup into Parent…") { model.requestQuickRebase(.fixup, on: commit) }
                     }
-                case .checkoutAndFastForward(let local, let remote):
-                    Button("Checkout & Fast-Forward \(local.name)…") {
-                        model.requestCheckoutAndFastForward(local: local, remote: remote)
-                    }
-                case .createFromRemote(let remote):
-                    Button("Checkout \(remote.name)…") {
-                        model.activeSheet = .checkout(remote)
-                    }
-                case .checkoutDetached, .noAction:
-                    EmptyView()
+                    Button("Drop…") { model.requestQuickRebase(.drop, on: commit) }
                 }
-                Button("Checkout (Detached HEAD)…") {
-                    model.activeSheet = .checkoutDetached(commit)
+                if model.unpushedCommits.contains(commit.sha), !commit.isCurrentHead {
+                    Divider()
+                    Button("Push up to Here…") {
+                        Task { await model.pushUpToHere(commit) }
+                    }
                 }
             }
             Divider()

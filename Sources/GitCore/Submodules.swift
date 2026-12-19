@@ -88,6 +88,11 @@ public enum Submodules {
         return paths.isEmpty ? args : args + ["--"] + paths
     }
 
+    /// C# `ChangeSubmoduleUrl`, `SetSubmoduleBranch`: an empty branch goes back to the remote's default.
+    public static func setURLArgs(path: String, url: String) -> [String] { ["submodule", "set-url", "--", path, url] }
+    public static func setBranchArgs(path: String, branch: String) -> [String] {
+        branch.isEmpty ? ["submodule", "set-branch", "-d", "--", path] : ["submodule", "set-branch", "-b", branch, "--", path]
+    }
     public static func deinitArgs(path: String) -> [String] { ["submodule", "deinit", "-f", "--", path] }
     public static func removeArgs(path: String) -> [String] { ["rm", "-rf", path] }
 

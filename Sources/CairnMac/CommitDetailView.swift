@@ -166,8 +166,8 @@ struct CommitDetailView: View {
             Button("Copy SHA") { model.copyToPasteboard(commit.id) }
             Button("Copy Commit Message") { Task { await model.copyCommitFullMessage(commit) } }
             Divider()
-            Button("Create Branch…") { model.activeSheet = .createBranch(.commit(commit)) }
-            Button("Create Tag…") { model.activeSheet = .createTag(commit) }
+            Button("New Branch…") { model.activeSheet = .createBranch(.commit(commit)) }
+            Button("New Tag…") { model.activeSheet = .createTag(commit) }
             Divider()
             Button("Cherry-Pick…") { model.activeSheet = .cherryPick([commit]) }
             Button("Revert…") { model.activeSheet = .revert(commit) }
@@ -302,6 +302,14 @@ struct CommitDetailView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .help(Text(date, format: .dateTime.year().month().day().hour().minute().second().timeZone()))
+            }
+        }
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button("Copy Name") { model.copyToPasteboard(name) }
+            if !email.isEmpty {
+                Button("Copy Email") { model.copyToPasteboard(email) }
+                Button("Copy Name and Email") { model.copyToPasteboard("\(name) <\(email)>") }
             }
         }
         .accessibilityElement(children: .combine)
@@ -737,11 +745,16 @@ struct CommitDetailView: View {
 
     @ViewBuilder
     private func fileChangeContextMenu(_ f: FileChange) -> some View {
+        if f.status != "D", let sha = model.selectedCommit, let repoURL = model.url {
+            Button("Quick Look") {
+                QuickLookController.shared.previewRevisionFile(revision: sha, path: f.path, in: repoURL)
+            }
+        }
         if model.fileExistsOnDisk(f.path) {
             Button("Open File") { model.openFile(f.path) }
             Button("Show in Finder") { model.revealFile(f.path) }
-            Divider()
         }
+        Divider()
         if f.status != "D", let sha = model.selectedCommit {
             Button("Blame") { model.activeSheet = .blame(path: f.path, revision: sha) }
         }
@@ -754,6 +767,33 @@ struct CommitDetailView: View {
             Divider()
             Button("Checkout This Revision") {
                 Task { await model.checkoutFile(f.path, at: sha) }
+            }
+        }
+        // C# `ChangeCM.CheckoutFirstParentRevision`; an added file had no version before.
+        if f.status != "A", let sha = model.selectedCommit,
+           let commit = model.commitIndexByID[sha].map({ model.commits[$0] }), !commit.parents.isEmpty {
+            if f.status == "D" { Divider() }
+            Button("Restore from Parent Revision") {
+                Task { await model.checkoutFile(f.originalPath.isEmpty ? f.path : f.originalPath, at: "\(sha)^") }
+            }
+        }
+        if let sha = model.selectedCommit,
+           let commit = model.commitIndexByID[sha].map({ model.commits[$0] }) {
+            Button("Save as Patch…") {
+                model.saveRevisionDiffAsPatch(
+                    paths: f.originalPath.isEmpty ? [f.path] : [f.originalPath, f.path],
+                    start: commit.parents.first ?? TextDiffCommand.emptyTree(for: sha), end: sha
+                )
+            }
+        }
+        let fileActions = model.customActions(for: .file)
+        if !fileActions.isEmpty {
+            Menu("Custom Actions") {
+                ForEach(fileActions) { action in
+                    Button(action.name) {
+                        model.runCustomAction(action, context: model.customActionContext(file: f.path))
+                    }
+                }
             }
         }
         Divider()

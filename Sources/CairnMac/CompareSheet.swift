@@ -126,6 +126,7 @@ struct CompareSheet: View {
                         Text(f.path).lineLimit(1).truncationMode(.middle).help(f.path)
                     }
                     .tag(f.id)
+                    .contextMenu { fileMenu(f) }
                 }.zoomedListRows() }
                 .listStyle(.inset)
                 .overlay {
@@ -141,6 +142,36 @@ struct CompareSheet: View {
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    @ViewBuilder
+    private func fileMenu(_ f: FileChange) -> some View {
+        if model.fileExistsOnDisk(f.path) {
+            Button("Open File") { model.openFile(f.path) }
+            Button("Show in Finder") { model.revealFile(f.path) }
+            Divider()
+        }
+        // C# `ChangeCM.ResetFileTo`: the working tree gets the file as it is on the right side.
+        Button("Reset File to \(revisionTitle(end))") {
+            Task {
+                await model.checkoutFile(f.path, at: end)
+                files = nil
+                await load()
+            }
+        }
+        .disabled(end.isEmpty || start.isEmpty || f.status == "D")
+        Button("Save as Patch…") {
+            model.saveRevisionDiffAsPatch(paths: [f.path], start: start, end: end)
+        }
+        Divider()
+        Button("Copy Relative Path") { model.copyToPasteboard(f.path) }
+        if let full = model.fileURL(for: f.path) {
+            Button("Copy Full Path") { model.copyToPasteboard(full.path) }
+        }
+    }
+
+    private func revisionTitle(_ revision: String) -> String {
+        revision.count == 40 ? String(revision.prefix(10)) : revision
     }
 
     private func load() async {

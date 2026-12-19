@@ -23,6 +23,8 @@ struct RepoTabBar: View {
                         onSelect: { launcher.select(index) },
                         onClose: { launcher.close(at: index) },
                         onCloseOthers: { launcher.closeOthers(keeping: index) },
+                        canCloseRight: index < launcher.pages.count - 1,
+                        onCloseRight: { launcher.closeRight(of: index) },
                         onRevealInFinder: {
                             if let url = page.url { NSWorkspace.shared.open(url) }
                         },
@@ -88,6 +90,8 @@ private struct RepoTabItem: View {
     let onSelect: () -> Void
     let onClose: () -> Void
     let onCloseOthers: () -> Void
+    let canCloseRight: Bool
+    let onCloseRight: () -> Void
     let onRevealInFinder: () -> Void
     let onHoverChanged: (Bool) -> Void
 
@@ -171,9 +175,15 @@ private struct RepoTabItem: View {
             Button("Close Tab", action: onClose)
             Button("Close Other Tabs", action: onCloseOthers)
                 .disabled(!canCloseOthers)
-            if fullPath != nil {
+            Button("Close Tabs to the Right", action: onCloseRight)
+                .disabled(!canCloseRight)
+            if let fullPath {
                 Divider()
-                Button("Reveal in Finder", action: onRevealInFinder)
+                Button("Show in Finder", action: onRevealInFinder)
+                Button("Copy Path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(fullPath, forType: .string)
+                }
             }
         }
         .accessibilityElement(children: .combine)

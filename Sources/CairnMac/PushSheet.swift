@@ -5,6 +5,7 @@ struct PushSheet: View {
     @Bindable var model: RepoModel
     let onDismiss: () -> Void
     let onSwitchToPull: () -> Void
+    var initialBranch: String?
 
     @State private var selectedLocalBranch = ""
     @State private var selectedRemote = ""
@@ -148,7 +149,7 @@ struct PushSheet: View {
         }
         .onAppear {
             if selectedLocalBranch.isEmpty {
-                selectedLocalBranch = model.currentBranch?.name ?? localBranches.first?.name ?? ""
+                selectedLocalBranch = initialBranch ?? model.currentBranch?.name ?? localBranches.first?.name ?? ""
             }
             applyDefaultsForLocalBranch()
         }
