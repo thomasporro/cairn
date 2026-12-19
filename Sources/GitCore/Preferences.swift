@@ -31,6 +31,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var backgroundFetchMinutes = 10
     /// View > Zoom In / Zoom Out: scale of text and layout, one of `zoomSteps`.
     public var uiZoom: Double = 1
+    /// Recover Lost Work: save a copy before an action that can lose work, kept `recoveryDays` days.
+    public var recoveryEnabled = true
+    public var recoveryDays = 7
 
     public static let backgroundFetchIntervals = [5, 10, 15, 30, 60]
 
@@ -68,6 +71,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         backgroundFetchMinutes = Self.backgroundFetchIntervals.contains(minutes) ? minutes : d.backgroundFetchMinutes
         let zoom = v(.uiZoom, d.uiZoom)
         uiZoom = Self.zoomSteps.contains(zoom) ? zoom : d.uiZoom
+        recoveryEnabled = v(.recoveryEnabled, d.recoveryEnabled)
+        let days = v(.recoveryDays, d.recoveryDays)
+        recoveryDays = RecoveryStore.retentionChoices.contains(days) ? days : d.recoveryDays
     }
 }
 

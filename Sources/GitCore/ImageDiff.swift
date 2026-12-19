@@ -37,6 +37,10 @@ public enum ImageDiff {
             // Empty revision = working tree (see CompareRevisions).
             func side(_ rev: String, _ path: String) -> ImageSource { rev.isEmpty ? .workTree(path) : .blob("\(rev):\(path)") }
             return (file.status == "A" ? .none : side(base, oldPath), file.status == "D" ? .none : side(target, file.path))
+
+        case .recovery:
+            // shortcut: the saved image lives in the store, which `load` cannot read; shown as text diff sizes only.
+            return (.none, .none)
         }
     }
 

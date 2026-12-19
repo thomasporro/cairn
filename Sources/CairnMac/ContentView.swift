@@ -316,9 +316,12 @@ struct ContentView: View {
         .sheet(item: $model.activeSheet) { sheet in
             RepoSheetContent(sheet: sheet, model: model)
         }
+        .onReceive(NotificationCenter.default.publisher(for: RecoveryStore.didSave)) { note in
+            if let snapshot = note.object as? RecoverySnapshot { model.recoverySnapshotSaved(snapshot) }
+        }
         .overlay(alignment: .bottomTrailing) {
             if !model.toasts.isEmpty {
-                ToastOverlayView(toasts: model.toasts) { id in
+                ToastOverlayView(toasts: model.toasts, onAction: model.performToastAction) { id in
                     model.dismissToast(id)
                 }
                 .gridArea("toastOverlay", inset: Space.lg)

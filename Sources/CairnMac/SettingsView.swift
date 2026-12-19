@@ -481,6 +481,7 @@ struct GitSettings: View {
                 .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
+        RecoverySettings()
         Section {
             LabeledContent(SettingsItem.cloneFolder.title) {
                 HStack(spacing: Space.sm) {
@@ -601,6 +602,54 @@ struct ToolsSettings: View {
     static func isInstalled(_ app: String) -> Bool {
         ["/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"].contains {
             FileManager.default.fileExists(atPath: "\($0)/\(app).app")
+        }
+    }
+}
+
+/// Settings > Git > Recover Lost Work.
+private struct RecoverySettings: View {
+    @Bindable private var settings = AppSettings.shared
+    @State private var used: Int64?
+    @State private var confirmDelete = false
+
+    var body: some View {
+        Section {
+            Toggle(SettingsItem.recoverLostWork.title, isOn: $settings.value.recoveryEnabled)
+                .settingsItem(.recoverLostWork)
+            Picker(SettingsItem.recoveryDays.title, selection: $settings.value.recoveryDays) {
+                ForEach(RecoveryStore.retentionChoices, id: \.self) { Text($0 == 1 ? "1 day" : "\($0) days").tag($0) }
+            }
+            .disabled(!settings.value.recoveryEnabled)
+            .settingsItem(.recoveryDays)
+            .zoomedFormPicker(SettingsItem.recoveryDays.title)
+            LabeledContent("Space Used") {
+                HStack(spacing: Space.sm) {
+                    Text(used.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "…")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                    Button("Delete All Copies…", role: .destructive) { confirmDelete = true }
+                        .disabled((used ?? 0) == 0)
+                        .help("Delete the saved copies of every repository")
+                }
+            }
+        } header: {
+            Text("Recover Lost Work")
+                .zoomedSectionHeader()
+        } footer: {
+            Text(RecoveryCopy.coverage)
+                .font(.scaled(.caption))
+                .foregroundStyle(.secondary)
+        }
+        .task { used = await RecoveryStore.shared.diskUsage() }
+        .confirmationDialog("Delete All Saved Copies?", isPresented: $confirmDelete) {
+            Button("Delete All Copies", role: .destructive) {
+                Task {
+                    try? await RecoveryStore.shared.deleteAll()
+                    used = await RecoveryStore.shared.diskUsage()
+                }
+            }
+        } message: {
+            Text("Work you discarded in the last \(settings.value.recoveryDays) days can no longer be recovered.")
         }
     }
 }

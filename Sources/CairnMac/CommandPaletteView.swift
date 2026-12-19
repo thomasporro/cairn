@@ -203,6 +203,9 @@ struct CommandPaletteView: View {
                         icon: "sparkles") { model.requestCleanup() },
             PaletteItem(id: "act:reflog", section: "Actions", title: "Reflog…", subtitle: "reflog recover",
                         icon: "clock.arrow.circlepath") { model.requestReflog() },
+            PaletteItem(id: "act:recover", section: "Actions", title: "Recover Lost Work…",
+                        subtitle: "undo restore discarded backup snapshot copy deleted branch stash",
+                        icon: "clock.arrow.circlepath") { model.requestRecoverLostWork() },
             PaletteItem(
                 id: "act:graphHighlight",
                 section: "Actions",

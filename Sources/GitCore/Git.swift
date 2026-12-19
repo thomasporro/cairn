@@ -154,6 +154,8 @@ public enum Git {
     public static func runCapture(
         _ args: [String], in repo: URL, extraEnv: [String: String] = [:], input: String? = nil
     ) async throws -> GitOutput {
+        try await RecoveryStore.beforeRunning(args, in: repo)
+        let isInternal = RecoveryStore.isInternal
         let procBox = ProcessBox()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { cont in
@@ -212,7 +214,7 @@ public enum Git {
                         stdoutData: data
                     )
                     CommandLog.shared.record(args: args, directory: repo, start: start, exitCode: output.exitCode,
-                                             stdout: output.stdout, stderr: output.stderr)
+                                             stdout: output.stdout, stderr: output.stderr, isRecovery: isInternal)
                     cont.resume(returning: output)
                 }
             }
@@ -235,6 +237,8 @@ public enum Git {
         extraEnv: [String: String] = [:],
         onOutput: @escaping @Sendable (String) -> Void
     ) async throws {
+        try await RecoveryStore.beforeRunning(args, in: repo)
+        let isInternal = RecoveryStore.isInternal
         let procBox = ProcessBox()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
@@ -296,7 +300,7 @@ public enum Git {
                     group.wait()
                     proc.waitUntilExit()
                     CommandLog.shared.record(args: args, directory: repo, start: start, exitCode: proc.terminationStatus,
-                                             stdout: "", stderr: collector.message)
+                                             stdout: "", stderr: collector.message, isRecovery: isInternal)
 
                     if procBox.isCancelled {
                         cont.resume(throwing: CancellationError())

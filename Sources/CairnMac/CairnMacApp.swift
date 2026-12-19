@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppSettings.shared.applyAppIcon()
         _ = CommandLogFeed.shared
         _ = AppUpdater.shared
+        Task.detached(priority: .background) { await RecoveryStore.shared.prune() }
         TestRun.bringForward()
     }
 
@@ -481,6 +482,9 @@ private struct AppMenuCommands: Commands {
             Button("Statistics…") { launcher.activeRepoForMenuCommand?.requestStatistics() }
                 .disabled(!canActOnRepo)
             Button("Reflog…") { launcher.activeRepoForMenuCommand?.requestReflog() }
+                .disabled(!canActOnRepo)
+            Button("Recover Lost Work…") { launcher.activeRepoForMenuCommand?.requestRecoverLostWork() }
+                .keyboardShortcut("z", modifiers: [.command, .option])
                 .disabled(!canActOnRepo)
 
             Menu("Bisect") {

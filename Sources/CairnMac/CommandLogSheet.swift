@@ -35,11 +35,13 @@ struct CommandLogSheet: View {
     @State private var feed = CommandLogFeed.shared
     @State private var selection: CommandLogEntry.ID?
     @State private var failedOnly = false
+    @State private var showsRecovery = false
 
     private var entries: [CommandLogEntry] {
         let path = model.url?.path ?? ""
         return feed.entries.reversed().filter {
             ($0.directory == path || $0.directory.hasPrefix(path + "/")) && (!failedOnly || $0.exitCode != 0)
+                && (showsRecovery || !$0.isRecovery)
         }
     }
 
@@ -52,6 +54,8 @@ struct CommandLogSheet: View {
             ) {
                 HStack(spacing: Space.md) {
                     Toggle("Failed only", isOn: $failedOnly).toggleStyle(.checkbox)
+                    Toggle("Recover Lost Work", isOn: $showsRecovery).toggleStyle(.checkbox)
+                        .help("Also show the commands Cairn runs to save copies of your work")
                     Button("Clear") { feed.clear() }
                         .buttonStyle(.secondaryGlass)
                         .buttonBorderShape(.capsule)

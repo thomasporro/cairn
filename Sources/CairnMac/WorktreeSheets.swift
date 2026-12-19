@@ -195,6 +195,14 @@ struct RemoveWorktreeSheet: View {
                 )
             }
 
+            if force {
+                SheetBanner(kind: AppSettings.shared.value.recoveryEnabled ? .info : .warning,
+                            message: AppSettings.shared.value.recoveryEnabled
+                                ? RecoveryCopy.keptNote(days: AppSettings.shared.value.recoveryDays, what: "this worktree's uncommitted files")
+                                    + " Neither is what is inside submodules."
+                                : "Uncommitted and untracked files in this worktree will be permanently lost.")
+            }
+
             if let errorMessage {
                 SheetBanner(kind: .error, message: errorMessage)
             }

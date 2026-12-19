@@ -21,7 +21,9 @@ struct DiscardSheet: View {
     var body: some View {
         SheetShell(
             title: title,
-            subtitle: "Uncommitted changes will be permanently lost.",
+            subtitle: AppSettings.shared.value.recoveryEnabled
+                ? "Uncommitted changes will be removed from your files."
+                : "Uncommitted changes will be permanently lost.",
             symbol: "trash.fill",
             tone: .destructive,
             gridArea: "discardSheet",
@@ -45,6 +47,9 @@ struct DiscardSheet: View {
                             .padding(.vertical, Space.sm)
                     }
                 }
+            }
+            if AppSettings.shared.value.recoveryEnabled {
+                SheetBanner(kind: .info, message: RecoveryCopy.keptNote(days: AppSettings.shared.value.recoveryDays))
             }
         } footer: {
             Spacer()

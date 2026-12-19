@@ -56,6 +56,7 @@ enum RepoSheet: Identifiable {
     case statistics
     case conventionalCommit
     case reflog
+    case recoverLostWork(selected: String?)
 
     var id: String {
         switch self {
@@ -111,6 +112,7 @@ enum RepoSheet: Identifiable {
         case .statistics: "statistics"
         case .conventionalCommit: "conventionalCommit"
         case .reflog: "reflog"
+        case .recoverLostWork(let selected): "recoverLostWork:\(selected ?? "")"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
@@ -228,6 +230,8 @@ struct RepoSheetContent: View {
             ConventionalCommitSheet(model: model, onDismiss: dismiss)
         case .reflog:
             ReflogSheet(model: model, onDismiss: dismiss)
+        case .recoverLostWork(let selected):
+            RecoverySheet(model: model, initialSelection: selected, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .resolveConflicts(let change, let previewResolutions):

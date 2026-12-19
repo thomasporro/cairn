@@ -19,6 +19,7 @@ final class AppSettings {
             if value.theme != oldValue.theme { applyTheme() }
             if value.appIcon != oldValue.appIcon { applyAppIcon() }
             if value.uiZoom != oldValue.uiZoom { Zoom.state.scale = value.uiZoom }
+            if value.recoveryEnabled != oldValue.recoveryEnabled || value.recoveryDays != oldValue.recoveryDays { applyRecovery() }
         }
     }
 
@@ -30,12 +31,36 @@ final class AppSettings {
             let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
             self.store = PreferencesStore(fileURL: dir.appendingPathComponent("Cairn-test-preferences.json"))
             self.globalGitConfig = dir.appendingPathComponent("Cairn-test-gitconfig")
+            RecoveryStore.shared.root = dir.appendingPathComponent("Cairn-test-snapshots", isDirectory: true)
         } else {
             self.store = PreferencesStore()
             self.globalGitConfig = nil
         }
         value = self.store.exists ? self.store.load() : Self.migrated()
         Zoom.state.scale = value.uiZoom
+        applyRecovery()
+    }
+
+    /// Recover Lost Work follows Settings > Git; a copy that cannot be saved asks before the action goes on.
+    func applyRecovery() {
+        var settings = RecoveryStore.shared.settings
+        settings.isEnabled = value.recoveryEnabled
+        settings.retentionDays = value.recoveryDays
+        RecoveryStore.shared.settings = settings
+        RecoveryStore.shared.onFailure = { title, reason in
+            await MainActor.run {
+                guard !TestRun.isActive else { return true }
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Continue Without a Copy?"
+                alert.informativeText = "Cairn saves a copy of your work before “\(title)” so you can get it back in Recover Lost Work. "
+                    + "This time it couldn't: \(reason)\n\nIf you continue, what this action removes can't be recovered."
+                alert.addButton(withTitle: "Cancel")
+                alert.addButton(withTitle: "Continue Without Copy")
+                alert.buttons.last?.hasDestructiveAction = true
+                return alert.runModal() == .alertSecondButtonReturn
+            }
+        }
     }
 
     /// View > Zoom In / Zoom Out; beeps at the smallest and largest step.

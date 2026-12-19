@@ -177,6 +177,8 @@ struct DiffView: View {
             targetKey = "commit|\(commit.sha)|\(file.path)"
         case .revisions(let base, let target, let file):
             targetKey = "revisions|\(base)|\(target)|\(file.path)"
+        case .recovery(let source):
+            targetKey = "recovery|\(source.commit)|\(source.path)"
         case nil:
             targetKey = "none"
         }
@@ -570,6 +572,8 @@ struct DiffView: View {
             file.status == "D" ? nil : commit.sha
         case .revisions(_, let end, let file):
             file.status == "D" || end.isEmpty ? nil : end
+        case .recovery:
+            nil
         }
     }
 
@@ -579,7 +583,7 @@ struct DiffView: View {
             ProgressView("Loading Diff…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let result {
-            if result.isBinary, ImageDiff.isImage(target.path), let repoURL {
+            if result.isBinary, ImageDiff.isImage(target.path), !target.isRecovery, let repoURL {
                 ImageDiffView(target: target, repoURL: repoURL)
                     .id("\(result.oldHash)|\(result.newHash)")
             } else if result.isBinary {

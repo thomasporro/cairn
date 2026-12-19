@@ -172,12 +172,15 @@ public enum DiffTarget: Hashable, Sendable {
     case local(LocalChange, isStaged: Bool)
     case commit(Commit, FileChange)
     case revisions(base: String, target: String, file: FileChange)
+    /// A file saved by Recover Lost Work next to the same file on disk now.
+    case recovery(RecoveryDiffSource)
 
     public var path: String {
         switch self {
         case .local(let change, _): change.path
         case .commit(_, let file): file.path
         case .revisions(_, _, let file): file.path
+        case .recovery(let source): source.path
         }
     }
 
@@ -186,7 +189,13 @@ public enum DiffTarget: Hashable, Sendable {
         case .local(let change, _): change.originalPath
         case .commit(_, let file): file.originalPath
         case .revisions(_, _, let file): file.originalPath
+        case .recovery: ""
         }
+    }
+
+    public var isRecovery: Bool {
+        if case .recovery = self { return true }
+        return false
     }
 
     public var title: String {
@@ -259,6 +268,10 @@ public enum TextDiffCommand {
                 result.append(file.originalPath)
             }
             result.append(file.path)
+
+        case .recovery:
+            // Loaded by `RecoveryStore.loadDiff` from the store, not the repository.
+            break
         }
 
         return result
@@ -507,6 +520,9 @@ public enum TextDiffCommand {
         case .revisions(let base, let end, let file):
             guard isImmutableHexSHA(base) && isImmutableHexSHA(end) else { return nil }
             return "\(repo.path)|rev|\(base)|\(end)|\(file.originalPath)|\(file.path)|\(contextLines)|\(ignoreWhitespace)|\(ignoreCRAtEOL)|\(allowLarge)"
+        case .recovery:
+            // The file on disk can change.
+            return nil
         }
     }
 
@@ -518,6 +534,9 @@ public enum TextDiffCommand {
         ignoreCRAtEOL: Bool = false,
         allowLarge: Bool = false
     ) async -> DiffResult {
+        if case .recovery(let source) = target {
+            return await RecoveryStore.loadDiff(source, contextLines: contextLines, ignoreWhitespace: ignoreWhitespace, allowLarge: allowLarge)
+        }
         let key = cacheKey(
             for: target,
             in: repo,
@@ -594,6 +613,9 @@ public enum TextDiffCommand {
             let oldSize = await objectSize(spec: "\(base):\(oldPath)", in: repo)
             let newSize = await objectSize(spec: "\(target):\(file.path)", in: repo)
             return BinaryDiffInfo(oldSize: oldSize, newSize: newSize)
+
+        case .recovery:
+            return BinaryDiffInfo(oldSize: 0, newSize: 0)
         }
     }
 

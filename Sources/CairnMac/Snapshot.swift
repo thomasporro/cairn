@@ -74,6 +74,8 @@ enum Snapshot {
         "diff-all-lines-side-by-side",
         "diff-context-popover",
         "discard-sheet",
+        "recover-sheet",
+        "recover-empty",
         "checkout-sheet",
         "checkout-overwrite-sheet",
         "checkout-error-toast",
@@ -226,6 +228,7 @@ enum Snapshot {
                 try? await Task.sleep(for: .seconds(0.9))
                 let settingsWindow = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
                 print("SELF settings window resizes: \(settingsWindow?.styleMask.contains(.resizable) == true ? "PASS" : "FAIL")")
+                if let settingsWindow { await checkSettingsSidebarStill(settingsWindow, launcher: launcher) }
                 for mode in ["light", "dark"] {
                     NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
                     for tab in SettingsTab.allCases {
@@ -234,7 +237,7 @@ enum Snapshot {
                         let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
                         await capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
                     }
-                    for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("zzz", nil)] {
+                    for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("recover", .setting(.recoveryDays)), ("zzz", nil)] {
                         launcher.settingsSearch.query = query
                         try? await Task.sleep(for: .seconds(0.3))
                         if let row { launcher.selectSettingsRow(row) }
@@ -1150,6 +1153,24 @@ enum Snapshot {
                 model.showsDiffContextOptionsToken += 1
             }
 
+        case "recover-sheet", "recover-empty":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            await model.loadLocalChanges()
+            if let url = model.url {
+                try? await RecoveryStore.shared.deleteAll(forRepoAt: url)
+                if page == "recover-sheet" {
+                    if let branch = model.branches.first(where: { !$0.isRemote && !$0.isCurrent }) {
+                        _ = try? await RecoveryStore.shared.capture(
+                            RecoveryPlan.parse(BranchCommand.deleteLocalArgs(name: branch.name, force: true)) ?? RecoveryPlan(title: ""), in: url)
+                    }
+                    let paths = model.unstaged.map(\.path)
+                    _ = try? await RecoveryStore.shared.capture(RecoveryPlan(title: "Discard Changes", files: .paths(paths)), in: url)
+                }
+            }
+            model.toasts = []
+            model.activeSheet = .recoverLostWork(selected: nil)
+
         case "discard-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .localChanges
@@ -1386,6 +1407,55 @@ enum Snapshot {
         default:
             break
         }
+    }
+
+    /// Picking each Settings page through the sidebar's own table, at every zoom, must never move the
+    /// sidebar: a page wider than the window used to shift the whole split view sideways.
+    private static func checkSettingsSidebarStill(_ window: NSWindow, launcher: LauncherModel) async {
+        func place() -> String {
+            var parts: [String] = []
+            func walk(_ view: NSView) {
+                if let table = view as? NSTableView, table.convert(table.bounds, to: nil).minX < Layout.settingsSidebarWidth,
+                   table.numberOfRows > 0, let row = table.rowView(atRow: 0, makeIfNecessary: false) {
+                    let f = row.convert(row.bounds, to: nil)
+                    parts.append("\(Int(f.minX)),\(Int(f.minY))")
+                }
+                view.subviews.forEach(walk)
+            }
+            if let root = window.contentView?.superview { walk(root) }
+            return parts.joined(separator: " ")
+        }
+        var moved: [String] = []
+        for zoom in AppPreferences.zoomSteps {
+            AppSettings.shared.value.uiZoom = zoom
+            // Only a key window lays out the wider page that moved the sidebar.
+            TestRun.bringForward(window)
+            window.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .seconds(0.3))
+            // The size the window opens at: a wider one hides a page that does not fit.
+            window.setContentSize(NSSize(width: Layout.settingsWindowWidth, height: Layout.settingsWindowHeight))
+            try? await Task.sleep(for: .seconds(0.3))
+            var tables: [NSTableView] = []
+            func find(_ view: NSView) {
+                if let table = view as? NSTableView, table.convert(table.bounds, to: nil).minX < Layout.settingsSidebarWidth { tables.append(table) }
+                view.subviews.forEach(find)
+            }
+            if let root = window.contentView?.superview { find(root) }
+            let start = place()
+            // Pages, then About and Report a Bug in the second list.
+            for (list, row) in [(0, 1), (0, 0), (0, 3), (0, 2), (1, 0), (0, 0), (1, 1), (0, 1)] where list < tables.count {
+                tables[list].selectRowIndexes([row], byExtendingSelection: false)
+                NotificationCenter.default.post(name: NSTableView.selectionDidChangeNotification, object: tables[list])
+                for _ in 0..<30 {
+                    if place() != start { moved.append("\(Int(zoom * 100))% \(launcher.settingsTab.rawValue)") ; break }
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+        }
+        AppSettings.shared.value.uiZoom = 1
+        try? await Task.sleep(for: .seconds(0.3))
+        window.setContentSize(NSSize(width: Layout.settingsWindowWidth, height: Layout.settingsWindowHeight))
+        print("SELF settings sidebar stays put on every page and zoom: \(moved.isEmpty ? "PASS" : "FAIL \(Set(moved).sorted())")")
     }
 
     private static func capture(to path: String, window: NSWindow? = nil) async {

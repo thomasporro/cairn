@@ -5,7 +5,7 @@ import SwiftUI
 /// so a result always reads like the row it leads to.
 enum SettingsItem: String, CaseIterable {
     case theme, accentColor, appIcon, editorFont, editorFontSize, collapsedFolders, compactBranchNames
-    case userName, email, hostingAccounts, backgroundFetch, fetchInterval, cloneFolder
+    case userName, email, hostingAccounts, backgroundFetch, fetchInterval, recoverLostWork, recoveryDays, cloneFolder
     case mergeTool, mergeCommand, terminal, editor, commandLineTool
     case repositoryUserName, repositoryEmail, signCommits, signTags, signingKey
     case skipFetchSheet, httpProxy, pruneOnFetch, issueTrackers, commitTemplates
@@ -31,6 +31,9 @@ enum SettingsItem: String, CaseIterable {
                                 "token password keychain login avatar github gitlab azure devops bitbucket codeberg gitea gitee")
         case .backgroundFetch: (.git, "Fetch", "Background Fetch", "automatic auto-fetch check new commits")
         case .fetchInterval: (.git, "Fetch", "Fetch Interval", "automatic auto-fetch background interval minutes")
+        case .recoverLostWork: (.git, "Recover Lost Work", "Save a copy before discarding work",
+                                "backup undo snapshot time machine restore lost recover discard reset")
+        case .recoveryDays: (.git, "Recover Lost Work", "Keep Copies For", "retention days backup snapshot delete space")
         case .cloneFolder: (.git, "Clone", "Default Clone Folder", "directory location")
         case .mergeTool: (.tools, "External Merge Tool", "Merge Tool", "preset filemerge opendiff kaleidoscope vs code conflict")
         case .mergeCommand: (.tools, "External Merge Tool", "Merge Command", "guitool conflict")

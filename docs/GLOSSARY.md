@@ -71,3 +71,6 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Sign Off | Add a Signed-off-by line with your name to a Commit | sign (that is Signature), certify |
 | Skip Hooks | Commit without running the Repository's commit hooks | no-verify, bypass |
 | Reset Author | Make yourself the author of the Commit being amended | take over, change owner |
+| Recover Lost Work | The sheet (⌥⌘Z) listing the Copies Cairn saved before actions that remove work, and putting them back | time machine, backups, history, undo history |
+| Copy | What Recover Lost Work saves before one action: files of a worktree, and the commits of a branch or stash it removes | snapshot, backup, checkpoint |
+| Restore | Write a Copy's files back into the worktree, or put its branch or stash back | recover (that is the feature), revert, undo |

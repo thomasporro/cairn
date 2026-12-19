@@ -80,5 +80,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - View > Zoom In / Zoom Out / Actual Size (⌘= ⌘- ⌘0) scale fonts and layout tokens, 80–150 % (`UI/Zoom.swift`, `AppPreferences.uiZoom`). Not in C#.
 - M10 S-090: Local Changes and the commit detail pane share headers, filter field, file rows and list width (`UI/FilePaneKit.swift`, `GitCore/FileTitle.swift`). UI only. Not in C#.
 - S-091: the welcome list shows branch and last opened, a Recent section, A→Z order, and worktrees under their repository (`GitCore/RepositoryHead.swift`, `WelcomeView.swift`). Not in C#.
+- S-093: Recover Lost Work. Before a command that removes work, `Git.runCapture` saves a copy in a hidden bare repository per repository under Application Support that borrows the repository's objects and packs what its branches do not keep, so gc cannot break it. Gitignored files and files over 50 MB are left out (`GitCore/Recovery.swift`, `RecoverySheet.swift`, `RepoModel+Recovery.swift`). Not in C#.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059, S-060 and S-063). Terms: `docs/GLOSSARY.md`.

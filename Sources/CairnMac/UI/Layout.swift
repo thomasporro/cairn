@@ -19,6 +19,8 @@ enum Layout {
     // Blame sheet (S-033)
     static let blameSheetWidth: CGFloat = 960
     static let blameSheetHeight: CGFloat = 640
+    /// Timeline, files and diff side by side.
+    static let recoverySheetWidth: CGFloat = 1180
     static var blameGutterWidth: CGFloat { Zoom.pt(280) }
     static var blameLineNumberWidth: CGFloat { Zoom.pt(48) }
     static var blameRowHeight: CGFloat { Zoom.pt(20) }

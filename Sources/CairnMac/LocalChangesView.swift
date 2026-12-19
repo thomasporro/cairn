@@ -91,11 +91,17 @@ struct LocalChangesView: View {
             }
 
             if model.unstaged.isEmpty && model.staged.isEmpty {
-                ContentUnavailableView(
-                    "No Local Changes",
-                    systemImage: "checkmark.circle",
-                    description: Text("Files you change in this repository appear here.")
-                )
+                ContentUnavailableView {
+                    Label("No Local Changes", systemImage: "checkmark.circle")
+                } description: {
+                    Text("Files you change in this repository appear here.")
+                } actions: {
+                    if AppSettings.shared.value.recoveryEnabled {
+                        Button("Recover Lost Work…") { model.requestRecoverLostWork() }
+                            .buttonStyle(.secondaryGlass)
+                            .help("Get back changes you discarded in Cairn (⌥⌘Z)")
+                    }
+                }
                 .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -291,6 +297,10 @@ struct LocalChangesView: View {
                 ClearFilterButton(text: $model.localChangesFilter)
             }
             FileChangeViewModeToggle(mode: $changesViewMode)
+            Button("Recover Lost Work", systemImage: "clock.arrow.circlepath") { model.requestRecoverLostWork() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Get back changes you discarded in Cairn (⌥⌘Z)")
         }
         .paneHeader()
         .gridArea("localFilter", inset: Space.md)

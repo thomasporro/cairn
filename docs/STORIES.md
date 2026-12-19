@@ -1314,6 +1314,30 @@ UX:
 - Access: the kind is in the VoiceOver label, never only in the icon or its color
 Status: todo
 
+### S-093 Recover Lost Work
+As the user of a beta Git client, I get back work that an action in Cairn removed: discarded changes, a reset, a deleted branch or stash, a force push, a removed worktree.
+Swift: `Sources/GitCore/Recovery.swift` (`RecoveryPlan`, `RecoveryStore`), `Sources/GitCore/Git.swift` (hook), `Sources/GitCore/DiscardCommand.swift`, `Sources/CairnMac/RecoverySheet.swift`, `Sources/CairnMac/RepoModel+Recovery.swift`, `Sources/CairnMac/SettingsView.swift` (`RecoverySettings`)
+Screens: recover-sheet, recover-empty, discard-sheet
+Acceptance:
+- [unit] Every git command is checked before it runs; discard, restore --worktree, reset --hard, clean, forced checkout, abort, branch -d/-D/-f, checkout -B, stash drop/clear, worktree remove -f, force push and push --delete save a copy first (`RecoveryPlan.parse`).
+- [unit] Copies live in one hidden bare repository per repository under Application Support (`Snapshots/<hash>.git`), shared by its worktrees; nothing is written to the user's `.git`.
+- [unit] Gitignored files are never saved; files over 50 MB are left out and listed; LFS filters are off so the real bytes are kept.
+- [unit] A copy survives `reflog expire --expire=now` and `gc --prune=now` in the repository: what its branches and tags do not reach is packed into the store at once.
+- [unit] Restore writes files into the worktree without touching its index or HEAD, and saves what it replaces first; a deleted branch comes back at its commit, a dropped stash back on the stash list.
+- [unit] Copies older than the retention (1, 3, 7 or 14 days) are deleted, then the oldest while a store is over 1 GB; a store whose repository is gone is deleted when it has no copies left.
+- [snap] Recover Lost Work shows copies by day, the saved files compared with the disk now, Restore File, Restore All, Recreate Branch or Restore Stash, and what is not covered.
+- [snap] The Discard and Remove Worktree sheets say a copy is kept, for how long, and what is left out.
+- [self] When a copy cannot be saved within 5 seconds, an alert asks whether to go on without one.
+UX:
+- Flow: discard -> toast "Copy Saved" with Undo (files) or Recover… (branches, stashes) -> or Repository > Recover Lost Work… (⌥⌘Z), ⌘K, the clock button in the Local Changes filter bar, or the empty Local Changes page -> pick a copy -> Restore -> toast "N Files Restored"; Done or Escape closes
+- Surface: sheet (one task that finishes before going on), toast for the immediate Undo, alert only when no copy could be saved
+- States: empty "No Saved Copies" saying when copies are made; off "Recover Lost Work Is Off" with Turn On; a copy with files left out shows a warning icon and lists them; a removed worktree's copy says Restore goes into this worktree; a copy of files identical to the disk shows "No Text Changes"
+- Words: "Recover Lost Work", "Copy Saved", "Restore File", "Restore All N Files", "Restore Staged Version", "Recreate Branch", "Create Branch", "Restore Stash", "Delete Copies…", "Continue Without a Copy?"; tooltips "Get back changes you discarded in Cairn (⌥⌘Z)", "Write every saved file over the one on disk. A copy of what they replace is saved first."
+- Access: the timeline rows read title, time, worktree and branch; "Some files not saved" is a label, not only a yellow icon; every action is a button or context-menu item
+Not covered (said in the sheet footer and in Settings): gitignored files, files over 50 MB, what is inside submodules, the state of a rebase or merge that was aborted (its files are kept), and anything done outside Cairn.
+Differences from SourceGit: not in C#.
+Status: done
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.
