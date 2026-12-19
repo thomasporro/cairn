@@ -214,6 +214,11 @@ struct PerformanceTests {
         }
         print(String(format: "BENCH RepositorySnapshot.load(2k): total=%.1fms commits=%d branches=%d tags=%d RSS=%.1f MB",
                      Self.ms(tSnap), snapshot.commits.count, snapshot.branches.count, snapshot.tags.count, Self.rssMB()))
+        // What History waits for: the same snapshot without `git status`.
+        let tHistory = try await clock.measure {
+            _ = try await RepositorySnapshot.load(in: repo, includeLocalChanges: false)
+        }
+        print(String(format: "BENCH RepositorySnapshot.load(2k, no status): total=%.1fms", Self.ms(tHistory)))
 
         // 3. Log + CommitGraph at 2,000 and 19,000 commits
         for limit in [2000, 19000] {
