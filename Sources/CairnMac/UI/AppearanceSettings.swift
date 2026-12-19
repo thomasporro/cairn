@@ -256,7 +256,10 @@ private struct AppIconPickerRow: View {
                     .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
             }
-            HStack(spacing: Space.xs) {
+            // Wraps instead of a fixed row: nine 44 pt tiles are wider than the page below 100 % (the sidebar
+            // does not shrink with the zoom), and a page too wide moves the whole Settings window sideways.
+            // No gap between tiles: each already rings its 36 pt icon.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Zoom.pt(44)), spacing: 0)], spacing: Space.xs) {
                 ForEach(AppIconStyle.all) { style in
                     AppIconOptionButton(
                         style: style,
@@ -264,7 +267,6 @@ private struct AppIconPickerRow: View {
                     ) {
                         selectedID = style.id
                     }
-                    .frame(maxWidth: .infinity)
                 }
             }
         }
