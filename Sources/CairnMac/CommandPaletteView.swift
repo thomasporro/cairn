@@ -44,6 +44,8 @@ struct CommandPaletteView: View {
     @State private var filter = ""
     @State private var selection: String?
     @State private var files: [String] = []
+    /// `files` ranked for `key`, off the main actor: 40,000 paths take ~75 ms for one letter.
+    @State private var fileHits: (key: FileRankKey?, paths: [String]) = (nil, [])
     @FocusState private var focused: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -64,7 +66,13 @@ struct CommandPaletteView: View {
                     .textFieldStyle(.plain)
                     .font(.scaled(.title3))
                     .focused($focused)
-                    .onSubmit { run(items.first { $0.id == selection } ?? items.first) }
+                    .onSubmit {
+                        guard fileHits.key != fileRankKey else { return run(items.first { $0.id == selection } ?? items.first) }
+                        // Typed faster than the ranking: rank now so Enter never opens a file from the last query.
+                        fileHits = (fileRankKey, Self.rank(files, filter, limit: fileLimit))
+                        let fresh = visibleItems
+                        run(fresh.first { $0.id == selection } ?? fresh.first)
+                    }
                     .onKeyPress(.downArrow) { move(1, in: items); return .handled }
                     .onKeyPress(.upArrow) { move(-1, in: items); return .handled }
                     .onKeyPress(.delete) {
@@ -88,6 +96,7 @@ struct CommandPaletteView: View {
         .onExitCommand { if step == nil { dismiss() } else { enter(nil) } }
         .onChange(of: filter) { selection = nil }  // nil selects the first row; saves another ranking pass
         .task { await loadFiles() }
+        .task(id: fileRankKey) { await rankFiles() }
         .gridArea("command-palette", inset: 0)
     }
 
@@ -184,7 +193,7 @@ struct CommandPaletteView: View {
     private func stepItems(_ step: PaletteStep, _ model: RepoModel) -> [PaletteItem] {
         switch step {
         case .blame, .fileHistory:
-            return PaletteFilter.ranked(files, filter: filter) { [$0] }.map { path in
+            return fileHits.paths.map { path in
                 PaletteItem(id: "file:\(path)", section: "Files", title: path, icon: "doc") {
                     model.activeSheet = step == .blame
                         ? .blame(path: path, revision: "HEAD")
@@ -211,6 +220,28 @@ struct CommandPaletteView: View {
                 }
             }
         }
+    }
+
+    private struct FileRankKey: Hashable {
+        let query: String
+        let files: Int
+        let limit: Int
+    }
+
+    private var fileRankKey: FileRankKey { FileRankKey(query: filter, files: files.count, limit: fileLimit) }
+    /// The main list shows files only once something is typed, and at most `fileLimit` of them.
+    private var fileLimit: Int { step == nil ? Self.fileLimit : .max }
+
+    nonisolated private static func rank(_ files: [String], _ query: String, limit: Int) -> [String] {
+        if query.isEmpty && limit < .max { return [] }
+        return Array(PaletteFilter.ranked(files, filter: query) { [$0] }.prefix(limit))
+    }
+
+    private func rankFiles() async {
+        let (files, key) = (files, fileRankKey)
+        let paths = await Task.detached(priority: .userInitiated) { Self.rank(files, key.query, limit: key.limit) }.value
+        guard !Task.isCancelled else { return }
+        fileHits = (key, paths)
     }
 
     private func loadFiles() async {
@@ -280,7 +311,7 @@ struct CommandPaletteView: View {
         }
 
         if !filter.isEmpty {
-            for path in PaletteFilter.ranked(files, filter: filter, keys: { [$0] }).prefix(Self.fileLimit) {
+            for path in fileHits.paths {
                 items.append(PaletteItem(id: "file:\(path)", section: Self.openFileSection, title: path, icon: "doc") {
                     NSWorkspace.shared.open(repoURL.appendingPathComponent(path))
                 })
