@@ -275,7 +275,7 @@ enum DebugBridge {
 
         switch sheet {
         case .commandPalette:
-            launcher.sheet = .palette
+            launcher.sheet = .palette()
         case .workspaces:
             launcher.sheet = .workspaces
         case .newTab:

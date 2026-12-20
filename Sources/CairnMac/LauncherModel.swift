@@ -5,7 +5,8 @@ import Observation
 import SwiftUI
 
 enum LauncherSheet: Identifiable {
-    case palette
+    /// `step` opens straight on a second list (snapshots only).
+    case palette(step: PaletteStep? = nil)
     case workspaces
     /// ⌘T / + over an open repository: pick one to open in a new tab.
     case newTab
@@ -159,7 +160,7 @@ final class LauncherModel {
             return
         }
         guard let repo = activeRepoForMenuCommand, repo.activeSheet == nil else { return }
-        sheet = .palette
+        sheet = .palette()
     }
 
     /// Routes ⌘F / toolbar Search to the active view's search or filter bar.

@@ -24,6 +24,7 @@ enum Snapshot {
         "init-sheet",
         "trust-repo-sheet",
         "command-palette-sheet",
+        "command-palette-blame",
         "blame-sheet",
         "file-history-sheet",
         "file-history-compare",
@@ -844,7 +845,11 @@ enum Snapshot {
 
         case "command-palette-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
-            launcherForSnapshot?.sheet = .palette
+            launcherForSnapshot?.sheet = .palette()
+
+        case "command-palette-blame":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            launcherForSnapshot?.sheet = .palette(step: .blame)
 
         case "history":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

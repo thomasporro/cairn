@@ -47,7 +47,7 @@ struct LauncherView: View {
             action?()
         }) { sheet in
             switch sheet {
-            case .palette: CommandPaletteView(launcher: launcher)
+            case .palette(let step): CommandPaletteView(launcher: launcher, step: step)
             case .workspaces: WorkspaceSheet(launcher: launcher)
             case .newTab: NewTabSheet(launcher: launcher)
             case .clone(let url, let start): CloneSheet(launcher: launcher, url: url, startImmediately: start)
