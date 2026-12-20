@@ -289,6 +289,7 @@ enum DebugBridge {
         case .statistics:
             guard repo.url != nil else { return (.failure("No active repository open.", state: captureState(launcher)), false) }
             repo.requestStatistics()
+            return (.success(state: captureState(launcher)), false) // A sidebar page since S-110, not a sheet.
         case .cleanup:
             guard repo.url != nil else { return (.failure("No active repository open.", state: captureState(launcher)), false) }
             repo.requestCleanup()

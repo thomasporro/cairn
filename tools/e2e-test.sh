@@ -239,7 +239,12 @@ for title in ("New Branch…", "New Tag…", "Reword…", "Squash into Parent…
 check("History row menu has no old names", "Create Branch…" not in menu_titles and "Create Tag…" not in menu_titles, "|".join(menu_titles))
 
 # 3. Open & close sheets
-for sheet_name in ("reflog", "statistics", "workspaces", "commandPalette", "cleanup", "createBranch"):
+# Statistics is a sidebar page since S-110: open_sheet shows it in place of a sheet.
+resp = send_cmd({"cmd": "open_sheet", "sheet": "statistics"})
+check("open_sheet statistics shows the page", resp["ok"] and resp["state"].get("activePage") == "statistics", str(resp))
+send_cmd({"cmd": "switch_page", "page": "history"})
+
+for sheet_name in ("reflog", "workspaces", "commandPalette", "cleanup", "createBranch"):
     resp = send_cmd({"cmd": "open_sheet", "sheet": sheet_name})
     st = resp["state"]
     check(f"open_sheet {sheet_name}", resp["ok"] and st.get("activeSheet") == sheet_name, str(resp))

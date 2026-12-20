@@ -31,6 +31,22 @@ extension DebugBridge {
         case "context_menu":
             // `count` is offset * 100 + list: the click is `offset` points lower than the first row's middle.
             return contextMenu(list: (count ?? 0) % 100, offset: (count ?? 0) / 100, window: launcher.mainWindow)
+        case "palette_blame":
+            // ⌘K's Blame step: lists every tracked file once they load.
+            launcher.sheet = .palette(step: .blame)
+            return .success(message: json(["ok": 1]))
+        case let action where action.hasPrefix("type:") || action.hasPrefix("set:"):
+            // Types into the focused field of the attached sheet, like a key press, then waits for the frame.
+            // `set:` replaces the whole field instead.
+            guard let editor = launcher.mainWindow?.attachedSheet?.firstResponder as? NSTextView else {
+                return .failure("No focused text field in a sheet.")
+            }
+            let replaceAll = action.hasPrefix("set:")
+            let text = String(action.drop { $0 != ":" }.dropFirst())
+            let start = Date()
+            editor.insertText(text, replacementRange: replaceAll ? NSRange(location: 0, length: editor.string.utf16.count) : editor.selectedRange())
+            let ms = Date().timeIntervalSince(start) * 1000 + (await settle())
+            return .success(message: json(["ms": ms]))
         default:
             return .failure("Unknown bench action: \(action)")
         }
