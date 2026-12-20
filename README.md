@@ -2,9 +2,9 @@
 
 <img src="docs/images/icon.png" alt="Cairn app icon" width="112" height="112" />
 
-# Cairn
+# Cairn: a native Git client for Mac
 
-**A native Git client for macOS, written in Swift and SwiftUI.**  
+**A free, open-source Git GUI for macOS, written in Swift and SwiftUI.**  
 History · Local Changes · Diffs · Branches · Remotes · Conflicts
 
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20(Apple%20Silicon)-5856D6?logo=apple&logoColor=white)
@@ -12,35 +12,35 @@ History · Local Changes · Diffs · Branches · Remotes · Conflicts
 ![Status: beta](https://img.shields.io/badge/status-beta%200.5-FF9500)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34C759.svg)](LICENSE)
 
-[Install](#install) · [Tour](#tour) · [Features](#features) · [Building](#building) · [Contributing](#contributing)
+[Install](#install) · [Tour](#tour) · [Features](#features) · [FAQ](#faq) · [Building](#building) · [Contributing](#contributing)
 
 <br />
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/history-dark.png" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/history-light.png" />
-  <img src="docs/images/history-light.png" alt="Cairn's History page with the commit graph, branches and commit details" width="100%" />
+  <img src="docs/images/history-light.png" alt="Cairn Git client for macOS: History page with the commit graph, branches and commit details" width="100%" />
 </picture>
 
 </div>
 
 <br />
 
-Cairn started as a port of [SourceGit](https://github.com/sourcegit-org/sourcegit) and runs the `git` you already have installed. It keeps SourceGit's git commands and adds what a Mac app should have: one window with tabs, a command palette, and a way back when a command throws work away.
+Cairn is a fast, native Git GUI for Mac. It started as a port of [SourceGit](https://github.com/sourcegit-org/sourcegit) and runs the `git` you already have installed. It keeps SourceGit's git commands and adds what a Mac app should have: one window with tabs, a command palette, and a way back when a command throws work away.
 
 - **Native macOS** — SwiftUI and AppKit, Liquid Glass, light and dark, zoom from 80 % to 150 %, VoiceOver labels.
 - **Plain git underneath** — Every action is a `git` command you can read in the command log, with its arguments, output, exit code and duration.
 - **Undo for lost work** — Before discarding, resetting, deleting a branch or force pushing, Cairn saves a copy you can restore for 7 days.
 - **From the terminal** — `cairn .` opens the repository you are in.
 
-> [!WARNING]
-> **Beta (0.5).** Cairn does nearly everything SourceGit does, and before it throws work away it saves a copy you can restore. It has not had much use outside its author's Macs yet. Logins to remotes, hosting accounts, Git LFS servers and signed commits have been tried the least, so try them first on a repository you can afford to lose. Pull requests are next: see [docs/STORIES.md](docs/STORIES.md).
+> [!NOTE]
+> **Beta (0.5).** Cairn already does nearly everything SourceGit does, and before any command that throws work away it saves a copy you can restore. Logins to remotes, hosting accounts, Git LFS servers and signed commits are the newest parts, so if anything there feels off, please [open an issue](https://github.com/thomasporro/cairn/issues). Pull requests are next: see [docs/STORIES.md](docs/STORIES.md).
 
 ---
 
 ## Install
 
-### Homebrew
+### Install with Homebrew
 
 There is no public release yet. From the first one on:
 
@@ -113,30 +113,54 @@ Cairn needs **macOS 26 or later** on Apple Silicon, and Git.
 
 ## Features
 
-### History
+### Commit history and graph
 
 - Commit graph with branches and tags on each row, search by message, author, file or SHA, and filters that follow renames.
 - Blame, file and folder history, comparing any two revisions or a revision with the working tree, and browsing files at a revision.
 - Select several commits to cherry-pick, squash, export as patches or copy.
 
-### Changes & Diffs
+### Staging, commits and diffs
 
 - Stage files or single hunks, amend, stash, discard, `.gitignore` and assume-unchanged.
 - Unified or side-by-side diffs, find in diff, more or fewer lines of context, image comparison (side by side, swipe, blend), and old and new Git LFS objects.
 - A conflict editor in the app, including conflicts from putting a stash back.
 
-### Branches & Remotes
+### Branches, merges and remotes
 
 - Merge, rebase, interactive rebase, cherry-pick, revert, reset, bisect and reflog.
 - Clone, fetch, pull and push with lease; Pull and Push counts in the toolbar, checked with `git ls-remote` and no password prompts.
 - Credentials through a Mac dialog (`GIT_ASKPASS` / `SSH_ASKPASS`), and an SSH key per remote.
 
-### Around the app
+### Repositories, tabs and tools
 
 - Repository tabs restored on restart, a welcome page with groups and worktrees, and a log of every git command.
 - Submodules, worktrees, Git LFS, Git Flow, patches and archives, custom actions, and a Statistics page with an activity heatmap and the most changed files.
 - Every keyboard shortcut listed in **Settings › Keyboard Shortcuts**, and a ⌘K palette for actions, branches and files.
 - Repository settings as pages of the Settings window, with search; app icon colors that follow the macOS icon style.
+
+---
+
+## FAQ
+
+### Is Cairn free?
+
+Yes. Cairn is free and open source under the MIT license.
+
+### Which Macs does it run on?
+
+macOS 26 or later on Apple Silicon (M1 and newer). It uses the `git` already installed on your Mac.
+
+### How is Cairn related to SourceGit?
+
+Cairn is based on [SourceGit](https://github.com/sourcegit-org/sourcegit), rewritten from scratch in Swift and SwiftUI: no C# code is used. It runs the same git commands, so it behaves like SourceGit, and adds Mac features such as repository tabs, a ⌘K command palette and Recover Lost Work.
+
+### Does Cairn work with GitHub, GitLab and Bitbucket?
+
+Yes. Cairn clones, fetches, pulls and pushes over HTTPS or SSH with any Git host. Passwords and SSH passphrases are asked for in a Mac dialog.
+
+### Can I undo a discard, reset or force push?
+
+Yes. Before a command that throws work away, Cairn saves a copy you can restore for 7 days from **Recover Lost Work**.
 
 ---
 
