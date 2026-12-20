@@ -10,8 +10,18 @@ struct WelcomeWindowStyle: NSViewRepresentable {
     private final class ButtonHider: NSView {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            window?.standardWindowButton(.miniaturizeButton)?.isHidden = true
-            window?.standardWindowButton(.zoomButton)?.isHidden = true
+            setButtonsHidden(true, in: window)
+        }
+
+        // The main window shows WelcomeView too while a tab has no repository: give its buttons back.
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow !== window { setButtonsHidden(false, in: window) }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        private func setButtonsHidden(_ hidden: Bool, in window: NSWindow?) {
+            window?.standardWindowButton(.miniaturizeButton)?.isHidden = hidden
+            window?.standardWindowButton(.zoomButton)?.isHidden = hidden
         }
     }
 }
