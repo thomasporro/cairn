@@ -766,7 +766,7 @@ private struct DiffContextOptions: View {
                     .monospacedDigit()
             }
             .disabled(settings.value.showsAllDiffLines)
-            .help("Show more or fewer lines (⌃⌘= and ⌃⌘-)")
+            .help("Show more or fewer lines (\(KeyLayout.label("=", [.command, .control])) and ⌃⌘-)")
 
             Toggle("Show All Lines", isOn: $settings.value.showsAllDiffLines)
                 .toggleStyle(.checkbox)

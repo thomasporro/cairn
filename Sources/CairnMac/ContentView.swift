@@ -308,7 +308,7 @@ struct ContentView: View {
                     }
                     .disabled(model.url == nil)
                     .toolbarSystemSize()
-                    .help("Open the repository in Finder, Terminal, or your editor (⌃`)")
+                    .help("Open the repository in Finder, Terminal, or your editor (\(KeyLayout.label("`", .control)))")
                 }
             }
         }

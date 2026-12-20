@@ -295,13 +295,14 @@ enum Snapshot {
         let f5 = String(UnicodeScalar(NSF5FunctionKey)!)
         let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
         let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!), right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        let terminal = KeyLayout.resolve("`")
         let expected: [(String, NSEvent.ModifierFlags)] = [
             (",", .command), ("t", .command), ("w", .command), (left, [.command, .option]), (right, [.command, .option]),
             ("l", .command), ("p", .command), ("q", .command), ("r", .command),
             ("1", .command), ("2", .command), ("3", .command), ("f", [.command, .shift]),
             ("\r", [.command, .shift]), ("\r", [.command, .option]), ("b", .command),
             (down, .command), (down, [.command, .shift]), (up, [.command, .shift]), ("p", [.command, .shift]),
-            ("e", .command), (down, .option), (up, .option), (f5, []), ("`", .control),
+            ("e", .command), (down, .option), (up, .option), (f5, []), (String(terminal.0), terminal.1.contains(.option) ? [.control, .option] : .control),
         ]
         var found: [(String, NSEvent.ModifierFlags)] = []
         func walk(_ menu: NSMenu?) {

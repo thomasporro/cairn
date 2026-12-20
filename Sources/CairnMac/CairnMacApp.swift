@@ -275,7 +275,7 @@ private struct AppMenuCommands: Commands {
             Button("Actual Size") { AppSettings.shared.value.uiZoom = 1 }
                 .keyboardShortcut("0", modifiers: [.command])
             Button("Zoom In") { AppSettings.shared.stepZoom(up: true) }
-                .keyboardShortcut("=", modifiers: [.command])
+                .keyboardShortcut(KeyLayout.shortcut("=", .command))
             Button("Zoom Out") { AppSettings.shared.stepZoom(up: false) }
                 .keyboardShortcut("-", modifiers: [.command])
 
@@ -323,7 +323,7 @@ private struct AppMenuCommands: Commands {
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
                 .disabled(!canActOnRepo)
             Button("Show More Lines in Diff") { launcher.activeRepoForMenuCommand?.requestDiffLines(more: true) }
-                .keyboardShortcut("=", modifiers: [.command, .control])
+                .keyboardShortcut(KeyLayout.shortcut("=", [.command, .control]))
                 .disabled(!canActOnRepo || AppSettings.shared.value.showsAllDiffLines)
             Button("Show Fewer Lines in Diff") { launcher.activeRepoForMenuCommand?.requestDiffLines(more: false) }
                 .keyboardShortcut("-", modifiers: [.command, .control])
@@ -539,7 +539,7 @@ private struct AppMenuCommands: Commands {
             Button("Open in Terminal") {
                 if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInTerminal(url) }
             }
-            .keyboardShortcut(KeyboardShortcut("`", modifiers: [.control], localization: .custom))
+            .keyboardShortcut(KeyLayout.shortcut("`", .control))
             .disabled(!canActOnRepo)
             Button(AppSettings.shared.value.editor.isEmpty ? "Open in Editor" : "Open in \(AppSettings.shared.value.editor)") {
                 if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInEditor(url) }

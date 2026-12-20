@@ -62,9 +62,9 @@ struct SettingsView: View {
                     ToolbarItem(placement: .navigation) {
                         if !launcher.settingsPath.isEmpty {
                             Button("Back", systemImage: "chevron.backward") { launcher.settingsPath.removeLast() }
-                                .keyboardShortcut("[")
+                                .keyboardShortcut(KeyLayout.shortcut("[", .command))
                                 .toolbarSystemSize()
-                                .help("Go back (⌘[)")
+                                .help("Go back (\(KeyLayout.label("[", .command)))")
                         }
                     }
                     // Keeps the toolbar as tall without Back, so the search field never moves.
