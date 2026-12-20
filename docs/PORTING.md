@@ -1,6 +1,6 @@
-# Porting SourceGit to SwiftUI
+# Cairn and SourceGit
 
-This project is a native macOS rewrite of SourceGit (C#/Avalonia) in Swift/SwiftUI. It is a full rewrite: no C# code is linked or called.
+Cairn is a native macOS Git client based on SourceGit (C#/Avalonia). It is a full rewrite in Swift/SwiftUI: no C# code is linked or called. It keeps SourceGit's git commands and output parsing, and adds features of its own (marked "Not in C#" below).
 
 ## Reference implementation
 

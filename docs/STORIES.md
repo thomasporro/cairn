@@ -1,7 +1,6 @@
 # User stories
 
-Backlog for porting SourceGit (`../sourcegit`, v2026.25) to SwiftUI.
-Each story names the C# files to port (`Ref:`), relative to `../sourcegit/src`. Keep the same git arguments and output parsing as the C# command.
+Backlog for Cairn. A story that brings over a SourceGit feature names its C# files (`Ref:`), relative to `../sourcegit/src` (v2026.25). Keep the same git arguments and output parsing as the C# command.
 There are no reference screenshots yet, so `Screens:` names the snapshot page that will show the story.
 
 Already done (before this backlog): open a repo, branch sidebar, commit history list, changed files of a commit.
