@@ -641,7 +641,7 @@ private struct RecoverySettings: View {
             Text("Recover Lost Work")
                 .zoomedSectionHeader()
         } footer: {
-            Text(RecoveryCopy.coverage)
+            Text(RecoveryCopy.coverage + " " + RecoveryCopy.cost)
                 .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }

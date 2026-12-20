@@ -128,6 +128,16 @@ The 2026-12-19 baseline build (`b835e88`) measures the same today (44 / 226 ms),
   of 3,000 changed files still takes ~5.4 s and asks whether to go on without a copy. Every copy also packs all its
   changed files again (~1.5 s); packing only what is new (`pack-objects --incremental`) could skip objects that only
   a pack in the repository holds, which its gc may delete.
+- **Recover Lost Work makes the actions it protects slower** (Settings says so under the switch). The copy runs
+  before Discard, Reset --hard, Delete Branch and the rest, and the action waits for it:
+
+  | Repository | Changes | Before Reset --hard | Before Delete Branch |
+  | --- | --- | ---: | ---: |
+  | t3code (40k files) | 5 edited, 2 new | 1.06–1.22 s | 0.28–0.41 s |
+  | 1-file repository | 1 edited, 1 new | 0.21–0.46 s | 0.03–0.11 s |
+  | t3code | 3,000 edited | 3.1 s (5.4 s before `prepare` is done) | |
+
+  Most of the ~1 s on t3code is git going through all 40k files to find the few that changed.
 - Blame (615 ms) and File History (345 ms) of `GitManager.ts` are git itself, off the main thread.
 
 ## Checked

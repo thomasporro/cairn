@@ -16,6 +16,10 @@ enum RecoveryCopy {
             + "(your editor, Terminal, other Git apps). Copies stay on this Mac."
     }
 
+    /// Measured on t3code (40k files): ~1 s for a few changes, ~3 s for 3,000 (docs/performance-runtime.md).
+    static let cost = "Saving a copy makes these actions slower: about a second on a large repository, "
+        + "a few seconds with thousands of changed files."
+
     /// Under a sheet that removes work.
     static func keptNote(days: Int, what: String = "your changes") -> String {
         "Cairn keeps a copy of \(what) for \(days) \(days == 1 ? "day" : "days") in Recover Lost Work (⌥⌘Z). "
