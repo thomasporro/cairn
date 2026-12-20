@@ -193,7 +193,8 @@ public struct StatisticsDetail: Sendable {
     public static func author(_ key: String, in all: [StatCommit], period: StatisticsPeriod, now: Date = Date(), calendar: Calendar = .current) -> AuthorDetail? {
         let mine = all.filter { $0.authorKey == key }
         guard let first = mine.map(\.date).min(), let last = mine.map(\.date).max() else { return nil }
-        let periodTotal = StatisticsDetail(commits: all, period: period, authorKey: nil, now: now, calendar: calendar, limit: 0).commits
+        let start = period.start(now: now, calendar: calendar)
+        let periodTotal = start.map { start in all.count { $0.date >= start } } ?? all.count
         let detail = StatisticsDetail(commits: mine, period: period, authorKey: nil, now: now, calendar: calendar, limit: 0)
         return AuthorDetail(
             firstCommit: first,

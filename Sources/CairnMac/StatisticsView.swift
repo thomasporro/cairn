@@ -9,9 +9,30 @@ struct StatisticsView: View {
 
     @State private var commits: [StatCommit] = []
     @State private var reports: RepositoryStatistics?
-    @State private var hasFiles = false
+    @State private var filesLoaded = false
     @State private var isLoading = true
     @State private var errorMessage: String?
+    /// Bumped whenever `commits` changes, so `derived` knows when to recompute.
+    @State private var generation = 0
+    @State private var derived: Derived?
+
+    /// What the page computes from `commits`: ~300 ms for 5,000 commits, so it runs off the main actor.
+    private struct Derived: Sendable {
+        let key: DeriveKey
+        let detail: StatisticsDetail
+        let daily: [Date: Int]
+        let author: StatisticsDetail.AuthorDetail?
+        /// Whether `detail` counted changed files, not only commits.
+        let hasFiles: Bool
+    }
+
+    private var hasFiles: Bool { derived?.hasFiles ?? false }
+
+    private struct DeriveKey: Hashable, Sendable {
+        let generation: Int
+        let period: StatisticsPeriod
+        let authorKey: String?
+    }
 
     private struct LoadKey: Hashable {
         let url: URL?
@@ -29,6 +50,7 @@ struct StatisticsView: View {
         }
         .background(Surface.editor)
         .task(id: LoadKey(url: model.url, branch: model.statisticsBranch)) { await load() }
+        .task(id: DeriveKey(generation: generation, period: period, authorKey: authorKey)) { await derive() }
     }
 
     // MARK: Header
@@ -98,8 +120,9 @@ struct StatisticsView: View {
             ContentUnavailableView("No Commits Yet", systemImage: "chart.bar", description: Text("Statistics appear after the first commit."))
                 .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let report = reports?.report(for: period) {
-            let detail = StatisticsDetail(commits: commits, period: period, authorKey: authorKey)
+        } else if let report = reports?.report(for: period), let derived {
+            // `derived` may lag the period or author by a frame while it recomputes.
+            let detail = derived.detail
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.lg) {
                     summary(detail)
@@ -110,14 +133,14 @@ struct StatisticsView: View {
                     }
                     .gridProbe("statsChart", area: "statisticsPage")
                     StatCard(title: "Activity", subtitle: "Last 12 months") {
-                        ActivityHeatmap(counts: StatisticsDetail.dailyCounts(commits, authorKey: authorKey))
+                        ActivityHeatmap(counts: derived.daily)
                     }
                     .gridProbe("statsHeatmap", area: "statisticsPage")
                     HStack(alignment: .top, spacing: Space.lg) {
                         StatCard(title: "Authors", subtitle: authorsSubtitle(report)) {
                             AuthorList(authors: report.authors, total: report.total, selection: $model.statisticsAuthor)
                         }
-                        authorCard(report: report)
+                        authorCard(report: report, derived: derived)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .gridProbe("statsAuthors", area: "statisticsPage")
@@ -154,9 +177,9 @@ struct StatisticsView: View {
     }
 
     @ViewBuilder
-    private func authorCard(report: StatisticsReport) -> some View {
-        if let key = authorKey, let author = report.authors.first(where: { $0.id == key }),
-           let info = StatisticsDetail.author(key, in: commits, period: period)
+    private func authorCard(report: StatisticsReport, derived: Derived) -> some View {
+        if let key = authorKey, derived.key.authorKey == key, let author = report.authors.first(where: { $0.id == key }),
+           let info = derived.author
         {
             StatCard(title: author.name, subtitle: author.email) {
                 AuthorDetailView(detail: info, hasFiles: hasFiles)
@@ -184,22 +207,41 @@ struct StatisticsView: View {
         let branch = model.statisticsBranch
         isLoading = true
         errorMessage = nil
-        hasFiles = false
+        filesLoaded = false
         defer { isLoading = false }
         do {
             let quick = try await StatisticsLog.load(in: url, branchRef: branch, withFiles: false)
             guard !Task.isCancelled else { return }
             commits = quick
+            generation += 1
             reports = StatisticsCommand.build(quick)
             let full = try await StatisticsLog.load(in: url, branchRef: branch, withFiles: true)
             guard !Task.isCancelled else { return }
             commits = full
-            hasFiles = true
+            generation += 1
+            filesLoaded = true
         } catch is CancellationError {
             return
         } catch {
             if commits.isEmpty { errorMessage = error.localizedDescription }
         }
+    }
+
+    private func derive() async {
+        let key = DeriveKey(generation: generation, period: period, authorKey: authorKey)
+        let commits = commits
+        let hasFiles = filesLoaded
+        let result = await Task.detached(priority: .userInitiated) {
+            Derived(
+                key: key,
+                detail: StatisticsDetail(commits: commits, period: key.period, authorKey: key.authorKey),
+                daily: StatisticsDetail.dailyCounts(commits, authorKey: key.authorKey),
+                author: key.authorKey.flatMap { StatisticsDetail.author($0, in: commits, period: key.period) },
+                hasFiles: hasFiles
+            )
+        }.value
+        guard !Task.isCancelled else { return }
+        derived = result
     }
 }
 
