@@ -22,51 +22,53 @@ struct CommitBox: View {
         let overGuide = subjectLen > CommitCommand.subjectGuideLength
 
         return VStack(alignment: .leading, spacing: Space.sm) {
-            HStack {
-                Text("Commit message")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    model.activeSheet = .conventionalCommit
-                } label: {
-                    Image(systemName: "text.badge.checkmark")
-                        .font(.caption)
+            HStack(spacing: Space.sm) {
+                Text("Commit Message")
+                    .font(.scaled(.headline))
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                if subjectLen > 0 {
+                    Text("\(subjectLen)/\(CommitCommand.subjectGuideLength)")
+                        .font(.scaled(.callout).monospacedDigit())
+                        .foregroundStyle(overGuide ? SemanticColor.warning : .secondary)
+                        .fixedSize()
+                        .help("Recommended subject line length is \(CommitCommand.subjectGuideLength) characters")
                 }
-                .buttonStyle(.borderless)
-                .help("Build conventional commit message")
-                .accessibilityLabel("Conventional Commit Builder")
-                RecentMessagesMenu(model: model) { message in
-                    if !CommitEditorLocator.replaceText(in: editor.view?.window, with: message) {
-                        model.commitMessage = message
+                Spacer(minLength: 0)
+                HStack(spacing: 2) {
+                    Button("Conventional Commit Builder", systemImage: "text.badge.checkmark") {
+                        model.activeSheet = .conventionalCommit
                     }
-                }
-                if !model.uiState.commitTemplates.isEmpty {
-                    Menu("Templates") {
-                        ForEach(model.uiState.commitTemplates) { template in
-                            Button(template.name) {
-                                model.commitMessage = template.apply(
-                                    branch: model.currentBranch?.name ?? "",
-                                    files: model.staged.map(\.path)
-                                )
+                    .buttonStyle(.quietIcon)
+                    .help("Build conventional commit message")
+                    if !model.uiState.commitTemplates.isEmpty {
+                        QuietOverflowMenu(
+                            title: "Templates",
+                            systemImage: "doc.plaintext",
+                            help: "Fill the message from a commit template (Settings > Repositories)"
+                        ) {
+                            ForEach(model.uiState.commitTemplates) { template in
+                                Button(template.name) {
+                                    model.commitMessage = template.apply(
+                                        branch: model.currentBranch?.name ?? "",
+                                        files: model.staged.map(\.path)
+                                    )
+                                }
                             }
                         }
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .font(.caption)
-                    .help("Fill the message from a commit template (Settings > Repositories)")
+                    RecentMessagesMenu(model: model) { message in
+                        if !CommitEditorLocator.replaceText(in: editor.view?.window, with: message) {
+                            model.commitMessage = message
+                        }
+                    }
                 }
-                Text("\(subjectLen)/\(CommitCommand.subjectGuideLength)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(overGuide ? SemanticColor.warning : .secondary)
-                    .help("Recommended subject line length is \(CommitCommand.subjectGuideLength) characters")
             }
             .gridProbe("commitHeader", area: "commitBox")
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $model.commitMessage)
-                    .font(.system(.body, design: .monospaced))
+                    .font(.scaled(.body, design: .monospaced))
                     .frame(minHeight: Layout.commitEditorMinHeight, maxHeight: Layout.commitEditorMaxHeight)
                     .scrollContentBackground(.hidden)
                     .padding(Space.xs)
@@ -83,8 +85,8 @@ struct CommitBox: View {
                             model.commitValidationError = nil
                         }
                     }
-                    .onKeyPress(keys: [.return]) { press in
-                        if press.modifiers.contains(.command) {
+                    .onKeyPress(keys: [Shortcut.commit.key]) { press in
+                        if press.modifiers.contains(Shortcut.commit.modifiers) {
                             Task { await model.requestCommit() }
                             return .handled
                         }
@@ -92,19 +94,20 @@ struct CommitBox: View {
                     }
 
                 if model.commitMessage.isEmpty {
-                    Text("Commit message")
-                        .font(.system(.body, design: .monospaced))
+                    Text("Describe your changes")
+                        .font(.scaled(.body, design: .monospaced))
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, Space.sm)
                         .padding(.vertical, Space.xs)
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
             .gridProbe("commitEditor", area: "commitBox")
 
             if let validationError = model.commitValidationError {
                 Text(validationError)
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(SemanticColor.error)
                     .gridProbe("commitError", area: "commitBox")
             }
@@ -115,7 +118,7 @@ struct CommitBox: View {
                 resetAuthor: model.amendOptions.resetAuthor
             ) {
                 Label(summary, systemImage: model.uiState.skipsCommitHooks ? "exclamationmark.triangle" : "info.circle")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(model.uiState.skipsCommitHooks ? SemanticColor.warning : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .help("Change this in Options")
@@ -130,7 +133,7 @@ struct CommitBox: View {
                 .toggleStyle(.checkbox)
                 .help("Replace the last commit. Staged shows everything it will contain.")
 
-                Menu("Options") {
+                Menu {
                     Toggle("Sign Off", isOn: Binding(
                         get: { model.uiState.signsOffCommits },
                         set: { model.setCommitOption(\.signsOffCommits, $0) }
@@ -142,7 +145,7 @@ struct CommitBox: View {
                     if model.useAmend {
                         Toggle("Reset Author", isOn: $model.amendOptions.resetAuthor)
                     }
-                }
+                } label: { ZoomedControlLabel(title: "Options") }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Sign off commits, skip hooks, or take over authorship when amending")
@@ -150,9 +153,9 @@ struct CommitBox: View {
                 if model.signingConfig.isEnabled {
                     HStack(spacing: Space.xs) {
                         Image(systemName: "checkmark.seal.fill")
-                            .font(.caption2)
+                            .font(.scaled(.caption2))
                         Text(model.signingConfig.format.displayName)
-                            .font(.caption2.weight(.medium))
+                            .font(.scaled(.caption2).weight(.medium))
                     }
                     .foregroundStyle(SemanticColor.added)
                     .padding(.horizontal, Space.xs)
@@ -166,16 +169,16 @@ struct CommitBox: View {
 
                 if model.isCommitting {
                     ProgressView()
-                        .controlSize(.small)
+                        .controlSize(Zoom.controlSize(.small))
                 }
 
                 Button("Commit") {
                     Task { await model.requestCommit() }
                 }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .disabled(model.isCommitting)
-                .keyboardShortcut(.return, modifiers: .command)
-                .help("Commit staged changes (⌘↩)")
+                .keyboardShortcut(.commit)
+                .help("Commit staged changes (\(Shortcut.commit.keys))")
             }
             .gridProbe("commitActions", area: "commitBox")
         }
@@ -191,7 +194,11 @@ private struct RecentMessagesMenu: View {
 
     var body: some View {
         let messages = model.uiState.recentCommitMessages
-        Menu("Recent") {
+        QuietOverflowMenu(
+            title: "Recent commit messages",
+            systemImage: "clock.arrow.circlepath",
+            help: messages.isEmpty ? "Messages you commit with are listed here" : "Reuse one of the last messages"
+        ) {
             ForEach(messages, id: \.self) { message in
                 Button(Self.title(of: message)) { use(message) }
                     .help(message)
@@ -199,12 +206,7 @@ private struct RecentMessagesMenu: View {
             Divider()
             Button("Clear Recent Messages…") { model.showConfirmClearMessages = true }
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .font(.caption)
         .disabled(messages.isEmpty)
-        .help(messages.isEmpty ? "Messages you commit with are listed here" : "Reuse one of the last messages")
-        .accessibilityLabel("Recent commit messages")
     }
 
     private static func title(of message: String) -> String {

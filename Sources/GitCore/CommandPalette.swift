@@ -11,13 +11,133 @@ public enum PaletteFilter {
     /// Branches offered by "Checkout": all but the current one, local first, then `NumericSort`
     /// (C# `CheckoutCommandPalette.UpdateBranches`).
     public static func checkoutBranches(_ branches: [Branch], filter: String) -> [Branch] {
-        branches
+        let sorted = branches
             .filter { !$0.isCurrent }
-            .filter { matches(filter, $0.name) }
             .sorted { l, r in
                 if l.isLocal != r.isLocal { return l.isLocal }
                 return NumericSort.compare(l.name, r.name) < 0
             }
+        return ranked(sorted, filter: filter) { [$0.name] }
+    }
+
+    /// Tags listed after the branches in the Compare picker (C# `CompareCommandPalette`).
+    public static func compareTags(_ tags: [Tag], filter: String) -> [Tag] {
+        ranked(tags.sorted { NumericSort.compare($0.name, $1.name) < 0 }, filter: filter) { [$0.name] }
+    }
+
+    /// Fuzzy match like VS Code's Quick Open: the query's letters appear in `text` in order, case and
+    /// spaces ignored. Higher scores for runs, word starts and the file name; nil when a letter is missing.
+    /// `positions` are the matched character offsets, for bold letters. Not in C#, which matches substrings.
+    public static func fuzzyMatch(_ query: String, _ text: String) -> (score: Int, positions: [Int])? {
+        fuzzyMatch(scalars(query), text)
+    }
+
+    /// The query as `fuzzyMatch` compares it: lowercase, no spaces.
+    private static func scalars(_ query: String) -> [UInt32] {
+        query.lowercased().filter { !$0.isWhitespace }.map { $0.unicodeScalars.first!.value }
+    }
+
+    private static func fuzzyMatch(_ q: [UInt32], _ text: String) -> (score: Int, positions: [Int])? {
+        guard !q.isEmpty else { return (0, []) }
+        // Cheap check first, without allocating: most file paths lack one of the letters.
+        if q.allSatisfy({ $0 < 0x80 }) {
+            var next = 0
+            for byte in text.utf8 where next < q.count && UInt32(asciiLower(byte)) == q[next] { next += 1 }
+            guard next == q.count else { return nil }
+        }
+        // Per character: its lowercase scalar, and 0 other, 1 lowercase, 2 uppercase, 3 word separator.
+        var lower: [UInt32] = []
+        var kind: [UInt8] = []
+        lower.reserveCapacity(text.utf8.count)
+        kind.reserveCapacity(text.utf8.count)
+        if text.utf8.allSatisfy({ $0 < 0x80 && $0 != 0x0D }) {
+            for byte in text.utf8 {
+                lower.append(UInt32(asciiLower(byte)))
+                kind.append(separators.contains(byte) ? 3 : byte >= 0x61 && byte <= 0x7A ? 1 : byte >= 0x41 && byte <= 0x5A ? 2 : 0)
+            }
+        } else {
+            for c in text {
+                lower.append(c.lowercased().unicodeScalars.first!.value)
+                let separator = c.isASCII && separators.contains(c.asciiValue!)
+                kind.append(separator ? 3 : c.isLowercase ? 1 : c.isUppercase ? 2 : 0)
+            }
+        }
+        guard q.count <= lower.count else { return nil }
+        let nameStart = (lower.lastIndex(of: 0x2F) ?? -1) + 1
+        func startsWord(_ i: Int) -> Bool {
+            i == 0 || kind[i - 1] == 3 || (kind[i] == 2 && kind[i - 1] == 1)
+        }
+        func score(_ positions: [Int]) -> Int {
+            var total = 0
+            for (n, i) in positions.enumerated() {
+                total += 1
+                if n > 0 && positions[n - 1] == i - 1 { total += 5 }
+                if i == 0 { total += 10 } else if startsWord(i) { total += 8 }
+                if i >= nameStart { total += 2 }
+            }
+            return total
+        }
+        var best: [Int]?
+        var bestScore = Int.min
+        for start in 0...(lower.count - q.count) where lower[start..<start + q.count].elementsEqual(q) {
+            let positions = Array(start..<start + q.count)
+            let value = score(positions)
+            if value > bestScore { (best, bestScore) = (positions, value) }
+        }
+        // Letters apart: the first must start a word, as in VS Code, so "blame" skips "Li(b)rary/…(l)…(a)…".
+        // shortcut: after the first letter each one is taken at its first place; good enough for names and paths
+        for start in lower.indices where lower[start] == q[0] && startsWord(start) {
+            var positions = [start]
+            for i in (start + 1)..<lower.count where positions.count < q.count && lower[i] == q[positions.count] {
+                positions.append(i)
+            }
+            guard positions.count == q.count else { break }
+            let value = score(positions)
+            if value > bestScore { (best, bestScore) = (positions, value) }
+        }
+        guard let best else { return nil }
+        // Shorter texts win ties, like VS Code.
+        return (bestScore * 256 - min(lower.count, 255), best)
+    }
+
+    /// `/ \ space _ - .`
+    private static let separators: Set<UInt8> = [0x2F, 0x5C, 0x20, 0x5F, 0x2D, 0x2E]
+
+    private static func asciiLower(_ byte: UInt8) -> UInt8 {
+        byte >= 0x41 && byte <= 0x5A ? byte | 0x20 : byte
+    }
+
+    /// Keeps each section's rows together but puts the section with the best match first, so the top row
+    /// is the best one, as in VS Code. Sections come in runs, as the palette builds them.
+    public static func bestSectionFirst<T>(_ items: [T], filter: String, section: (T) -> String,
+                                           keys: (T) -> [String]) -> [T] {
+        guard !filter.allSatisfy(\.isWhitespace) else { return items }
+        var runs: [[T]] = []
+        for item in items {
+            if let last = runs.last?.last, section(last) == section(item) { runs[runs.count - 1].append(item) }
+            else { runs.append([item]) }
+        }
+        let q = scalars(filter)
+        // Rows come ranked within their section, so the first one is its best.
+        func best(_ run: [T]) -> Int {
+            run.first.flatMap { item in keys(item).compactMap { fuzzyMatch(q, $0)?.score }.max() } ?? .min
+        }
+        let ordered = runs.enumerated().map { (index: $0.offset, score: best($0.element), run: $0.element) }
+            .sorted { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
+        return ordered.flatMap(\.run)
+    }
+
+    /// `items` that fuzzy match `filter` on any key, best first. Ties and an empty filter keep their order.
+    public static func ranked<T>(_ items: [T], filter: String, keys: (T) -> [String]) -> [T] {
+        guard !filter.allSatisfy(\.isWhitespace) else { return items }
+        let q = scalars(filter)
+        var hits: [(index: Int, score: Int, item: T)] = []
+        for (index, item) in items.enumerated() {
+            let scores = keys(item).compactMap { fuzzyMatch(q, $0)?.score }
+            if let score = scores.max() { hits.append((index, score, item)) }
+        }
+        hits.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
+        return hits.map(\.item)
     }
 }
 

@@ -1,6 +1,6 @@
-# Porting SourceGit to SwiftUI
+# Cairn and SourceGit
 
-This project is a native macOS rewrite of SourceGit (C#/Avalonia) in Swift/SwiftUI. It is a full rewrite: no C# code is linked or called.
+Cairn is a native macOS Git client based on SourceGit (C#/Avalonia). It is a full rewrite in Swift/SwiftUI: no C# code is linked or called. It keeps SourceGit's git commands and output parsing, and adds features of its own (marked "Not in C#" below).
 
 ## Reference implementation
 
@@ -19,7 +19,8 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 ## Build & test
 
 - `swift build`, `swift test` (swift-testing)
-- `./build.sh` builds Cairn and installs it in `~/Applications` (`./bundle.sh` only writes `build/Cairn.app`, without the icon)
+- `./build.sh` builds Cairn and installs it in `~/Applications` (`./bundle.sh` only writes `build/Cairn.app`)
+- `tools/bench-ui.sh` times the UI on a large repository; results in `docs/performance-runtime.md`
 
 ## Ported so far
 
@@ -36,7 +37,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-010: `GIT_ASKPASS` / `SSH_ASKPASS` modal credential helper and `GIT_TERMINAL_PROMPT=0` (`Askpass.swift`, `AskpassRunner.swift`).
 - M2 (S-011–S-022) and M3 (S-023–S-030): see `docs/STORIES.md`.
 - S-031: Repository tabs in one window, restored on restart (`LauncherModel.swift`, `RepoTabBar.swift`, `TabSession.swift`).
-- S-032: ⌘K command palette (`CommandPaletteView.swift`, `GitCore/CommandPalette.swift`).
+- S-032: ⌘K command palette (`CommandPaletteView.swift`, `GitCore/CommandPalette.swift`). Blame, File History, Compare and Merge pick their target in a second list, as in C#. Unlike C#, search is fuzzy like VS Code (`PaletteFilter.fuzzyMatch`): letters in order, the first at a word start unless they run together, matched letters in bold; the section with the best match comes first and Open File always last. Most Repository and View menu commands are palette actions too (`CommandPaletteView+MenuActions.swift`).
 - S-033: Blame sheet (`GitCore/Blame.swift`, `BlameSheet.swift`).
 - S-034: File and folder history (`GitCore/FileHistory.swift`, `FileHistorySheet.swift`).
 - S-035: Compare two revisions or a revision and the working tree (`GitCore/CompareRevisions.swift`, `CompareSheet.swift`).
@@ -54,7 +55,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-047: Command log of every git process with args, duration, exit code and output (`GitCore/CommandLog.swift`, `CommandLogSheet.swift`).
 - S-047a–S-047b: Repository cleanup (`GCCommand.swift`, `CleanupSheet.swift`) and Trust repository (`SafeDirectoryCommand.swift`, `TrustRepositorySheet.swift`).
 - M6 (S-048–S-057): Context menus everywhere, folder & staging drag-and-drop, `.gitignore` & assume-unchanged (`IgnoreAndAssumeUnchanged.swift`, `IgnoreSheets.swift`), patches & archives (`PatchArchiveCommand.swift`, `PatchArchiveSheets.swift`), Git LFS (`LFSCommand.swift`, `LFSSheets.swift`), Git Flow (`GitFlowCommand.swift`, `GitFlowSheets.swift`), Custom Actions (`CustomActions.swift`, `CustomActionSheets.swift`), Statistics (`StatisticsCommand.swift`, `StatisticsSheet.swift`), Bisect (`BisectCommand.swift`, `HistoryView.swift`), Conventional commit builder (`ConventionalCommit.swift`, `ConventionalCommitSheet.swift`).
-- SourceGit parity pass: aligned `WordDiff`, `CommitSignature`, `FileChangeTree`, `CommitSearch`, `HistoryFilter`, `TextDiff` (LFS pointer diff, `ignoreCRAtEOL`, SHA-only cache), `AvatarResolver`/`AvatarStore`, `CommandPalette`, and `WorkspaceStore` against `../sourcegit/src/` (`SourceGitParityTests.swift`). Remaining feature-level parity follow-ups are tracked as `S-059`, `S-060` and `S-063` in `docs/STORIES.md`.
+- SourceGit parity pass: aligned `WordDiff`, `CommitSignature`, `FileChangeTree`, `CommitSearch`, `HistoryFilter`, `TextDiff` (LFS pointer diff, `ignoreCRAtEOL`, SHA-only cache), `AvatarResolver`/`AvatarStore`, `CommandPalette`, and `WorkspaceStore` against `../sourcegit/src/` (`SourceGitParityTests.swift`). Remaining feature-level parity follow-ups are tracked as `S-059` and `S-063` in `docs/STORIES.md`.
 - S-064: Commit detail pane: single header, two-column Info with line totals and parent subjects, side-by-side Files with line numbers, hunk and changed-file navigation (`CommitDetailView.swift`, `RevisionFilesView.swift`, `DiffView.swift`, `GitCore/DiffStat.swift`).
 - Submodules follow checkout, pull, merge and hard reset (`Submodules.followParent`). Unlike C#, one the user already moved is left alone, and soft or mixed resets do not touch them.
 - Bug-fix pass against v2026.25 (2026-12-16): byte-exact hunks and line parsing (`GitCore/Lines.swift`), literal pathspecs, conflict-aware staging, rebase messages that survive a stop, worktree git dirs. See `docs/FIXLOG.md` and `docs/architecture-review-2026-12-16.md`.
@@ -73,6 +74,19 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - M9 S-079: several commits selected in History: cherry-pick, merge, squash, patches, copy (`GitCore/CommitSelection.swift`, `RepoModel+CommitSelection.swift`, `CommitBatchViews.swift`). `selectedCommit` is still the one commit the detail pane and the graph follow.
 - M9 S-080: the last 10 commit messages per repository (`RepoUIState.recentCommitMessages`, `CommitBox.swift`). `CommitEditorLocator` puts text in the editor so that it can be undone; setting `commitMessage` cannot.
 - M9 S-081: branches and tags that contain a commit (`ContainingRefs` in `GitCore/CommitDetail.swift`, `ContainingRefsView.swift`).
+- M10 S-082: a History row shows up to three branches and tags, then "+N" with a list of all of them (`RefListView.swift`). C# draws every one of them.
+- M10 S-083–S-085: About, Report a Bug and updates. Sparkle replaces C#’s `SelfUpdate` (`AboutSettings.swift`, `AppUpdater.swift`, `GitCore/AppInfo.swift`, `tools/release.sh`).
+- Stash conflicts: when putting a stash back conflicts (Stash and Reapply, or a pop), the checkout or pull still counts as done. Local Changes names the stash, calls the sides Branch and Your Changes, and offers Cancel Reapply (the stash's files go back to HEAD, the stash is kept) and Drop Stash once resolved (`GitCore/StashConflict.swift`, `RepoModel+StashConflict.swift`). Git marks nothing for this, so the stash is found by its copy in stage 3 and remembered in `RepoUIState.stashConflict` until it is dropped or HEAD moves. C# only shows git's "Index was not unstashed."
 - App icon colors in Settings > Appearance; the Dock icon follows the macOS icon style, not Cairn's theme (`GitCore/DockIconLook.swift`, `AppIconStyle.swift`, `tools/make_icon_variants.sh`). Not in C#.
+- View > Zoom In / Zoom Out / Actual Size (⌘= ⌘- ⌘0) scale fonts and layout tokens, 80–150 % (`UI/Zoom.swift`, `AppPreferences.uiZoom`). Not in C#.
+- Shortcuts on =, [ and ` follow the keyboard layout, so the menus show the keys to press: on Italian ⌘+, ⌥⌘È and ⌃⌥\ (`UI/KeyLayout.swift`). Not in C#.
+- M10 S-090: Local Changes and the commit detail pane share headers, filter field, file rows and list width (`UI/FilePaneKit.swift`, `GitCore/FileTitle.swift`). UI only. Not in C#.
+- S-091: the welcome list shows branch and last opened, a Recent section, A→Z order, and worktrees under their repository (`GitCore/RepositoryHead.swift`, `WelcomeView.swift`). Not in C#.
+- With no repository open, Cairn shows a separate Welcome window, like Xcode's: app icon, name, version, Open Repository… and Clone Repository… (plus Scan Folder… while the list is empty), then the filter, Organize and the same list card as the New Tab sheet; a click on a row opens it. It has a fixed size and only a close button, so tiling window managers such as AeroSpace float it (they decide when a window appears). Opening a repository opens the main window and closes this one, and the reverse when the last tab closes (`LauncherModel.watchWindows`, the `welcome` scene in `CairnMacApp.swift`, `WelcomeView.hero`). Not in C#.
+- S-060: File History diffs a renamed version blob to blob (`<sha>:<path>`) and compares two selected versions, with Swap (`DiffTarget.fileVersions`, `FileHistory.diffTarget`, `FileHistorySheet.swift`).
+- S-093a: ⌘T and + open a New Tab sheet over the repository instead of an empty welcome tab; the welcome page stays when no tab is open (`NewTabSheet.swift`, `LauncherModel.requestNewTab`). C# adds a Welcome tab.
+- S-110: Statistics is a sidebar page with summary tiles, an activity heatmap, commit times, authors with their own numbers, and hotspots from `git log --numstat` (`GitCore/StatisticsDetail.swift`, `StatisticsView.swift`, `StatisticsParts.swift`). C# has a dialog with the chart and author list.
+- S-093: Recover Lost Work. Before a command that removes work, `Git.runCapture` saves a copy in a hidden bare repository per repository under Application Support that borrows the repository's objects and packs what its branches do not keep, so gc cannot break it. Gitignored files and files over 50 MB are left out. The action waits for the copy: ~1 s on a 40k-file repository, a few seconds with thousands of changes (`docs/performance-runtime.md`) (`GitCore/Recovery.swift`, `RecoverySheet.swift`, `RepoModel+Recovery.swift`). Not in C#.
+- S-111: Settings > Keyboard Shortcuts lists every shortcut, found by Settings search; menus and views read their keys from the same table, so a new shortcut needs a `Shortcut` case (`KeyboardShortcuts.swift`). C# has a fixed Hotkeys window.
 
-Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059, S-060 and S-063). Terms: `docs/GLOSSARY.md`.
+Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059 and S-063). Terms: `docs/GLOSSARY.md`.

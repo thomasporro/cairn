@@ -9,6 +9,7 @@ struct HistoryView: View {
     var body: some View {
         if let error = model.error {
             ContentUnavailableView("Git Error", systemImage: "exclamationmark.triangle", description: Text(error))
+                .zoomedEmptyState()
         } else {
             VStack(spacing: 0) {
                 if let bisect = model.bisectState {
@@ -65,6 +66,7 @@ struct HistoryView: View {
                     systemImage: "magnifyingglass",
                     description: Text("Try a different query or search all branches.")
                 )
+                .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .gridProbe("historyList", area: "history")
             } else {
@@ -75,6 +77,7 @@ struct HistoryView: View {
                         ? Text("No commit matches what History is limited to.")
                         : nil
                 )
+                .zoomedEmptyState()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .gridProbe("historyList", area: "history")
             }
@@ -115,7 +118,11 @@ struct HistoryView: View {
                                     model.selectedCommit = commit.id
                                     listFocused = true
                                     model.requestCheckout(badge: badge, on: commit)
-                                }
+                                },
+                                showsAllRefs: Binding(
+                                    get: { model.allRefsCommit == commit.id },
+                                    set: { model.allRefsCommit = $0 ? commit.id : nil }
+                                )
                             )
                             .id(commit.id)
                             .contentShape(Rectangle())
@@ -140,145 +147,22 @@ struct HistoryView: View {
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                             .accessibilityAction { model.click(commit, .only) }
                             .accessibilityAction(named: "Add to or Remove from Selection") { model.click(commit, .toggle) }
-                                    .contextMenu {
-                                        if let batch, model.commitSelection.contains(commit.id) {
-                                            CommitBatchMenu(model: model, batch: batch)
-                                        } else {
-                                        Button("Create Branch…") {
-                                            model.activeSheet = .createBranch(.commit(commit))
-                                        }
-                                        Button("Create Tag…") {
-                                            model.activeSheet = .createTag(commit)
-                                        }
-                                        Divider()
-                                        if let selected = model.selectedCommit, selected != commit.id {
-                                            Button("Compare with Selected") {
-                                                model.activeSheet = .compare(start: selected, end: commit.id)
-                                            }
-                                        }
-                                        if let headID = model.headCommitID, headID != commit.id {
-                                            Button("Compare with HEAD") {
-                                                model.activeSheet = .compare(start: commit.id, end: headID)
-                                            }
-                                        }
-                                        Button("Compare with Working Tree") {
-                                            model.activeSheet = .compare(start: commit.id, end: "")
-                                        }
-                                        Divider()
-                                        Button("Cherry-Pick…") {
-                                            model.activeSheet = .cherryPick([commit])
-                                        }
-                                        Button("Revert…") {
-                                            model.activeSheet = .revert(commit)
-                                        }
-                                        if let current = model.currentBranch {
-                                            Divider()
-                                            Button("Reset \(current.name) to Here…") {
-                                                model.activeSheet = .reset(commit)
-                                            }
-                                            Button("Rebase \(current.name) onto Here…") {
-                                                model.activeSheet = .rebase(.commit(commit))
-                                            }
-                                            Button("Interactive Rebase from Here…") {
-                                                model.activeSheet = .interactiveRebase(commit)
-                                            }
-                                        }
-                                        if !commit.isCurrentHead {
-                                            Divider()
-                                            let checkoutTarget = CommitCheckoutResolver.resolve(
-                                                commit: commit,
-                                                branches: model.branches,
-                                                classifier: classifier,
-                                                isBisecting: model.bisectState != nil
-                                            )
-                                            switch checkoutTarget {
-                                            case .checkoutLocal(let branch):
-                                                Button("Checkout \(branch.name)") {
-                                                    model.requestCheckout(branch)
-                                                }
-                                            case .checkoutAndFastForward(let local, let remote):
-                                                Button("Checkout & Fast-Forward \(local.name)…") {
-                                                    model.requestCheckoutAndFastForward(local: local, remote: remote)
-                                                }
-                                            case .createFromRemote(let remote):
-                                                Button("Checkout \(remote.name)…") {
-                                                    model.activeSheet = .checkout(remote)
-                                                }
-                                            case .checkoutDetached, .noAction:
-                                                EmptyView()
-                                            }
-                                            Button("Checkout (Detached HEAD)…") {
-                                                model.activeSheet = .checkoutDetached(commit)
-                                            }
-                                        }
-                                        Divider()
-                                        Button("Save as Patch…") {
-                                            model.saveCommitAsPatch(commit)
-                                        }
-                                        Button("Export Archive…") {
-                                            model.activeSheet = .archive(revision: commit.id, label: commit.shortSHA)
-                                        }
-                                        Divider()
-                                        if model.bisectState != nil {
-                                            Menu("Bisect") {
-                                                Button("Mark Good") { Task { await model.bisectGood(commit.id) } }
-                                                Button("Mark Bad") { Task { await model.bisectBad(commit.id) } }
-                                                Button("Skip") { Task { await model.bisectSkip(commit.id) } }
-                                                Divider()
-                                                Button("Reset Bisect", role: .destructive) { Task { await model.bisectReset() } }
-                                            }
-                                        } else {
-                                            Button("Start Bisect") {
-                                                Task { await model.startBisect() }
-                                            }
-                                        }
-                                        let commitActions = model.customActions(for: .commit)
-                                        if !commitActions.isEmpty {
-                                            Menu("Custom Actions") {
-                                                ForEach(commitActions) { action in
-                                                    Button(action.name) {
-                                                        model.runCustomAction(action, context: model.customActionContext(commit: commit))
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        Divider()
-                                        Menu("Copy") {
-                                            Button("Copy SHA") {
-                                                model.copyToPasteboard(commit.id)
-                                            }
-                                            Button("Copy Short SHA") {
-                                                model.copyToPasteboard(commit.shortSHA)
-                                            }
-                                            Button("Copy Subject") {
-                                                model.copyToPasteboard(commit.subject)
-                                            }
-                                            Button("Copy Commit Message") {
-                                                Task { await model.copyCommitFullMessage(commit) }
-                                            }
-                                            Button("Copy SHA and Subject") {
-                                                model.copyToPasteboard("\(commit.shortSHA) - \(commit.subject)")
-                                            }
-                                            Button("Copy Author") {
-                                                model.copyToPasteboard(commit.email.isEmpty ? commit.author : "\(commit.author) <\(commit.email)>")
-                                            }
-                                        }
-                                        }
-                                    }
+                            // Built when the menu opens, not with every row: it looks through every branch.
+                            .contextMenu { CommitRowMenu(model: model, commit: commit, batch: batch, classifier: classifier) }
                                 }
 
                                 if !model.searchFilterGraph && model.hasMoreCommits {
                                     HStack(spacing: Space.sm) {
                                         if model.isLoadingMoreCommits {
-                                            ProgressView().controlSize(.small)
+                                            ProgressView().controlSize(Zoom.controlSize(.small))
                                             Text("Loading more commits…")
-                                                .font(.caption)
+                                                .font(.scaled(.caption))
                                                 .foregroundStyle(.secondary)
                                         } else {
                                             Button("Load More Commits") {
                                                 Task { await model.loadMoreCommits() }
                                             }
-                                            .buttonStyle(.borderless)
+                                            .zoomedButtonStyle(.borderless)
                                             .controlSize(.small)
                                         }
                                     }
@@ -316,16 +200,16 @@ struct HistoryView: View {
                 .foregroundStyle(SemanticColor.warning)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Bisect in progress")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
                 Text(model.bisectMessage.isEmpty ? "Started from \(bisect.startRef)" : model.bisectMessage)
-                    .font(.caption2)
+                    .font(.scaled(.caption2))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
             Spacer()
             Button("Good") { Task { await model.bisectGood() } }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .controlSize(.small)
                 .help("Mark current commit as good")
             Button("Bad") { Task { await model.bisectBad() } }
@@ -361,11 +245,11 @@ struct HistoryView: View {
                 Spacer()
                 if model.hasConflicts {
                     Label("Conflict", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(SemanticColor.warning)
                 }
                 Image(systemName: "chevron.right")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, Space.md)
@@ -411,6 +295,155 @@ struct HistoryView: View {
             return "Double-click to create local branch"
         case .checkoutDetached:
             return "Double-click to checkout detached HEAD"
+        }
+    }
+}
+
+/// The context menu of a History row.
+private struct CommitRowMenu: View {
+    let model: RepoModel
+    let commit: Commit
+    let batch: CommitBatch?
+    let classifier: CommitRefResolver
+
+    var body: some View {
+        if let batch, model.commitSelection.contains(commit.id) {
+            CommitBatchMenu(model: model, batch: batch)
+        } else {
+            Button("New Branch…") {
+                model.activeSheet = .createBranch(.commit(commit))
+            }
+            Button("New Tag…") {
+                model.activeSheet = .createTag(commit)
+            }
+            if !commit.isCurrentHead {
+                Divider()
+                let checkoutTarget = CommitCheckoutResolver.resolve(
+                    commit: commit,
+                    branches: model.branches,
+                    classifier: classifier,
+                    isBisecting: model.bisectState != nil
+                )
+                switch checkoutTarget {
+                case .checkoutLocal(let branch):
+                    Button("Checkout \(branch.name)") {
+                        model.requestCheckout(branch)
+                    }
+                case .checkoutAndFastForward(let local, let remote):
+                    Button("Checkout & Fast-Forward \(local.name)…") {
+                        model.requestCheckoutAndFastForward(local: local, remote: remote)
+                    }
+                case .createFromRemote(let remote):
+                    Button("Checkout \(remote.name)…") {
+                        model.activeSheet = .checkout(remote)
+                    }
+                case .checkoutDetached, .noAction:
+                    EmptyView()
+                }
+                Button("Checkout (Detached HEAD)…") {
+                    model.activeSheet = .checkoutDetached(commit)
+                }
+            }
+            Divider()
+            if let selected = model.selectedCommit, selected != commit.id {
+                Button("Compare with Selected") {
+                    model.activeSheet = .compare(start: selected, end: commit.id)
+                }
+            }
+            if let headID = model.headCommitID, headID != commit.id {
+                Button("Compare with HEAD") {
+                    model.activeSheet = .compare(start: commit.id, end: headID)
+                }
+            }
+            Button("Compare with Working Tree") {
+                model.activeSheet = .compare(start: commit.id, end: "")
+            }
+            Divider()
+            Button("Cherry-Pick…") {
+                model.activeSheet = .cherryPick([commit])
+            }
+            Button("Revert…") {
+                model.activeSheet = .revert(commit)
+            }
+            if let current = model.currentBranch {
+                Divider()
+                Button("Reset \(current.name) to Here…") {
+                    model.activeSheet = .reset(commit)
+                }
+                Button("Rebase \(current.name) onto Here…") {
+                    model.activeSheet = .rebase(.commit(commit))
+                }
+                Button("Interactive Rebase from Here…") {
+                    model.activeSheet = .interactiveRebase(commit)
+                }
+                // Steps on one commit of this branch; the root has no parent to rebase onto.
+                if commit.isMerged, !commit.isMerge, !commit.parents.isEmpty, model.bisectState == nil {
+                    Button("Reword…") { model.requestQuickRebase(.reword, on: commit) }
+                    if model.canJoinParent(commit) {
+                        Button("Squash into Parent…") { model.requestQuickRebase(.squash, on: commit) }
+                        Button("Fixup into Parent…") { model.requestQuickRebase(.fixup, on: commit) }
+                    }
+                    Button("Drop…") { model.requestQuickRebase(.drop, on: commit) }
+                }
+                if model.unpushedCommits.contains(commit.sha), !commit.isCurrentHead {
+                    Divider()
+                    Button("Push up to Here…") {
+                        Task { await model.pushUpToHere(commit) }
+                    }
+                }
+            }
+            Divider()
+            Button("Save as Patch…") {
+                model.saveCommitAsPatch(commit)
+            }
+            Button("Export Archive…") {
+                model.activeSheet = .archive(revision: commit.id, label: commit.shortSHA)
+            }
+            Divider()
+            if model.bisectState != nil {
+                Menu("Bisect") {
+                    Button("Mark Good") { Task { await model.bisectGood(commit.id) } }
+                    Button("Mark Bad") { Task { await model.bisectBad(commit.id) } }
+                    Button("Skip") { Task { await model.bisectSkip(commit.id) } }
+                    Divider()
+                    Button("Reset Bisect", role: .destructive) { Task { await model.bisectReset() } }
+                }
+            } else {
+                Button("Start Bisect") {
+                    Task { await model.startBisect() }
+                }
+            }
+            let commitActions = model.customActions(for: .commit)
+            if !commitActions.isEmpty {
+                Menu("Custom Actions") {
+                    ForEach(commitActions) { action in
+                        Button(action.name) {
+                            model.runCustomAction(action, context: model.customActionContext(commit: commit))
+                        }
+                    }
+                }
+            }
+            Divider()
+            Menu("Copy") {
+                Button("Copy SHA") {
+                    model.copyToPasteboard(commit.id)
+                }
+                Button("Copy Short SHA") {
+                    model.copyToPasteboard(commit.shortSHA)
+                }
+                Button("Copy Subject") {
+                    model.copyToPasteboard(commit.subject)
+                }
+                Button("Copy Commit Message") {
+                    Task { await model.copyCommitFullMessage(commit) }
+                }
+                Button("Copy SHA and Subject") {
+                    model.copyToPasteboard("\(commit.shortSHA) - \(commit.subject)")
+                }
+                Button("Copy Author") {
+                    model.copyToPasteboard(commit.email.isEmpty ? commit.author : "\(commit.author) <\(commit.email)>")
+                }
+            }
         }
     }
 }

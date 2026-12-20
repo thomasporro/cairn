@@ -43,7 +43,7 @@ struct CreateTagSheet: View {
                 SheetRow("Based On") {
                     HStack(spacing: Space.sm) {
                         Text(commit.shortSHA)
-                            .font(.system(.callout, design: .monospaced))
+                            .font(.scaled(.callout, design: .monospaced))
                             .foregroundStyle(Palette.accentText)
                         Text(commit.subject)
                             .lineLimit(1)
@@ -58,7 +58,7 @@ struct CreateTagSheet: View {
                     TextField("Name", text: $name, prompt: Text("v1.0.0"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 240)
+                        .frame(width: Zoom.pt(240))
                         .disabled(isRunning)
                 }
 
@@ -75,10 +75,10 @@ struct CreateTagSheet: View {
                     SheetRowDivider()
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text("Message")
-                            .font(.caption.weight(.medium))
+                            .font(.scaled(.caption).weight(.medium))
                             .foregroundStyle(.secondary)
                         TextEditor(text: $message)
-                            .font(.system(.body, design: .monospaced))
+                            .font(.scaled(.body, design: .monospaced))
                             .frame(minHeight: Layout.commitEditorMinHeight, maxHeight: Layout.commitEditorMaxHeight)
                             .scrollContentBackground(.hidden)
                             .padding(Space.xs)
@@ -107,7 +107,7 @@ struct CreateTagSheet: View {
             Button("Create") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }
@@ -174,6 +174,7 @@ struct PushTagSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -195,7 +196,7 @@ struct PushTagSheet: View {
             Button("Push") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning || selectedRemote.isEmpty)
         }
@@ -274,7 +275,7 @@ struct DeleteTagSheet: View {
             Button("Delete", role: .destructive) {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .tint(.red)
             .disabled(isRunning)
         }

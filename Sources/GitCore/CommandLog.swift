@@ -10,6 +10,8 @@ public struct CommandLogEntry: Identifiable, Sendable {
     public let exitCode: Int32
     /// stderr, or the start of stdout when stderr is empty; capped at `CommandLog.outputLimit`.
     public let output: String
+    /// Run by Recover Lost Work while it saves or reads a copy, not by the user.
+    public var isRecovery = false
 
     public var commandLine: String {
         (["git"] + args.map { $0.contains(where: \.isWhitespace) || $0.isEmpty ? "\"\($0)\"" : $0 }).joined(separator: " ")
@@ -36,14 +38,16 @@ public final class CommandLog: @unchecked Sendable {
     }
 
     @discardableResult
-    public func record(args: [String], directory: URL, start: Date, exitCode: Int32, stdout: String, stderr: String) -> CommandLogEntry {
+    public func record(args: [String], directory: URL, start: Date, exitCode: Int32, stdout: String, stderr: String,
+                       isRecovery: Bool = false) -> CommandLogEntry {
         let raw = stderr.allSatisfy(\.isWhitespace) ? stdout : stderr
         // `prefix` stops at the limit; counting every character of a 20 MB diff takes 14 ms.
         let head = raw.prefix(Self.outputLimit)
         let output = head.endIndex < raw.endIndex ? head + "\n…" : raw
         lock.lock()
         let entry = CommandLogEntry(id: nextID, args: args, directory: directory.path, start: start,
-                                    duration: Date().timeIntervalSince(start), exitCode: exitCode, output: output)
+                                    duration: Date().timeIntervalSince(start), exitCode: exitCode, output: output,
+                                    isRecovery: isRecovery)
         nextID += 1
         items.append(entry)
         if items.count > limit { items.removeFirst(items.count - limit) }

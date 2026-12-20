@@ -97,3 +97,81 @@ import Testing
     let usable = LocalChanges.parse(lines).filter(\.conflictReason.canUseMergeTool)
     #expect(usable.map(\.conflictReason) == [.bothAdded, .bothModified])
 }
+
+@Test func resolvingADeletionConflictRemovesOrKeepsTheFileThenSkipLeavesHeadAlone() async throws {
+    let repo = FileManager.default.temporaryDirectory
+        .appendingPathComponent("cairn-conflict-delete-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    func write(_ name: String, _ text: String) throws {
+        try text.write(to: repo.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+    func commit(_ message: String) async throws {
+        _ = try await Git.run(["add", "-A"], in: repo)
+        _ = try await Git.run(["commit", "-qm", message], in: repo)
+    }
+
+    _ = try await Git.run(["init", "-q", "-b", "main"], in: repo)
+    _ = try await Git.run(["config", "user.name", "Test User"], in: repo)
+    _ = try await Git.run(["config", "user.email", "test@example.com"], in: repo)
+    try write("x.txt", "base x\n")
+    try write("y.txt", "base y\n")
+    try await commit("initial")
+
+    _ = try await Git.run(["checkout", "-q", "-b", "topic"], in: repo)
+    try write("x.txt", "topic x\n")
+    try FileManager.default.removeItem(at: repo.appendingPathComponent("y.txt"))
+    try await commit("topic")
+
+    _ = try await Git.run(["checkout", "-q", "main"], in: repo)
+    try FileManager.default.removeItem(at: repo.appendingPathComponent("x.txt"))
+    try write("y.txt", "main y\n")
+    try await commit("main")
+    let head = try await Git.run(["rev-parse", "HEAD"], in: repo)
+
+    _ = try? await Git.run(["cherry-pick", "topic"], in: repo)
+    #expect(InProgressCommand.detect(in: repo)?.operation == .cherryPick)
+    let changes = LocalChanges.parse(try await Git.run(LocalChanges.args(), in: repo))
+    #expect(changes.first { $0.path == "x.txt" }?.conflictReason == .deletedByUs)
+    #expect(changes.first { $0.path == "y.txt" }?.conflictReason == .deletedByThem)
+
+    // Mine: x.txt stays deleted, y.txt keeps main's text.
+    try await ConflictCommand.resolve(changes: changes, side: .mine, in: repo)
+    #expect(!FileManager.default.fileExists(atPath: repo.appendingPathComponent("x.txt").path))
+    #expect(try String(contentsOf: repo.appendingPathComponent("y.txt"), encoding: .utf8) == "main y\n")
+    let after = LocalChanges.parse(try await Git.run(LocalChanges.args(), in: repo))
+    #expect(!after.contains { $0.isConflicted })
+
+    try await InProgressCommand.skipOperation(.cherryPick, in: repo)
+    #expect(InProgressCommand.detect(in: repo) == nil)
+    let headAfterSkip = try await Git.run(["rev-parse", "HEAD"], in: repo)
+    #expect(headAfterSkip == head)
+}
+
+@Test func detectsAPatchBeingAppliedWithItsProgress() throws {
+    let repo = FileManager.default.temporaryDirectory
+        .appendingPathComponent("cairn-am-\(UUID().uuidString)")
+    let apply = repo.appendingPathComponent(".git/rebase-apply")
+    try FileManager.default.createDirectory(at: apply, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    try "".write(to: apply.appendingPathComponent("applying"), atomically: true, encoding: .utf8)
+    try "3\n".write(to: apply.appendingPathComponent("next"), atomically: true, encoding: .utf8)
+    try "5\n".write(to: apply.appendingPathComponent("last"), atomically: true, encoding: .utf8)
+    #expect(InProgressCommand.detect(in: repo) == InProgressState(operation: .applyPatch, headLabel: "", sourceLabel: "(2/5)"))
+    try FileManager.default.removeItem(at: apply.appendingPathComponent("last"))
+    #expect(InProgressCommand.detect(in: repo)?.sourceLabel == "")
+}
+
+@Test func refusesATerminalMergeTool() async throws {
+    let repo = FileManager.default.temporaryDirectory
+        .appendingPathComponent("cairn-mergetool-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    _ = try await Git.run(["init", "-q"], in: repo)
+    _ = try await Git.run(["config", "merge.guitool", "nvimdiff"], in: repo)
+    #expect(await ConflictCommand.configuredMergeTool(in: repo) == "nvimdiff")
+    let error = await #expect(throws: ConflictError.self) {
+        try await ConflictCommand.openExternalMergeTool(path: "a.txt", customCommand: "  ", in: repo)
+    }
+    #expect(error?.errorDescription?.contains("\"nvimdiff\"") == true)
+}

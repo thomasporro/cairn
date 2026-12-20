@@ -3,12 +3,18 @@ import GitCore
 import SwiftUI
 
 /// The main window: the active tab's page, with the tab strip under the toolbar when 2+ tabs are open.
+/// With no repository open the welcome window shows instead, like Xcode's (`CairnMacApp`).
 struct LauncherView: View {
     var launcher: LauncherModel
     @State private var isDroppingFolder = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ContentView(model: launcher.active, launcher: launcher)
+            .onAppear {
+                launcher.openWindowWithID = { openWindow(id: $0) }
+                launcher.watchWindows()
+            }
             .tint(launcher.activeWorkspaceTint)
             .background(RepoTabBarAccessory(launcher: launcher))
             .overlay {
@@ -47,8 +53,9 @@ struct LauncherView: View {
             action?()
         }) { sheet in
             switch sheet {
-            case .palette: CommandPaletteView(launcher: launcher)
+            case .palette(let step): CommandPaletteView(launcher: launcher, step: step)
             case .workspaces: WorkspaceSheet(launcher: launcher)
+            case .newTab: NewTabSheet(launcher: launcher)
             case .clone(let url, let start): CloneSheet(launcher: launcher, url: url, startImmediately: start)
             case .initRepo(let url, let reason): InitSheet(launcher: launcher, folder: url, reason: reason)
             case .trustRepo(let url, let safeDirectory, let reason):
@@ -68,12 +75,6 @@ struct ContentView: View {
 
     var body: some View {
         rootContent
-            .frame(
-                minWidth: Layout.windowMinWidth,
-                idealWidth: Layout.windowDefaultWidth,
-                minHeight: Layout.windowMinHeight,
-                idealHeight: Layout.windowDefaultHeight
-            )
             .task(id: model.historyKey) { await model.loadIfNeeded() }
             .task(id: model.selectedCommitKey) { await model.loadFilesIfNeeded() }
             .task(id: model.id) { await model.autoFetchLoop() }
@@ -102,6 +103,12 @@ struct ContentView: View {
             )
         } else {
             repositoryView
+                .frame(
+                    minWidth: Layout.windowMinWidth,
+                    idealWidth: Layout.windowDefaultWidth,
+                    minHeight: Layout.windowMinHeight,
+                    idealHeight: Layout.windowDefaultHeight
+                )
         }
     }
 
@@ -119,22 +126,29 @@ struct ContentView: View {
                 HSplitView {
                     LocalChangesView(model: model)
                         .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
-                    if let conflict = model.activeConflictedChange {
-                        ConflictDetailView(model: model, change: conflict)
-                            .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
-                    } else {
-                        DiffView(
-                            target: model.activeLocalDiffTarget,
-                            repoURL: model.url,
-                            sideBySide: $model.diffSideBySide,
-                            findModel: model,
-                            onWorkingCopyChanged: {
-                                Task { await model.loadLocalChanges() }
-                            }
-                        )
-                        .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
+                        .background(SplitPaneWidth(name: "localChanges", ideal: Layout.localChangesIdeal))
+                    // One pane for both, so the divider stays put when a conflicted file is selected.
+                    VStack(spacing: 0) {
+                        if let conflict = model.activeConflictedChange {
+                            ConflictDetailView(model: model, change: conflict)
+                        } else {
+                            DiffView(
+                                target: model.activeLocalDiffTarget,
+                                repoURL: model.url,
+                                sideBySide: $model.diffSideBySide,
+                                findModel: model,
+                                onWorkingCopyChanged: {
+                                    Task { await model.loadLocalChanges() }
+                                },
+                                selectedFileCount: model.selectedUnstaged.count + model.selectedStaged.count
+                            )
+                        }
                     }
+                    .frame(minWidth: Layout.detailMin, maxWidth: .infinity, maxHeight: .infinity)
                 }
+            } else if model.sidebarSelection == .statistics {
+                StatisticsView(model: model)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.sidebarSelection == .stashes {
                 HSplitView {
                     StashesView(model: model)
@@ -200,6 +214,7 @@ struct ContentView: View {
                         )
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.isQuickFetching)
+                    .toolbarSystemSize()
                     .help(fetchHelp)
                     Button {
                         model.activeSheet = .pull
@@ -207,6 +222,7 @@ struct ContentView: View {
                         SyncLabel(title: "Pull", symbol: "arrow.down.to.line", count: model.currentBranch?.behind ?? 0)
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.currentBranch == nil)
+                    .toolbarSystemSize()
                     .help("Pull changes from upstream (⌘⇧↓)")
                     Button {
                         model.activeSheet = .push
@@ -214,11 +230,13 @@ struct ContentView: View {
                         SyncLabel(title: "Push", symbol: "arrow.up.to.line", count: model.currentBranch?.ahead ?? 0)
                     }
                     .disabled(model.url == nil || model.remotes.isEmpty || model.branches.filter({ !$0.isRemote }).isEmpty)
+                    .toolbarSystemSize()
                     .help("Push commits to remote (⌘⇧↑)")
                     Button("Stash", systemImage: "tray.and.arrow.down") {
                         model.activeSheet = .stash(nil)
                     }
                     .disabled(model.url == nil || model.localChanges.isEmpty)
+                    .toolbarSystemSize()
                     .help("Stash local changes (⌘⇧S)")
                 }
                 ToolbarSpacer(.fixed)
@@ -232,6 +250,7 @@ struct ContentView: View {
                                 set: { model.setHistoryOption(\.focusOnCurrentBranch, $0) }
                             )
                         )
+                        .toolbarSystemSize()
                         .help(
                             model.uiState.historyOptions.focusOnCurrentBranch
                                 ? "Show all branches and tags in History"
@@ -245,6 +264,7 @@ struct ContentView: View {
                                 set: { _ in model.toggleGraphHighlighting() }
                             )
                         )
+                        .toolbarSystemSize()
                         .help(
                             model.isGraphHighlightingActive
                                 ? "Highlight Current Branch: On (\(model.graphHighlighting.title)) — click to show all commits equally"
@@ -261,12 +281,14 @@ struct ContentView: View {
                             )
                         )
                         .disabled(model.url == nil)
+                        .toolbarSystemSize()
                         .help(model.isSearchingCommits ? "Hide commit search (Esc)" : "Search commits in History (⌘F)")
                     } else {
                         Button("Search", systemImage: "magnifyingglass") {
                             launcher.requestFind()
                         }
                         .disabled(model.url == nil)
+                        .toolbarSystemSize()
                         .help("Search in the current view (⌘F)")
                     }
                 }
@@ -291,7 +313,8 @@ struct ContentView: View {
                         SettingsLink { Text("Choose Terminal and Editor…") }
                     }
                     .disabled(model.url == nil)
-                    .help("Open the repository in Finder, Terminal, or your editor (⌃`)")
+                    .toolbarSystemSize()
+                    .help("Open the repository in Finder, Terminal, or your editor (\(KeyLayout.label("`", .control)))")
                 }
             }
         }
@@ -303,9 +326,12 @@ struct ContentView: View {
         .sheet(item: $model.activeSheet) { sheet in
             RepoSheetContent(sheet: sheet, model: model)
         }
+        .onReceive(NotificationCenter.default.publisher(for: RecoveryStore.didSave)) { note in
+            if let snapshot = note.object as? RecoverySnapshot { model.recoverySnapshotSaved(snapshot) }
+        }
         .overlay(alignment: .bottomTrailing) {
             if !model.toasts.isEmpty {
-                ToastOverlayView(toasts: model.toasts) { id in
+                ToastOverlayView(toasts: model.toasts, onAction: model.performToastAction) { id in
                     model.dismissToast(id)
                 }
                 .gridArea("toastOverlay", inset: Space.lg)

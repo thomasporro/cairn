@@ -1,0 +1,42 @@
+# frozen_string_literal: true
+
+cask "cairn" do
+  version "__VERSION__"
+  sha256 "__SHA256__"
+
+  url "https://github.com/thomasporro/cairn/releases/download/v#{version}/Cairn-#{version}.zip"
+  name "Cairn"
+  desc "Native Git client"
+  homepage "https://github.com/thomasporro/cairn"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  auto_updates true
+  depends_on arch: :arm64
+  depends_on macos: :tahoe
+
+  app "Cairn.app"
+  binary "#{appdir}/Cairn.app/Contents/SharedSupport/cairn"
+
+  # Cairn is not signed with a Developer ID or notarized; without this, macOS refuses to open it.
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Cairn.app"], must_succeed: false
+  end
+
+  zap trash: [
+    "~/Library/Application Support/Cairn",
+    "~/Library/Caches/it.thomasporro.cairn",
+    "~/Library/HTTPStorages/it.thomasporro.cairn",
+    "~/Library/Preferences/it.thomasporro.cairn.plist",
+    "~/Library/Saved Application State/it.thomasporro.cairn.savedState",
+  ]
+
+  caveats <<~EOS
+    Cairn is not signed with an Apple Developer ID or notarized.
+    The cask removes the download quarantine so it opens; if macOS still blocks it, run:
+      xattr -dr com.apple.quarantine #{appdir}/Cairn.app
+  EOS
+end

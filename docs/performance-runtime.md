@@ -1,0 +1,146 @@
+# Runtime performance pass (2026-12-19)
+
+Goal: a faster app on a large repository without changing what SourceGit does. Every change was measured
+before and after on the release build, through the UI (debug bridge), not only through GitCore.
+
+## Setup
+
+- Repository: [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code) at `f887baaea9`, cloned to `/tmp/t3code`:
+  67,498 commits, 8,040 branches, 1,245 tags, 40,926 files.
+- Local Changes: a shared clone of it with 3,000 changed files and 500 new ones.
+- Tab switching: t3code, that clone and `../sourcegit`.
+- Apple M4 Pro, macOS 27.3, release builds, 3 runs each, medians.
+- Baseline: `develop` at `5b8cf74` plus the probe commits only.
+
+Reproduce:
+
+```bash
+git clone https://github.com/pingdotgg/t3code /tmp/t3code
+CAIRN_APP_BIN=<Cairn binary> tools/bench-ui.sh 3 results.json   # UI, runs behind your windows
+RUN_BENCH=1 swift test -c release --filter benchmarkT3Code         # GitCore
+```
+
+`tools/bench-ui.sh` drives a Cairn copy through the debug bridge (`bench` command, `DebugBridge+Bench.swift`).
+"Stall" is the longest time the main thread did not answer (`PerfProbe`: a background thread pings it every 5 ms).
+Times end when the main thread is idle again, so they include drawing.
+
+## Results
+
+| What the user does (t3code) | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Open the repository: History on screen | 717 ms | **597 ms** | −17 % |
+| Open the repository with 3,500 changes: History on screen | 1,145 ms | **456 ms** | −60 % |
+| Open it: Local Changes counted | 1,145 ms | 946 ms | −17 % |
+| Open it: longest main-thread stall | 231 ms | 199 ms | −14 % |
+| Local Changes page and Stage All / Unstage All: longest stall | 453 ms | **153 ms** | −66 % |
+| Switch tab: average / slowest | 24 / 179 ms | **11 / 45 ms** | −53 % / −75 % |
+| Switch tab: longest stall | 507 ms | **254 ms** | −50 % |
+| Memory after the whole run | 325 MB | **275 MB** | −15 % |
+| Step to the next commit (Down arrow) | 113 ms | 118 ms | same (git-bound) |
+| Scroll History, per frame (avg / p95) | 8.4 / 10.6 ms | 8.3 / 10.6 ms | same |
+| Commit search ("fix") | 361 ms | 385 ms | same (git-bound, noisy) |
+| Launch to first window | 243 ms | 259 ms | same |
+| CPU while idle, 10 s | 50 ms | 43 ms | same |
+
+Search and stepping were also compared alone, several times: equal within noise
+(first search stall ~100 ms in both; stepping 111–123 ms against 114–132 ms).
+
+GitCore, same run: `RepositorySnapshot.load` 479 ms with `git status`, 378 ms without — what History now waits for.
+
+## What changed
+
+1. **Context menus are built when they open** (`HistoryView`, `SidebarRows`, `LocalChangesView`). SwiftUI built every
+   row's menu with the row: a disk check and a URL per changed file, a pass over all 8,040 branches per sidebar row,
+   a checkout lookup per History row. The menus are now views of their own. Their items are unchanged: compared with
+   the baseline by opening each menu through the bridge (`context_menu` probe; index is offset in points * 100 + list).
+2. **Local Changes rows are cheap to count.** A row sits in a one-view container, so `List` knows each file is one
+   row without building its gestures and menu. The tree of each list is kept until its files change.
+3. **History does not wait for `git status`.** `reload()` loads Local Changes beside the rest, as SourceGit refreshes
+   commits and working copy changes on their own, and still returns once both are in. Same git commands and arguments.
+4. **Big diff stats are parsed off the main thread** (over 64 KB). Small ones stay on it: leaving it made the detail
+   pane render twice per step.
+
+## Checked
+
+- `swift test`: 394 tests pass. `tools/grid-lint.sh` passes. `tools/e2e-test.sh`: 41 checks pass.
+- `tools/snap.sh` on both builds: 210 screenshots each; the layouts match except the History/detail split position.
+- Self-checks failing in both builds, before and after: `diff-all-lines keeps its place` and the stash conflict UI
+  flow (3 of 5 checks fail on the baseline when run alone, at random).
+
+## Not changed
+
+- `git log`, `git status` and `git rev-list` cost most of opening t3code (400, 680 and 320 ms). Their arguments are
+  SourceGit's.
+- What is left of a tab switch and of the Local Changes stall is SwiftUI itself: rebuilding the window's views and
+  diffing a 3,500-row `List`. Going further means AppKit tables.
+- History keeps the rows it has scrolled past (`LazyVStack`), about 80 MB after 1,200 rows; `List` would recycle them
+  but changes how History draws and selects.
+
+# Launch pass (2026-12-20)
+
+Same machine, repository and method. Release builds of `develop` at `77f0e98` (before) and this branch (after),
+3 runs each, medians. New probes: `bench type:<text>` / `set:<text>` type into the focused field of a sheet,
+`bench palette_blame` opens ⌘K's Blame list; the GitCore bench (`RUN_BENCH=1`) now also times the palette,
+Statistics, File History and, with `BENCH_DIRTY=<clone with changes>`, Recover Lost Work copies.
+
+## Regression check
+
+`tools/bench-ui.sh` on `develop` matches the 2026-12-19 numbers except tab switching (35 / 265 ms against 11 / 45 ms).
+The 2026-12-19 baseline build (`b835e88`) measures the same today (44 / 226 ms), so that is the machine, not the code.
+
+## Results
+
+| What the user does (t3code) | Before | After |
+| --- | ---: | ---: |
+| ⌘K: type the first letter | 128 ms | **63 ms** |
+| ⌘K: type the next letters ("gi", "git") | 71 / 55 ms | **30 / 15 ms** |
+| ⌘K Blame list: type the first letter | 116 ms | **29 ms** |
+| Statistics page: longest stall while it loads | 221 ms | **146 ms** |
+| Statistics page: clicking an author, changing the period | ~300 ms on the main thread | off the main thread |
+| Recover Lost Work: first copy before Reset --hard, 3,000 changed files | 5.4 s (over the 5 s limit: asks) | **3.1 s** |
+
+## What changed
+
+1. **⌘K ranks files off the main thread.** 40,926 paths took ~75 ms per keystroke. Results are kept with the query
+   they belong to; Enter ranks synchronously when they are behind, so it never opens a file from the last query.
+2. **The Statistics page computes off the main thread.** Its body built `StatisticsDetail` (143 ms) and the author
+   card (133 ms) on every redraw, including every refresh of the repository while the page is open. They now run in
+   a task keyed by the commits, period and author. `StatisticsDetail.author` counts the period's commits instead of
+   building a second full detail (133 ms → 1 ms).
+3. **Recover Lost Work writes the files ahead.** When Local Changes lists 500 or more changes (at most every
+   5 minutes), `RecoveryStore.prepare` writes the files into the store in the background (3.8 s on that clone), so the
+   copy before Reset --hard or Discard All only writes what changed since. A copy cancels a `prepare` still running.
+
+## Bugs found while testing
+
+- **Cancel Reapply could leave a “Drop Stash” banner.** A reload already looking for the stash when Cancel Reapply
+  ran wrote its record back afterwards. A stash found is now dropped when the latest status has no conflicts.
+- The stash conflict self-check waited a fixed 0.5–0.8 s for git; it now waits for the state (up to 5 s).
+  It passed 5 of 5 runs; it failed at random before.
+- `open_sheet statistics` on the debug bridge failed since Statistics became a page (S-110); `tools/e2e-test.sh`
+  now checks the page. 67 checks pass.
+
+## Not changed
+
+- ⌘K's first letter is still 63 ms on t3code: SwiftUI lays out all 8,040 branches of the Checkout section.
+  Capping that section would change what the palette lists.
+- **Recover Lost Work on a very dirty repository, right after opening it.** Until `prepare` is done, the first copy
+  of 3,000 changed files still takes ~5.4 s and asks whether to go on without a copy. Every copy also packs all its
+  changed files again (~1.5 s); packing only what is new (`pack-objects --incremental`) could skip objects that only
+  a pack in the repository holds, which its gc may delete.
+- **Recover Lost Work makes the actions it protects slower** (Settings says so under the switch). The copy runs
+  before Discard, Reset --hard, Delete Branch and the rest, and the action waits for it:
+
+  | Repository | Changes | Before Reset --hard | Before Delete Branch |
+  | --- | --- | ---: | ---: |
+  | t3code (40k files) | 5 edited, 2 new | 1.06–1.22 s | 0.28–0.41 s |
+  | 1-file repository | 1 edited, 1 new | 0.21–0.46 s | 0.03–0.11 s |
+  | t3code | 3,000 edited | 3.1 s (5.4 s before `prepare` is done) | |
+
+  Most of the ~1 s on t3code is git going through all 40k files to find the few that changed.
+- Blame (615 ms) and File History (345 ms) of `GitManager.ts` are git itself, off the main thread.
+
+## Checked
+
+`swift test`: 413 pass. `tools/e2e-test.sh`: 67 pass. `tools/grid-lint.sh` passes. `tools/snap.sh`: 222 screenshots,
+layouts pass, every self-check passes (the stash conflict page run 5 more times after its fix).

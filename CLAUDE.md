@@ -1,6 +1,6 @@
 # Cairn (SwiftUI)
 
-Native macOS Git client (originally ported from SourceGit C#/Avalonia at `../sourcegit`).
+Native macOS Git client (based on SourceGit C#/Avalonia at `../sourcegit`).
 
 Before porting a feature, read @docs/PORTING.md: it maps C# folders to Swift ones, gives the reference version, build/test commands and what's ported.
 

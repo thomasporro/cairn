@@ -48,6 +48,8 @@ import Testing
         .searchCommits(query: nil, mode: nil, close: true),
         .openSheet(.commandPalette),
         .openSheet(.reflog),
+        .bench(action: "scroll_history", count: 300),
+        .bench(action: "report", count: nil),
         .openSheet(.workspaces),
         .openSheet(.statistics),
         .openSheet(.cleanup),

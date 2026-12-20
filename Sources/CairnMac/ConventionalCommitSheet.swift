@@ -48,6 +48,7 @@ struct ConventionalCommitSheet: View {
                             Text("\(item.type) — \(item.name)").tag(item.type)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -59,7 +60,7 @@ struct ConventionalCommitSheet: View {
                     TextField("Scope", text: $scope, prompt: Text("Optional (e.g. ui, parser)"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                 }
 
                 SheetRowDivider()
@@ -68,7 +69,7 @@ struct ConventionalCommitSheet: View {
                     TextField("Description", text: $descriptionText, prompt: Text("Short summary of the change"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                 }
 
                 SheetRowDivider()
@@ -78,7 +79,7 @@ struct ConventionalCommitSheet: View {
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(2...4)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                 }
 
                 SheetRowDivider()
@@ -87,7 +88,7 @@ struct ConventionalCommitSheet: View {
                     TextField("Breaking Changes", text: $breakingChanges, prompt: Text("Optional (adds ! and footer)"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                 }
 
                 SheetRowDivider()
@@ -96,13 +97,13 @@ struct ConventionalCommitSheet: View {
                     TextField("Closed Issue", text: $closedIssue, prompt: Text("Optional (e.g. #42)"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                 }
             }
 
             SheetSection("Preview") {
                 Text(preview)
-                    .font(.system(.callout, design: .monospaced))
+                    .font(.scaled(.callout, design: .monospaced))
                     .foregroundStyle(trimmedDescription.isEmpty ? .secondary : .primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.md)
@@ -124,7 +125,7 @@ struct ConventionalCommitSheet: View {
                 ).format()
                 onDismiss()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(trimmedDescription.isEmpty)
         }

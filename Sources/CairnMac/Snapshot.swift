@@ -12,9 +12,12 @@ import SwiftUI
 enum Snapshot {
     private static var started = false
     private static weak var launcherForSnapshot: LauncherModel?
+    /// File History opens with its two newest versions selected, to show the comparison.
+    static var fileHistoryComparesTwo = false
 
     private static let allPages: [String] = [
         "welcome",
+        "first-launch",
         "tabs",
         "submodules",
         "add-worktree-sheet",
@@ -22,8 +25,10 @@ enum Snapshot {
         "init-sheet",
         "trust-repo-sheet",
         "command-palette-sheet",
+        "command-palette-blame",
         "blame-sheet",
         "file-history-sheet",
+        "file-history-compare",
         "compare-sheet",
         "command-log-sheet",
         "revision-files",
@@ -41,13 +46,20 @@ enum Snapshot {
         "history-search",
         "history-search-author",
         "history-search-path",
+        "commit-changes",
+        "commit-changes-binary",
         "commit-detail",
         "commit-detail-merge",
         "commit-detail-signed",
         "commit-contained-popover",
+        "history-many-refs",
+        "history-all-refs-popover",
         "commit-contained-none-popover",
         "commit-contained-loading-popover",
         "working-copy",
+        "working-copy-many",
+        "working-copy-several",
+        "working-copy-clean",
         "working-copy-amend",
         "working-copy-options",
         "working-copy-recent",
@@ -57,6 +69,9 @@ enum Snapshot {
         "conflict-editor-resolved-sheet",
         "conflict-editor-lines-sheet",
         "conflict-editor-changed-sheet",
+        "working-copy-stash-conflict",
+        "working-copy-stash-resolved",
+        "conflict-editor-stash-sheet",
         "stashes",
         "stash-branch-sheet",
         "diff-side-by-side",
@@ -64,6 +79,8 @@ enum Snapshot {
         "diff-all-lines-side-by-side",
         "diff-context-popover",
         "discard-sheet",
+        "recover-sheet",
+        "recover-empty",
         "checkout-sheet",
         "checkout-overwrite-sheet",
         "checkout-error-toast",
@@ -87,11 +104,13 @@ enum Snapshot {
         "lfs-locks-sheet",
         "gitflow-sheet",
         "custom-action-sheet",
-        "statistics-sheet",
+        "statistics",
+        "statistics-author",
         "bisect-banner",
         "conventional-commit-sheet",
         "reflog-sheet",
         "workspaces-sheet",
+        "new-tab-sheet",
     ]
 
     static func runIfRequested(launcher: LauncherModel, openSettings: OpenSettingsAction) {
@@ -129,12 +148,14 @@ enum Snapshot {
             ).load()
 
             try? await Task.sleep(for: .seconds(1.2))
-            if let main = NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) {
+            // The welcome page sizes the window to its dialog itself.
+            if model.url != nil, let main = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }) {
                 main.setContentSize(NSSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight))
                 main.center()
             }
 
             checkHotkeys()
+            checkShortcutTable()
 
             for mode in ["light", "dark"] {
                 NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
@@ -148,7 +169,11 @@ enum Snapshot {
                         await prepare(page: page, model: model, seedRepoURL: seedRepoURL)
                     }
                     try? await Task.sleep(for: .seconds(0.9))
-                    let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+                    let main = NSApp.windows.first { $0.isVisible && $0.canBecomeMain && !$0.isSheet }
+                    let shown = NSApp.windows.filter { $0.isVisible && ["main", "welcome"].contains($0.identifier?.rawValue) }
+                    if shown.count != 1 {
+                        print("SELF one of main and welcome window shown (\(page)): FAIL \(NSApp.windows.map { "\($0.identifier?.rawValue ?? "-") vis=\($0.isVisible)" })")
+                    }
                     // The first sheet of a run can take longer to open; without it the page's checks would be skipped.
                     for _ in 0..<20 where page.hasSuffix("-sheet") && main?.attachedSheet == nil {
                         try? await Task.sleep(for: .milliseconds(100))
@@ -158,6 +183,10 @@ enum Snapshot {
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
                     if page.hasPrefix("diff-all-lines") { await SnapshotChecks.checkDiffPlace(model: model, name: page) }
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
+                    // Dark: on the first pass of a run the main window may not be found yet.
+                    if page == "working-copy-stash-conflict", mode == "dark", let main {
+                        await checkStashConflictUI(model: model, window: main)
+                    }
                     if page == "history-search-path", let main { await checkSearchSuggestions(model: model, window: main) }
                     if page == "conflict-editor-lines-sheet", let sheet = main?.attachedSheet { await checkConflictLines(sheet: sheet) }
                     if page == "working-copy-recent", let main {
@@ -173,6 +202,14 @@ enum Snapshot {
                     }
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
+                    // The welcome page has its own window; the next page's checks need the main one ready.
+                    if model.url == nil, let seedRepoURL {
+                        model.openRepository(seedRepoURL)
+                        for _ in 0..<30 where !(launcher.mainWindow?.isKeyWindow == true && model.url != nil) {
+                            try? await Task.sleep(for: .milliseconds(100))
+                        }
+                        try? await Task.sleep(for: .seconds(0.5))
+                    }
                     if page == "working-copy-amend" { await model.setAmend(false) }
                     if page == "working-copy-options" {
                         await model.setAmend(false)
@@ -210,6 +247,9 @@ enum Snapshot {
                 let main = launcher.mainWindow
                 openSettings()
                 try? await Task.sleep(for: .seconds(0.9))
+                let settingsWindow = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                print("SELF settings window resizes: \(settingsWindow?.styleMask.contains(.resizable) == true ? "PASS" : "FAIL")")
+                if let settingsWindow { await checkSettingsSidebarStill(settingsWindow, launcher: launcher) }
                 for mode in ["light", "dark"] {
                     NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
                     for tab in SettingsTab.allCases {
@@ -218,7 +258,7 @@ enum Snapshot {
                         let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
                         await capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
                     }
-                    for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("zzz", nil)] {
+                    for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("recover", .setting(.recoveryDays)), ("push", .setting(.shortcut(.push))), ("zzz", nil)] {
                         launcher.settingsSearch.query = query
                         try? await Task.sleep(for: .seconds(0.3))
                         if let row { launcher.selectSettingsRow(row) }
@@ -270,13 +310,14 @@ enum Snapshot {
         let f5 = String(UnicodeScalar(NSF5FunctionKey)!)
         let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
         let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!), right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        let terminal = KeyLayout.resolve("`")
         let expected: [(String, NSEvent.ModifierFlags)] = [
             (",", .command), ("t", .command), ("w", .command), (left, [.command, .option]), (right, [.command, .option]),
             ("l", .command), ("p", .command), ("q", .command), ("r", .command),
             ("1", .command), ("2", .command), ("3", .command), ("f", [.command, .shift]),
             ("\r", [.command, .shift]), ("\r", [.command, .option]), ("b", .command),
             (down, .command), (down, [.command, .shift]), (up, [.command, .shift]), ("p", [.command, .shift]),
-            ("e", .command), (down, .option), (up, .option), (f5, []), ("`", .control),
+            ("e", .command), (down, .option), (up, .option), (f5, []), (String(terminal.0), terminal.1.contains(.option) ? [.control, .option] : .control),
         ]
         var found: [(String, NSEvent.ModifierFlags)] = []
         func walk(_ menu: NSMenu?) {
@@ -290,6 +331,31 @@ enum Snapshot {
         walk(NSApp.mainMenu)
         let missing = expected.filter { key, mods in !found.contains { $0.0 == key && $0.1 == mods } }
         print("SELF C# hotkeys in menus: \(missing.isEmpty ? "PASS" : "FAIL missing \(missing.map { "\($0.1.rawValue)+\($0.0.unicodeScalars.map { String($0.value, radix: 16) })" })")")
+    }
+
+    /// The shortcut table has no clash, and each menu entry in it is a key equivalent of the main menu.
+    private static func checkShortcutTable() {
+        let flags: [(EventModifiers, NSEvent.ModifierFlags)] = [(.command, .command), (.shift, .shift), (.option, .option), (.control, .control)]
+        func mask(_ s: Shortcut) -> NSEvent.ModifierFlags { NSEvent.ModifierFlags(flags.filter { s.modifiers.contains($0.0) }.map(\.1)) }
+        func ident(_ s: Shortcut) -> String { "\(s.group.isMenu ? "menu" : s.group.title) \(s.keys)" }
+        let clashes = Dictionary(grouping: Shortcut.allCases, by: ident).filter { $0.value.count > 1 }.keys.sorted()
+        var found: [(key: String, mods: NSEvent.ModifierFlags, title: String)] = []
+        func walk(_ menu: NSMenu?) {
+            for item in menu?.items ?? [] {
+                found.append((item.keyEquivalent.lowercased(), item.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control]), item.title))
+                walk(item.submenu)
+            }
+        }
+        walk(NSApp.mainMenu)
+        let missing = Shortcut.allCases.filter(\.group.isMenu).filter { s in
+            // AppKit moves a punctuation key to the same physical key on other layouts (⌘= is ⌘* in Italian).
+            let isPunctuation = s.key.character.isPunctuation || s.key.character.isSymbol
+            return !found.contains {
+                $0.mods == mask(s) && ($0.key == String(s.key.character).lowercased() || (isPunctuation && $0.title == s.title && !$0.key.isEmpty))
+            }
+        }
+        let ok = clashes.isEmpty && missing.isEmpty
+        print("SELF shortcut table: \(ok ? "PASS" : "FAIL clashes=\(clashes) missing=\(missing.map(\.rawValue))")")
     }
 
     /// Settings > Git writes `git config --global`, here redirected to a /tmp file by APP_STORE.
@@ -385,6 +451,11 @@ enum Snapshot {
         }
         guard let url = model.url else { return }
         let typed = model.searchQuery
+        // Focus the field as ⌘F does: a window that replaced the welcome window is not focused yet in a test run.
+        for _ in 0..<20 where !(window.firstResponder is NSTextView) {
+            model.focusSearchToken += 1
+            try? await Task.sleep(for: .milliseconds(150))
+        }
         await press(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125)
         await press("\r", code: 36)
         let picked = model.searchQuery
@@ -652,6 +723,18 @@ enum Snapshot {
         let ok = work?.children?.contains { $0.id == seedRepoURL.standardizedFileURL.path } == true
             && model.recentStore.load().first { $0.path == seedRepoURL.standardizedFileURL.path }?.group == "Work"
         print("SELF drag repo into group: \(ok ? "PASS" : "FAIL")")
+
+        // More than five opened repositories, so Recent shows, and a worktree that nests under its main repository.
+        await SeedData.prepareSubmoduleRepo()
+        let worktree = SeedData.submoduleRepoURL.deletingLastPathComponent().appendingPathComponent("Cairn-seed-submodules-login")
+        for url in [SeedData.imageRepoURL, SeedData.submoduleRepoURL, worktree] {
+            _ = try? model.recentStore.recordOpen(url)
+        }
+        model.recentRepositories = model.recentStore.load()
+        let heads = model.welcomeHeads
+        let nested = model.welcomeWorktrees(heads: heads)[SeedData.submoduleRepoURL.path]?.map(\.path) == [worktree.path]
+            && !model.welcomeTree(heads: heads).contains { $0.id == worktree.path }
+        print("SELF worktree nests under its repository: \(nested ? "PASS" : "FAIL")")
     }
 
     /// "tabs": the seed repo, the conflict repo, and a New Tab (welcome page).
@@ -681,6 +764,7 @@ enum Snapshot {
     private static func dismissSheets(model: RepoModel) {
         model.activeSheet = nil
         model.showsContainingRefs = false
+        model.allRefsCommit = nil
         launcherForSnapshot?.sheet = nil
         model.clearHistoryFilters()
         model.setHistoryOption(\.focusOnCurrentBranch, false)
@@ -706,6 +790,11 @@ enum Snapshot {
         case "welcome":
             model.closeRepository()
             await prepareWelcomeGroups(model: model, seedRepoURL: seedRepoURL)
+
+        case "first-launch":
+            // What a new user sees: no groups (run without APP_SEED for no repositories).
+            model.closeRepository()
+            for group in model.recentGroups { model.deleteGroup(group) }
 
         case "image-diff", "image-diff-swipe", "image-diff-blend":
             let mode: ImageDiffMode = page.hasSuffix("swipe") ? .swipe : page.hasSuffix("blend") ? .blend : .sideBySide
@@ -776,8 +865,9 @@ enum Snapshot {
                 model.activeSheet = .compare(start: oldest.id, end: newest.id)
             }
 
-        case "file-history-sheet":
+        case "file-history-sheet", "file-history-compare":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            fileHistoryComparesTwo = page == "file-history-compare"
             model.activeSheet = .fileHistory(path: "Sources/AppConfig.swift", isDirectory: false)
 
         case "blame-sheet":
@@ -806,7 +896,11 @@ enum Snapshot {
 
         case "command-palette-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
-            launcherForSnapshot?.sheet = .palette
+            launcherForSnapshot?.sheet = .palette()
+
+        case "command-palette-blame":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            launcherForSnapshot?.sheet = .palette(step: .blame)
 
         case "history":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
@@ -951,6 +1045,45 @@ enum Snapshot {
             }
             model.commitMessage = "Add design tokens for M1 views"
 
+        case "commit-changes", "commit-changes-binary":
+            guard let url = try? await SnapshotChecks.prepareChangesRepo() else { return print("SEED changes repository failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .allBranches
+            model.diffSideBySide = false
+            await model.reload()
+            model.selectedCommit = model.commits.first?.id
+            model.commitDetailTab = .changes
+            await model.loadFiles()
+            model.selectedCommitFile = model.files.first { $0.path.hasSuffix(page.hasSuffix("binary") ? ".bin" : "ExportQueue.swift") }?.id
+
+        case "working-copy-many", "working-copy-several":
+            guard let url = try? await SnapshotChecks.prepareChangesRepo() else { return print("SEED changes repository failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .localChanges
+            model.diffSideBySide = false
+            await model.reload()
+            let count = page.hasSuffix("several") ? 3 : 1
+            model.selectUnstaged(Set(model.unstaged.filter { $0.path.hasSuffix(".swift") }.prefix(count).map(\.id)))
+            if count > 1 {
+                // With focus, so the badges are seen on the accent fill too.
+                try? await Task.sleep(for: .seconds(0.5))
+                func tables(in view: NSView?) -> [NSTableView] {
+                    guard let view else { return [] }
+                    return (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables)
+                }
+                let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain && !$0.isSheet }
+                if let list = tables(in: window?.contentView).first(where: { $0.selectedRowIndexes.count == count }) {
+                    window?.makeFirstResponder(list)
+                }
+            }
+
+        case "working-copy-clean":
+            guard let (probe, url) = try? await SnapshotChecks.probe("clean") else { return print("SEED clean repository failed") }
+            probe.closeRepository()
+            model.openRepository(url)
+            model.sidebarSelection = .localChanges
+            await model.reload()
+
         case "working-copy-amend":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .localChanges
@@ -984,6 +1117,18 @@ enum Snapshot {
             if page.contains("loading") {
                 try? await Task.sleep(for: .seconds(0.7))
                 model.containingRefs = model.selectedCommit.map { ($0, nil) }
+            }
+
+        case "history-many-refs", "history-all-refs-popover":
+            guard let (url, _) = try? await SnapshotChecks.prepareContainedRepo() else { return print("SEED many refs failed") }
+            model.openRepository(url)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            model.selectedCommit = model.commits.last?.id
+            await model.loadFiles()
+            if page.hasSuffix("popover") {
+                try? await Task.sleep(for: .seconds(0.5))
+                model.allRefsCommit = model.commits.dropFirst().first?.id
             }
 
         case "working-copy-recent":
@@ -1029,6 +1174,9 @@ enum Snapshot {
                 await model.loadLocalChanges()
             }
 
+        case "working-copy-stash-conflict", "working-copy-stash-resolved", "conflict-editor-stash-sheet":
+            await showStashConflict(page, model: model)
+
         case "stashes":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .stashes
@@ -1066,6 +1214,24 @@ enum Snapshot {
                 try? await Task.sleep(for: .seconds(0.6))
                 model.showsDiffContextOptionsToken += 1
             }
+
+        case "recover-sheet", "recover-empty":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .localChanges
+            await model.loadLocalChanges()
+            if let url = model.url {
+                try? await RecoveryStore.shared.deleteAll(forRepoAt: url)
+                if page == "recover-sheet" {
+                    if let branch = model.branches.first(where: { !$0.isRemote && !$0.isCurrent }) {
+                        _ = try? await RecoveryStore.shared.capture(
+                            RecoveryPlan.parse(BranchCommand.deleteLocalArgs(name: branch.name, force: true)) ?? RecoveryPlan(title: ""), in: url)
+                    }
+                    let paths = model.unstaged.map(\.path)
+                    _ = try? await RecoveryStore.shared.capture(RecoveryPlan(title: "Discard Changes", files: .paths(paths)), in: url)
+                }
+            }
+            model.toasts = []
+            model.activeSheet = .recoverLostWork(selected: nil)
 
         case "discard-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
@@ -1248,10 +1414,16 @@ enum Snapshot {
             ])
             model.activeSheet = .customActions
 
-        case "statistics-sheet":
-            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
-            model.sidebarSelection = .allBranches
-            model.activeSheet = .statistics
+        case "statistics", "statistics-author":
+            // APP_SNAPSHOT_REPO shows a repository with real history; the seed's commits are all from today.
+            if let path = ProcessInfo.processInfo.environment["APP_SNAPSHOT_REPO"] {
+                model.openRepository(URL(fileURLWithPath: path))
+                await model.reload()
+            } else {
+                await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            }
+            model.statisticsAuthor = page == "statistics-author" ? "alex@cairn.dev" : nil
+            model.sidebarSelection = .statistics
 
         case "bisect-banner":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
@@ -1300,16 +1472,75 @@ enum Snapshot {
                 launcher.sheet = .workspaces
             }
 
+        case "new-tab-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            launcherForSnapshot?.sheet = .newTab
+
         default:
             break
         }
     }
 
+    /// Picking each Settings page through the sidebar's own table, at every zoom, must never move the
+    /// sidebar: a page wider than the window used to shift the whole split view sideways.
+    private static func checkSettingsSidebarStill(_ window: NSWindow, launcher: LauncherModel) async {
+        func place() -> String {
+            var parts: [String] = []
+            func walk(_ view: NSView) {
+                if let table = view as? NSTableView, table.convert(table.bounds, to: nil).minX < Layout.settingsSidebarWidth,
+                   table.numberOfRows > 0, let row = table.rowView(atRow: 0, makeIfNecessary: false) {
+                    let f = row.convert(row.bounds, to: nil)
+                    parts.append("\(Int(f.minX)),\(Int(f.minY))")
+                }
+                view.subviews.forEach(walk)
+            }
+            if let root = window.contentView?.superview { walk(root) }
+            return parts.joined(separator: " ")
+        }
+        var moved: [String] = []
+        for zoom in AppPreferences.zoomSteps {
+            AppSettings.shared.value.uiZoom = zoom
+            // Only a key window lays out the wider page that moved the sidebar.
+            TestRun.bringForward(window)
+            window.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .seconds(0.3))
+            // The size the window opens at: a wider one hides a page that does not fit.
+            window.setContentSize(NSSize(width: Layout.settingsWindowWidth, height: Layout.settingsWindowHeight))
+            try? await Task.sleep(for: .seconds(0.3))
+            var tables: [NSTableView] = []
+            func find(_ view: NSView) {
+                if let table = view as? NSTableView, table.convert(table.bounds, to: nil).minX < Layout.settingsSidebarWidth { tables.append(table) }
+                view.subviews.forEach(find)
+            }
+            if let root = window.contentView?.superview { find(root) }
+            let start = place()
+            // Pages, then About and Report a Bug in the second list.
+            for (list, row) in [(0, 1), (0, 0), (0, 3), (0, 2), (1, 0), (0, 0), (1, 1), (0, 1)] where list < tables.count {
+                tables[list].selectRowIndexes([row], byExtendingSelection: false)
+                NotificationCenter.default.post(name: NSTableView.selectionDidChangeNotification, object: tables[list])
+                for _ in 0..<30 {
+                    if place() != start { moved.append("\(Int(zoom * 100))% \(launcher.settingsTab.rawValue)") ; break }
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+        }
+        AppSettings.shared.value.uiZoom = 1
+        try? await Task.sleep(for: .seconds(0.3))
+        window.setContentSize(NSSize(width: Layout.settingsWindowWidth, height: Layout.settingsWindowHeight))
+        print("SELF settings sidebar stays put on every page and zoom: \(moved.isEmpty ? "PASS" : "FAIL \(Set(moved).sorted())")")
+    }
+
     private static func capture(to path: String, window: NSWindow? = nil) async {
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
-        guard let window = window ?? NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) else {
+        guard let window = window ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }) else {
             print("SNAPSHOT no window")
             return
+        }
+        // One screen for every shot: with a Retina and a 1x display, runs minutes apart would not compare pixel for pixel.
+        if let screen = NSScreen.screens.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }),
+           window.screen != screen {
+            let area = screen.visibleFrame
+            window.setFrameOrigin(NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
         }
         TestRun.bringForward(window)
         try? await Task.sleep(for: .milliseconds(250))

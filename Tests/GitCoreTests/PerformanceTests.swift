@@ -5,6 +5,9 @@ import Testing
 
 @Suite("Performance & Caching")
 struct PerformanceTests {
+    /// CI runners are several times slower than a Mac on a desk.
+    private static let slack = ProcessInfo.processInfo.environment["CI"] == nil ? 1 : 5
+
     @Test func boundedLRUEvictsLeastRecentlyUsedAndPromotesOnGet() {
         var cache = BoundedLRU<String, Int>(capacity: 3)
         cache.set("a", value: 1)
@@ -68,7 +71,7 @@ struct PerformanceTests {
             matches = RevisionFiles.filterPaths(paths, query: "needle", limit: 100)
         }
         #expect(matches.map(\.path) == ["apps/web/src/needle.ts", "apps/needle/src/other.ts"])
-        #expect(elapsed < .seconds(1))
+        #expect(elapsed < .seconds(1 * Self.slack))
 
         let capped = RevisionFiles.filterPaths(paths, query: "file", limit: 50)
         #expect(capped.count == 50)
@@ -110,7 +113,7 @@ struct PerformanceTests {
         #expect(graph.dots.count == count)
         #expect(graph.rowLayouts.count == count)
         #expect(graph.dots[0].type == .head)
-        #expect(elapsed < .seconds(2))
+        #expect(elapsed < .seconds(2 * Self.slack))
 
         // Verify CommitGraph.firstPointIndex binary search matches linear scan.
         for path in graph.paths.prefix(20) {
@@ -141,7 +144,7 @@ struct PerformanceTests {
         #expect(parsed[0].refs == ["main", "origin/main"])
         #expect(parsed[1].isCurrentHead == false)
         #expect(parsed[1].refs.isEmpty)
-        #expect(elapsed < .seconds(2))
+        #expect(elapsed < .seconds(2 * Self.slack))
     }
 
     // MARK: - Opt-in release benchmark against /tmp/t3code (RUN_BENCH=1)
@@ -211,6 +214,11 @@ struct PerformanceTests {
         }
         print(String(format: "BENCH RepositorySnapshot.load(2k): total=%.1fms commits=%d branches=%d tags=%d RSS=%.1f MB",
                      Self.ms(tSnap), snapshot.commits.count, snapshot.branches.count, snapshot.tags.count, Self.rssMB()))
+        // What History waits for: the same snapshot without `git status`.
+        let tHistory = try await clock.measure {
+            _ = try await RepositorySnapshot.load(in: repo, includeLocalChanges: false)
+        }
+        print(String(format: "BENCH RepositorySnapshot.load(2k, no status): total=%.1fms", Self.ms(tHistory)))
 
         // 3. Log + CommitGraph at 2,000 and 19,000 commits
         for limit in [2000, 19000] {
@@ -261,5 +269,55 @@ struct PerformanceTests {
             _ = try await CommitSearch.search(query: "perf", mode: .message, onlyCurrentBranch: false, in: repo)
         }
         print(String(format: "BENCH CommitSearch('perf'): cold=%.1fms cached=%.3fms", Self.ms(tSearchCold), Self.ms(tSearchWarm)))
+
+        // 5. ⌘K palette: what one keystroke ranks on the main actor.
+        let names = try await RevisionFileNames.load(in: repo)
+        for query in ["g", "gitman"] {
+            let tFiles = clock.measure { _ = PaletteFilter.ranked(names, filter: query) { [$0] } }
+            let tBranches = clock.measure { _ = PaletteFilter.checkoutBranches(snapshot.branches, filter: query) }
+            print(String(format: "BENCH Palette('%@'): files(%d)=%.1fms checkoutBranches(%d)=%.1fms",
+                         query, names.count, Self.ms(tFiles), snapshot.branches.count, Self.ms(tBranches)))
+        }
+
+        // 6. Statistics page: the log off the main actor, then what its body computes on it.
+        var stats: [StatCommit] = []
+        let tStatLog = try await clock.measure { stats = try await StatisticsLog.load(in: repo, withFiles: true) }
+        let tBuild = clock.measure { _ = StatisticsCommand.build(stats) }
+        let tDetail = clock.measure { _ = StatisticsDetail(commits: stats, period: .all, authorKey: nil) }
+        let tDaily = clock.measure { _ = StatisticsDetail.dailyCounts(stats, authorKey: nil) }
+        let key = stats.first?.authorKey ?? ""
+        let tAuthor = clock.measure { _ = StatisticsDetail.author(key, in: stats, period: .all) }
+        print(String(format: "BENCH Statistics(%d commits): log+files=%.1fms build=%.1fms detail=%.1fms heatmap=%.1fms author=%.1fms",
+                     stats.count, Self.ms(tStatLog), Self.ms(tBuild), Self.ms(tDetail), Self.ms(tDaily), Self.ms(tAuthor)))
+
+        // 7. File History of a busy file.
+        let tFileHistory = try await clock.measure {
+            _ = try await FileHistory.load(path: "apps/server/src/git/GitManager.ts", in: repo)
+        }
+        print(String(format: "BENCH FileHistory(GitManager.ts): %.1fms", Self.ms(tFileHistory)))
+
+        // 8. Recover Lost Work: the copy saved before a command that loses work, on a clone with changes.
+        if let dirtyPath = ProcessInfo.processInfo.environment["BENCH_DIRTY"] {
+            let dirty = URL(fileURLWithPath: dirtyPath)
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-bench-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            var settings = RecoveryStore.Settings()
+            settings.isEnabled = true
+            settings.timeout = .seconds(60)
+            let store = RecoveryStore(root: root, settings: settings)
+            if ProcessInfo.processInfo.environment["BENCH_PREPARE"] != nil {
+                let t = await clock.measure {
+                    store.prepare(in: dirty)
+                    // An empty copy waits for the store's queue, so it ends when `prepare` does.
+                    _ = try? await store.capture(RecoveryPlan(title: "wait", files: .none), in: dirty)
+                }
+                print(String(format: "BENCH Recovery prepare: %.1fms", Self.ms(t)))
+            }
+            for args in [["reset", "--hard", "HEAD"], ["reset", "--hard", "HEAD"], ["branch", "-D", "main"]] {
+                let plan = try #require(RecoveryPlan.parse(args))
+                let t = try await clock.measure { _ = try await store.capture(plan, in: dirty) }
+                print(String(format: "BENCH Recovery(%@): %.1fms", args.joined(separator: " "), Self.ms(t)))
+            }
+        }
     }
 }

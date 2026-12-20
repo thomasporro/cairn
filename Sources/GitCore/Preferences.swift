@@ -29,11 +29,24 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     /// C# `EnableAutoFetch` and `AutoFetchInterval`, which know only `off` and `fetch`.
     public var backgroundFetch: BackgroundFetch = .check
     public var backgroundFetchMinutes = 10
+    /// View > Zoom In / Zoom Out: scale of text and layout, one of `zoomSteps`.
+    public var uiZoom: Double = 1
+    /// Recover Lost Work: save a copy before an action that can lose work, kept `recoveryDays` days.
+    public var recoveryEnabled = true
+    public var recoveryDays = 7
 
     public static let backgroundFetchIntervals = [5, 10, 15, 30, 60]
 
     public static let terminals = ["Terminal", "iTerm", "Warp", "Ghostty", "kitty", "Alacritty", "WezTerm"]
     public static let editors = ["Visual Studio Code", "Cursor", "Zed", "Sublime Text", "Nova", "BBEdit", "Xcode"]
+
+    /// Pane and window minimums do not grow, so 150 % still fits a 1470-point laptop screen.
+    public static let zoomSteps: [Double] = [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5]
+
+    /// The next step up or down from `zoom`, or nil at the end of `zoomSteps`.
+    public static func zoomStep(from zoom: Double, up: Bool) -> Double? {
+        up ? zoomSteps.first { $0 > zoom + 0.001 } : zoomSteps.last { $0 < zoom - 0.001 }
+    }
 
     public init() {}
 
@@ -56,6 +69,11 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         backgroundFetch = v(.backgroundFetch, d.backgroundFetch)
         let minutes = v(.backgroundFetchMinutes, d.backgroundFetchMinutes)
         backgroundFetchMinutes = Self.backgroundFetchIntervals.contains(minutes) ? minutes : d.backgroundFetchMinutes
+        let zoom = v(.uiZoom, d.uiZoom)
+        uiZoom = Self.zoomSteps.contains(zoom) ? zoom : d.uiZoom
+        recoveryEnabled = v(.recoveryEnabled, d.recoveryEnabled)
+        let days = v(.recoveryDays, d.recoveryDays)
+        recoveryDays = RecoveryStore.retentionChoices.contains(days) ? days : d.recoveryDays
     }
 }
 

@@ -117,7 +117,7 @@ extension RepoModel {
 
     func requestStatistics() {
         guard url != nil, activeSheet == nil else { return }
-        activeSheet = .statistics
+        sidebarSelection = .statistics
     }
 
     func customActions(for scope: CustomActionScope) -> [CustomAction] {

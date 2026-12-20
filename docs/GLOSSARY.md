@@ -33,6 +33,8 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Tag | A named pointer to a Commit, either lightweight or annotated with a message | label, release, version |
 | Merge | Combine another Branch into the current Branch | join, combine, integrate |
 | Stash | A saved snapshot of local changes stored off the branch so you can restore it later | shelf, shelve, savepoint |
+| Recent (repositories) | The 5 repositories opened last, at the top of the welcome page | history, latest |
+| New Tab | The sheet (⌘T, +) that picks a repository to open in another tab; with no tab open, the welcome page | launcher, picker, home |
 | Recent (messages) | The last commit messages used in a repository | history, previous |
 | Contained in | The Branches and Tags that have this Commit in their History | reachable from, relation |
 | Squash | Join several consecutive Commits into one, in Interactive Rebase | combine, fold |
@@ -53,7 +55,11 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Git LFS | Git Large File Storage for tracking, transferring, and locking large binary assets | LFS storage, large files |
 | Git Flow | A branching workflow using production, development, feature, release, and hotfix branches | flow, branching model |
 | Custom Action | A user-defined shell command with placeholders (`${REPO}`, `${BRANCH}`, `${SHA}`, etc.) run on a Repository, Commit, Branch, Tag, Remote, or file | script, hook, macro |
-| Statistics | Commit activity chart and per-author commit counts over Week, Month, Year, or All time | analytics, metrics, contributors |
+| Statistics | The page with commit activity, authors and hotspots over Week, Month, Year, or All time | analytics, metrics, insights |
+| Activity (Statistics) | Commits per day over the last 12 months, as a heatmap | contributions, calendar |
+| Commit Times | Commits by weekday and hour | punch card, schedule |
+| Hotspots | The files, folders and file types changed in the most commits | churn, top files |
+| Active Days | Days with at least one commit | working days |
 | Bisect | Binary search across Commit history marking commits Good, Bad, or Skip to isolate the first bad commit | binary search, bug hunt |
 | Conventional Commit | A structured Commit message following `type(scope)!: description` with optional body, breaking change, and issue footer | structured commit, semantic commit |
 | Reflog | The local log of HEAD movements (`HEAD@{n}`) used to inspect and recover lost commits or branches | reference log, undo log |
@@ -70,3 +76,15 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Sign Off | Add a Signed-off-by line with your name to a Commit | sign (that is Signature), certify |
 | Skip Hooks | Commit without running the Repository's commit hooks | no-verify, bypass |
 | Reset Author | Make yourself the author of the Commit being amended | take over, change owner |
+| Recover Lost Work | The sheet (⌥⌘Z) listing the Copies Cairn saved before actions that remove work, and putting them back | time machine, backups, history, undo history |
+| Copy | What Recover Lost Work saves before one action: files of a worktree, and the commits of a branch or stash it removes | snapshot, backup, checkpoint |
+| Restore | Write a Copy's files back into the worktree, or put its branch or stash back | recover (that is the feature), revert, undo |
+| New Branch | The menu action that makes a Branch from a Branch, Tag, Commit or Stash | Create Branch, Branch from |
+| Show in Finder | Open Finder with the file or folder selected | Reveal in Finder, Explore, Open Folder |
+| Fast-Forward | Move a Branch to its Upstream when it only lacks the Upstream's Commits | update, sync, catch up |
+| Worktree | A second checkout of the same Repository in another folder | working tree (in menus), clone, copy |
+| Reword | Change only a Commit's message, in Interactive Rebase | edit message, rename commit |
+| Fixup | Join a Commit into its parent and drop its message, in Interactive Rebase | squash (that keeps both messages), meld |
+| Drop | Remove a Commit from the Branch, in Interactive Rebase; for a Stash, delete it | delete commit, skip |
+| New Tag | The menu action that makes a Tag on a Commit | Create Tag, Add Tag |
+| Keyboard Shortcuts | The Settings page listing every shortcut, and the Help menu item that opens it | Hotkeys, Key Bindings, Keymap |

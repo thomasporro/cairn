@@ -57,8 +57,10 @@ extension RepoModel {
     }
 
     /// True for the first button.
-    private func confirm(_ alert: NSAlert) async -> Bool {
-        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return alert.runModal() == .alertFirstButtonReturn }
+    func confirm(_ alert: NSAlert) async -> Bool {
+        // Test runs stay behind the user's windows, so Cairn has no key or main window; a modal alert would wait forever.
+        let testWindow = TestRun.isActive ? NSApp.windows.first { $0.isVisible && $0.canBecomeMain && !$0.isSheet } : nil
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? testWindow else { return alert.runModal() == .alertFirstButtonReturn }
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 

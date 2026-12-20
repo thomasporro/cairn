@@ -28,7 +28,7 @@ public enum WelcomeNode: Identifiable, Hashable, Sendable {
 
 /// Pure operations on the welcome list's entries and group paths, so they can be tested and saved as-is.
 public enum RepositoryGroups {
-    /// Groups first (by name), then repositories in the entries' order (most recent first).
+    /// Groups first, then repositories, each sorted by name.
     public static func tree(entries: [RepositoryEntry], groups: [String]) -> [WelcomeNode] {
         var all = Set(groups.filter { !$0.isEmpty })
         for group in entries.compactMap(\.group) where !group.isEmpty { all.insert(group) }
@@ -41,10 +41,18 @@ public enum RepositoryGroups {
                 .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
                 .map { WelcomeNode.group(path: $0, children: level($0)) }
             let repos = entries.filter { ($0.group ?? "").isEmpty ? parent == nil : $0.group == parent }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
                 .map(WelcomeNode.repository)
             return childGroups + repos
         }
         return level(nil)
+    }
+
+    /// The most recently opened entries, newest first. Entries never opened in Cairn are left out.
+    public static func recent(_ entries: [RepositoryEntry], limit: Int = 5) -> [RepositoryEntry] {
+        Array(entries.filter { $0.lastOpened != nil }
+            .sorted { $0.lastOpened! > $1.lastOpened! }
+            .prefix(limit))
     }
 
     public static func parentPath(of group: String) -> String? {

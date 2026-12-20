@@ -92,7 +92,7 @@ struct CreateBranchSheet: View {
                     TextField("Name", text: $name, prompt: Text("feature/my-branch"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 240)
+                        .frame(width: Zoom.pt(240))
                         .disabled(isRunning)
                 }
             }
@@ -121,6 +121,7 @@ struct CreateBranchSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
+                        .zoomedPopup()
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .fixedSize()
@@ -143,7 +144,7 @@ struct CreateBranchSheet: View {
             Button("Create") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }
@@ -164,7 +165,7 @@ struct CreateBranchSheet: View {
         case .commit(let commit):
             HStack(spacing: Space.sm) {
                 Text(commit.shortSHA)
-                    .font(.system(.callout, design: .monospaced))
+                    .font(.scaled(.callout, design: .monospaced))
                     .foregroundStyle(Palette.accentText)
                 Text(commit.subject)
                     .lineLimit(1)

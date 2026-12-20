@@ -6,6 +6,8 @@ enum RepoSheet: Identifiable {
     case fetch
     case pull
     case push
+    /// Push with another local branch than the current one as the source.
+    case pushBranch(Branch)
     case addRemote
     case editRemote(Remote)
     case deleteRemote(Remote)
@@ -20,6 +22,7 @@ enum RepoSheet: Identifiable {
     case pushTag(Tag)
     case deleteTag(Tag)
     case merge(Branch)
+    case mergeTag(Tag)
     case mergeCommits([Commit])
     case stash([LocalChange]?)
     case applyStash(Stash)
@@ -30,7 +33,8 @@ enum RepoSheet: Identifiable {
     case revert(Commit)
     case reset(Commit, initialMode: ResetMode = .mixed)
     case rebase(RebaseTarget)
-    case interactiveRebase(Commit, squashing: Set<String> = [])
+    /// `preset` sets the action of single commits (the commit menu's Reword, Squash into Parent, Fixup, Drop).
+    case interactiveRebase(Commit, squashing: Set<String> = [], preset: [String: InteractiveRebaseAction] = [:])
     case discard([LocalChange])
     case resolveConflicts(LocalChange, previewResolutions: [ConflictResolution?] = [])
     case blame(path: String, revision: String)
@@ -39,6 +43,7 @@ enum RepoSheet: Identifiable {
     case addSubmodule
     case removeSubmodule(Submodule)
     case addWorktree
+    case addWorktreeFor(Branch)
     case commandLog
     case cleanup
     case removeWorktree(Worktree)
@@ -53,15 +58,16 @@ enum RepoSheet: Identifiable {
     case gitFlowFinish(Branch, GitFlowBranchType)
     case customActions
     case executeCustomAction(CustomAction, CustomActionContext)
-    case statistics
     case conventionalCommit
     case reflog
+    case recoverLostWork(selected: String?)
 
     var id: String {
         switch self {
         case .fetch: "fetch"
         case .pull: "pull"
         case .push: "push"
+        case .pushBranch(let b): "push:\(b.id)"
         case .addRemote: "addRemote"
         case .editRemote(let r): "editRemote:\(r.id)"
         case .deleteRemote(let r): "deleteRemote:\(r.id)"
@@ -76,6 +82,7 @@ enum RepoSheet: Identifiable {
         case .pushTag(let t): "pushTag:\(t.id)"
         case .deleteTag(let t): "deleteTag:\(t.id)"
         case .merge(let b): "merge:\(b.id)"
+        case .mergeTag(let t): "mergeTag:\(t.id)"
         case .mergeCommits(let cs): "mergeCommits:\(cs.map(\.id).joined(separator: ","))"
         case .stash(let changes): "stash:\(changes?.map(\.id).joined(separator: ",") ?? "all")"
         case .applyStash(let s): "applyStash:\(s.id)"
@@ -86,7 +93,8 @@ enum RepoSheet: Identifiable {
         case .revert(let c): "revert:\(c.id)"
         case .reset(let c, let mode): "reset:\(c.id):\(mode.rawValue)"
         case .rebase(let target): "rebase:\(target.id)"
-        case .interactiveRebase(let commit, let squashing): "interactiveRebase:\(commit.id):\(squashing.count)"
+        case .interactiveRebase(let commit, let squashing, let preset):
+            "interactiveRebase:\(commit.id):\(squashing.count):\(preset.map { "\($0.key)=\($0.value.rawValue)" }.sorted().joined(separator: ","))"
         case .discard(let changes): "discard:\(changes.map(\.id).joined(separator: ","))"
         case .resolveConflicts(let change, _): "resolveConflicts:\(change.path)"
         case .blame(let path, let revision): "blame:\(revision):\(path)"
@@ -94,6 +102,7 @@ enum RepoSheet: Identifiable {
         case .addSubmodule: "addSubmodule"
         case .removeSubmodule(let submodule): "removeSubmodule:\(submodule.path)"
         case .addWorktree: "addWorktree"
+        case .addWorktreeFor(let b): "addWorktree:\(b.id)"
         case .commandLog: "commandLog"
         case .cleanup: "cleanup"
         case .removeWorktree(let worktree): "removeWorktree:\(worktree.path)"
@@ -108,9 +117,9 @@ enum RepoSheet: Identifiable {
         case .gitFlowFinish(let b, let type): "gitFlowFinish:\(type.rawValue):\(b.id)"
         case .customActions: "customActions"
         case .executeCustomAction(let action, _): "executeCustomAction:\(action.id.uuidString)"
-        case .statistics: "statistics"
         case .conventionalCommit: "conventionalCommit"
         case .reflog: "reflog"
+        case .recoverLostWork(let selected): "recoverLostWork:\(selected ?? "")"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
     }
@@ -135,6 +144,13 @@ struct RepoSheetContent: View {
                 model: model,
                 onDismiss: dismiss,
                 onSwitchToPull: { model.activeSheet = .pull }
+            )
+        case .pushBranch(let branch):
+            PushSheet(
+                model: model,
+                onDismiss: dismiss,
+                onSwitchToPull: { model.activeSheet = .pull },
+                initialBranch: branch.name
             )
         case .addRemote:
             AddRemoteSheet(model: model, onDismiss: dismiss)
@@ -164,6 +180,11 @@ struct RepoSheetContent: View {
             DeleteTagSheet(model: model, tag: tag, onDismiss: dismiss)
         case .merge(let branch):
             MergeSheet(model: model, sourceBranch: branch, onDismiss: dismiss)
+        case .mergeTag(let tag):
+            MergeSheet(
+                model: model, sourceBranch: Branch(ref: "refs/tags/\(tag.name)", name: tag.name, isRemote: false),
+                onDismiss: dismiss, isTag: true
+            )
         case .mergeCommits(let commits):
             MergeCommitsSheet(model: model, commits: commits, onDismiss: dismiss)
         case .stash(let changes):
@@ -184,8 +205,8 @@ struct RepoSheetContent: View {
             ResetSheet(model: model, targetCommit: commit, initialMode: mode, onDismiss: dismiss)
         case .rebase(let target):
             RebaseSheet(model: model, target: target, onDismiss: dismiss)
-        case .interactiveRebase(let commit, let squashing):
-            InteractiveRebaseSheet(model: model, baseCommit: commit, squashing: squashing, onDismiss: dismiss)
+        case .interactiveRebase(let commit, let squashing, let preset):
+            InteractiveRebaseSheet(model: model, baseCommit: commit, squashing: squashing, preset: preset, onDismiss: dismiss)
         case .compare(let start, let end):
             CompareSheet(model: model, start: start, end: end, onDismiss: dismiss)
         case .addSubmodule:
@@ -194,6 +215,8 @@ struct RepoSheetContent: View {
             RemoveSubmoduleSheet(model: model, submodule: submodule, onDismiss: dismiss)
         case .addWorktree:
             AddWorktreeSheet(model: model, onDismiss: dismiss)
+        case .addWorktreeFor(let branch):
+            AddWorktreeSheet(model: model, onDismiss: dismiss, preset: branch)
         case .commandLog:
             CommandLogSheet(model: model, onDismiss: dismiss)
         case .cleanup:
@@ -222,12 +245,12 @@ struct RepoSheetContent: View {
             CustomActionsSheet(model: model, onDismiss: dismiss)
         case .executeCustomAction(let action, let context):
             ExecuteCustomActionSheet(model: model, action: action, context: context, onDismiss: dismiss)
-        case .statistics:
-            StatisticsSheet(model: model, onDismiss: dismiss)
         case .conventionalCommit:
             ConventionalCommitSheet(model: model, onDismiss: dismiss)
         case .reflog:
             ReflogSheet(model: model, onDismiss: dismiss)
+        case .recoverLostWork(let selected):
+            RecoverySheet(model: model, initialSelection: selected, onDismiss: dismiss)
         case .fileHistory(let path, let isDirectory):
             FileHistorySheet(model: model, path: path, isDirectory: isDirectory, onDismiss: dismiss)
         case .resolveConflicts(let change, let previewResolutions):

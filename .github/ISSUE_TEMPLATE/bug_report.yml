@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in Cairn does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Cairn fills in the last three fields when you start from Settings > Report a Bug. Leave out private code, names and links."
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Cairn version
+      placeholder: 0.5.0 (202612171200)
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+  - type: input
+    id: git
+    attributes:
+      label: Git version

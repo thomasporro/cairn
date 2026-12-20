@@ -31,7 +31,7 @@ struct ApplyPatchSheet: View {
                         TextField("", text: $patchPath, prompt: Text("/path/to/changes.patch"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 184)
+                            .frame(width: Zoom.pt(184))
                             .disabled(isRunning)
                         Button("Choose…") { choosePatchFile() }
                             .controlSize(.small)
@@ -55,6 +55,7 @@ struct ApplyPatchSheet: View {
                             Text(mode.title).tag(mode)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -78,7 +79,7 @@ struct ApplyPatchSheet: View {
             Button("Apply") {
                 Task { await runApply() }
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(trimmedPath.isEmpty || isRunning)
         }
@@ -143,7 +144,7 @@ struct ArchiveSheet: View {
             SheetSection("Archive") {
                 SheetRow("Revision") {
                     Text(label)
-                        .font(.system(.callout, design: .monospaced))
+                        .font(.scaled(.callout, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -155,7 +156,7 @@ struct ArchiveSheet: View {
                         TextField("", text: $outputPath, prompt: Text("archive.zip"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 184)
+                            .frame(width: Zoom.pt(184))
                             .disabled(isRunning)
                         Button("Choose…") { chooseDestination() }
                             .controlSize(.small)
@@ -180,7 +181,7 @@ struct ArchiveSheet: View {
             Button("Export Archive") {
                 Task { await runArchive() }
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(trimmedPath.isEmpty || isRunning)
         }

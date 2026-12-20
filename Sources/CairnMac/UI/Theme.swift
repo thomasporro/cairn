@@ -107,10 +107,10 @@ extension View {
 }
 
 private struct Themed: ViewModifier {
-    private var store = ThemeStore.shared
+    private let store = ThemeStore.shared
 
     func body(content: Content) -> some View {
-        content.tint(store.theme.tint)
+        content.tint(store.theme.tint).zoomedRoot()
     }
 }
 

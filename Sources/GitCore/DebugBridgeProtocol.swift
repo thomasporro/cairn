@@ -51,6 +51,7 @@ public enum DebugBridgeSheet: String, Codable, Equatable, Sendable, CaseIterable
     case push
     case addRemote
     case stash
+    case newTab
 }
 
 /// Tab switch direction when `switch_tab` is called without an explicit index.
@@ -85,6 +86,8 @@ public enum DebugBridgeCommand: Equatable, Sendable {
     case invokeMenu(menu: String?, title: String?, key: String?, modifiers: [DebugBridgeModifier])
     case openSettings
     case closeSettings
+    /// Timing probes for `tools/bench-ui.sh`: `action` is reset, report, settle, step_commits or scroll_history.
+    case bench(action: String, count: Int?)
     case quit
 }
 
@@ -354,6 +357,11 @@ public enum DebugBridgeCodec: Sendable {
             return .openSettings
         case "close_settings":
             return .closeSettings
+        case "bench":
+            guard let action = nonEmpty(wire.mode) else {
+                throw DebugBridgeProtocolError.missingParameter(command: cmd, parameter: "mode")
+            }
+            return .bench(action: action, count: wire.index)
         case "quit":
             return .quit
         default:
@@ -415,6 +423,10 @@ public enum DebugBridgeCodec: Sendable {
             wire.cmd = "open_settings"
         case .closeSettings:
             wire.cmd = "close_settings"
+        case .bench(let action, let count):
+            wire.cmd = "bench"
+            wire.mode = action
+            wire.index = count
         case .quit:
             wire.cmd = "quit"
         }

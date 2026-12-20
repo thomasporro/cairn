@@ -259,6 +259,9 @@ enum DebugBridge {
             launcher.updateMainWindowKeyState()
             return (.success(state: captureState(launcher)), false)
 
+        case .bench(let action, let count):
+            return (await bench(action, count: count, launcher: launcher), false)
+
         case .quit:
             return (.success(message: "quitting", state: captureState(launcher)), true)
         }
@@ -272,9 +275,12 @@ enum DebugBridge {
 
         switch sheet {
         case .commandPalette:
-            launcher.sheet = .palette
+            launcher.sheet = .palette()
         case .workspaces:
             launcher.sheet = .workspaces
+        case .newTab:
+            guard repo.url != nil else { return (.failure("No active repository open.", state: captureState(launcher)), false) }
+            launcher.sheet = .newTab
         case .clone:
             launcher.sheet = .clone()
         case .reflog:
@@ -283,6 +289,7 @@ enum DebugBridge {
         case .statistics:
             guard repo.url != nil else { return (.failure("No active repository open.", state: captureState(launcher)), false) }
             repo.requestStatistics()
+            return (.success(state: captureState(launcher)), false) // A sidebar page since S-110, not a sheet.
         case .cleanup:
             guard repo.url != nil else { return (.failure("No active repository open.", state: captureState(launcher)), false) }
             repo.requestCleanup()
@@ -513,6 +520,7 @@ enum DebugBridge {
             switch active.sidebarSelection {
             case .localChanges: return "changes"
             case .stashes: return "stashes"
+            case .statistics: return "statistics"
             case .allBranches, .branch, nil: return "history"
             }
         }()
@@ -522,6 +530,7 @@ enum DebugBridge {
                 switch sheet {
                 case .palette: return "commandPalette"
                 case .workspaces: return "workspaces"
+                case .newTab: return "newTab"
                 case .clone: return "clone"
                 case .initRepo: return "initRepo"
                 case .trustRepo: return "trustRepo"

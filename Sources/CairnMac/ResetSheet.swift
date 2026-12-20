@@ -31,7 +31,7 @@ struct ResetSheet: View {
                 SheetRow("Move To") {
                     HStack(spacing: Space.xs) {
                         Text(targetCommit.shortSHA)
-                            .font(.callout.monospaced())
+                            .font(.scaled(.callout).monospaced())
                             .foregroundStyle(Palette.accentText)
                         Text(targetCommit.subject)
                             .lineLimit(1)
@@ -48,6 +48,7 @@ struct ResetSheet: View {
                             Text(item.title).tag(item)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -68,7 +69,7 @@ struct ResetSheet: View {
         } footer: {
             if isRunning {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
             Spacer()
             Button("Cancel", role: .cancel) {
@@ -82,14 +83,14 @@ struct ResetSheet: View {
                 Button("Hard Reset", role: .destructive) {
                     submit()
                 }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .tint(.red)
                 .disabled(isRunning)
             } else {
                 Button("Reset") {
                     submit()
                 }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
             }

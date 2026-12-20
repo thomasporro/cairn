@@ -376,6 +376,11 @@ public struct ConflictSideLabel: Equatable, Sendable {
     /// Branch, tag or short SHA; "Patch" or "Stash or Patch" when git has no commit for it.
     public let name: String
     public let subject: String
+
+    public init(name: String, subject: String) {
+        self.name = name
+        self.subject = subject
+    }
 }
 
 extension ConflictCommand {

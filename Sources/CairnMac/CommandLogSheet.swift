@@ -35,11 +35,13 @@ struct CommandLogSheet: View {
     @State private var feed = CommandLogFeed.shared
     @State private var selection: CommandLogEntry.ID?
     @State private var failedOnly = false
+    @State private var showsRecovery = false
 
     private var entries: [CommandLogEntry] {
         let path = model.url?.path ?? ""
         return feed.entries.reversed().filter {
             ($0.directory == path || $0.directory.hasPrefix(path + "/")) && (!failedOnly || $0.exitCode != 0)
+                && (showsRecovery || !$0.isRecovery)
         }
     }
 
@@ -52,6 +54,8 @@ struct CommandLogSheet: View {
             ) {
                 HStack(spacing: Space.md) {
                     Toggle("Failed only", isOn: $failedOnly).toggleStyle(.checkbox)
+                    Toggle("Recover Lost Work", isOn: $showsRecovery).toggleStyle(.checkbox)
+                        .help("Also show the commands Cairn runs to save copies of your work")
                     Button("Clear") { feed.clear() }
                         .buttonStyle(.secondaryGlass)
                         .buttonBorderShape(.capsule)
@@ -66,7 +70,7 @@ struct CommandLogSheet: View {
                 }
                 .width(min: Layout.commandLogTimeWidth, max: Layout.commandLogTimeWidth)
                 TableColumn("Command") { entry in
-                    Text(entry.commandLine).font(.system(.body, design: .monospaced)).lineLimit(1).truncationMode(.tail).help(entry.commandLine)
+                    Text(entry.commandLine).font(.scaled(.body, design: .monospaced)).lineLimit(1).truncationMode(.tail).help(entry.commandLine)
                 }
                 TableColumn("Duration") { entry in
                     Text("\(Int((entry.duration * 1000).rounded())) ms").monospacedDigit().foregroundStyle(.secondary)
@@ -91,7 +95,7 @@ struct CommandLogSheet: View {
 
             ScrollView {
                 Text(entries.first { $0.id == selection }?.output.nilIfEmpty ?? (selection == nil ? "Select a command to see its output." : "No output."))
-                    .font(.system(.caption, design: .monospaced))
+                    .font(.scaled(.caption, design: .monospaced))
                     .foregroundStyle(selection == nil ? .secondary : .primary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -102,10 +106,10 @@ struct CommandLogSheet: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).strokeBorder(Surface.hairline, lineWidth: 1))
 
             HStack {
-                Text("\(entries.count) commands").font(.caption).foregroundStyle(.secondary)
+                Text("\(entries.count) commands").font(.scaled(.caption)).foregroundStyle(.secondary)
                 Spacer()
                 Button("Done", action: onDismiss)
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .keyboardShortcut(.defaultAction)
             }

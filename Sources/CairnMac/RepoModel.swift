@@ -7,6 +7,7 @@ enum SidebarSelection: Hashable {
     case localChanges
     case allBranches
     case stashes
+    case statistics
     case branch(String)
 }
 
@@ -30,6 +31,10 @@ final class RepoModel {
     var openInTab: ((URL) -> Void)?
     var url: URL?
     var sidebarSelection: SidebarSelection? = .allBranches
+    /// Statistics page choices, kept while switching pages. A nil branch counts all branches and remotes.
+    var statisticsPeriod: StatisticsPeriod = .year
+    var statisticsBranch: String?
+    var statisticsAuthor: String?
 
     var branches: [Branch] = []
     var localBranchTree: [BranchTreeNode] = []
@@ -64,10 +69,11 @@ final class RepoModel {
     @ObservationIgnored var commitSearchTask: Task<Void, Never>?
     @ObservationIgnored var navigateCommitTask: Task<Void, Never>?
     @ObservationIgnored private var loadedHistoryKey: String?
-    @ObservationIgnored private var loadedCommitKey: String?
+    @ObservationIgnored private(set) var loadedCommitKey: String?
     @ObservationIgnored private var inFlightLoad: InFlightLoad?
     /// Numbers every refresh by start time, so an older result never lands on top of a newer one.
     @ObservationIgnored private var lastTicket = 0
+    @ObservationIgnored private var recoveryPreparedAt = Date.distantPast
     @ObservationIgnored private var appliedReload = 0
     @ObservationIgnored private var appliedLocalChanges = 0
     @ObservationIgnored private var statusError: String?
@@ -84,13 +90,15 @@ final class RepoModel {
     @ObservationIgnored var commitIndexByID: [String: Int] = [:]
     @ObservationIgnored private var lastHighlightedExtraCommit: Commit.ID?
     var headCommitID: String?
+    /// Commits the current branch's upstream does not have (`rev-list @{u}..HEAD`); empty when not ahead.
+    var unpushedCommits: Set<String> = []
     var headSHA: String?
     var hasMoreCommits = false
     var isLoadingMoreCommits = false
     var commitGraph: CommitGraph = .empty
     @ObservationIgnored private var lastActiveGraphHighlighting: CommitGraphHighlighting = .currentBranchAndSelectedCommits
     var isShowingHistory: Bool {
-        url != nil && sidebarSelection != .localChanges && sidebarSelection != .stashes
+        url != nil && sidebarSelection != .localChanges && sidebarSelection != .stashes && sidebarSelection != .statistics
     }
     var isGraphHighlightingActive: Bool {
         graphHighlighting != .all
@@ -136,6 +144,8 @@ final class RepoModel {
         }
     }
     var showsContainingRefs = false
+    /// The commit whose "+N" is open in History, listing all its branches and tags.
+    var allRefsCommit: Commit.ID?
     /// The last commit looked up; no result yet while git runs.
     var containingRefs: (sha: Commit.ID, result: Result<ContainingRefs, any Error>?)?
     var scrollToCommitToken = 0
@@ -157,6 +167,8 @@ final class RepoModel {
         didSet { if activeSheet != nil { autoFetchTask?.cancel() } }
     }
     var inProgressState: InProgressState?
+    /// The kept stash whose changes were put back with conflicts (`uiState.stashConflict`).
+    var stashConflict: Stash?
     var isLFSEnabled = false
     var gitFlow: GitFlowConfig = .empty
     var signingConfig: CommitSigningConfig = .disabled
@@ -469,6 +481,7 @@ final class RepoModel {
         showConfirmClearMessages = false
         activeSheet = nil
         inProgressState = nil
+        stashConflict = nil
         isLFSEnabled = false
         gitFlow = .empty
         signingConfig = .disabled
@@ -512,6 +525,18 @@ final class RepoModel {
 
     func reload() async {
         guard let url else { return }
+        // Local Changes load on their own, as SourceGit refreshes them: History does not wait for `git status`.
+        // Both are done when this returns.
+        async let changes: Void = loadLocalChanges()
+        let loaded = await reloadHistory(in: url)
+        await changes
+        guard loaded else { return }
+        await loadUnpushedCommits()
+        await refreshStashConflict()
+    }
+
+    /// Everything but Local Changes. False when it failed or a newer load won.
+    private func reloadHistory(in url: URL) async -> Bool {
         let key = historyKey
         let ticket = nextTicket()
         let limit = max(Self.commitPageSize, commits.count)
@@ -521,15 +546,14 @@ final class RepoModel {
                 ref: nil,
                 filters: uiState.historyFilters,
                 options: uiState.historyOptions,
-                limit: limit
+                limit: limit,
+                includeLocalChanges: false
             )
-            // Reading the index again is only needed while amending.
-            let amended = useAmend ? try await AmendedChanges.load(in: url) : nil
             // Reloads overlap; one that started earlier must not replace newer state.
-            guard !Task.isCancelled, historyKey == key, ticket > appliedReload else { return }
+            guard !Task.isCancelled, historyKey == key, ticket > appliedReload else { return false }
             appliedReload = ticket
             let headBefore = headSHA
-            apply(snapshot, amended: amended, requestedLimit: limit, ticket: ticket)
+            apply(snapshot, requestedLimit: limit)
             loadedHistoryKey = key
             await CommitSearch.clearCache()
             // Which results are merged depends on HEAD.
@@ -537,11 +561,13 @@ final class RepoModel {
                 Task { await runCommitSearch(selectFirstMatch: false) }
             }
             error = nil
+            return true
         } catch is CancellationError {
-            return
+            return false
         } catch {
-            guard historyKey == key else { return }
+            guard historyKey == key else { return false }
             self.error = "\(error)"
+            return false
         }
     }
 
@@ -597,7 +623,7 @@ final class RepoModel {
         } else {
             commitGraph = CommitGraph.generate(
                 commits: newCommits,
-                firstParentOnly: uiState.historyOptions.followsFirstParentOnly,
+                firstParentOnly: uiState.historyOptions.firstParentOnly,
                 highlighting: graphHighlighting,
                 highlightExtraCommits: extra.map { [$0] } ?? []
             )
@@ -624,13 +650,13 @@ final class RepoModel {
         lastHighlightedExtraCommit = extra
         commitGraph = CommitGraph.generate(
             commits: commits,
-            firstParentOnly: uiState.historyOptions.followsFirstParentOnly,
+            firstParentOnly: uiState.historyOptions.firstParentOnly,
             highlighting: graphHighlighting,
             highlightExtraCommits: extra.map { [$0] } ?? []
         )
     }
 
-    private func apply(_ snapshot: RepositorySnapshot, amended: [LocalChange]?, requestedLimit: Int, ticket: Int) {
+    private func apply(_ snapshot: RepositorySnapshot, requestedLimit: Int) {
         branches = snapshot.branches
         remotes = snapshot.remotes
         tags = snapshot.tags
@@ -647,7 +673,11 @@ final class RepoModel {
         setCommits(snapshot.commits, graph: snapshot.commitGraph)
         let newHead = snapshot.headSHA ?? headCommitID
         // The message belongs to the old commit: amending would put it on another one.
-        if useAmend, headSHA != nil, newHead != headSHA { stopAmending() }
+        if useAmend, headSHA != nil, newHead != headSHA {
+            stopAmending()
+            // Local Changes may already show the amended commit: Staged goes back to the index.
+            applyLocalChanges(localChanges)
+        }
         headSHA = newHead
         hasMoreCommits = snapshot.commits.count >= requestedLimit
         issueTrackerRules = snapshot.issueTrackerRules
@@ -658,11 +688,6 @@ final class RepoModel {
         signingConfig = snapshot.signingConfig
         bisectState = snapshot.bisectState
         if bisectState == nil { bisectMessage = "" }
-        if ticket > appliedLocalChanges {
-            appliedLocalChanges = ticket
-            inProgressState = snapshot.inProgress
-            applyLocalChanges(snapshot.localChanges, amended: amended)
-        }
         let selected = selectedCommit
         var kept = commitSelection
         kept.keep(only: commitIndexByID)
@@ -682,7 +707,7 @@ final class RepoModel {
         defer { isQuickFetching = false }
         do {
             try await withWatcherSuspended {
-                try await Self.fetchAll(
+                try await FetchCommand.fetchAll(
                     remotes, prune: options.prune, noTags: options.noTags, allowsPrompts: true, in: url
                 )
             }
@@ -699,7 +724,7 @@ final class RepoModel {
         defer { isQuickFetching = false }
         do {
             try await withWatcherSuspended {
-                try await FetchCommand.fetch(remote: remote.name, allRemotes: false, in: url)
+                try await FetchCommand.fetch(remote: remote.name, in: url)
             }
             await reload()
             fetchFinished()
@@ -1016,7 +1041,11 @@ final class RepoModel {
                 selectedCommitFile = files.first?.id
             }
             // Counting lines is slow on huge commits, so the files and details above show first.
-            let stat = (try? await statOut).map(DiffStat.parse)
+            let statText = try? await statOut
+            // Parsed here unless large: leaving the main actor costs a second render of the pane (~20 ms a step).
+            let stat = (statText?.utf8.count ?? 0) < 64_000
+                ? statText.map(DiffStat.parse)
+                : await Task.detached(priority: .userInitiated) { statText.map(DiffStat.parse) }.value
             let parentSubjects = (try? await subjectsOut) ?? [:]
             guard !Task.isCancelled, selectedCommit == selectedID else { return }
             selectedCommitStat = stat
@@ -1046,7 +1075,19 @@ final class RepoModel {
         guard let url else { return }
         try await withWatcherSuspended {
             let before = try? await Submodules.outOfStep(in: url)
-            try await operation()
+            do {
+                try await operation()
+            } catch let conflict as AutoStashConflict {
+                // The command itself worked, so the sheet must close; only reapplying the stash conflicted.
+                recordStashConflict(conflict.record)
+                showToast(AppToast(
+                    kind: .warning,
+                    title: "Local Changes Reapplied with Conflicts",
+                    message: "Resolve them in Local Changes, or cancel the reapply there. The stash is kept.",
+                    details: conflict.gitMessage
+                ))
+                sidebarSelection = .localChanges
+            }
             guard let before else { return }
             do {
                 try await Submodules.followParent(before: before, in: url)
@@ -1086,6 +1127,11 @@ final class RepoModel {
         let stagedIDs = Set(newStaged.map(\.id))
         selectedUnstaged = selectedUnstaged.intersection(unstagedIDs)
         selectedStaged = selectedStaged.intersection(stagedIDs)
+        // Many changes make the first Recover Lost Work copy slow: write the files ahead, at most every 5 minutes.
+        if parsed.count >= 500, let url, Date().timeIntervalSince(recoveryPreparedAt) > 300 {
+            recoveryPreparedAt = Date()
+            RecoveryStore.active.prepare(in: url)
+        }
     }
 
     private func startWatcher(for repoURL: URL) {

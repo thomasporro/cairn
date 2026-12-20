@@ -169,6 +169,9 @@ private func included(_ pattern: String, _ type: HistoryFilterType = .localBranc
     var focus = HistoryOptions()
     focus.focusOnCurrentBranch = true
     focus.showLostCommits = true
+    #expect(focus.logArgs == ["--date-order"])
+    focus.firstParentOnly = true
+    focus.decoratedOnly = true
     #expect(focus.logArgs == ["--date-order", "--first-parent", "--simplify-by-decoration"])
     let filters = [included("refs/heads/other")]
     #expect(Log.args(ref: nil, filters: filters, options: focus, upstream: "refs/remotes/origin/main").suffix(3)
@@ -212,11 +215,18 @@ private func included(_ pattern: String, _ type: HistoryFilterType = .localBranc
     try await commit("lost", in: repo)
     try await git("reset", "-q", "--hard", "HEAD~1", in: repo)
 
-    let focused = try await subjects { $0.focusOnCurrentBranch = true; $0.showLostCommits = true }
-    #expect(focused.isSuperset(of: ["local merge", "upstream tip"]))
-    #expect(focused.isDisjoint(with: ["side tip", "lost"]))
+    try await git("checkout", "-q", "-b", "other", "origin/main", in: repo)
+    try await commit("not merged", in: repo)
+    try await git("checkout", "-q", "main", in: repo)
 
-    #expect(try await subjects { _ in } == ["base", "plain", "upstream tip", "side tip", "local merge"])
+    let focused = try await subjects { $0.focusOnCurrentBranch = true; $0.showLostCommits = true }
+    // Commits without a branch or tag, and the ones merged into the branch, are part of it.
+    #expect(focused == ["base", "plain", "upstream tip", "side tip", "local merge"])
+    #expect(try await subjects { $0.focusOnCurrentBranch = true; $0.firstParentOnly = true }
+        == ["base", "plain", "upstream tip", "local merge"])
+
+    #expect(try await subjects { _ in }
+        == ["base", "plain", "upstream tip", "side tip", "local merge", "not merged"])
     #expect(try await subjects { $0.showLostCommits = true }.contains("lost"))
     #expect(try await !subjects { $0.decoratedOnly = true }.contains("lost"))
 

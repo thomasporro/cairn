@@ -23,6 +23,8 @@ struct RepoTabBar: View {
                         onSelect: { launcher.select(index) },
                         onClose: { launcher.close(at: index) },
                         onCloseOthers: { launcher.closeOthers(keeping: index) },
+                        canCloseRight: index < launcher.pages.count - 1,
+                        onCloseRight: { launcher.closeRight(of: index) },
                         onRevealInFinder: {
                             if let url = page.url { NSWorkspace.shared.open(url) }
                         },
@@ -55,10 +57,10 @@ struct RepoTabBar: View {
             }
 
             Button {
-                launcher.newTab()
+                launcher.requestNewTab()
             } label: {
                 Image(systemName: "plus")
-                    .font(.callout.weight(.medium))
+                    .font(.scaled(.callout).weight(.medium))
                     .foregroundStyle(isHoveringNewTab ? .primary : .secondary)
                     .frame(width: Layout.tabControlHeight, height: Layout.tabControlHeight)
                     .background(isHoveringNewTab ? Surface.controlHoverFill : Color.clear, in: Circle())
@@ -66,7 +68,7 @@ struct RepoTabBar: View {
             }
             .buttonStyle(.plain)
             .onHover { isHoveringNewTab = $0 }
-            .help("New Tab (⌘T)")
+            .help("Open a repository in a new tab (⌘T)")
             .accessibilityLabel("New Tab")
         }
         .padding(.horizontal, Space.sm)
@@ -88,6 +90,8 @@ private struct RepoTabItem: View {
     let onSelect: () -> Void
     let onClose: () -> Void
     let onCloseOthers: () -> Void
+    let canCloseRight: Bool
+    let onCloseRight: () -> Void
     let onRevealInFinder: () -> Void
     let onHoverChanged: (Bool) -> Void
 
@@ -112,17 +116,17 @@ private struct RepoTabItem: View {
         ZStack {
             HStack(spacing: Space.xs) {
                 Image(systemName: isWelcome ? "house" : "folder")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(isActive && appearsActive ? .secondary : .tertiary)
                 Text(title)
-                    .font(.callout)
+                    .font(.scaled(.callout))
                     .fontWeight(isActive ? .semibold : .regular)
                     .foregroundStyle(titleForeground)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if localChangesCount > 0 {
                     Text("\(localChangesCount)")
-                        .font(.caption2.monospacedDigit())
+                        .font(.scaled(.caption2).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, Space.xs)
                         .padding(.vertical, 1)
@@ -134,7 +138,7 @@ private struct RepoTabItem: View {
             HStack {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.caption2.weight(.semibold))
+                        .font(.scaled(.caption2).weight(.semibold))
                         .foregroundStyle(isHoveringClose ? .primary : .secondary)
                         .frame(width: Layout.tabCloseButtonSize, height: Layout.tabCloseButtonSize)
                         .background(isHoveringClose ? Surface.controlHoverFill : Color.clear, in: Circle())
@@ -171,9 +175,15 @@ private struct RepoTabItem: View {
             Button("Close Tab", action: onClose)
             Button("Close Other Tabs", action: onCloseOthers)
                 .disabled(!canCloseOthers)
-            if fullPath != nil {
+            Button("Close Tabs to the Right", action: onCloseRight)
+                .disabled(!canCloseRight)
+            if let fullPath {
                 Divider()
-                Button("Reveal in Finder", action: onRevealInFinder)
+                Button("Show in Finder", action: onRevealInFinder)
+                Button("Copy Path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(fullPath, forType: .string)
+                }
             }
         }
         .accessibilityElement(children: .combine)
@@ -208,10 +218,15 @@ struct RepoTabBarAccessory: NSViewRepresentable {
     func updateNSView(_ attacher: WindowAttacher, context: Context) {
         // RepoTabBar observes the launcher itself; only visibility is driven from here.
         attacher.launcher = launcher
-        if let window = attacher.window, launcher.mainWindow !== window {
+        // The welcome and main windows both host this; a window takes over only when there is no
+        // open main window, or the two would take it from each other in a loop.
+        if let window = attacher.window, launcher.mainWindow !== window, launcher.mainWindow?.isVisible != true {
             attacher.attach(to: window)
         }
         context.coordinator.isHidden = launcher.pages.count < 2
+        // The strip is as tall as the zoom makes its tabs: AppKit keeps the height it was given.
+        context.coordinator.view.frame.size.height = Layout.tabBarHeight
+        context.coordinator.fullScreenMinHeight = Layout.tabBarHeight
     }
 
     final class WindowAttacher: NSView {
@@ -235,7 +250,10 @@ struct RepoTabBarAccessory: NSViewRepresentable {
             if let controller, !window.titlebarAccessoryViewControllers.contains(controller) {
                 window.addTitlebarAccessoryViewController(controller)
             }
+            let replaced = launcher?.mainWindow
             launcher?.mainWindow = window
+            // The welcome window gave way to the main one or back: the new one takes the focus.
+            if let replaced, replaced !== window { TestRun.bringForward(window) }
             let nc = NotificationCenter.default
             nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didBecomeKeyNotification, object: window)
             nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didResignKeyNotification, object: window)

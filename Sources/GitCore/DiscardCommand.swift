@@ -19,6 +19,13 @@ public enum DiscardCommand {
 
     /// Discards selected unstaged changes: deletes untracked/added files, restores tracked files.
     public static func discard(_ changes: [LocalChange], in repo: URL) async throws {
+        // Untracked files are deleted here, not by git, so the copy is saved before any of it.
+        try await RecoveryStore.active.withSnapshot(RecoveryPlan(title: "Discard Changes", files: .paths(changes.map(\.path))), in: repo) {
+            try await discardNow(changes, in: repo)
+        }
+    }
+
+    private static func discardNow(_ changes: [LocalChange], in repo: URL) async throws {
         var restores: [String] = []
 
         for change in changes {
@@ -50,10 +57,18 @@ public enum DiscardCommand {
         includeIgnored: Bool = false,
         in repo: URL
     ) async throws {
+        try await RecoveryStore.active.withSnapshot(RecoveryPlan(title: "Discard All Changes", files: .all), in: repo) {
+            try await discardAllNow(includeModified: includeModified, includeUntracked: includeUntracked,
+                                    includeIgnored: includeIgnored, in: repo)
+        }
+    }
+
+    private static func discardAllNow(includeModified: Bool, includeUntracked: Bool, includeIgnored: Bool, in repo: URL) async throws {
         if includeUntracked {
-            // `git clean` skips untracked folders that hold their own `.git`.
+            // `git clean` skips untracked folders that hold their own `.git`, such as a moved submodule.
             for change in LocalChanges.parse(try await Git.run(LocalChanges.args(), in: repo))
-            where change.workTree == .untracked || change.workTree == .added || change.index == .added {
+            where change.workTree == .untracked || change.workTree == .added || change.index == .added
+                || change.index == .renamed {
                 let url = repo.appendingPathComponent(change.path)
                 if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                     try FileManager.default.removeItem(at: url)

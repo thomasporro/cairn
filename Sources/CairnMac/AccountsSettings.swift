@@ -14,9 +14,9 @@ struct AccountsSettings: View {
             if model.accounts.isEmpty {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("No hosting accounts configured")
-                        .font(.callout.weight(.medium))
+                        .font(.scaled(.callout).weight(.medium))
                     Text("Add a Personal Access Token for Azure DevOps, GitHub, GitLab, or other Git hosts to load private team avatars. Tokens are stored securely in macOS Keychain.")
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -25,7 +25,7 @@ struct AccountsSettings: View {
                 ForEach(model.accounts) { account in
                     HStack(spacing: Space.sm) {
                         Image(systemName: Self.symbol(for: account.provider))
-                            .font(.callout.weight(.semibold))
+                            .font(.scaled(.callout).weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(width: Layout.settingsIconBadgeSize, height: Layout.settingsIconBadgeSize)
                             .background(
@@ -35,10 +35,10 @@ struct AccountsSettings: View {
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(account.displayTitle)
-                                .font(.callout.weight(.medium))
+                                .font(.scaled(.callout).weight(.medium))
                                 .lineLimit(1)
                             Text(account.displaySubtitle)
-                                .font(.caption)
+                                .font(.scaled(.caption))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -47,7 +47,7 @@ struct AccountsSettings: View {
 
                         if model.hasToken(for: account) {
                             Image(systemName: "key.fill")
-                                .font(.caption)
+                                .font(.scaled(.caption))
                                 .foregroundStyle(.secondary)
                                 .help("Token stored in Keychain")
                         }
@@ -62,7 +62,7 @@ struct AccountsSettings: View {
                         } label: {
                             Image(systemName: "trash")
                         }
-                        .buttonStyle(.borderless)
+                        .zoomedButtonStyle(.borderless)
                         .help("Remove account")
                         .accessibilityLabel("Remove \(account.displayTitle)")
                     }
@@ -74,7 +74,7 @@ struct AccountsSettings: View {
                 Button("Add Account…") {
                     isAdding = true
                 }
-                .buttonStyle(.borderedProminent)
+                .zoomedButtonStyle(.borderedProminent)
                 .controlSize(.small)
 
                 Spacer()
@@ -82,15 +82,17 @@ struct AccountsSettings: View {
             .settingsItem(.hostingAccounts)
         } header: {
             Text(SettingsItem.hostingAccounts.title)
+                .zoomedSectionHeader()
         } footer: {
             Text("When a repository matches an account here, Cairn uses its Keychain token first before falling back to Git's credential helper.")
+                .zoomedSectionFooter()
         }
 
         if let errorMessage {
             Section {
                 Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(SemanticColor.warning)
-                    .font(.caption)
+                    .font(.scaled(.caption))
             }
         }
         EmptyView()
@@ -206,6 +208,7 @@ private struct AccountEditorSheet: View {
                             Text(HostingAccount.displayName(for: item)).tag(item)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -223,7 +226,7 @@ private struct AccountEditorSheet: View {
                     TextField("Host", text: $host, prompt: Text(HostingAccount.defaultHost(for: provider)))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                 }
 
                 if provider == .azureDevOps {
@@ -232,7 +235,7 @@ private struct AccountEditorSheet: View {
                         TextField("Organization", text: $organization, prompt: Text("e.g. Contoso (optional)"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 248)
+                            .frame(width: Zoom.pt(248))
                     }
                 }
 
@@ -242,7 +245,7 @@ private struct AccountEditorSheet: View {
                     TextField("Username", text: $username, prompt: Text("Optional (email or username)"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                 }
 
                 SheetRowDivider()
@@ -255,7 +258,7 @@ private struct AccountEditorSheet: View {
                     )
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 196)
+                    .frame(width: Zoom.pt(196))
                 }
             }
 
@@ -276,7 +279,7 @@ private struct AccountEditorSheet: View {
 
             if isTesting {
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(Zoom.controlSize(.small))
             }
 
             Spacer()
@@ -289,7 +292,7 @@ private struct AccountEditorSheet: View {
                 onSave(provider, host, organization, username, token)
                 dismiss()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSave)
         }

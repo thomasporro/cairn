@@ -5,6 +5,8 @@ struct MergeSheet: View {
     @Bindable var model: RepoModel
     let sourceBranch: Branch
     let onDismiss: () -> Void
+    /// Merging a tag from the tag menu: `sourceBranch` then only carries its name.
+    var isTag = false
 
     @State private var mode: MergeMode = .default
     @State private var isRunning = false
@@ -16,7 +18,7 @@ struct MergeSheet: View {
 
     var body: some View {
         SheetShell(
-            title: "Merge Branch",
+            title: isTag ? "Merge Tag" : "Merge Branch",
             subtitle: "Combine changes from another branch into your current branch",
             symbol: "arrow.triangle.merge",
             gridArea: "mergeSheet",
@@ -25,7 +27,7 @@ struct MergeSheet: View {
             SheetRefFlowCard(
                 sourceLabel: "Source",
                 sourceName: sourceBranch.name,
-                sourceKind: sourceBranch.isRemote ? .remoteBranch : .localBranch,
+                sourceKind: isTag ? .tag : sourceBranch.isRemote ? .remoteBranch : .localBranch,
                 targetLabel: "Into",
                 targetName: targetName,
                 targetKind: .head
@@ -38,6 +40,7 @@ struct MergeSheet: View {
                             Text(m.title).tag(m)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -60,7 +63,7 @@ struct MergeSheet: View {
             Button("Merge") {
                 submit()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning)
         }

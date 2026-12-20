@@ -21,7 +21,9 @@ struct DiscardSheet: View {
     var body: some View {
         SheetShell(
             title: title,
-            subtitle: "Uncommitted changes will be permanently lost.",
+            subtitle: AppSettings.shared.value.recoveryEnabled
+                ? "Uncommitted changes will be removed from your files."
+                : "Uncommitted changes will be permanently lost.",
             symbol: "trash.fill",
             tone: .destructive,
             gridArea: "discardSheet",
@@ -39,12 +41,15 @@ struct DiscardSheet: View {
                     if changes.count > Self.maxListedFiles {
                         SheetRowDivider()
                         Text("and \(changes.count - Self.maxListedFiles) more files")
-                            .font(.caption)
+                            .font(.scaled(.caption))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, Space.md)
                             .padding(.vertical, Space.sm)
                     }
                 }
+            }
+            if AppSettings.shared.value.recoveryEnabled {
+                SheetBanner(kind: .info, message: RecoveryCopy.keptNote(days: AppSettings.shared.value.recoveryDays))
             }
         } footer: {
             Spacer()
@@ -58,7 +63,7 @@ struct DiscardSheet: View {
             Button("Discard Changes", role: .destructive) {
                 onDiscard()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .tint(.red)
         }
     }
@@ -68,7 +73,7 @@ struct DiscardSheet: View {
         let color = badgeColor(for: state)
         return HStack(spacing: Space.sm) {
             Text(state.badge)
-                .font(.caption.monospaced().bold())
+                .font(.scaled(.caption).monospaced().bold())
                 .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
                 .background(
                     SemanticColor.badgeFill(for: color),
@@ -77,7 +82,7 @@ struct DiscardSheet: View {
                 .foregroundStyle(color)
 
             Text(change.path)
-                .font(.system(.callout, design: .monospaced))
+                .font(.scaled(.callout, design: .monospaced))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)

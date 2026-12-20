@@ -21,7 +21,7 @@ struct InitSheet: View {
             SheetSection("Folder") {
                 SheetRow("Location") {
                     Text(folder.path)
-                        .font(.callout.monospaced())
+                        .font(.scaled(.callout).monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -31,7 +31,7 @@ struct InitSheet: View {
                 if !reason.isEmpty {
                     SheetRowDivider()
                     Text(reason)
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .padding(.horizontal, Space.md)
@@ -48,7 +48,7 @@ struct InitSheet: View {
                 .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
             Button("Initialize") { Task { await initialize() } }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
         }

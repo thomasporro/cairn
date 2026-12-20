@@ -139,8 +139,8 @@ public enum Git {
     }
 
     /// Runs `git <args>` in `repo` and returns stdout; throws with stderr on non-zero exit.
-    public static func run(_ args: [String], in repo: URL, extraEnv: [String: String] = [:]) async throws -> String {
-        let output = try await runCapture(args, in: repo, extraEnv: extraEnv)
+    public static func run(_ args: [String], in repo: URL, extraEnv: [String: String] = [:], input: String? = nil) async throws -> String {
+        let output = try await runCapture(args, in: repo, extraEnv: extraEnv, input: input)
         if output.exitCode == 0 {
             return output.stdout
         }
@@ -150,7 +150,12 @@ public enum Git {
 
     /// Runs `git <args>` in `repo` and returns stdout, stderr and exit code without throwing on non-zero exit.
     /// Terminates the child git process immediately if the calling Swift `Task` is cancelled.
-    public static func runCapture(_ args: [String], in repo: URL, extraEnv: [String: String] = [:]) async throws -> GitOutput {
+    /// `input` is written to git's standard input, for commands such as `cat-file --batch-check`.
+    public static func runCapture(
+        _ args: [String], in repo: URL, extraEnv: [String: String] = [:], input: String? = nil
+    ) async throws -> GitOutput {
+        try await RecoveryStore.beforeRunning(args, in: repo)
+        let isInternal = RecoveryStore.isInternal
         let procBox = ProcessBox()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { cont in
@@ -168,8 +173,22 @@ public enum Git {
                     let out = Pipe(), err = Pipe()
                     proc.standardOutput = out
                     proc.standardError = err
+                    let inPipe = input.map { _ in Pipe() }
+                    if let inPipe { proc.standardInput = inPipe }
                     do { try proc.run() } catch { cont.resume(throwing: error); return }
                     procBox.set(proc)
+
+                    // Written on its own thread: git may fill stdout before it has read all of it.
+                    if let inPipe, let input {
+                        // Only git may hold the read end: with ours open, a write git never reads would block forever.
+                        try? inPipe.fileHandleForReading.close()
+                        // If git exits before reading it all, the write must fail rather than kill the app.
+                        _ = fcntl(inPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+                        readOnOwnThread {
+                            try? inPipe.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+                            try? inPipe.fileHandleForWriting.close()
+                        }
+                    }
 
                     // Drain stderr on another thread so neither pipe can fill up and block git.
                     let errBox = DataBox()
@@ -195,7 +214,7 @@ public enum Git {
                         stdoutData: data
                     )
                     CommandLog.shared.record(args: args, directory: repo, start: start, exitCode: output.exitCode,
-                                             stdout: output.stdout, stderr: output.stderr)
+                                             stdout: output.stdout, stderr: output.stderr, isRecovery: isInternal)
                     cont.resume(returning: output)
                 }
             }
@@ -218,6 +237,8 @@ public enum Git {
         extraEnv: [String: String] = [:],
         onOutput: @escaping @Sendable (String) -> Void
     ) async throws {
+        try await RecoveryStore.beforeRunning(args, in: repo)
+        let isInternal = RecoveryStore.isInternal
         let procBox = ProcessBox()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
@@ -279,7 +300,7 @@ public enum Git {
                     group.wait()
                     proc.waitUntilExit()
                     CommandLog.shared.record(args: args, directory: repo, start: start, exitCode: proc.terminationStatus,
-                                             stdout: "", stderr: collector.message)
+                                             stdout: "", stderr: collector.message, isRecovery: isInternal)
 
                     if procBox.isCancelled {
                         cont.resume(throwing: CancellationError())

@@ -86,3 +86,17 @@ Symptom: `swift test` hung with no CPU use; all 64 GCD workers sat in `Git.runCa
 Cause: each run held a GCD worker while it waited for a second one to read stderr. With 64 runs at once none was left.
 Fix: `Git.readOnOwnThread` reads the pipes on a thread outside GCD.
 Rule: Never block a GCD worker on work that needs another GCD worker.
+
+## 2026-12-17 Focus on Current Branch hid most commits
+Symptom: with Focus on, History listed only commits that carry a branch or tag.
+Cause: Focus always added `--first-parent --simplify-by-decoration`. In SourceGit (`BuildHistoryParams_FocusOnCurrentBranchMode`) those are separate options.
+Fix: Focus only limits the log to `HEAD` and its upstream. The test asked for a superset and passed with commits missing; it now compares the whole list.
+Rule: Compare the complete list of commits in a history test, not a subset.
+
+## 2026-12-17 Check against SourceGit: commands and the decisions around them
+Compared the git arguments of every command, and the steps of checkout, branch, pull, push, fetch, merge, stash, tag, discard, commit, filters and submodules.
+- Fetch from all remotes in the sheet ran `git fetch --all`, so a remote with its own SSH key used the default one. It now goes remote by remote, like the quick and the background fetch.
+- Commit and Push with nothing staged asked what to stage and then forgot the push. An empty commit, and staging only the selected files, could not be chosen at all.
+- Discard All left the new folder of a moved submodule behind.
+Left as it is: SourceGit hides changes that are only line endings (`--ignore-cr-at-eol`) by default; Cairn shows them, because hunks are staged byte for byte.
+Rule: When a command has one entry point that loops and one that does not, they drift. Keep one.

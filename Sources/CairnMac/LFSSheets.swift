@@ -27,9 +27,9 @@ struct LFSTrackSheet: View {
                 SheetRow("Pattern") {
                     TextField("Pattern", text: $pattern, prompt: Text("*.psd"))
                         .labelsHidden()
-                        .font(.system(.body, design: .monospaced))
+                        .font(.scaled(.body, design: .monospaced))
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                         .disabled(isRunning)
                 }
 
@@ -46,7 +46,7 @@ struct LFSTrackSheet: View {
                 SheetBanner(kind: .error, message: errorMessage)
             }
         } footer: {
-            if isRunning { ProgressView().controlSize(.small) }
+            if isRunning { ProgressView().controlSize(Zoom.controlSize(.small)) }
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
@@ -55,7 +55,7 @@ struct LFSTrackSheet: View {
             Button("Track") {
                 Task { await submit() }
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(trimmedPattern.isEmpty || isRunning)
         }
@@ -105,6 +105,7 @@ struct LFSLocksSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -123,14 +124,15 @@ struct LFSLocksSheet: View {
         } content: {
             if isLoading {
                 ProgressView("Loading locks…")
-                    .frame(maxWidth: .infinity, minHeight: 220)
+                    .frame(maxWidth: .infinity, minHeight: Zoom.pt(220))
             } else if locks.isEmpty {
                 ContentUnavailableView(
                     "No LFS Locks",
                     systemImage: "lock.open",
                     description: Text("Locked LFS files on the selected remote appear here.")
                 )
-                .frame(maxWidth: .infinity, minHeight: 220)
+                .zoomedEmptyState()
+                .frame(maxWidth: .infinity, minHeight: Zoom.pt(220))
             } else {
                 SheetSection {
                     ScrollView {
@@ -144,13 +146,13 @@ struct LFSLocksSheet: View {
                                         .foregroundStyle(SemanticColor.warning)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(lock.path)
-                                            .font(.system(.callout, design: .monospaced))
+                                            .font(.scaled(.callout, design: .monospaced))
                                             .lineLimit(1)
                                             .truncationMode(.middle)
                                             .help(lock.path)
                                         if !lock.ownerName.isEmpty {
                                             Text("Locked by \(lock.ownerName) · #\(lock.id)")
-                                                .font(.caption)
+                                                .font(.scaled(.caption))
                                                 .foregroundStyle(.secondary)
                                         }
                                     }
@@ -158,12 +160,12 @@ struct LFSLocksSheet: View {
                                     Button("Unlock") {
                                         Task { await unlock(lock, force: false) }
                                     }
-                                    .buttonStyle(.borderless)
+                                    .zoomedButtonStyle(.borderless)
                                     .controlSize(.small)
                                     Button("Force Unlock", role: .destructive) {
                                         Task { await unlock(lock, force: true) }
                                     }
-                                    .buttonStyle(.borderless)
+                                    .zoomedButtonStyle(.borderless)
                                     .controlSize(.small)
                                 }
                                 .padding(.horizontal, Space.md)
@@ -171,7 +173,7 @@ struct LFSLocksSheet: View {
                             }
                         }
                     }
-                    .frame(minHeight: 220, maxHeight: 320)
+                    .frame(minHeight: Zoom.pt(220), maxHeight: Zoom.pt(320))
                 }
             }
 
@@ -181,7 +183,7 @@ struct LFSLocksSheet: View {
         } footer: {
             Spacer()
             Button("Done") { onDismiss() }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.cancelAction)
         }
         .task {

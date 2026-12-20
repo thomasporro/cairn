@@ -5,8 +5,11 @@ import Observation
 import SwiftUI
 
 enum LauncherSheet: Identifiable {
-    case palette
+    /// `step` opens straight on a second list (snapshots only).
+    case palette(step: PaletteStep? = nil)
     case workspaces
+    /// ⌘T / + over an open repository: pick one to open in a new tab.
+    case newTab
     /// `start` begins cloning right away (snapshot mode shows live output).
     case clone(url: String = "", start: Bool = false)
     /// The folder is not inside a repository; offer `git init` (C# `ViewModels/Init.cs`).
@@ -17,6 +20,7 @@ enum LauncherSheet: Identifiable {
         switch self {
         case .palette: "palette"
         case .workspaces: "workspaces"
+        case .newTab: "newTab"
         case .clone: "clone"
         case .initRepo(let url, _): "init:\(url.path)"
         case .trustRepo(let url, _, _): "trust:\(url.path)"
@@ -58,9 +62,12 @@ final class LauncherModel {
     let settingsSearch = SettingsSearch()
     /// Opens the Settings window. Set by ContentView, where the SwiftUI action is available.
     @ObservationIgnored var openSettingsWindow: () -> Void = {}
+    /// SwiftUI's openWindow, set by `LauncherView`.
+    @ObservationIgnored var openWindowWithID: (String) -> Void = { _ in }
+    @ObservationIgnored private var isWatchingWindows = false
     /// Set by the palette; runs once the palette sheet is gone so follow-up sheets can present.
     var pendingPaletteAction: (@MainActor () -> Void)?
-    /// The main repository window, registered by `RepoTabBarAccessory`.
+    /// The window showing the active page (main, or welcome with no repository open), registered by `RepoTabBarAccessory`.
     weak var mainWindow: NSWindow? {
         didSet { updateMainWindowKeyState() }
     }
@@ -126,6 +133,12 @@ final class LauncherModel {
         settingsTab = tab
     }
 
+    func requestSettings(_ tab: SettingsTab) {
+        settingsSearch.clear()
+        showSettings(tab)
+        openSettingsWindow()
+    }
+
     /// Repository Settings… goes straight to the repository, without the list.
     func requestRepositorySettings() {
         guard active.activeSheet == nil, let url = active.url else { return }
@@ -150,7 +163,7 @@ final class LauncherModel {
             return
         }
         guard let repo = activeRepoForMenuCommand, repo.activeSheet == nil else { return }
-        sheet = .palette
+        sheet = .palette()
     }
 
     /// Routes ⌘F / toolbar Search to the active view's search or filter bar.
@@ -281,6 +294,51 @@ final class LauncherModel {
         TestRun.bringForward(mainWindow)
     }
 
+    /// With no repository open the welcome window shows, the main window otherwise. The welcome
+    /// window is created without minimize, resize or full screen, so a tiling window manager such
+    /// as AeroSpace floats it as it does Xcode's (it decides when a window appears). The other
+    /// window is only hidden, and each change reads the current state, so a repository opening and
+    /// closing in quick succession cannot leave both hidden.
+    func watchWindows() {
+        guard !isWatchingWindows else { return }
+        isWatchingWindows = true
+        showWindowForActivePage()
+        observeActivePage()
+    }
+
+    private func observeActivePage() {
+        withObservationTracking { _ = active.url } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.showWindowForActivePage()
+                self?.observeActivePage()
+            }
+        }
+    }
+
+    private func showWindowForActivePage() {
+        let wanted = active.url == nil ? "welcome" : "main"
+        func window(_ id: String) -> NSWindow? { NSApp.windows.first { $0.identifier?.rawValue == id } }
+        if let shown = window(wanted) {
+            if !shown.isVisible {
+                mainWindow = shown
+                TestRun.bringForward(shown)
+            }
+        } else {
+            openWindowWithID(wanted)
+        }
+        if let other = window(wanted == "main" ? "welcome" : "main"), other.isVisible { other.orderOut(nil) }
+    }
+
+    /// ⌘T and +: the New Tab sheet over a repository; on the welcome page, focus its filter instead.
+    func requestNewTab() {
+        guard let repo = activeRepoForMenuCommand, repo.activeSheet == nil, sheet == nil else { return }
+        if repo.url == nil {
+            focusWelcomeFilterToken += 1
+        } else {
+            sheet = .newTab
+        }
+    }
+
     func newTab() {
         pages.insert(attach(RepoModel()), at: activeIndex + 1)
         activeIndex += 1
@@ -314,6 +372,15 @@ final class LauncherModel {
         }
         pages = [kept]
         activeIndex = 0
+        save()
+    }
+
+    /// Closes every tab after the one at `index` (C# `PageTabBar.Tab.CloseRight`).
+    func closeRight(of index: Int) {
+        guard pages.indices.contains(index), index < pages.count - 1 else { return }
+        for page in pages[(index + 1)...] { page.closeRepository() }
+        pages.removeSubrange((index + 1)...)
+        activeIndex = min(activeIndex, index)
         save()
     }
 

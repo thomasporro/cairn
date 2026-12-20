@@ -30,6 +30,7 @@ struct FetchSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -90,7 +91,7 @@ struct FetchSheet: View {
             Button("Fetch") {
                 startFetch()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(isRunning || (!fetchAllRemotes && selectedRemote.isEmpty))
         }
@@ -117,7 +118,7 @@ struct FetchSheet: View {
         lastOutput = ""
 
         let remote = fetchAllRemotes ? nil : selectedRemote
-        let all = fetchAllRemotes
+        let remotes = model.remotes.filter { remote == nil || $0.name == remote }
         let shouldPrune = prune
         let skipTags = noTags
         let saved = skipsSheet ? FetchOptions(remote: remote, prune: prune, noTags: noTags) : nil
@@ -125,9 +126,8 @@ struct FetchSheet: View {
         runningTask = Task {
             do {
                 try await model.withWatcherSuspended {
-                    try await FetchCommand.fetch(
-                        remote: remote,
-                        allRemotes: all,
+                    try await FetchCommand.fetchAll(
+                        remotes,
                         prune: shouldPrune,
                         noTags: skipTags,
                         in: url

@@ -6,6 +6,7 @@ struct InteractiveRebaseSheet: View {
     let baseCommit: Commit
     /// Commits that start out squashed into the oldest of them.
     var squashing: Set<String> = []
+    var preset: [String: InteractiveRebaseAction] = [:]
     let onDismiss: () -> Void
 
     @State private var items: [InteractiveRebaseItem] = []
@@ -36,7 +37,7 @@ struct InteractiveRebaseSheet: View {
 
             if isLoading {
                 ProgressView("Loading Commits…")
-                    .frame(maxWidth: .infinity, minHeight: 220)
+                    .frame(maxWidth: .infinity, minHeight: Zoom.pt(220))
                     .gridProbe("irList", area: "interactiveRebaseSheet")
             } else if items.isEmpty {
                 ContentUnavailableView(
@@ -44,10 +45,11 @@ struct InteractiveRebaseSheet: View {
                     systemImage: "arrow.triangle.branch",
                     description: Text("There are no non-merge commits between \(baseCommit.shortSHA) and HEAD.")
                 )
-                .frame(maxWidth: .infinity, minHeight: 220)
+                .zoomedEmptyState()
+                .frame(maxWidth: .infinity, minHeight: Zoom.pt(220))
                 .gridProbe("irList", area: "interactiveRebaseSheet")
             } else {
-                List(selection: $selectedID) {
+                List(selection: $selectedID) { Group {
                     ForEach(items) { item in
                         rowView(item)
                             .tag(item.id)
@@ -56,9 +58,9 @@ struct InteractiveRebaseSheet: View {
                         items.move(fromOffsets: from, toOffset: to)
                         InteractiveRebaseCommand.normalize(&items)
                     }
-                }
+                }.zoomedListRows() }
                 .listStyle(.inset)
-                .frame(minHeight: 220, maxHeight: 300)
+                .frame(minHeight: Zoom.pt(220), maxHeight: Zoom.pt(300))
                 .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.sm))
                 .overlay(RoundedRectangle(cornerRadius: Radius.sm).stroke(Surface.hairline, lineWidth: 1))
                 .onKeyPress(characters: CharacterSet(charactersIn: "presfdPRESFD")) { press in
@@ -81,7 +83,7 @@ struct InteractiveRebaseSheet: View {
 
                 HStack(spacing: Space.sm) {
                     Text("Shortcuts: P Pick · R Reword · E Edit · S Squash · F Fixup · D Drop · Drag to reorder")
-                        .font(.caption2)
+                        .font(.scaled(.caption2))
                         .foregroundStyle(.secondary)
                     Spacer()
                     if let idx = selectedIndex {
@@ -90,7 +92,7 @@ struct InteractiveRebaseSheet: View {
                         } label: {
                             Image(systemName: "arrow.up")
                         }
-                        .buttonStyle(.borderless)
+                        .zoomedButtonStyle(.borderless)
                         .controlSize(.small)
                         .disabled(idx == 0)
                         .help("Move commit up")
@@ -101,7 +103,7 @@ struct InteractiveRebaseSheet: View {
                         } label: {
                             Image(systemName: "arrow.down")
                         }
-                        .buttonStyle(.borderless)
+                        .zoomedButtonStyle(.borderless)
                         .controlSize(.small)
                         .disabled(idx >= items.count - 1)
                         .help("Move commit down")
@@ -113,14 +115,14 @@ struct InteractiveRebaseSheet: View {
                 if let idx = selectedIndex, items[idx].action == .reword || items[idx].action == .edit {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text("Commit Message (\(items[idx].commit.shortSHA))")
-                            .font(.caption.weight(.medium))
+                            .font(.scaled(.caption).weight(.medium))
                             .foregroundStyle(.secondary)
                         TextEditor(text: Binding(
                             get: { items[idx].fullMessage },
                             set: { items[idx].fullMessage = $0 }
                         ))
-                        .font(.body.monospaced())
-                        .frame(height: 68)
+                        .font(.scaled(.body).monospaced())
+                        .frame(height: Zoom.pt(68))
                         .padding(Space.xs)
                         .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.sm))
                         .overlay(RoundedRectangle(cornerRadius: Radius.sm).stroke(Surface.hairline, lineWidth: 1))
@@ -145,7 +147,7 @@ struct InteractiveRebaseSheet: View {
 
                 if isRunning {
                     ProgressView()
-                        .controlSize(.small)
+                        .controlSize(Zoom.controlSize(.small))
                 }
 
                 GlassEffectContainer(spacing: Space.sm) {
@@ -160,7 +162,7 @@ struct InteractiveRebaseSheet: View {
                         Button("Start Rebase") {
                             submit()
                         }
-                        .buttonStyle(.glassProminent)
+                        .zoomedButtonStyle(.glassProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(isRunning || isLoading || items.isEmpty)
                     }
@@ -180,11 +182,12 @@ struct InteractiveRebaseSheet: View {
             }
             do {
                 var loaded = try await InteractiveRebaseCommand.loadCommits(
-                    onto: baseCommit.sha, autosquash: squashing.isEmpty, in: url
+                    onto: baseCommit.sha, autosquash: squashing.isEmpty && preset.isEmpty, in: url
                 )
                 if !squashing.isEmpty { InteractiveRebaseCommand.squash(squashing, in: &loaded) }
+                if !preset.isEmpty { InteractiveRebaseCommand.apply(preset, in: &loaded) }
                 items = loaded
-                selectedID = loaded.first?.id
+                selectedID = preset.keys.first.flatMap { id in loaded.first { $0.id == id }?.id } ?? loaded.first?.id
                 isLoading = false
             } catch {
                 errorMessage = "\(error)"
@@ -196,13 +199,13 @@ struct InteractiveRebaseSheet: View {
     private func rowView(_ item: InteractiveRebaseItem) -> some View {
         HStack(spacing: Space.sm) {
             Image(systemName: "line.3.horizontal")
-                .font(.caption2)
+                .font(.scaled(.caption2))
                 .foregroundStyle(.tertiary)
 
             Text("#\(item.originalOrder)")
-                .font(.caption.monospacedDigit())
+                .font(.scaled(.caption).monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: 24, alignment: .trailing)
+                .frame(width: Zoom.pt(24), alignment: .trailing)
 
             Menu {
                 ForEach(InteractiveRebaseAction.allCases) { action in
@@ -215,8 +218,8 @@ struct InteractiveRebaseSheet: View {
                 }
             } label: {
                 Text(item.action.title)
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 60)
+                    .font(.scaled(.caption).weight(.semibold))
+                    .frame(width: Zoom.pt(60))
                     .padding(.vertical, 2)
                     .foregroundStyle(actionColor(for: item.action))
                     .background(SemanticColor.badgeFill(for: actionColor(for: item.action)), in: Capsule())
@@ -225,7 +228,7 @@ struct InteractiveRebaseSheet: View {
             .fixedSize()
 
             Text(item.subject)
-                .font(.callout)
+                .font(.scaled(.callout))
                 .strikethrough(item.action == .drop)
                 .foregroundStyle(item.action == .drop ? .secondary : .primary)
                 .lineLimit(1)
@@ -234,7 +237,7 @@ struct InteractiveRebaseSheet: View {
             Spacer()
 
             Text(item.commit.shortSHA)
-                .font(.caption.monospaced())
+                .font(.scaled(.caption).monospaced())
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, Space.xs)

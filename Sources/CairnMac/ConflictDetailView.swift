@@ -8,6 +8,7 @@ struct ConflictDetailView: View {
     @State private var fileState: ConflictFileState = .unknown
     @State private var isResolving = false
     @State private var toolError: String?
+    @State private var hasMergeTool = false
     @State private var sides: (mine: ConflictSideLabel, theirs: ConflictSideLabel)?
 
     var body: some View {
@@ -16,15 +17,15 @@ struct ConflictDetailView: View {
 
             VStack(spacing: Space.lg) {
                 Image(systemName: fileState == .resolved ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .font(.system(size: 40)) // grid: ok hero icon
+                    .font(.system(size: Zoom.pt(40))) // grid: ok hero icon
                     .foregroundStyle(fileState == .resolved ? SemanticColor.added : SemanticColor.warning)
 
                 VStack(spacing: Space.xs) {
                     Text(fileState == .resolved ? "Conflict Resolved" : "Unresolved Conflict")
-                        .font(.title3.weight(.semibold))
+                        .font(.scaled(.title3).weight(.semibold))
 
                     Text(change.path)
-                        .font(.callout.monospaced())
+                        .font(.scaled(.callout).monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -32,14 +33,14 @@ struct ConflictDetailView: View {
 
                 HStack(spacing: Space.sm) {
                     Text(change.conflictReason.marker)
-                        .font(.caption.monospaced().weight(.bold))
+                        .font(.scaled(.caption).monospaced().weight(.bold))
                         .padding(.horizontal, Space.sm)
                         .padding(.vertical, Space.xs)
                         .foregroundStyle(SemanticColor.error)
                         .background(SemanticColor.badgeFill(for: SemanticColor.error), in: Capsule())
 
                     Text(change.conflictReason.description)
-                        .font(.callout)
+                        .font(.scaled(.callout))
                         .foregroundStyle(.secondary)
                 }
 
@@ -49,9 +50,9 @@ struct ConflictDetailView: View {
                             contextRow("Operation", value: operation.title)
                             Divider()
                         }
-                        contextRow("Mine", value: sides.mine.name, detail: sides.mine.subject)
+                        contextRow(model.conflictSideNames.mine, value: sides.mine.name, detail: sides.mine.subject)
                         Divider()
-                        contextRow("Theirs", value: sides.theirs.name, detail: sides.theirs.subject)
+                        contextRow(model.conflictSideNames.theirs, value: sides.theirs.name, detail: sides.theirs.subject)
                     }
                     .padding(Space.md)
                     .frame(width: Layout.compactSheetWidth)
@@ -63,37 +64,44 @@ struct ConflictDetailView: View {
                     Button("Stage Resolved File") {
                         Task { await model.stage([change]) }
                     }
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .disabled(isResolving)
                 } else {
                     if fileState != .unmergedBinary, change.conflictReason.canUseMergeTool {
                         HStack(spacing: Space.sm) {
-                            Button("Open Merge Tool") {
-                                openMergeTool()
+                            // Only when an app is set up: without one the button only led to an error.
+                            if hasMergeTool {
+                                Button("Open Merge Tool") {
+                                    openMergeTool()
+                                }
+                                .help("Open the file in your merge app (Settings > Tools)")
                             }
-                            .help("Open configured external merge tool")
 
                             if fileState == .unmergedText {
                                 Button("Resolve Conflicts…") {
                                     model.activeSheet = .resolveConflicts(change)
                                 }
-                                .buttonStyle(.glassProminent)
-                                .help("Choose Mine, Theirs or both for each conflict in this file")
+                                .zoomedButtonStyle(.glassProminent)
+                                .help("Choose \(model.conflictSideNames.mine), \(model.conflictSideNames.theirs) or both for each conflict in this file")
                             }
                         }
                         .disabled(isResolving)
                     }
 
                     HStack(spacing: Space.sm) {
-                        Button("Use Theirs") {
+                        Button("Use \(model.conflictSideNames.theirs)") {
                             resolve(side: .theirs)
                         }
-                        .help("Keep incoming changes and stage the file (--theirs)")
+                        .help(model.conflictSideNames == .stash
+                            ? "Keep your stashed changes and stage the file (--theirs)"
+                            : "Keep incoming changes and stage the file (--theirs)")
 
-                        Button("Use Mine") {
+                        Button("Use \(model.conflictSideNames.mine)") {
                             resolve(side: .mine)
                         }
-                        .help("Keep local changes and stage the file (--ours)")
+                        .help(model.conflictSideNames == .stash
+                            ? "Keep the branch’s version and stage the file (--ours)"
+                            : "Keep local changes and stage the file (--ours)")
                     }
                     .disabled(isResolving)
                 }
@@ -103,7 +111,7 @@ struct ConflictDetailView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(SemanticColor.error)
                         Text(toolError)
-                            .font(.caption)
+                            .font(.scaled(.callout))
                             .foregroundStyle(SemanticColor.error)
                     }
                     .frame(maxWidth: Layout.sheetWidth)
@@ -123,10 +131,13 @@ struct ConflictDetailView: View {
         .task(id: "\(model.localChangesRevision)|\(change.path)") {
             guard let url = model.url else { return }
             let state = await ConflictCommand.queryFileState(change, in: url)
-            let labels = await ConflictCommand.sideLabels(in: url)
+            let labels = await model.conflictSideLabels()
+            let tool = await ConflictCommand.configuredMergeTool(in: url)
             if !Task.isCancelled {
                 fileState = state
                 sides = labels
+                hasMergeTool = !tool.isEmpty
+                    || !AppSettings.shared.value.mergeToolCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
         }
     }
@@ -144,7 +155,7 @@ struct ConflictDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .font(.callout)
+        .font(.scaled(.callout))
         .lineLimit(1)
         .help(detail)
     }

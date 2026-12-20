@@ -3,12 +3,23 @@ import SwiftUI
 
 /// Every setting the search in the Settings window can find. `title` is also the label on the page,
 /// so a result always reads like the row it leads to.
-enum SettingsItem: String, CaseIterable {
+enum SettingsItem: Hashable, CaseIterable {
     case theme, accentColor, appIcon, editorFont, editorFontSize, collapsedFolders, compactBranchNames
-    case userName, email, hostingAccounts, backgroundFetch, fetchInterval, cloneFolder
+    case userName, email, hostingAccounts, backgroundFetch, fetchInterval, recoverLostWork, recoveryDays, cloneFolder
     case mergeTool, mergeCommand, terminal, editor, commandLineTool
     case repositoryUserName, repositoryEmail, signCommits, signTags, signingKey
     case skipFetchSheet, httpProxy, pruneOnFetch, issueTrackers, commitTemplates
+    case automaticUpdates, reportBug
+    case shortcut(Shortcut)
+
+    static let allCases: [SettingsItem] = [
+        .theme, .accentColor, .appIcon, .editorFont, .editorFontSize, .collapsedFolders, .compactBranchNames,
+        .userName, .email, .hostingAccounts, .backgroundFetch, .fetchInterval, .recoverLostWork, .recoveryDays, .cloneFolder,
+        .mergeTool, .mergeCommand, .terminal, .editor, .commandLineTool,
+        .repositoryUserName, .repositoryEmail, .signCommits, .signTags, .signingKey,
+        .skipFetchSheet, .httpProxy, .pruneOnFetch, .issueTrackers, .commitTemplates,
+        .automaticUpdates, .reportBug,
+    ] + Shortcut.allCases.map(SettingsItem.shortcut)
 
     var title: String { info.title }
     var page: SettingsTab { info.page }
@@ -30,6 +41,9 @@ enum SettingsItem: String, CaseIterable {
                                 "token password keychain login avatar github gitlab azure devops bitbucket codeberg gitea gitee")
         case .backgroundFetch: (.git, "Fetch", "Background Fetch", "automatic auto-fetch check new commits")
         case .fetchInterval: (.git, "Fetch", "Fetch Interval", "automatic auto-fetch background interval minutes")
+        case .recoverLostWork: (.git, "Recover Lost Work", "Save a copy before discarding work",
+                                "backup undo snapshot time machine restore lost recover discard reset")
+        case .recoveryDays: (.git, "Recover Lost Work", "Keep Copies For", "retention days backup snapshot delete space")
         case .cloneFolder: (.git, "Clone", "Default Clone Folder", "directory location")
         case .mergeTool: (.tools, "External Merge Tool", "Merge Tool", "preset filemerge opendiff kaleidoscope vs code conflict")
         case .mergeCommand: (.tools, "External Merge Tool", "Merge Command", "guitool conflict")
@@ -46,6 +60,10 @@ enum SettingsItem: String, CaseIterable {
         case .pruneOnFetch: (.repositories, "Network", "Prune remote branches on fetch", "delete")
         case .issueTrackers: (.repositories, "Issue Trackers", "Issue Trackers", "rules links jira github regex")
         case .commitTemplates: (.repositories, "Commit Templates", "Commit Templates", "message")
+        case .automaticUpdates: (.about, "Updates", "Check for updates automatically", "version release sparkle download install")
+        case .reportBug: (.reportBug, "Report a Bug", "Report a Bug", "issue github problem crash feedback support")
+        case .shortcut(let shortcut): (.keyboardShortcuts, shortcut.group.title, shortcut.title,
+                                       "shortcut key hotkey \(shortcut.keys) \(shortcut.spokenKeys)")
         }
     }
 

@@ -1,7 +1,6 @@
 # User stories
 
-Backlog for porting SourceGit (`../sourcegit`, v2026.25) to SwiftUI.
-Each story names the C# files to port (`Ref:`), relative to `../sourcegit/src`. Keep the same git arguments and output parsing as the C# command.
+Backlog for Cairn. A story that brings over a SourceGit feature names its C# files (`Ref:`), relative to `../sourcegit/src` (v2026.25). Keep the same git arguments and output parsing as the C# command.
 There are no reference screenshots yet, so `Screens:` names the snapshot page that will show the story.
 
 Already done (before this backlog): open a repo, branch sidebar, commit history list, changed files of a commit.
@@ -1172,7 +1171,7 @@ Acceptance:
 - [self] Picking a message fills the box. If the box holds other text, that text can be brought back with ⌘Z.
 - [self] Clear History asks first.
 UX:
-- Flow: Recent in the commit box header -> pick a message -> it replaces the text and the editor has focus; ⌘Z brings the old text back
+- Flow: the clock button (Recent) in the commit box header -> pick a message -> it replaces the text and the editor has focus; ⌘Z brings the old text back
 - Surface: menu beside Templates (fills one value on screen); "Clear Recent Messages…" opens a confirmation (cannot be undone)
 - States: no messages yet, the menu is dimmed and its tooltip says why; long messages are cut to one line with the full text in a tooltip
 - Words: "Recent", "Clear Recent Messages…", "Clear Recent Messages?" with "Clear" and "Cancel"
@@ -1198,6 +1197,537 @@ UX:
 Differences from SourceGit: refs are grouped with counts, and an error is shown instead of an empty list.
 Status: done
 
+## M10 First release (0.5.0)
+
+### S-082 Many branches and tags on one commit
+As the user, I can read the subject of a commit and find any of its branches and tags, however many it has.
+Swift: `Sources/CairnMac/CommitHistoryRow.swift`, `Sources/CairnMac/RefListView.swift`
+Acceptance:
+- [snap] A row shows at most three refs, fewer when the window is narrow, then "+N"; the subject always keeps its space.
+- [snap] "+N" lists all refs by kind, with a filter above 12.
+- VoiceOver reads the first three refs and how many more there are, not all of them.
+UX:
+- Flow: click "+N" -> type to filter -> double-click a ref to check it out, or Escape closes
+- Surface: popover (details tied to one control)
+- States: "No branch or tag matches the filter."
+- Words: "+N", tooltip "Show all N branches and tags on this commit", "Filter branches and tags…"
+- Access: "+N" is a button named "Show All Branches and Tags"
+Screens: history-many-refs, history-all-refs-popover
+Status: done
+
+### S-083 About page
+As the user, I can see which version I have and where Cairn lives.
+Swift: `Sources/CairnMac/AboutSettings.swift`, `Sources/GitCore/AppInfo.swift`
+Acceptance:
+- [snap] Settings > About shows the version, build, "Alpha", updates, and links to GitHub, release notes, license and SourceGit.
+UX:
+- Flow: Command-Comma > About, or search "version"
+- Surface: Settings page (a place people come back to)
+- Words: "Version 0.5.0 (build)", "Release Notes"
+- Access: the version can be selected and copied
+Screens: settings-about
+Status: done
+
+### S-084 Report a bug
+As the user, I can report a bug without looking up versions.
+Swift: `Sources/CairnMac/AboutSettings.swift`, `Sources/GitCore/AppInfo.swift`, `.github/ISSUE_TEMPLATE/bug_report.yml`
+Acceptance:
+- [unit] The link fills in every field of the issue form, whatever characters the text has.
+- [snap] The page shows what is included: versions of Cairn, macOS and git, nothing about repositories.
+UX:
+- Flow: Help > Report a Bug…, or Settings > Report a Bug -> title, what happened -> "Continue on GitHub" -> send it there
+- Surface: Settings page
+- States: no title disables the button; "The description is too long for a link. Shorten it, or add the rest on GitHub."
+- Words: "Report a Bug", "What happened?", "Included in the Report", "Continue on GitHub"
+- Access: the error has an icon and words
+Why not sent from inside the app: that needs a GitHub token in every copy of Cairn, which anyone could take out and use.
+Screens: settings-reportBug
+Status: done
+
+### S-085 Updates and Homebrew
+As the user, I can install Cairn with Homebrew and get new versions from inside the app.
+Swift: `Sources/CairnMac/AppUpdater.swift`, `tools/release.sh`, `packaging/cairn.rb.in`, `docs/RELEASING.md`
+Acceptance:
+- Cairn > Check for Updates… and Settings > About check, download and install, with Sparkle.
+- A changed or unsigned update is refused.
+- A copy built from source never updates itself and says so.
+- `tools/release.sh` makes the zip, the signed feed and the cask; `--publish` refuses while the repository is private.
+UX:
+- Flow: Sparkle asks once whether to check by itself -> a new version shows its release notes -> install and relaunch
+- Surface: Sparkle's own windows; switches in Settings > About
+- States: "Not checked yet", "Last checked …", "This copy was built from source, so it does not update itself."
+Status: done, waits for the first public release
+
+### S-090 Local Changes and commit details as one system
+As the user, I read file lists and diffs the same way in Local Changes and in a commit, and file names are never hidden behind their folders.
+Swift: `Sources/CairnMac/UI/FilePaneKit.swift`, `LocalChangesView.swift`, `CommitBox.swift`, `CommitDetailView.swift`, `RevisionFilesView.swift`, `DiffView.swift`, `LFSDiffView.swift`, `Sources/GitCore/FileTitle.swift`
+Screens: working-copy-many, working-copy-several, working-copy-clean, working-copy-conflict, commit-changes, commit-changes-binary, diff-lfs, revision-files
+Acceptance:
+- [unit] A file title is its name first, then its folder; a renamed file shows its old name, with both full paths in the tooltip.
+- [unit] A size change reads `1.5 MB → 2.9 MB (+1.4 MB)`, for binary files and Git LFS objects alike.
+- [snap] Headers on both sides of a split are the same height and their dividers meet. The header stays at the top for text, binary, submodule, image and Git LFS files.
+- [snap] The file list starts at 320 pt on every page and keeps that width when the selection or the tab changes.
+- [snap] Clean repository, nothing staged, no match and several files selected each say so in words.
+- [self] Menu shortcuts and the Files tree clicks and arrow keys still work. Context menus, drag and drop and VoiceOver actions are the ones from before.
+UX:
+- Flow: Local Changes > filter or switch list/tree for both lists -> select files -> Stage, double-click, drag or ⌘⌥S -> write the message -> Commit
+- Surface: inline, in the panes that were already there
+- States: "No Local Changes"; "Stage files to include them in the next commit."; "All changes are staged."; "No matching files"; "3 Files Selected"; "Binary File" and "Git LFS Object Changed" with the size change
+- Words: "Stage", "Stage All", "Unstage", "Unstage All", "Commit Message", "Describe your changes", "Show details beside the commit list"
+- Access: icon buttons have a label and a tooltip; a conflict is an icon and the word "Conflict"; status letters stay readable on the accent selection
+Differences from SourceGit: text buttons for staging instead of arrows, and names before folders.
+Status: done
+
+### S-091 Repository list that is easy to scan
+As the user, I find a repository on the welcome page by its branch or when I last opened it, and worktrees sit under the repository they belong to.
+Swift: `Sources/GitCore/RepositoryHead.swift`, `Sources/GitCore/RecentRepositories.swift` (`lastOpened`), `Sources/GitCore/RepositoryGroups.swift` (`recent`, sort by name), `Sources/CairnMac/RepoModel+Groups.swift`, `Sources/CairnMac/WelcomeView.swift`
+Screens: welcome
+Acceptance:
+- [unit] The branch and the main repository of a worktree come from `.git` and `HEAD` without running git; a detached HEAD shows the short commit id.
+- [unit] Opening a repository stamps when it was opened; Recent lists the 5 most recently opened, newest first.
+- [unit] Groups, then repositories, are sorted by name.
+- [snap] Each row shows the current branch and when it was last opened, in columns on a page up to 960 pt wide.
+- [self] A worktree whose main repository is listed shows under it, titled by its branch, and not again at the top level.
+UX:
+- Flow: New Tab -> Recent (when the list has more than 5) or All Repositories -> click or Return opens
+- Surface: inline, in the existing list
+- States: Recent is hidden while filtering and when it would repeat the whole list; entries saved before this have no date until opened again
+- Words: "Recent", "All Repositories", "Worktree of <repository>", tooltips "Current branch", "Detached at <id>", "Last opened <date>"
+- Access: the row's VoiceOver label reads name, branch or "worktree", when it was opened, and the path
+Differences from SourceGit: C# shows name and path only, in the order of the saved list.
+Status: done
+
+### S-092 Repository icons that say what a row is
+As the user, I tell a repository, a worktree and a submodule apart at a glance on the welcome page, and I can point a missing repository at its new folder.
+Swift: `Sources/CairnMac/WelcomeView.swift`, `Sources/GitCore/RepositoryHead.swift`
+Screens: welcome
+Acceptance:
+- [unit] A row is a repository, a linked worktree (`.git/worktrees/`) or a submodule (`.git/modules/`), read from `.git`.
+- [snap] Each kind has its own icon; a group can give its repositories one color (shown as a colored initial or tint).
+- [snap] A missing folder keeps the warning icon and the words "Folder not found".
+- [self] "Locate…" in a missing repository's context menu picks a folder, keeps the name and group, and the row works again.
+UX:
+- Flow: right-click a missing repository -> Locate… -> choose its folder -> the row updates in place
+- Surface: inline icon; Locate… opens the standard folder picker
+- Words: "Locate…", tooltips "Repository", "Worktree of <repository>", "Submodule of <repository>"
+- Access: the kind is in the VoiceOver label, never only in the icon or its color
+Status: todo
+
+### S-093 Recover Lost Work
+As the user of a beta Git client, I get back work that an action in Cairn removed: discarded changes, a reset, a deleted branch or stash, a force push, a removed worktree.
+Swift: `Sources/GitCore/Recovery.swift` (`RecoveryPlan`, `RecoveryStore`), `Sources/GitCore/Git.swift` (hook), `Sources/GitCore/DiscardCommand.swift`, `Sources/CairnMac/RecoverySheet.swift`, `Sources/CairnMac/RepoModel+Recovery.swift`, `Sources/CairnMac/SettingsView.swift` (`RecoverySettings`)
+Screens: recover-sheet, recover-empty, discard-sheet
+Acceptance:
+- [unit] Every git command is checked before it runs; discard, restore --worktree, reset --hard, clean, forced checkout, abort, branch -d/-D/-f, checkout -B, stash drop/clear, worktree remove -f, force push and push --delete save a copy first (`RecoveryPlan.parse`).
+- [unit] Copies live in one hidden bare repository per repository under Application Support (`Snapshots/<hash>.git`), shared by its worktrees; nothing is written to the user's `.git`.
+- [unit] Gitignored files are never saved; files over 50 MB are left out and listed; LFS filters are off so the real bytes are kept.
+- [unit] A copy survives `reflog expire --expire=now` and `gc --prune=now` in the repository: what its branches and tags do not reach is packed into the store at once.
+- [unit] Restore writes files into the worktree without touching its index or HEAD, and saves what it replaces first; a deleted branch comes back at its commit, a dropped stash back on the stash list.
+- [unit] Copies older than the retention (1, 3, 7 or 14 days) are deleted, then the oldest while a store is over 1 GB; a store whose repository is gone is deleted when it has no copies left.
+- [snap] Recover Lost Work shows copies by day, the saved files compared with the disk now, Restore File, Restore All, Recreate Branch or Restore Stash, and what is not covered.
+- [snap] The Discard and Remove Worktree sheets say a copy is kept, for how long, and what is left out.
+- [self] When a copy cannot be saved within 5 seconds, an alert asks whether to go on without one.
+UX:
+- Flow: discard -> toast "Copy Saved" with Undo (files) or Recover… (branches, stashes) -> or Repository > Recover Lost Work… (⌥⌘Z), ⌘K, the clock button in the Local Changes filter bar, or the empty Local Changes page -> pick a copy -> Restore -> toast "N Files Restored"; Done or Escape closes
+- Surface: sheet (one task that finishes before going on), toast for the immediate Undo, alert only when no copy could be saved
+- States: empty "No Saved Copies" saying when copies are made; off "Recover Lost Work Is Off" with Turn On; a copy with files left out shows a warning icon and lists them; a removed worktree's copy says Restore goes into this worktree; a copy of files identical to the disk shows "No Text Changes"
+- Words: "Recover Lost Work", "Copy Saved", "Restore File", "Restore All N Files", "Restore Staged Version", "Recreate Branch", "Create Branch", "Restore Stash", "Delete Copies…", "Continue Without a Copy?"; tooltips "Get back changes you discarded in Cairn (⌥⌘Z)", "Write every saved file over the one on disk. A copy of what they replace is saved first."
+- Access: the timeline rows read title, time, worktree and branch; "Some files not saved" is a label, not only a yellow icon; every action is a button or context-menu item
+Not covered (said in the sheet footer and in Settings): gitignored files, files over 50 MB, what is inside submodules, the state of a rebase or merge that was aborted (its files are kept), and anything done outside Cairn.
+Differences from SourceGit: not in C#.
+Status: done
+
+### S-093a New Tab sheet
+As the user, I open another repository from a sheet over the one I am working in, without an empty tab.
+Swift: `Sources/CairnMac/NewTabSheet.swift`, `Sources/CairnMac/WelcomeView.swift` (`onCancel`), `Sources/CairnMac/LauncherModel.swift` (`requestNewTab`, `LauncherSheet.newTab`)
+Screens: new-tab-sheet, welcome
+Acceptance:
+- [snap] ⌘T and + over a repository open the New Tab sheet with the filter, Recent and All Repositories; Organize is left out.
+- [snap] The list looks like the branch sidebar: collapsible Recent and All Repositories headers with counts, one-line rows with the branch (or "Worktree of …") under the name and the path in the tooltip.
+- [self] A single click or Return opens the repository in a new tab, or switches to its tab when it is already open; Clone Repository… and Open Repository… close the sheet first.
+- [self] With no repository open, the welcome page stays the window's content and ⌘T focuses its filter.
+UX:
+- Flow: ⌘T, File > New Tab…, tab bar + -> filter has focus -> one click or Return opens in a new tab -> Escape (or Cancel) closes
+- Surface: sheet in `SheetShell` like the other dialogs, list in a `SheetSection` card (one short task that must finish or cancel before going on); the welcome page stays when no tab is open (a place people come back to)
+- States: empty list shows "No Repositories" with Open, Clone and Scan Folder; Escape first clears a typed filter
+- Words: "New Tab", "Click a repository to open it in a new tab", footer "Clone Repository…", "Open Repository…", "Cancel", tooltip "Open a repository in a new tab (⌘T)"
+- Access: Return opens, Escape cancels; the list rows keep their VoiceOver labels
+Differences from SourceGit: C# adds a tab that shows the Welcome page.
+Status: in progress (the [self] lines have no self-test yet)
+
+## M11 Context menus
+
+### S-094 Context menu parity
+As the user, I right-click anything in Cairn (a branch, commit, file, diff line, tag, remote, submodule, tab or repository) and find the action I would find in SourceGit, with the same name for the same action everywhere.
+Ref: `src/Views/BranchTree.axaml.cs`, `Histories.axaml.cs`, `TextDiffView.axaml.cs`, `Compare.axaml.cs`, `RevisionCompare.axaml.cs`, `CommitDetail.axaml.cs`, `TagsView.axaml.cs`, `SubmodulesView.axaml.cs`, `LauncherTabBar.axaml.cs`, `Welcome.axaml.cs`, `StashesPage.axaml.cs`, `CommitBaseInfo.axaml.cs`; view models `FetchInto.cs`, `PushRevision.cs`, `CheckoutAsWorktree.cs`, `ResetWithoutCheckout.cs`, `ChangeSubmoduleUrl.cs`, `SetSubmoduleBranch.cs`, `DeinitSubmodule.cs`, `DeleteMultipleTags.cs`, `SetUpstream.cs`
+Swift: `Sources/CairnMac/SidebarRows.swift` (`BranchMenu`, remote, submodule rows), `SidebarView.swift` (tags), `HistoryView.swift` (`CommitRowMenu`), `DiffView.swift`, `CompareSheet.swift`, `CommitDetailView.swift` (`fileChangeContextMenu`, info header), `StashesView.swift`, `RepoTabBar.swift`, `WelcomeView.swift`, `InteractiveRebaseSheet.swift`; git commands in `Sources/GitCore/` with the same arguments as C#
+Screens: history, branch-sidebar, commit-detail, compare-sheet, diff, stashes, welcome, tab-bar
+
+Slice A: branches, commits, diff, Compare, commit detail files
+- [unit] A local branch that is not current and is behind its upstream offers "Fast-Forward to <upstream>"; with no worktree on it, it moves without a checkout (C# `BranchCM.FastForward`). A branch checked out in another worktree does not offer it.
+- [unit] "Fetch <upstream> into <branch>" fetches the upstream straight into a local branch that is not current (C# `FetchInto`).
+- [self] A local branch that is not current offers "Push…", which opens the Push sheet with that branch as the source.
+- [self] A local branch that is not checked out anywhere offers "Checkout as Worktree…", which opens Add Worktree with the branch filled in. Remote branches offer it too and create a tracking branch (C# `CheckoutRemoteBranchAsWorktree`).
+- [self] A remote branch menu leaves out Rename and Set Upstream and starts with Checkout…, then Merge and Rebase, then Compare, then Copy.
+- [self] A commit on the current branch offers "Reword…", "Squash into Parent…", "Fixup into Parent…" and "Drop…". Each opens the Interactive Rebase sheet from its parent (Squash and Fixup from the grandparent, so the parent they join is listed) with that step already set on the commit; Start runs it, Cancel changes nothing. The root commit and merge commits offer none of them; Squash and Fixup also need a parent that is loaded, not a merge and not the root.
+- [unit] A commit that the current branch's upstream does not contain offers "Push up to Here…", which pushes `<sha>:<upstream branch>` after a confirmation (C# `PushRevision`).
+- [self] The commit menu is grouped with dividers in this order: New Branch/Tag, Checkout, Compare, Apply (Cherry-Pick, Revert), Rewrite (Reset, Rebase, Interactive Rebase, the four quick steps), Push up to Here, Save as Patch and Export Archive, Bisect, Custom Actions, Copy.
+- [self] Right-clicking selected lines in the diff offers "Copy" and "Copy as Patch". Copy as Patch puts a patch that `git apply --check` accepts on the clipboard. With nothing selected, the line under the pointer is used.
+- [self] Files in the Compare sheet have a context menu: Open File, Show in Finder, "Reset File to <revision>", Save as Patch…, Copy Relative Path and Copy Full Path. Reset is disabled when one side is the working tree.
+- [self] Files in the commit detail pane add Quick Look, "Restore from Parent Revision" (not for added files), Save as Patch… (keeps renames), and Custom Actions with file scope, next to the items they have today.
+
+Slice B: tags, remotes, submodules, tabs, Welcome, stashes, commit info
+- [self] A tag offers "Merge into <current>…" (the Merge sheet titled Merge Tag) and Custom Actions.
+- [self] A remote offers the S-071 toggle "Check in Background" / "Fetch in Background" (already there before S-094; it writes `remote.<name>.disableautofetch`).
+- [self] A remote offers "Set Push URL…".
+- [self] A submodule offers Copy Path, Set URL…, Set Branch…, Deinit… and History (opens File History on the submodule path).
+- [self] A tab offers "Close Tabs to the Right" (disabled on the last tab) and "Copy Path".
+- [self] A repository on the Welcome page offers "Open in Terminal" and "Copy Path"; a group offers "Open All" (opens each repository as a tab).
+- [self] A stash offers "Save as Patch…" (tracked changes; untracked files are left out); a file inside a stash offers "Restore This File…", which asks, then writes that file into the worktree (C# `StashCM.ApplyFileChanges`).
+- [self] Right-clicking the author or committer in the commit info offers "Copy Name", "Copy Email" and "Copy Name and Email".
+
+Both slices, naming:
+- [unit] `menusUseGlossaryNames` (`Tests/GitCoreTests/ContextMenuParityTests.swift`) fails on "Create Branch…", "Create Tag…", "Reveal in Finder" or "Copy Branch Name" in a button.
+- [e2e] `tools/e2e-test.sh` right-clicks a History row in the test app and checks the real menu has New Branch…, New Tag…, Reword…, Squash into Parent…, Fixup into Parent… and Drop….
+- [self] Every "make a branch from here" item is "New Branch…" (and "New Tag…" for tags); every Finder item is "Show in Finder", the Repository menu too; branch and tag both use "Copy Name"; the Welcome row's "Open Repository" has no ellipsis, as it asks nothing.
+UX:
+- Flow: right-click (or Control-click, or the Menu key) on a row -> pick an item -> no input: it runs and a toast says what happened; needs input (…): its sheet opens prefilled -> Return confirms, Escape cancels
+- Surface: context menu (actions on the item under the pointer); the sheets that already exist for input (Push, Add Worktree, Interactive Rebase, Merge, Delete); a confirmation alert for Push up to Here, Deinit… and Restore This File…; a one-field alert for Set Push URL…, Set URL… and Set Branch…
+- States: an item that cannot run right now is disabled, not hidden, when people expect it there (Close Tabs to the Right on the last tab, Reset File with the working tree); an item that never applies to this kind of row is left out (Rename on a remote branch); a running fetch or push shows the toolbar progress the existing commands use; failures go to the existing error toast with git's message
+- Words: "Fast-Forward to origin/main", "Fetch origin/main into main", "Push…", "Checkout as Worktree…", "Reword…", "Squash into Parent…", "Fixup into Parent…", "Drop…", "Push up to Here…", "Copy", "Copy as Patch", "Reset File to <short sha>", "Restore from Parent Revision", "Merge into main…", "Set Push URL…", "Set URL…", "Set Branch…", "Deinit…", "Close Tabs to the Right", "Copy Path", "Open in Terminal", "Open All", "Restore This File…", "Copy Name", "Copy Email", "Copy Name and Email"; confirmations "Push abc1234 to origin/main?" with "Push" and "Cancel", "Deinit <path>?" with "Deinit" and "Cancel", "Restore <file> from the Stash?" with "Restore" and "Cancel"
+- Access: every item is a SwiftUI menu item, so VoiceOver reads its title (keyboard opening of menus and VoiceOver custom actions: S-094a)
+Differences from SourceGit: no Pin Branch, Edit Description or AI commit message; the quick rebase steps open the Interactive Rebase sheet as in C#; Cairn keeps Copy Short SHA, Copy SHA and Subject, Pop and Bisect, which C# does not have in these menus.
+Status: done
+
+### S-094a Context menu parity, the rest
+As the user, I can act on several tags at once and reach the new menu actions without a mouse.
+Ref: `src/Views/TagsView.axaml.cs` (`TagCM.CompareTwo`, `TagCM.DeleteMultiple`), `ViewModels/DeleteMultipleTags.cs`
+Swift: `Sources/CairnMac/SidebarView.swift`, `Sources/CairnMac/TagSheets.swift`, `Sources/CairnMac/DiffBodies.swift`
+Acceptance:
+- [self] Tags can be selected together; with two selected the menu offers "Compare", with more "Delete N Tags…" (a sheet listing them, with "Also delete from all remotes").
+- [self] The Menu key or ⇧F10 opens the context menu of the focused row in History, the sidebar and file lists.
+- [self] Rows that already have VoiceOver custom actions get the S-094 actions too.
+- [unit] A stash's Save as Patch… includes its untracked files (`stash^3`).
+Status: todo
+
+## M12 Pull requests
+
+Goal: open, review and merge pull requests (merge requests on GitLab) without leaving Cairn, for GitHub, GitLab, Azure DevOps, Gitea/Forgejo/Codeberg and Bitbucket.
+Every story builds on what exists: `GitHostingService` finds the provider from the remote URL, `HostingAccount` keeps a token per host in the Keychain, and "Create Pull Request…" opens the browser (`GitHostingService.createPullRequestURL`).
+GitHub is built first for every story; S-106–S-109 add the other providers behind the same protocol. Gitea, Forgejo and Codeberg share one adapter. SourceHut (patches by email) and AWS CodeCommit (closed to new customers) are left out.
+Words: "Pull Request" everywhere, "Merge Request" on GitLab (`PullRequestProvider.noun`). A PR is shown as "#123" (GitHub, Gitea, Bitbucket, Azure) or "!123" (GitLab).
+Network: no PR request runs while the S-071 setting "Check for New Commits" is off unless the user opens a PR page; nothing asks for a password; a missing token means read-only public data or a "Connect Account…" prompt, never an error toast.
+Before writing these stories' code, check each provider's current API docs; the shapes named here are from memory and must be confirmed.
+
+### S-095 Pull request provider and model
+As the developer, I add a hosting provider by writing one adapter that maps its API onto one shared pull request model, so every PR screen works the same on every host.
+Swift: `Sources/GitCore/PullRequests/PullRequest.swift` (model), `PullRequestProvider.swift` (protocol), `PullRequestClient.swift` (HTTP, paging, errors, rate limits), `GitHubPullRequests.swift` (first adapter), `Sources/CairnMac/HostingAccountsModel.swift` (token lookup), `Sources/CairnMac/RepoModel+PullRequests.swift` (cache)
+Screens: none (foundation)
+Acceptance:
+- [unit] `PullRequest` holds number, title, body (Markdown), author (login, name, avatar URL), state (open, draft, merged, closed), source branch and repository (a fork is its own repository), target branch, head SHA, base SHA, created and updated dates, labels, assignees, requested reviewers, review decision (approved, changes requested, review required, none), mergeable state (clean, conflicts, blocked, behind, unknown) and web URL.
+- [unit] `PullRequestProvider` covers `list(state:filter:)`, `get(number)`, `forBranch(_)`, `create(_)`, `update(_)` (title, body, draft, reviewers, labels), `close`, `reopen`, `checks(sha)`, `timeline(number)` (comments, reviews, commits pushed, force pushes), `reviewThreads(number)`, `submitReview(_)`, `addComment`, `reply(thread:)`, `resolve(thread:)`, `mergeOptions(number)`, `merge(_)`, `refspec(number)` (the git ref to fetch, or nil when the host has none) and `noun` ("Pull Request" / "Merge Request").
+- [unit] The provider for a repository comes from the remote that `GitHostingService.hostingContext` parses: the upstream remote of the current branch, else `origin`, else the first remote. A PR whose target is in an upstream repository (fork workflow) is found when a remote named `upstream` points to it.
+- [unit] The API base URL comes from `GitHostingContext.webHost`: `api.github.com` for github.com, `<host>/api/v3` for GitHub Enterprise, `<host>/api/v4` for GitLab, `dev.azure.com/<org>/<project>/_apis` for Azure DevOps, `<host>/api/v1` for Gitea/Forgejo, `api.bitbucket.org/2.0` for Bitbucket Cloud.
+- [unit] The token is the `HostingAccount` whose host (and organization, for Azure) matches; with none, the optional fallback is `gh auth token --hostname <host>` or `glab auth status -t` when those tools are on PATH (setting, off by default).
+- [unit] HTTP errors map to `PullRequestError`: `.noAccount`, `.unauthorized` (401), `.missingScope(needed:)` (403 that names a scope), `.notFound` (404, also a private repository without access), `.rateLimited(resetAt:)`, `.conflict` (409, e.g. head changed before merge), `.validation(message:)` (422 with the host's message), `.offline`, `.server(status:)`.
+- [unit] Paging follows `Link: rel="next"` (GitHub, Gitea), `X-Next-Page` (GitLab), `continuationToken` (Azure) and `next` (Bitbucket); lists stop at 500 items.
+- [unit] Responses are cached per repository with ETag / `If-None-Match` where the host supports it; a 304 does not count against GitHub's rate limit.
+- [unit] Tests run every adapter against recorded JSON fixtures (`Tests/GitCoreTests/Fixtures/PullRequests/<provider>/`), no network.
+- [unit] The scopes each provider needs are listed in `HostingAccount.tokenHelp`: GitHub `repo` (classic) or Pull requests + Contents + Checks read/write (fine-grained), GitLab `api`, Azure DevOps Code (Read & Write) + Build (Read), Gitea `write:repository`, Bitbucket app password with Pull requests write.
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-096 Open a pull request in the browser with the branches filled in
+As the user, I start a pull request from Cairn on any host with the source and target branches already picked, even with no token.
+Swift: `Sources/GitCore/GitHostingService.swift` (`createPullRequestURL`), `Sources/CairnMac/RepoModel+ContextActions.swift`, `Sources/CairnMac/PushSheet.swift`, `Sources/CairnMac/SidebarRows.swift`
+Screens: branch-sidebar, push-sheet
+Acceptance:
+- [unit] `createPullRequestURL(for:branch:target:)` builds: GitHub/Gitea `compare/<target>...<branch>?expand=1`, GitLab `-/merge_requests/new?merge_request[source_branch]=<branch>&merge_request[target_branch]=<target>`, Azure `pullrequestcreate?sourceRef=<branch>&targetRef=<target>`, Bitbucket `pull-requests/new?source=<branch>&dest=<target>`, Gitee `pulls/new?source=<branch>&target=<target>`; branch names are percent-encoded (a `/` stays a `/` where the host expects it).
+- [unit] The target is the remote's default branch (`refs/remotes/<remote>/HEAD`), else `main`, else `master`.
+- [self] After a push that creates a new remote branch, the push toast offers "Create Pull Request…" (opens the in-app sheet once S-099 is done, the browser before).
+- [self] Option-clicking "Create Pull Request…" always opens the browser.
+UX:
+- Flow: push a new branch -> toast "Pushed feature/x" with "Create Pull Request…" -> browser opens on the host's create page
+- Words: "Create Pull Request…", "Create Merge Request…" (GitLab), "Create Pull Request in Browser"
+- Access: the toast action is reachable with VoiceOver and stays until dismissed when VoiceOver is on
+Differences from SourceGit: C# opens the host's page without the target branch and has no push toast action.
+Status: todo
+
+### S-097 Pull requests in the sidebar
+As the user, I see the open pull requests of the repository in the sidebar, with their state, checks and reviews, and I see which of my branches already have one.
+Swift: `Sources/CairnMac/SidebarView.swift`, `Sources/CairnMac/SidebarRows.swift` (`PullRequestRow`, `PullRequestMenu`), `Sources/CairnMac/RepoModel+PullRequests.swift`, `Sources/CairnMac/UI/PullRequestBadge.swift`
+Screens: branch-sidebar, pr-sidebar-empty, pr-sidebar-no-account
+Acceptance:
+- [snap] A "Pull Requests" section (or "Merge Requests") under Remotes lists open PRs: state icon (open, draft), "#123", title, author avatar, a checks icon (pending, passing, failing), a review icon (approved, changes requested) and the updated time.
+- [snap] A filter menu in the section header picks: Open (default), Mine (author is me), Review Requested (me as reviewer), Assigned to Me, Draft, Recently Closed (merged or closed in the last 14 days).
+- [unit] The list refreshes when the repository tab becomes active, after a fetch or push, after any PR action, and with the "Refresh" item; never on a timer. Two refreshes in 30 seconds reuse the cache.
+- [snap] A local or remote branch whose name is the source of an open PR shows a small "#123" badge on its row; History rows carry the same badge on the PR's head commit.
+- [self] Double-click or Return on a PR row opens its detail page (S-098).
+- [self] The PR row menu: Open, Check Out (S-104), Open in Browser, Copy Link, Copy Number, Copy Branch Name.
+- [snap] With no account for the host: "Connect your GitHub account to see pull requests." with "Connect Account…" (opens Settings > Git > Accounts with the host filled in). Public repositories still list PRs without a token.
+- [snap] Rate limited: the section shows "GitHub limit reached, retrying at 14:32" in secondary text, and keeps the last list.
+- [unit] A repository with no hosting provider (local remote, unknown host) shows no section at all.
+UX:
+- Flow: open a repository -> sidebar shows "Pull Requests 4" -> pick a filter -> double-click a PR -> detail page
+- Surface: sidebar section, like Branches and Tags; collapsed state saved per repository in `RepoUIState`
+- States: loading (a spinner in the header, last list kept), empty "No Open Pull Requests", no account, missing scope ("This token cannot read pull requests. Add the Pull requests scope."), offline ("Offline, showing the last list"), rate limited
+- Words: "Pull Requests", "Merge Requests", "Open", "Mine", "Review Requested", "Assigned to Me", "Draft", "Recently Closed", "Refresh", "Connect Account…", "Check Out", "Open in Browser", "Copy Link", "Copy Number"
+- Access: a row reads "Pull request 123, Fix login crash, by alice, draft, checks failing, changes requested, updated 2 hours ago"; state is never only a color
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-098 Pull request page: overview, checks and conversation
+As the user, I read a pull request in Cairn: its description, status, checks, reviewers and the whole conversation, and I can comment, edit and close it.
+Swift: `Sources/CairnMac/PullRequests/PullRequestView.swift` (page with tabs Conversation, Commits, Files), `PullRequestHeader.swift`, `PullRequestTimeline.swift`, `PullRequestChecksView.swift`, `PullRequestSidebar.swift` (reviewers, assignees, labels), `Sources/CairnMac/UI/MarkdownText.swift`, `Sources/CairnMac/RepoModel+PullRequests.swift`
+Screens: pr-conversation, pr-conversation-draft, pr-conversation-merged, pr-checks-failing
+Acceptance:
+- [snap] A PR opens as a page in the repository tab (like History and Local Changes), with a back button to the page it came from; several PRs can be open one after another, the last 5 in the back menu.
+- [snap] The header shows the state badge (Open, Draft, Merged, Closed), "#123", the title, "alice wants to merge 3 commits into main from feature/login", and buttons Merge… (S-103), Review… (S-101), Check Out, Open in Browser and a "…" menu (Edit Title and Description, Mark as Draft / Ready for Review, Close, Reopen, Copy Link).
+- [snap] The Conversation tab shows the description rendered as Markdown (headings, lists, code blocks with the existing `SyntaxHighlighter`, links, task lists read-only, images loaded with the account token when the host needs it), then the timeline in order: comments, reviews with their state, review comments grouped by file and line with a few lines of diff around them, commits pushed, force pushes, label and reviewer changes, merges and closes.
+- [snap] A side column lists Reviewers with each one's state, Assignees, Labels and Linked Issues (from the repository's issue tracker rules, S-044, and the host's own links).
+- [snap] Checks: a summary row "2 failing, 1 pending, 12 passing", expanded to one row per check with its name, state, duration and "Details" (opens the host's log page). GitHub check runs and commit statuses, GitLab pipeline jobs, Azure build policies, Gitea statuses and Bitbucket pipelines all map to the same row.
+- [self] A comment box at the end of the timeline posts a comment (⌘Return), with Markdown preview (a Write / Preview toggle) and the existing spell checking.
+- [self] Edit Title and Description saves with the host's update call; a conflict (someone else changed it) shows their version and asks which to keep.
+- [unit] The page refreshes when it becomes visible and after each action; a new comment from someone else arrives on the next refresh, with a "2 New" pill that scrolls to it.
+- [unit] Mentions (`@login`) and issue references (`#45`) are links to the host's pages; SHAs are links that select the commit in History when it is in the repository.
+UX:
+- Flow: sidebar PR row -> Conversation -> read -> comment ⌘Return -> or Review… / Merge…
+- Surface: a page inside the repository window, not a sheet, because people read it, switch to the diff and come back
+- States: loading (skeleton of the header and timeline), not found ("Pull request #123 was not found or you cannot see it"), merged (merge commit SHA linked, Merge… hidden, "Delete Branch" if the source branch is still there), closed (Reopen), draft ("This pull request is a draft" with "Ready for Review")
+- Words: "Conversation", "Commits", "Files", "Merge…", "Review…", "Check Out", "Open in Browser", "Edit Title and Description…", "Mark as Draft", "Ready for Review", "Close Pull Request", "Reopen", "Comment", "Write", "Preview", "Details", "2 New", "Delete Branch"
+- Access: the timeline is a list of items each read as "alice commented 2 hours ago: …"; checks are read with their state word; ⌘1/⌘2/⌘3 switch tabs
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-099 Create a pull request in the app
+As the user, I open a pull request from a branch without leaving Cairn, with a title and description made from my commits.
+Swift: `Sources/CairnMac/PullRequests/CreatePullRequestSheet.swift`, `Sources/GitCore/PullRequests/PullRequestDraft.swift` (title, body from commits, templates), `Sources/CairnMac/SidebarRows.swift`, `Sources/CairnMac/PushSheet.swift`
+Screens: pr-create-sheet, pr-create-not-pushed
+Acceptance:
+- [unit] The title is the subject of the only commit, or the branch name made readable (`feature/login-crash` -> "Login crash") when there are several; the body is the commit body for one commit, or a list of the subjects for several.
+- [unit] A PR template in the repository is used as the body when present: `.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/*.md` (a menu to pick one), `.gitlab/merge_request_templates/*.md`, `.azuredevops/pull_request_template.md`, `.gitea/pull_request_template.md`; the commit list is added under it.
+- [snap] The sheet shows: Source (branch, read-only, with its remote), Target (branches of the target repository, default branch first), Title, Description (Write / Preview), Draft toggle, Reviewers, Assignees and Labels (pickers that search the host; empty when the token cannot list them), and a summary "3 commits, 12 files changed, +240 −31" from the local merge base.
+- [self] A branch that is not pushed, or is ahead of its upstream, shows "This branch has 2 commits that are not on origin" with "Push and Create" (pushes with the S-009 command, then creates).
+- [unit] A PR that already exists for this source and target is found before creating; the sheet then says "Pull request #123 already exists" with "Open".
+- [self] Create sends the request, closes the sheet, opens the new PR page (S-098) and shows a toast "Created pull request #124" with "Copy Link".
+- [unit] A 422 from the host (no commits between branches, branch not on the remote) shows the host's message in the sheet; the draft text is kept.
+- [unit] The draft (title, body, target) is kept per branch in `RepoUIState` until the PR is created, so closing the sheet by mistake loses nothing.
+UX:
+- Flow: branch menu "Create Pull Request…" / push toast / ⌘K -> sheet prefilled -> edit -> Create (⌘Return) -> PR page
+- Surface: sheet (one task with a clear end)
+- States: not pushed, already exists, no commits between branches ("main already contains every commit of feature/x"), no account (sheet replaced by "Connect Account…" and "Create in Browser"), sending (Create shows a spinner, fields disabled)
+- Words: "Create Pull Request", "Source", "Target", "Title", "Description", "Create as Draft", "Reviewers", "Assignees", "Labels", "Push and Create", "Create", "Create in Browser", "Cancel"
+- Access: every field has a label; the reviewer picker is a searchable list usable with arrows and Return
+Differences from SourceGit: C# opens the browser.
+Status: todo
+
+### S-100 See a pull request's commits and files
+As the reviewer, I see the commits and the full diff of a pull request in Cairn's own diff viewer, the same as for a local commit.
+Swift: `Sources/GitCore/PullRequests/PullRequestRefs.swift` (fetch the PR head), `Sources/GitCore/FetchCommand.swift`, `Sources/GitCore/CompareRevisions.swift`, `Sources/CairnMac/PullRequests/PullRequestFilesView.swift`, `PullRequestCommitsView.swift`, `Sources/CairnMac/DiffView.swift`, `Sources/CairnMac/UI/FilePaneKit.swift`
+Screens: pr-files, pr-files-outdated, pr-commits
+Acceptance:
+- [unit] The PR head is fetched into a hidden ref without touching branches: `git fetch <remote> +<refspec>:refs/cairn/pr/<number>` with `refs/pull/<n>/head` (GitHub, Gitea), `refs/merge-requests/<n>/head` (GitLab), `refs/pull/<n>/merge` then its second parent (Azure). Bitbucket has no PR ref: the source branch is fetched from the source repository URL (a fork too). Commands go through `Git.run` and appear in the Command Log.
+- [unit] The diff is `merge-base(base, head)..head` (three-dot, as the hosts show it), computed with the existing `CompareRevisions` and `TextDiff`; the merge base comes from git, not from the API.
+- [unit] When the API's head SHA differs from the fetched one, Cairn fetches again; if it still differs the page says "The pull request changed, showing abc1234" and offers Refresh.
+- [snap] The Files tab is the existing file list + diff layout (tree or list, filter, side by side or unified, context lines S-078, image and LFS diff) with a header "12 files changed, +240 −31" and per-file "Viewed" checkboxes.
+- [unit] "Viewed" is stored per PR, file and blob SHA in `RepoUIState`; a file that changes after being viewed is unchecked and marked "Changed since viewed". On GitHub it is also sent with the `markFileAsViewed` GraphQL mutation when the token allows it.
+- [snap] A commit picker at the top shows "All Changes", each commit, and "Changes Since Last Review" (from your last review's commit SHA); picking one diffs that range.
+- [snap] The Commits tab lists the PR's commits like History rows (avatar, subject, SHA, date, signature state); selecting one shows the commit detail pane.
+- [self] Files over the S-003 size limit and binary files use the existing placeholders; generated files the host marks (`linguist-generated`) are collapsed with "Generated file, show diff".
+UX:
+- Flow: PR page -> Files (⌘3) -> pick a file -> read the diff -> mark Viewed (V) -> next file (the existing changed-file navigation)
+- Surface: the existing diff layout inside the PR page; no new viewer
+- States: fetching ("Getting the changes from origin…" with Cancel), fetch failed (git's message and Retry), changed since viewed, too many files (over 300: the list loads in pages of 100)
+- Words: "Files", "Commits", "All Changes", "Changes Since Last Review", "Viewed", "Changed since viewed", "Refresh", "Generated file, show diff"
+- Access: the Viewed checkbox is in the row's VoiceOver label and is toggled with V; the commit picker is a menu
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-101 Review a pull request
+As the reviewer, I approve a pull request, request changes or just comment, with a summary, in one review.
+Swift: `Sources/CairnMac/PullRequests/SubmitReviewPopover.swift`, `Sources/GitCore/PullRequests/PullRequestReview.swift`, `Sources/CairnMac/RepoModel+PullRequests.swift`
+Screens: pr-review-popover, pr-review-own-pr
+Acceptance:
+- [snap] "Review…" opens a popover with a summary text box (Write / Preview) and three choices: Comment, Approve, Request Changes, plus the number of pending line comments (S-102) that will be sent with it.
+- [unit] Each choice maps to the host: GitHub and Gitea review events `COMMENT`, `APPROVE`, `REQUEST_CHANGES`; GitLab approve (`/approve`) or a note, and "Request Changes" only where the host supports it (GitLab 17.x+ reviewer state), else hidden; Azure DevOps vote 10 (Approve), 5 (Approve with Suggestions, an extra choice on Azure only), −5 (Wait for Author), −10 (Reject); Bitbucket approve or request changes.
+- [unit] Your own PR offers Comment only on hosts that do not let authors approve, and says why.
+- [unit] An approval can be taken back where the host allows it ("Remove Approval": GitLab unapprove, Azure vote 0, Bitbucket unapprove, GitHub dismiss own review is not allowed and is not shown).
+- [self] After submitting, the header's review state and the timeline update and a toast says "Approved #123" / "Requested changes on #123" / "Commented on #123".
+- [unit] If the PR head moved since the diff was loaded, the review still goes to the commit that was shown (`commit_id` on GitHub), and the popover warns "New commits were pushed since you loaded the diff" with "Review New Changes".
+UX:
+- Flow: PR page -> Review… (⇧⌘R) -> write summary -> pick Approve -> Submit Review (⌘Return)
+- Surface: popover anchored on the Review button (short, one decision, stays next to what it is about)
+- States: pending comments count, own PR, head moved, sending, failed (host's message, summary kept)
+- Words: "Review…", "Comment", "Approve", "Approve with Suggestions" (Azure), "Request Changes", "Wait for Author" (Azure), "Reject" (Azure), "Submit Review", "Remove Approval", "1 pending comment will be sent"
+- Access: the choices are a radio group; the popover traps focus and Escape closes it without losing the text
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-102 Comment on lines in a pull request diff
+As the reviewer, I comment on a line or a range of lines in the diff, reply to and resolve threads, and suggest a change, then send my comments together with the review.
+Swift: `Sources/CairnMac/DiffView.swift` (comment gutter), `Sources/CairnMac/DiffBodies.swift`, `Sources/CairnMac/PullRequests/ReviewThreadView.swift`, `Sources/GitCore/PullRequests/DiffAnchor.swift` (diff line -> host position), `Sources/GitCore/PullRequests/PendingReview.swift`
+Screens: pr-files-thread, pr-files-new-comment, pr-files-suggestion, pr-files-outdated-thread
+Acceptance:
+- [unit] `DiffAnchor` turns a diff line into the host's position: GitHub `path` + `line` + `side` (+ `start_line`/`start_side` for a range); GitLab `position` with `base_sha`, `start_sha`, `head_sha`, `old_path`, `new_path`, `old_line`/`new_line` (and `line_range`); Azure `threadContext` with `filePath` and `rightFileStart`/`leftFileStart` line and offset; Gitea `path` + `new_position`/`old_position`; Bitbucket `inline.path` + `to`/`from`. Tested with fixtures for added, removed, context and renamed-file lines.
+- [unit] It works in unified and side-by-side views and at every context size (S-078), because anchors use file line numbers, not diff row indexes.
+- [snap] Hovering a line shows a "+" in the gutter; clicking it (or ⌥Return on the focused line) opens a comment box under the line; dragging over several gutter rows or shift-clicking comments on a range.
+- [snap] Existing threads show under their line: comments with author and time, a reply box, "Resolve" / "Unresolve", and a collapsed state for resolved threads ("Resolved by bob, show").
+- [unit] Threads on lines that no longer exist in the shown diff are "Outdated": listed at the top of the file with the code they were made on (from the host), and never placed on a wrong line.
+- [self] "Add Single Comment" posts at once; "Start a Review" / "Add to Review" keeps the comment pending, shown with a "Pending" label, editable and deletable, until the review is sent (S-101). Pending comments are kept in `RepoUIState` across restarts and stored on the host as a pending review where it supports one (GitHub, Gitea).
+- [self] "Suggest Change" puts the selected lines into a ```` ```suggestion ```` block (GitHub, GitLab, Gitea); the PR author sees "Apply Suggestion" which commits it through the host's API (GitHub) or, on other hosts, applies it to the local checkout as an unstaged change.
+- [snap] The file list shows a comment count per file; the Files tab header has "Next Comment" / "Previous Comment" next to the hunk navigation.
+UX:
+- Flow: Files -> hover a line -> + -> type -> Start a Review -> more comments -> Review… -> Approve -> Submit Review
+- Surface: inline in the diff (the comment belongs to the line)
+- States: pending, posted, resolved (collapsed), outdated, sending, failed (text kept, Retry)
+- Words: "Add Single Comment", "Start a Review", "Add to Review", "Pending", "Reply", "Resolve Conversation", "Unresolve", "Outdated", "Suggest Change", "Apply Suggestion", "Next Comment", "Previous Comment"
+- Access: ⌥Return on the focused diff line opens the comment box; threads are announced as "2 comments on line 42"; the "+" is not the only way in, the line's context menu has "Comment on Line…"
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-103 Merge a pull request
+As the maintainer, I merge a pull request from Cairn with the method the repository allows, and see clearly what blocks it when it cannot be merged.
+Swift: `Sources/CairnMac/PullRequests/MergePullRequestSheet.swift`, `Sources/GitCore/PullRequests/PullRequestMerge.swift`, `Sources/CairnMac/RepoModel+PullRequests.swift`
+Screens: pr-merge-sheet, pr-merge-blocked, pr-merge-conflicts, pr-merge-auto
+Acceptance:
+- [unit] `mergeOptions` reads which methods the repository allows: GitHub `allow_merge_commit` / `allow_squash_merge` / `allow_rebase_merge`; GitLab project `merge_method` (merge, rebase_merge, ff) and `squash_option`; Azure merge strategy policies (noFastForward, squash, rebase, rebaseMerge); Gitea repository settings; Bitbucket `merge_strategies` of the branch model. Methods the host forbids are not offered.
+- [snap] The sheet shows the method (Create a Merge Commit, Squash and Merge, Rebase and Merge, Fast-Forward on GitLab, Semi-Linear on Azure), the commit title and message (prefilled as the host would: squash lists the commits, merge uses "Merge pull request #123 from …"), "Delete source branch after merge" (checked when the host's default says so), and the last method used per repository from `RepoUIState`.
+- [snap] Blockers are listed with what to do, from the API: failing or pending required checks, missing required approvals ("Needs 1 more approval"), changes requested, conflicts with the target, branch behind the target when the target requires it to be up to date ("Update Branch" calls the host's update API), draft, unresolved threads when required, and a branch protection rule the user is not allowed to bypass.
+- [self] With pending checks, "Merge When Checks Pass" turns on auto-merge (GitHub `enablePullRequestAutoMerge`, GitLab `merge_when_pipeline_succeeds`, Azure auto-complete, Gitea `merge_when_checks_succeed`); the header then shows "Will merge when checks pass" with "Cancel Auto-Merge".
+- [unit] An administrator bypass (GitHub `admin` merge) is a separate checkbox "Merge without waiting for requirements", shown only when the API says the user can, and asks for confirmation.
+- [unit] The merge sends the head SHA that was shown (`sha` on GitHub, `sha` on GitLab, `lastMergeSourceCommit` on Azure); a 409 because the head moved shows "New commits were pushed, review them first" and reloads the PR.
+- [self] After the merge: toast "Merged #123 into main" with "Pull main"; the PR page shows Merged; when the source branch was deleted on the host and the local branch has no other commits, the toast also offers "Delete Local Branch".
+- [unit] After a merge Cairn runs a quick fetch of the target remote (S-007 quick-fetch) so History shows the merge.
+UX:
+- Flow: PR page -> Merge… -> pick method -> edit message -> Merge (⌘Return) -> toast -> Pull main
+- Surface: sheet (a consequential action with options and a message to edit); blockers are shown in the sheet and on the header's Merge button tooltip
+- States: ready, blocked (Merge disabled with the reasons above), conflicts ("This branch has conflicts with main" with "Check Out and Resolve" that checks out the PR (S-104), merges the target in and opens the conflict editor S-073), auto-merge on, merging (spinner, Cancel disabled), failed (host's message)
+- Words: "Merge…", "Create a Merge Commit", "Squash and Merge", "Rebase and Merge", "Fast-Forward", "Delete source branch after merge", "Merge When Checks Pass", "Cancel Auto-Merge", "Update Branch", "Check Out and Resolve", "Merge", "Merged #123 into main", "Pull main", "Delete Local Branch"; confirmation for bypass "Merge without required checks and reviews?" with "Merge Anyway" and "Cancel"
+- Access: each blocker is a text row with an icon, never only a red color; the method is a radio group
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-104 Check out a pull request locally
+As the reviewer, I check out a pull request's branch, including one from a fork, to build and test it, and push fixes back when the author allows it.
+Swift: `Sources/GitCore/PullRequests/PullRequestRefs.swift`, `Sources/GitCore/CheckoutCommand.swift`, `Sources/CairnMac/PullRequests/CheckoutPullRequestSheet.swift`, `Sources/CairnMac/WorktreeSheets.swift`
+Screens: pr-checkout-sheet
+Acceptance:
+- [unit] For a PR from the same repository, Check Out creates or updates a local branch with the source branch name, tracking `<remote>/<branch>`, with the existing S-013 checkout (stash-and-reapply and S-070 overwrite rules apply).
+- [unit] For a PR from a fork, the local branch is `pr/<number>-<source branch>`; its upstream is the fork's branch on a remote named after the fork owner, added only when "Allow edits by maintainers" (GitHub `maintainer_can_modify`, GitLab `allow_collaboration`) is on, else it is fetched from the PR ref with no upstream and pushing is disabled with "The author does not allow edits".
+- [self] The sheet offers "Check Out" and "Check Out as Worktree…" (S-046) and remembers the choice per repository.
+- [unit] A local branch that has commits not in the PR is not overwritten without the S-070 warning.
+- [self] The branch row then shows the PR badge (S-097) and its menu has "Open Pull Request #123".
+UX:
+- Flow: PR row or page -> Check Out -> sheet (only when choices matter: fork, worktree, local changes) -> branch checked out -> toast "Checked out #123 as feature/login"
+- Surface: no sheet for the plain case; sheet when there are choices
+- Words: "Check Out", "Check Out as Worktree…", "Open Pull Request #123", "The author does not allow edits"
+- Access: same as S-013
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-105 Pull request notifications and quick access
+As the user, I know when a pull request needs me (a review request, a new comment on mine, failing checks) without opening the host's site.
+Swift: `Sources/CairnMac/RepoModel+PullRequests.swift`, `Sources/CairnMac/ContentView.swift` (toolbar), `Sources/GitCore/CommandPalette.swift`, `Sources/CairnMac/AppSettings.swift`
+Screens: toolbar-pr-dot, palette-pr
+Acceptance:
+- [unit] On each sidebar refresh (S-097), PRs that changed since the last one seen are compared: a review requested from me, a new review or comment on a PR I wrote, checks that turned failing on a PR I wrote, a PR of mine that was merged or closed.
+- [snap] Those show as a dot on the Pull Requests section header and on the PR rows ("Needs your review", "New comments", "Checks failing").
+- [self] An optional macOS notification (Settings > Git > Pull Requests, off by default) is sent for the same events while Cairn is open; clicking it opens the PR page in its repository tab.
+- [self] ⌘K lists open PRs as "#123 Fix login crash" and actions "Create Pull Request", "Open Pull Request for Current Branch", "Review Requested".
+UX:
+- Words: "Needs your review", "New comments", "Checks failing", "Merged", "Notify me about pull requests"
+- Access: the dot has a VoiceOver label "3 pull requests need attention"
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-106 GitLab merge requests
+As a GitLab user (gitlab.com or self-hosted), I get every M12 feature for merge requests.
+Swift: `Sources/GitCore/PullRequests/GitLabPullRequests.swift`, fixtures under `Tests/GitCoreTests/Fixtures/PullRequests/gitlab/`
+Screens: the M12 screens with a GitLab fixture repository
+Acceptance:
+- [unit] The adapter maps `/projects/:id/merge_requests` (`iid` is the number), notes and discussions (threads, `resolvable`, `resolved`), approvals (`/approvals`, `/approve`, `/unapprove`), pipelines and jobs (checks), `merge` with `squash`, `should_remove_source_branch`, `merge_when_pipeline_succeeds` and `sha`, and `/rebase` for "Update Branch".
+- [unit] The project id is the URL-encoded path (`group%2Fsubgroup%2Frepo`), so nested groups work.
+- [unit] Draft is the `draft` field; marking draft or ready edits the title prefix only on GitLab versions that need it.
+- [unit] Diff positions use the MR's `diff_refs` (base, start, head SHAs); a comment on a line that GitLab cannot place returns 400 and is shown as "GitLab could not place this comment on the line" with the text kept.
+- [unit] Self-hosted GitLab is detected from a `HostingAccount` with provider GitLab and any host, and from `/api/v4/version` when the host is unknown and a token is set.
+- [snap] Words say "Merge Request" and "!123" everywhere.
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-107 Azure DevOps pull requests
+As an Azure DevOps user, I get every M12 feature for Azure Repos pull requests.
+Swift: `Sources/GitCore/PullRequests/AzureDevOpsPullRequests.swift`, fixtures under `Tests/GitCoreTests/Fixtures/PullRequests/azure/`
+Acceptance:
+- [unit] The adapter uses `_apis/git/repositories/{repo}/pullrequests` (api-version 7.1): reviewers with votes, threads (`threadContext` for line comments, `status` active/fixed/closed for resolve), iterations (to know which commits a review saw), policy evaluations (required reviewers, build, comment resolution, linked work items) as blockers and checks, `completionOptions` for merge strategy and delete source branch, and `autoCompleteSetBy` for auto-merge.
+- [unit] Work items linked to the PR show as Linked Issues; "Link Work Item…" adds one by id.
+- [unit] Organization and project come from `GitHostingContext`; old `<org>.visualstudio.com` URLs work too.
+- [unit] The token is a PAT sent as Basic auth with an empty user name.
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-108 Gitea, Forgejo and Codeberg pull requests
+As a Gitea, Forgejo or Codeberg user, I get every M12 feature.
+Swift: `Sources/GitCore/PullRequests/GiteaPullRequests.swift`, fixtures under `Tests/GitCoreTests/Fixtures/PullRequests/gitea/`
+Acceptance:
+- [unit] One adapter serves Gitea, Forgejo and Codeberg (`/api/v1/repos/{owner}/{repo}/pulls`, reviews, review comments, commit statuses, `merge` with `Do` = merge, rebase, rebase-merge, squash, fast-forward-only and `delete_branch_after_merge`).
+- [unit] Features the server's version lacks (from `/api/v1/version`) are hidden, not shown as errors.
+Differences from SourceGit: not in C#.
+Status: todo
+
+### S-109 Bitbucket Cloud pull requests
+As a Bitbucket Cloud user, I get every M12 feature.
+Swift: `Sources/GitCore/PullRequests/BitbucketPullRequests.swift`, fixtures under `Tests/GitCoreTests/Fixtures/PullRequests/bitbucket/`
+Acceptance:
+- [unit] The adapter uses `/2.0/repositories/{workspace}/{repo}/pullrequests`: participants (approved, changes requested), comments with `inline` positions and `resolve`, commit statuses as checks, `merge` with `merge_strategy` and `close_source_branch`.
+- [unit] Bitbucket has no PR ref: S-100 and S-104 fetch the source branch from the source repository's clone URL.
+- [unit] Auth uses an app password or API token with the user name from `HostingAccount.username`.
+- [unit] Bitbucket Server / Data Center is not covered and shows "Bitbucket Server is not supported yet" instead of the section.
+Differences from SourceGit: not in C#.
+Status: todo
+
+## M13 Statistics
+
+### S-110 Statistics page
+As the user, I see who works on a repository, when, and on which files, in a page I can find from the sidebar, the menu and ⌘K.
+Ref: `src/Views/Statistics.axaml`, `src/Commands/Statistics.cs` (the commit chart and author list)
+Swift: `Sources/GitCore/StatisticsDetail.swift` (`StatisticsLog`, `StatisticsDetail`), `Sources/GitCore/StatisticsCommand.swift` (`build`), `Sources/CairnMac/StatisticsView.swift`, `Sources/CairnMac/StatisticsParts.swift`
+Screens: statistics, statistics-author
+Acceptance:
+- [unit] Commits, authors and dates load first; a second `git log --numstat --no-renames` adds the changed files without blocking the page (`StatisticsLog`).
+- [unit] For a period, a branch and an optional author: commits, authors, active days, lines added and removed, commits by weekday and hour, and the top files, folders and file types by commits (a folder or type counts once per commit) (`StatisticsDetail`).
+- [unit] The activity heatmap covers the 53 weeks ending this week and follows the author, not the period.
+- [snap] The page shows summary tiles, the commit chart, the activity heatmap, authors with their share, Share of Commits or the chosen author's numbers, Commit Times and Hotspots.
+- [snap] Choosing an author filters every card, and the chip in the header clears it.
+UX:
+- Flow: Workspace › Statistics, View › Statistics (⌘4), Repository › Statistics, or ⌘K "Statistics" -> pick a period and a branch -> click an author to see only their commits -> × on the chip or click the author again to go back
+- Surface: sidebar page (a place people come back to), not a sheet
+- States: loading "Loading statistics…"; no commits "No Commits Yet"; error "Unable to Load Statistics" with git's message; file pass running "Counting changed files…" and "…" in Lines Changed; empty period "No commits in this period"
+- Words: "Statistics", "All Branches", "Commits", "Activity", "Authors", "Share of Commits", "Commit Times", "Hotspots", "Files", "Folders", "File Types", "Lines Changed", "Active Days"; tooltips on every heatmap cell ("3 commits on 18 Dec 2026")
+- Access: each heatmap is one VoiceOver element with a summary value; authors are buttons with name, commits and share, and say they are selected; line counts read "N lines added, M removed", never only green and red
+Differences from SourceGit: C# has a dialog with the commit chart and author list; the page, heatmaps, author detail and hotspots are not in C#.
+Status: done
+
+## Settings
+
+### S-111 Keyboard Shortcuts page in Settings
+As the user, I can see every keyboard shortcut in one place and find one by name.
+Swift: `Sources/CairnMac/KeyboardShortcuts.swift` (the table and the page), `CairnMacApp.swift`, `SettingsView.swift`, `SettingsSearch.swift`
+Acceptance:
+- [snapshot] Settings has a Keyboard Shortcuts page, last of the pages in the sidebar (Appearance, Git, Repositories, Tools, Keyboard Shortcuts), above About and Report a Bug.
+- [snapshot] The page lists shortcuts in sections named after the menu bar (File, Edit, View, Window, Repository), then Local Changes, Commit Message and Conflict Editor for keys that only work there.
+- [self] Every menu item with a shortcut in `CairnMacApp.swift` and every in-view shortcut listed on the page reads its key from one table; no `.keyboardShortcut("…")` literal is left for them, so the page and the menus cannot disagree.
+- [self] No two entries in the same section share a key.
+- [self] Searching Settings for "push" shows "Push…" with "Keyboard Shortcuts › Repository"; choosing it opens the page with the row highlighted.
+- [self] Help > Keyboard Shortcuts opens the page.
+Differences from SourceGit: C# shows a Hotkeys window from the Help menu with fixed text; here it is a Settings page built from the same table the menus use. Not rebindable.
+UX:
+- Flow: Settings sidebar "Keyboard Shortcuts", Help > Keyboard Shortcuts, or Settings search by command name -> page scrolled to the section -> read; nothing to save, Back (⌘[) or another page leaves
+- Surface: Settings sidebar page (a place people come back to); read-only form sections, no sheet or window
+- States: always full (no empty state); about 60 rows scroll inside the form; a long command name wraps, the keys never wrap or truncate; a search hit gets the same highlight as other settings (S-075)
+- Words: page and menu item "Keyboard Shortcuts"; section headers are the menu names; row = command name exactly as in its menu, without a changing part ("Fetch…", "Open in Editor", "Commit"), keys on the right in macOS glyph order ⌃⌥⇧⌘ ("⌘⇧↑" shown as "⇧⌘↑"); footer line "Shortcuts follow the menus. They can't be changed yet."
+- Access: rows read by VoiceOver as "Push…, Shift Command Up Arrow" (spoken key names, not glyphs); keys are text, never an image; sidebar badge has the keyboard symbol and the row title, not color alone
+Status: done
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.
@@ -1216,12 +1746,11 @@ As the user, I can inspect amend-mode staged diffs, single/two-version file-hist
 Ref: Commands/Diff.cs, Models/DiffOption.cs, Models/Change.cs (`ChangeDataForAmend`), Views/TextDiffView.axaml
 Swift: `Sources/GitCore/TextDiff.swift`, `Sources/GitCore/LocalChanges.swift`, `Sources/CairnMac/DiffView.swift`
 Acceptance:
-- [unit] Amend-mode staged diff target: done in S-065. Add `FileHistory` `<sha>:<path>` diff target.
+- [unit] Amend-mode staged diff target: done in S-065. `FileHistory` `<sha>:<path>` diff target: done (`DiffTarget.fileVersions`, `FileHistory.diffTarget`). A renamed version diffs `<parent>:<old>` with `<sha>:<new>`; two selected versions compare with Swap, like C# `FileHistoriesCompareRevisions`.
 - [unit] Preserve raw line bytes / CRLF endings on `TextDiffLine` for exact hunk/line patch generation: done (`TextDiffLine.raw`, tested for stage, unstage and discard in M8).
 - [snap] Render `DiffResult.lfsDiff` (old/new OID and size) in `DiffView` instead of an empty diff placeholder: done in M9 (`LFSDiffView.swift`). Unlike C#, it shows the OIDs too, and a file moved out of LFS shows its text diff. The image preview of LFS images (`LFSImageDiff`) is not ported.
-Left: the `FileHistory` `<sha>:<path>` diff target.
-Screens: diff-lfs
-Status: todo
+Screens: diff-lfs, file-history-compare
+Status: done
 
 ### S-061 Commit search `IsMerged` status & autocomplete suggestions
 As the user, I see whether searched commits are merged into the current branch and get live author and file-path autocomplete suggestions in the search bar.
@@ -1257,7 +1786,7 @@ UX:
 - Words: "Focus on Current Branch", "Filters paused", "Show All", "Clear Filters"; View > Show in History > "Lost Commits", "First Parent Only", "Decorated Commits Only"; "Order Commits By" > "Date", "Topology"
 - Access: the missing state has an icon and words, not only color; all commands are in the View menu
 Screens: history-filtered, history-focus
-Differences from SourceGit: a checkout keeps Focus on (C# turns it off), also follows checkouts made in Terminal, and marks folder filters that match nothing. The graph in Focus draws first parents only, like the list; the C# graph also draws lanes to merged parents that are not listed.
+Differences from SourceGit: a checkout keeps Focus on (C# turns it off), also follows checkouts made in Terminal, and marks folder filters that match nothing.
 Status: done
 
 ### S-063 UI wiring for SourceGit parity fields (Workspaces, Avatars, File Tree)
@@ -1302,6 +1831,5 @@ Status: done
 
 ## Dropped
 
-- Self update (SelfUpdate): ship updates through releases or Sparkle later; not part of the port.
 - Custom window caption buttons (CaptionButtons): macOS has its own title bar.
 - Windows and Linux native code (Native/Windows.cs, Native/Linux.cs): macOS only.

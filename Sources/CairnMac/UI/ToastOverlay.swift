@@ -42,25 +42,57 @@ enum ToastKind: Equatable, Sendable {
     }
 }
 
+/// A button on a toast, handled by the repository the toast belongs to.
+enum ToastAction: Equatable, Sendable {
+    /// Put the files of a Recover Lost Work copy back.
+    case undo(snapshotID: String)
+    /// Open Recover Lost Work on a copy.
+    case recover(snapshotID: String)
+
+    var title: String {
+        switch self {
+        case .undo: "Undo"
+        case .recover: "Recover…"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .undo: "Put back the files this action removed"
+        case .recover: "Open Recover Lost Work on this copy"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .undo: "arrow.uturn.backward"
+        case .recover: "clock.arrow.circlepath"
+        }
+    }
+}
+
 struct AppToast: Identifiable, Equatable, Sendable {
     let id: UUID
     let kind: ToastKind
     let title: String
     let message: String
     let details: String?
+    let action: ToastAction?
 
     init(
         id: UUID = UUID(),
         kind: ToastKind = .error,
         title: String,
         message: String,
-        details: String? = nil
+        details: String? = nil,
+        action: ToastAction? = nil
     ) {
         self.id = id
         self.kind = kind
         self.title = title
         self.message = message
         self.details = details
+        self.action = action
     }
 
     init(checkoutError: CheckoutErrorPresentation) {
@@ -83,6 +115,7 @@ struct AppToast: Identifiable, Equatable, Sendable {
 /// Bottom-trailing stack of in-app notification toasts (VS Code style).
 struct ToastOverlayView: View {
     let toasts: [AppToast]
+    var onAction: (ToastAction) -> Void = { _ in }
     let onDismiss: (UUID) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -91,7 +124,10 @@ struct ToastOverlayView: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: Space.sm) {
             ForEach(toasts) { toast in
-                ToastCardView(toast: toast) {
+                ToastCardView(toast: toast, onAction: { action in
+                    onAction(action)
+                    onDismiss(toast.id)
+                }) {
                     onDismiss(toast.id)
                 }
                 .transition(
@@ -112,6 +148,7 @@ struct ToastOverlayView: View {
 
 private struct ToastCardView: View {
     let toast: AppToast
+    let onAction: (ToastAction) -> Void
     let onDismiss: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -134,7 +171,7 @@ private struct ToastCardView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: Space.md) {
                 Image(systemName: toast.kind.symbolName)
-                    .font(.callout.weight(.semibold))
+                    .font(.scaled(.callout).weight(.semibold))
                     .foregroundStyle(toast.kind.tint)
                     .frame(width: Layout.toastIconBadgeSize, height: Layout.toastIconBadgeSize)
                     .background(
@@ -145,13 +182,13 @@ private struct ToastCardView: View {
 
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(toast.title)
-                        .font(.callout.weight(.semibold))
+                        .font(.scaled(.callout).weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(toast.message)
-                        .font(.subheadline)
+                        .font(.scaled(.subheadline))
                         .foregroundStyle(.secondary)
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -160,7 +197,7 @@ private struct ToastCardView: View {
 
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(.caption.weight(.semibold))
+                        .font(.scaled(.caption).weight(.semibold))
                 }
                 .buttonStyle(ToastCloseButtonStyle())
                 .help("Dismiss notification")
@@ -173,13 +210,13 @@ private struct ToastCardView: View {
             if isExpanded, let details = toast.details, !details.isEmpty {
                 ScrollView {
                     Text(details)
-                        .font(.system(.caption, design: .monospaced))
+                        .font(.scaled(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                         .padding(Space.sm)
                 }
-                .frame(maxHeight: 120)
+                .frame(maxHeight: Zoom.pt(120))
                 .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
@@ -211,6 +248,12 @@ private struct ToastCardView: View {
                 }
 
                 Spacer(minLength: 0)
+
+                if let action = toast.action {
+                    Button { onAction(action) } label: { Label(action.title, systemImage: action.symbol) }
+                        .buttonStyle(ToastFooterButtonStyle(isHighlighted: true))
+                        .help(action.help)
+                }
 
                 Button {
                     NSPasteboard.general.clearContents()
@@ -275,7 +318,7 @@ private struct ToastFooterButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.caption.weight(.medium))
+            .font(.scaled(.caption).weight(.medium))
             .foregroundStyle(
                 isHighlighted
                     ? Palette.accentText

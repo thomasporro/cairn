@@ -30,7 +30,7 @@ struct AddSubmoduleSheet: View {
                     TextField("URL", text: $remoteURL, prompt: Text("https://github.com/org/repo.git"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                         .disabled(isRunning)
                 }
 
@@ -40,7 +40,7 @@ struct AddSubmoduleSheet: View {
                     TextField("Path", text: $path, prompt: Text(defaultPath.isEmpty ? "vendor/repo" : defaultPath))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 248)
+                        .frame(width: Zoom.pt(248))
                         .disabled(isRunning)
                 }
             }
@@ -49,14 +49,14 @@ struct AddSubmoduleSheet: View {
                 SheetBanner(kind: .error, message: errorMessage)
             }
         } footer: {
-            if isRunning { ProgressView().controlSize(.small) }
+            if isRunning { ProgressView().controlSize(Zoom.controlSize(.small)) }
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
                 .buttonStyle(.secondaryGlass)
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Add Submodule") { Task { await submit() } }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning || !RemoteCommand.isValidURL(remoteURL.trimmingCharacters(in: .whitespaces)) || targetPath.isEmpty)
         }
@@ -98,7 +98,7 @@ struct RemoveSubmoduleSheet: View {
             SheetSection("Submodule") {
                 SheetRow("Path") {
                     Text(submodule.path)
-                        .font(.callout.monospaced())
+                        .font(.scaled(.callout).monospaced())
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(submodule.path)
@@ -107,7 +107,7 @@ struct RemoveSubmoduleSheet: View {
                     SheetRowDivider()
                     SheetRow("URL") {
                         Text(submodule.url)
-                            .font(.callout.monospaced())
+                            .font(.scaled(.callout).monospaced())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -126,7 +126,7 @@ struct RemoveSubmoduleSheet: View {
                 .keyboardShortcut(.cancelAction)
                 .disabled(isRunning)
             Button("Remove Submodule", role: .destructive) { Task { await submit() } }
-                .buttonStyle(.glassProminent)
+                .zoomedButtonStyle(.glassProminent)
                 .tint(.red)
                 .disabled(isRunning)
         }

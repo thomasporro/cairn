@@ -51,19 +51,19 @@ struct SheetHeader<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: Space.md) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: Zoom.pt(16), weight: .semibold))
                 .foregroundStyle(tone.tint)
                 .frame(width: Layout.sheetIconBadgeSize, height: Layout.sheetIconBadgeSize)
                 .glassEffect(.regular.tint(tone.glassTint), in: .circle)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.scaled(.title3).weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.callout)
+                        .font(.scaled(.callout))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -201,7 +201,7 @@ struct SheetSection<Content: View>: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             if let title, !title.isEmpty {
                 Text(title)
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
                     .foregroundStyle(.secondary)
                     .padding(.leading, Space.xs)
             }
@@ -247,11 +247,11 @@ struct SheetRow<Control: View>: View {
         HStack(alignment: .center, spacing: Space.md) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
-                    .font(.body)
+                    .font(.scaled(.body))
                     .foregroundStyle(.primary)
                 if let caption, !caption.isEmpty {
                     Text(caption)
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -291,17 +291,18 @@ struct SheetToggleRow: View {
             HStack(alignment: .center, spacing: Space.md) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.body)
+                        .font(.scaled(.body))
                         .foregroundStyle(disabled ? .secondary : .primary)
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.caption)
+                            .font(.scaled(.caption))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: Space.sm)
                 Toggle(title, isOn: $isOn)
+                    .zoomDrawn()
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
@@ -310,7 +311,7 @@ struct SheetToggleRow: View {
 
             if isOn, let warning, !warning.isEmpty {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(SemanticColor.warning)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
@@ -368,10 +369,10 @@ struct SheetBanner<Action: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: Space.sm) {
             Image(systemName: kind.symbol)
-                .font(.callout)
+                .font(.scaled(.callout))
                 .foregroundStyle(kind.tint)
             Text(message)
-                .font(.caption)
+                .font(.scaled(.caption))
                 .foregroundStyle(kind == .error ? SemanticColor.error : .primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -401,9 +402,9 @@ struct SheetProgressStrip: View {
     var body: some View {
         HStack(spacing: Space.sm) {
             ProgressView()
-                .controlSize(.small)
+                .controlSize(Zoom.controlSize(.small))
             Text(text)
-                .font(.system(.caption, design: .monospaced))
+                .font(.scaled(.caption, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -433,19 +434,19 @@ struct SheetRefFlowCard: View {
         HStack(spacing: Space.md) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(sourceLabel)
-                    .font(.caption.weight(.medium))
+                    .font(.scaled(.caption).weight(.medium))
                     .foregroundStyle(.secondary)
                 RefBadgeView(name: sourceName, kind: sourceKind)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Image(systemName: "arrow.right")
-                .font(.callout.weight(.semibold))
+                .font(.scaled(.callout).weight(.semibold))
                 .foregroundStyle(.tertiary)
 
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(targetLabel)
-                    .font(.caption.weight(.medium))
+                    .font(.scaled(.caption).weight(.medium))
                     .foregroundStyle(.secondary)
                 RefBadgeView(name: targetName, kind: targetKind)
             }

@@ -5,6 +5,7 @@ struct PushSheet: View {
     @Bindable var model: RepoModel
     let onDismiss: () -> Void
     let onSwitchToPull: () -> Void
+    var initialBranch: String?
 
     @State private var selectedLocalBranch = ""
     @State private var selectedRemote = ""
@@ -47,6 +48,7 @@ struct PushSheet: View {
                             Text(branch.name).tag(branch.name)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -64,6 +66,7 @@ struct PushSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
+                    .zoomedPopup()
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .fixedSize()
@@ -75,7 +78,7 @@ struct PushSheet: View {
                 SheetRow("Remote Branch") {
                     TextField("Branch name", text: $remoteBranch)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 224)
+                        .frame(width: Zoom.pt(224))
                         .disabled(isRunning)
                 }
             }
@@ -139,14 +142,14 @@ struct PushSheet: View {
             Button(forceWithLease ? "Force Push" : "Push") {
                 startPush()
             }
-            .buttonStyle(.glassProminent)
+            .zoomedButtonStyle(.glassProminent)
             .tint(forceWithLease ? SemanticColor.warning : nil)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
         }
         .onAppear {
             if selectedLocalBranch.isEmpty {
-                selectedLocalBranch = model.currentBranch?.name ?? localBranches.first?.name ?? ""
+                selectedLocalBranch = initialBranch ?? model.currentBranch?.name ?? localBranches.first?.name ?? ""
             }
             applyDefaultsForLocalBranch()
         }

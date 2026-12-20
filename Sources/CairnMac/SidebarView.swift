@@ -117,7 +117,7 @@ struct SidebarView: View {
         let submodulesExpanded = sectionExpandedBinding("submodules", isFiltering: data.isFiltering)
         let worktreesExpanded = sectionExpandedBinding("worktrees", isFiltering: data.isFiltering)
 
-        List(selection: $model.sidebarSelection) {
+        List(selection: $model.sidebarSelection) { Group {
             DisclosureGroup(isExpanded: localExpanded) {
                 ForEach(data.localTree) { node in
                     BranchTreeNodeRow(node: node, model: model, forceExpand: data.isFiltering)
@@ -199,6 +199,11 @@ struct SidebarView: View {
                                     model.activeSheet = .pushTag(tag)
                                 }
                             }
+                            if let current = model.currentBranch {
+                                Button("Merge into \(current.name)…") {
+                                    model.activeSheet = .mergeTag(tag)
+                                }
+                            }
                             Divider()
                             Button("Compare with HEAD") {
                                 model.activeSheet = .compare(start: tag.sha, end: "HEAD")
@@ -207,6 +212,16 @@ struct SidebarView: View {
                                 model.activeSheet = .archive(revision: tag.sha, label: tag.name)
                             }
                             filterMenuItems(pattern: tag.name, type: .tag)
+                            let tagActions = model.customActions(for: .tag)
+                            if !tagActions.isEmpty {
+                                Menu("Custom Actions") {
+                                    ForEach(tagActions) { action in
+                                        Button(action.name) {
+                                            model.runCustomAction(action, context: model.customActionContext(tag: tag))
+                                        }
+                                    }
+                                }
+                            }
                             Divider()
                             Menu("Copy") {
                                 Button("Copy Name") { model.copyToPasteboard(tag.name) }
@@ -284,7 +299,7 @@ struct SidebarView: View {
                 }
             }
             .id("section-worktrees")
-        }
+        }.zoomedListRows(sidebar: true) }
         .safeAreaInset(edge: .top, spacing: 0) {
             sidebarTopHeader(data: data)
         }
@@ -336,6 +351,16 @@ struct SidebarView: View {
                     model.sidebarSelection = .stashes
                 }
                 .padding(.leading, Space.sm)
+
+                WorkspaceSidebarRow(
+                    title: "Statistics",
+                    systemImage: "chart.bar",
+                    count: 0,
+                    isSelected: model.sidebarSelection == .statistics
+                ) {
+                    model.sidebarSelection = .statistics
+                }
+                .padding(.leading, Space.sm)
             }
             .padding(.horizontal, Space.sm)
             .padding(.top, Space.xs)
@@ -350,14 +375,14 @@ struct SidebarView: View {
                     let total = data.totalAll(model: model)
                     HStack(spacing: Space.xs) {
                         Text("Viewing")
-                            .font(.callout)
+                            .font(.scaled(.callout))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 0) {
                             Text("\(matched)")
                                 .contentTransition(.numericText())
                             Text("/\(total)")
                         }
-                        .font(.callout.weight(.semibold).monospacedDigit())
+                        .font(.scaled(.callout).weight(.semibold).monospacedDigit())
                         .foregroundStyle(Palette.accentText)
                         .animation(reduceMotion ? nil : SidebarMotion.toggle, value: matched)
                         Spacer()
@@ -385,13 +410,13 @@ struct SidebarView: View {
         let mode = model.filterMode(for: pattern, type: type)
         if mode == .included {
             Image(systemName: "eye.fill")
-                .font(.caption2)
+                .font(.scaled(.caption2))
                 .foregroundStyle(Palette.accentText)
                 .help("Included in History")
                 .accessibilityLabel("Included in History")
         } else if mode == .excluded {
             Image(systemName: "eye.slash")
-                .font(.caption2)
+                .font(.scaled(.caption2))
                 .foregroundStyle(SemanticColor.warning)
                 .help("Excluded from History")
                 .accessibilityLabel("Excluded from History")

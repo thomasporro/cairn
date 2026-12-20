@@ -5,6 +5,8 @@ public struct RepositoryEntry: Identifiable, Hashable, Codable, Sendable {
     public var name: String
     /// Welcome-page group path like `Work/Clients`; nil is the top level. Optional so older files still decode.
     public var group: String?
+    /// Set each time the repository is opened; nil for entries saved before this field existed.
+    public var lastOpened: Date?
 
     public var id: String { path }
     public var url: URL { URL(fileURLWithPath: path) }
@@ -69,7 +71,8 @@ public struct RecentRepositoryStore: Sendable {
         var entries = load()
         let path = RepositoryEntry(path: url.standardizedFileURL.path).path
         // Keep the user's name and group when a known repository is reopened.
-        let entry = entries.first { $0.path == path } ?? RepositoryEntry(path: path)
+        var entry = entries.first { $0.path == path } ?? RepositoryEntry(path: path)
+        entry.lastOpened = Date()
         entries.removeAll { $0.path == path }
         entries.insert(entry, at: 0)
         try save(entries)

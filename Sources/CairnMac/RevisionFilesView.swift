@@ -77,7 +77,9 @@ struct RevisionFilesView: View {
                             maxWidth: Layout.commitFilesMaxWidth,
                             maxHeight: .infinity
                         )
-                    previewPane
+                        .background(SplitPaneWidth(name: "commitFiles", ideal: Layout.commitFilesIdealWidth))
+                    // One container: a split lays itself out again when its child is replaced.
+                    VStack(spacing: 0) { previewPane }
                         .frame(minWidth: Layout.diffMinWidth, maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -109,7 +111,6 @@ struct RevisionFilesView: View {
     private var filePane: some View {
         VStack(spacing: 0) {
             filterBar
-            Divider()
             treeList
         }
     }
@@ -121,53 +122,42 @@ struct RevisionFilesView: View {
                 .id("\(revision):\(node.path)")
         } else {
             ContentUnavailableView("No File Selected", systemImage: "doc")
+                .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     private var filterBar: some View {
-        HStack(spacing: Space.xs) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        PaneFieldWell {
             TextField("Filter files…", text: $searchQuery)
-                .textFieldStyle(.plain)
-                .font(.callout)
+                .accessibilityLabel("Filter files")
+                .onExitCommand { searchQuery = "" }
             if isLoadingSearch {
                 ProgressView()
-                    .controlSize(.mini)
-            } else if !searchQuery.isEmpty {
-                Button {
-                    searchQuery = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Clear file filter")
-                .accessibilityLabel("Clear file filter")
+                    .controlSize(Zoom.controlSize(.mini))
+            } else {
+                ClearFilterButton(text: $searchQuery)
             }
         }
-        // Same height as the Changes filter bar, so switching tabs does not move the list.
-        .frame(minHeight: Layout.headerIconHeight)
-        .padding(.horizontal, Space.sm)
-        .padding(.vertical, Space.xs)
-        .background(.bar)
+        .paneHeader()
+        .gridArea("revisionFilter", inset: Space.md)
     }
 
     @ViewBuilder
     private var treeList: some View {
         if let errorMessage {
             ContentUnavailableView("Files Unavailable", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                .zoomedEmptyState()
         } else if rootNodes != nil {
             if isFiltering && !isLoadingSearch && filteredNodes.isEmpty {
                 ContentUnavailableView("No Matching Files", systemImage: "magnifyingglass")
+                    .zoomedEmptyState()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(visibleRows, selection: $model.selectedRevisionFile) { row in
+                List(visibleRows, selection: $model.selectedRevisionFile) { row in Group {
                     rowView(row)
                         .tag(row.id)
+                        .listRowSeparator(.hidden)
                         .contextMenu {
                             if row.node.kind == .blob {
                                 Button("Quick Look") {
@@ -183,7 +173,7 @@ struct RevisionFilesView: View {
                                 Button("Folder History") { model.activeSheet = .fileHistory(path: row.node.path, isDirectory: true) }
                             }
                         }
-                }
+                }.zoomedListRows() }
                 .listStyle(.inset)
                 .focused($isTreeFocused)
                 .onKeyPress(.rightArrow) { moveIntoFolder() }
@@ -216,10 +206,10 @@ struct RevisionFilesView: View {
                         Group {
                             if isLoading {
                                 ProgressView()
-                                    .controlSize(.mini)
+                                    .controlSize(Zoom.controlSize(.mini))
                             } else {
                                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                    .font(.caption2)
+                                    .font(.scaled(.caption2))
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -427,15 +417,13 @@ struct RevisionFilePreview: View {
 
     private var header: some View {
         HStack(spacing: Space.sm) {
-            Text(node.path)
-                .font(.headline)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(node.path)
+            FileTitleLabel(title: FileTitle(path: node.path))
+                .font(.scaled(.headline))
+                .layoutPriority(1)
                 .gridProbe("previewTitle", area: "previewHeader", edge: nil)
             if let metadata {
                 Text(metadata)
-                    .font(.caption.monospacedDigit())
+                    .font(.scaled(.caption).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .fixedSize()
             }
@@ -457,11 +445,8 @@ struct RevisionFilePreview: View {
                 }
             }
         }
-        .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.xs)
-        .background(.bar)
+        .paneHeader()
         .gridArea("previewHeader", inset: Space.md)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var metadata: String? {
@@ -510,17 +495,20 @@ struct RevisionFilePreview: View {
                     .scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: image.size.height)
                 Text("\(image.pixelDescription) · \(Self.format(bytes))")
-                    .font(.caption)
+                    .font(.scaled(.caption))
                     .foregroundStyle(.secondary)
             }
             .padding(Space.lg)
         case .binary(let bytes):
             ContentUnavailableView("Binary File", systemImage: "doc.zipper", description: Text(Self.format(bytes)))
+                .zoomedEmptyState()
         case .submodule:
             ContentUnavailableView("Submodule", systemImage: "shippingbox", description: Text("Commit of a submodule at this revision."))
+                .zoomedEmptyState()
         case nil:
             if let errorMessage {
                 ContentUnavailableView("Preview Failed", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                    .zoomedEmptyState()
             } else {
                 ProgressView()
             }

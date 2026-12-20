@@ -77,6 +77,16 @@ GIT_CONFIG_GLOBAL="$GIT_CFG" git -C "$REPO_B" commit -q -m "chore: init repo b"
 
 # Resolve symlinks (/tmp -> /private/tmp) to match Foundation standardizedFileURL
 REPO_A_REAL=$(cd "$REPO_A" && pwd -P)
+# S-094: repo-b gets a remote, a branch behind and one ahead of it, two unpushed commits, a tag and a stash.
+gb() { GIT_CONFIG_GLOBAL="$GIT_CFG" git -C "$REPO_B" "$@"; }
+gcommit() { echo "$1" >> "$REPO_B/notes.txt"; gb commit -q -am "$1"; }
+GIT_CONFIG_GLOBAL="$GIT_CFG" git init -q --bare "$TMP_ROOT/remote-b.git"
+gb remote add origin "$TMP_ROOT/remote-b.git"
+gb push -q -u origin main 2>/dev/null
+gb switch -q -c behind; gcommit "behind 1"; gb push -q -u origin behind 2>/dev/null; gb reset -q --hard HEAD~1
+gb switch -q main; gb switch -q -c ahead; gb push -q -u origin ahead 2>/dev/null; gcommit "ahead 1"
+gb switch -q main; gcommit "local 1"; gcommit "local 2"; gb tag v1
+echo "stash me" >> "$REPO_B/notes.txt"; gb stash -q
 REPO_B_REAL=$(cd "$REPO_B" && pwd -P)
 
 # 3. Launch Cairn with the opt-in debug bridge
@@ -213,8 +223,28 @@ resp = send_cmd({"cmd": "search_commits", "close": True})
 st = resp["state"]
 check("search_commits close clears search", resp["ok"] and st["isSearchingCommits"] is False, str(st))
 
+# S-094: the History row menu, read from the real NSMenu. `index` is offset * 100 + list, lists left to right;
+# offset is points below the first row's middle.
+menu_titles = None
+for list_index in range(4):
+    resp = send_cmd({"cmd": "bench", "mode": "context_menu", "index": list_index})
+    titles = (resp.get("message") or "").split("|")
+    if resp["ok"] and "Interactive Rebase from Here…" in titles:
+        menu_titles = titles
+        break
+check("History row menu found", menu_titles is not None, str(resp))
+menu_titles = menu_titles or []
+for title in ("New Branch…", "New Tag…", "Reword…", "Squash into Parent…", "Fixup into Parent…", "Drop…"):
+    check(f"History row menu has {title}", title in menu_titles, "|".join(menu_titles))
+check("History row menu has no old names", "Create Branch…" not in menu_titles and "Create Tag…" not in menu_titles, "|".join(menu_titles))
+
 # 3. Open & close sheets
-for sheet_name in ("reflog", "statistics", "workspaces", "commandPalette", "cleanup", "createBranch"):
+# Statistics is a sidebar page since S-110: open_sheet shows it in place of a sheet.
+resp = send_cmd({"cmd": "open_sheet", "sheet": "statistics"})
+check("open_sheet statistics shows the page", resp["ok"] and resp["state"].get("activePage") == "statistics", str(resp))
+send_cmd({"cmd": "switch_page", "page": "history"})
+
+for sheet_name in ("reflog", "workspaces", "commandPalette", "cleanup", "createBranch"):
     resp = send_cmd({"cmd": "open_sheet", "sheet": sheet_name})
     st = resp["state"]
     check(f"open_sheet {sheet_name}", resp["ok"] and st.get("activeSheet") == sheet_name, str(resp))
@@ -259,8 +289,75 @@ resp = send_cmd({"cmd": "invoke_menu", "title": "Close Tab"})
 st = resp["state"]
 check("Close Tab menu closes Settings window", resp["ok"] and st["isSettingsWindowKey"] is False, str(resp))
 
-# Ensure main window is key again and close second tab
 resp = send_cmd({"cmd": "close_settings"})
+
+# S-094: menus of repo-b, read from the real NSMenu ("~" marks a disabled item).
+def menus(lists=range(4), step=28, count=14):
+    """Menus top to bottom; `step` 28 is one History row. A menu equal to the one above is the same row again."""
+    found = []
+    for list_index in lists:
+        previous = None
+        for n in range(count):
+            r = send_cmd({"cmd": "bench", "mode": "context_menu", "index": n * step * 100 + list_index})
+            titles = r["message"].split("|") if r["ok"] else None
+            if titles and titles != previous:
+                found.append((list_index, n, titles))
+            previous = titles
+    return found
+
+def menu_with(found, title):
+    return next((t for _, _, t in found if title in t or "~" + title in t), None)
+
+resp = send_cmd({"cmd": "switch_tab", "index": 1})
+check("switch to repo-b for menu checks", resp["ok"] and same_path(resp["state"]["activeRepoPath"], repo_b), str(resp))
+send_cmd({"cmd": "switch_page", "page": "history"})
+time.sleep(1)
+rows = menus(step=28, count=8)
+history_list = next((l for l, _, t in rows if "Interactive Rebase from Here…" in t), None)
+sidebar_list = next((l for l, _, t in rows if "Copy Name" in t), None)
+check("History and sidebar lists found", history_list is not None and sidebar_list is not None, str(rows))
+commit_menus = [t for l, _, t in rows if l == history_list]
+found = menus(lists=[sidebar_list], step=8, count=60)
+all_titles = " / ".join("|".join(t) for _, _, t in found)
+
+behind = menu_with(found, "Fast-Forward to origin/behind")
+check("behind branch menu found", behind is not None, all_titles)
+for title in ("Fast-Forward to origin/behind", "Fetch origin/behind into behind", "Push…", "Checkout as Worktree…", "Copy Name"):
+    check(f"behind branch: {title} enabled", title in behind, "|".join(behind))
+ahead = menu_with(found, "Fast-Forward to origin/ahead") or []
+check("ahead branch: Fast-Forward disabled", "~Fast-Forward to origin/ahead" in ahead, "|".join(ahead))
+check("ahead branch: Fetch into disabled", "~Fetch origin/ahead into ahead" in ahead, "|".join(ahead))
+remote_menu = menu_with(found, "Set Push URL…") or []
+check("remote menu has Set Push URL…", "Set Push URL…" in remote_menu, all_titles)
+tag_menu = menu_with(found, "Merge into main…")
+check("a tag or branch menu offers Merge into main…", tag_menu is not None, all_titles)
+
+all_titles = " / ".join("|".join(t) for t in commit_menus)
+check("History rows: five commit menus", len(commit_menus) == 5, all_titles)
+root_menu = commit_menus[-1]
+push_here = [t for t in commit_menus if "Push up to Here…" in t]
+check("only the unpushed commit below HEAD has Push up to Here", len(push_here) == 1, all_titles)
+check("pushed root commit has no Push up to Here", "Push up to Here…" not in root_menu, "|".join(root_menu))
+check("root commit has no quick rebase steps",
+      not any(t in root_menu for t in ("Reword…", "Squash into Parent…", "Fixup into Parent…", "Drop…")), "|".join(root_menu))
+check("a commit on main has Reword… and Drop…", any("Reword…" in t and "Drop…" in t for t in commit_menus), all_titles)
+
+send_cmd({"cmd": "switch_page", "page": "stashes"})
+stash_menu = None
+for _ in range(20):  # the stash list loads after the page shows
+    stash_menu = menu_with(menus(step=8, count=6), "Save as Patch…")
+    if stash_menu:
+        break
+    time.sleep(0.25)
+check("stash menu has Save as Patch…", stash_menu is not None,
+      str([{k: v for k, v in send_cmd({"cmd": "bench", "mode": "context_menu", "index": o * 100 + l}).items() if k != "state"} for l in range(4) for o in (0, 30)])
+      + str(send_cmd({"cmd": "ping"})["state"]))
+
+import subprocess
+head_b = subprocess.run(["git", "-C", repo_b, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+check("opening menus ran none of their items", head_b == "main", head_b)
+
+# Ensure main window is key again and close second tab
 resp = send_cmd({"cmd": "close_tab", "index": 1})
 st = resp["state"]
 check("close_tab leaves 1 tab", resp["ok"] and len(st["tabs"]) == 1 and same_path(st["activeRepoPath"], repo_a), str(st))

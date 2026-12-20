@@ -61,12 +61,14 @@ public struct RepositorySnapshot: Sendable {
     }
 
     /// Loads all repository sections concurrently and parses them off the main actor into one value.
+    /// Without `includeLocalChanges`, `git status` is not run and `localChanges` is empty.
     public static func load(
         in repo: URL,
         ref: String? = nil,
         filters: [HistoryFilter] = [],
         options: HistoryOptions = HistoryOptions(),
-        limit: Int = 2000
+        limit: Int = 2000,
+        includeLocalChanges: Bool = true
     ) async throws -> RepositorySnapshot {
         let detectedInProgress = InProgressCommand.detect(in: repo)
         async let branchesOut = Git.run(Branches.args, in: repo)
@@ -88,7 +90,7 @@ public struct RepositorySnapshot: Sendable {
                 in: repo
             )
         }()
-        async let statusOut = Git.run(LocalChanges.args(), in: repo)
+        async let statusOut = includeLocalChanges ? Git.run(LocalChanges.args(), in: repo) : ""
         async let rulesOut = IssueTracker.loadRules(in: repo)
         async let submodulesOut = Submodules.load(in: repo)
         async let worktreesOut = Worktrees.load(in: repo)
@@ -140,7 +142,7 @@ public struct RepositorySnapshot: Sendable {
             let commits = resolvedExtraHeadAncestors.isEmpty
                 ? initialCommits
                 : Log.markMerged(initialCommits, extraHeadAncestors: resolvedExtraHeadAncestors)
-            let commitGraph = CommitGraph.generate(commits: commits, firstParentOnly: options.followsFirstParentOnly)
+            let commitGraph = CommitGraph.generate(commits: commits, firstParentOnly: options.firstParentOnly)
             let localChanges = LocalChanges.parse(statusText)
             let here = (repo.path as NSString).resolvingSymlinksInPath
             let currentWorktreeHead = loadedWorktrees
@@ -203,13 +205,13 @@ public struct RepositorySnapshot: Sendable {
         return await Task.detached(priority: .userInitiated) {
             let nextPage = Log.parse(logText)
             guard !nextPage.isEmpty else {
-                return (existingCommits, CommitGraph.generate(commits: existingCommits, firstParentOnly: options.followsFirstParentOnly), 0)
+                return (existingCommits, CommitGraph.generate(commits: existingCommits, firstParentOnly: options.firstParentOnly), 0)
             }
             var combined = existingCommits
             combined.reserveCapacity(existingCommits.count + nextPage.count)
             combined.append(contentsOf: nextPage)
             let merged = Log.markMerged(combined)
-            let graph = CommitGraph.generate(commits: merged, firstParentOnly: options.followsFirstParentOnly)
+            let graph = CommitGraph.generate(commits: merged, firstParentOnly: options.firstParentOnly)
             return (merged, graph, nextPage.count)
         }.value
     }

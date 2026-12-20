@@ -463,3 +463,29 @@ import Testing
     #expect(try await Git.run(["rev-parse", "--abbrev-ref", "HEAD@{upstream}"], in: repo) == "origin/fix/login\n")
     #expect(FileManager.default.fileExists(atPath: repo.appendingPathComponent("draft.txt").path))
 }
+
+@Test func checkoutWithStashReportsConflictWhenReapplyingFails() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("sg-checkout-conflict-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+
+    _ = try await Git.run(["init", "--initial-branch=main"], in: repo)
+    _ = try await Git.run(["config", "user.name", "Tester"], in: repo)
+    _ = try await Git.run(["config", "user.email", "t@example.com"], in: repo)
+    let fileURL = repo.appendingPathComponent("a.txt")
+    try "v1\n".write(to: fileURL, atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "-A"], in: repo)
+    _ = try await Git.run(["commit", "-m", "init"], in: repo)
+    _ = try await Git.run(["checkout", "-b", "topic"], in: repo)
+    try "topic\n".write(to: fileURL, atomically: true, encoding: .utf8)
+    _ = try await Git.run(["commit", "-am", "topic work"], in: repo)
+    _ = try await Git.run(["checkout", "main"], in: repo)
+
+    try "mine\n".write(to: fileURL, atomically: true, encoding: .utf8)
+    await #expect(throws: AutoStashConflict.self) {
+        try await CheckoutCommand.checkoutBranch("topic", localChangesAction: .stashAndReapply, in: repo)
+    }
+    let branches = Branches.parse(try await Git.run(Branches.args, in: repo))
+    #expect(branches.first(where: \.isCurrent)?.name == "topic")
+    #expect(try await Git.run(["stash", "list"], in: repo).contains("CHECKOUT_AUTO_STASH"))
+}

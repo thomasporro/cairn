@@ -77,15 +77,15 @@ struct ConflictEditorSheet: View {
                 systemImage: unresolvedCount == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
             )
             .foregroundStyle(unresolvedCount == 0 ? SemanticColor.added : SemanticColor.warning)
-            .font(.callout.monospacedDigit())
+            .font(.scaled(.callout).monospacedDigit())
 
             HStack(spacing: 0) {
                 Button("Previous Conflict", systemImage: "chevron.up") { step(-1) }
-                    .keyboardShortcut(.upArrow, modifiers: .command)
-                    .help("Go to the previous unresolved conflict (⌘↑)")
+                    .keyboardShortcut(.previousConflict)
+                    .help("Go to the previous unresolved conflict (\(Shortcut.previousConflict.keys))")
                 Button("Next Conflict", systemImage: "chevron.down") { step(1) }
-                    .keyboardShortcut(.downArrow, modifiers: .command)
-                    .help("Go to the next unresolved conflict (⌘↓)")
+                    .keyboardShortcut(.nextConflict)
+                    .help("Go to the next unresolved conflict (\(Shortcut.nextConflict.keys))")
             }
             .buttonStyle(.quietIcon)
             .disabled(unresolvedCount == 0)
@@ -96,12 +96,12 @@ struct ConflictEditorSheet: View {
     /// Here and not on the buttons beside each conflict: those are gone while their row is scrolled out of view.
     private var shortcuts: some View {
         Group {
-            Button("Use Mine") { resolveCurrent(.mine) }
-                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-            Button("Use Theirs") { resolveCurrent(.theirs) }
-                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            Button("Use \(model.conflictSideNames.mine)") { resolveCurrent(.mine) }
+                .keyboardShortcut(.useMine)
+            Button("Use \(model.conflictSideNames.theirs)") { resolveCurrent(.theirs) }
+                .keyboardShortcut(.useTheirs)
             Button("Undo", action: undo)
-                .keyboardShortcut("z", modifiers: .command)
+                .keyboardShortcut(.undoConflict)
         }
         .opacity(0)
         .accessibilityHidden(true)
@@ -127,18 +127,20 @@ struct ConflictEditorSheet: View {
     private var content: some View {
         if let loadError {
             ContentUnavailableView("Can’t Resolve This File Here", systemImage: "doc.badge.ellipsis", description: Text(loadError))
+                .zoomedEmptyState()
         } else if document != nil, resolutions.isEmpty {
             ContentUnavailableView(
                 "No Conflicts Left",
                 systemImage: "checkmark.circle",
                 description: Text("This file has no conflict markers. Save and Stage marks it as resolved.")
             )
+            .zoomedEmptyState()
         } else if document != nil {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    pane(.mine, title: "Mine", label: sides?.mine)
+                    pane(.mine, title: model.conflictSideNames.mine, label: sides?.mine)
                     Divider()
-                    pane(.theirs, title: "Theirs", label: sides?.theirs)
+                    pane(.theirs, title: model.conflictSideNames.theirs, label: sides?.theirs)
                 }
                 Divider()
                 pane(.result, title: "Result", label: nil)
@@ -158,7 +160,7 @@ struct ConflictEditorSheet: View {
                 }
                 Spacer(minLength: 0)
             }
-            .font(.callout)
+            .font(.scaled(.callout))
             .lineLimit(1)
             .help(label?.subject ?? "")
             .padding(.horizontal, Space.md)
@@ -168,6 +170,7 @@ struct ConflictEditorSheet: View {
             ConflictPaneView(
                 pane: pane,
                 title: title,
+                names: model.conflictSideNames,
                 rows: rows,
                 textWidth: textWidth,
                 resolutions: resolutions,
@@ -195,13 +198,13 @@ struct ConflictEditorSheet: View {
                         .buttonStyle(.secondaryGlass)
                 }
                 Spacer()
-                if isSaving { ProgressView().controlSize(.small) }
+                if isSaving { ProgressView().controlSize(Zoom.controlSize(.small)) }
                 Button("Cancel", role: .cancel, action: close)
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.secondaryGlass)
                 Button("Save and Stage", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.glassProminent)
+                    .zoomedButtonStyle(.glassProminent)
                     .disabled(document == nil || unresolvedCount > 0 || changedOnDisk || isSaving)
                     .help(unresolvedCount > 0 ? "Resolve every conflict first" : "Write the result to the file and stage it (↩)")
             }
@@ -236,7 +239,7 @@ struct ConflictEditorSheet: View {
         }
         changedOnDisk = false
         saveError = nil
-        sides = await ConflictCommand.sideLabels(in: url)
+        sides = await model.conflictSideLabels()
     }
 
     /// Another app, or git itself, may write the file while the sheet is open.

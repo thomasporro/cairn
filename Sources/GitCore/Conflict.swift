@@ -39,6 +39,18 @@ public enum ConflictSide: String, Hashable, Sendable {
     case theirs
 }
 
+/// What the two sides of a conflict are called. A conflict from a stash calls the branch "Mine"
+/// and the user's own changes "Theirs", which invites picking the wrong one.
+public struct ConflictSideNames: Equatable, Sendable {
+    public let mine: String
+    public let theirs: String
+
+    public static let standard = ConflictSideNames(mine: "Mine", theirs: "Theirs")
+    public static let stash = ConflictSideNames(mine: "Branch", theirs: "Your Changes")
+
+    public func name(_ side: ConflictSide) -> String { side == .mine ? mine : theirs }
+}
+
 public enum ConflictFileState: String, Hashable, Sendable {
     case unknown
     case unmergedText
@@ -299,15 +311,20 @@ public enum ConflictCommand {
         return ["mergetool", "-g", "--no-prompt", path]
     }
 
+    /// The merge tool git is set up with (`merge.guitool`, else `merge.tool`), or "" when there is none.
+    public static func configuredMergeTool(in repo: URL) async -> String {
+        for key in ["merge.guitool", "merge.tool"] {
+            let value = (try? await Git.run(["config", "--get", key], in: repo))?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !value.isEmpty { return value }
+        }
+        return ""
+    }
+
     public static func openExternalMergeTool(path: String, customCommand: String?, in repo: URL) async throws {
         let trimmedCustom = customCommand?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if trimmedCustom.isEmpty {
-            var configured = (try? await Git.run(["config", "--get", "merge.guitool"], in: repo))?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if configured.isEmpty {
-                configured = (try? await Git.run(["config", "--get", "merge.tool"], in: repo))?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            }
+            let configured = await configuredMergeTool(in: repo)
             if configured.isEmpty {
                 throw ConflictError.missingMergeTool
             }

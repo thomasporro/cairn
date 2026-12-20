@@ -94,10 +94,10 @@ struct RefBadgeView: View {
                     RemoteProviderIcon(provider: badge.remoteProvider)
                 } else {
                     Image(systemName: badge.kind.iconName)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: Zoom.pt(11), weight: .semibold))
                 }
                 Text(badge.name)
-                    .font(.callout.weight(badge.kind == .head ? .semibold : .medium))
+                    .font(.scaled(.callout).weight(badge.kind == .head ? .semibold : .medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -106,13 +106,13 @@ struct RefBadgeView: View {
             ForEach(badge.remotes, id: \.fullName) { remote in
                 Rectangle()
                     .fill(dividerColor)
-                    .frame(width: 1, height: 12)
+                    .frame(width: 1, height: Zoom.pt(12))
 
                 HStack(spacing: Space.xs) {
                     RemoteProviderIcon(provider: remote.provider)
                     if !badge.hasSingleRemote || remote.differsFromLocalName {
                         Text(remote.displayLabel)
-                            .font(.callout.italic().weight(.semibold))
+                            .font(.scaled(.callout).italic().weight(.semibold))
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }

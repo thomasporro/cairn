@@ -29,59 +29,50 @@ struct LocalChangesView: View {
     @AppStorage("localChangesViewMode") private var changesViewMode: FileChangeViewMode = .list
     @State private var collapsedUnstagedFolders: Set<String> = []
     @State private var collapsedStagedFolders: Set<String> = []
+    /// The last tree of each list: building it for thousands of files took tens of ms on every redraw.
+    @State private var trees = TreeCache()
 
     var body: some View {
         VStack(spacing: 0) {
             if let inProgress = model.inProgressState {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.warning)
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text("\(inProgress.operation.title) in progress")
-                            .font(.caption.weight(.semibold))
-                        if model.hasConflicts {
-                            Text("Resolve conflicts before continuing.")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                // Buttons move under the text in a narrow column, instead of squeezing it to a word per line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.md) {
+                        inProgressText(inProgress)
+                        Spacer(minLength: Space.sm)
+                        inProgressButtons(inProgress)
                     }
-                    Spacer()
-                    Button("Continue") {
-                        Task { await model.continueInProgress() }
+                    VStack(alignment: .leading, spacing: Space.md) {
+                        inProgressText(inProgress)
+                        inProgressButtons(inProgress)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.small)
-                    .disabled(model.hasConflicts)
-                    .help(model.hasConflicts ? "Resolve all conflicts before continuing" : "Continue \(inProgress.operation.title.lowercased())")
-
-                    if inProgress.operation.canSkip {
-                        Button("Skip") {
-                            Task { await model.skipInProgress() }
-                        }
-                        .buttonStyle(.secondaryGlass)
-                        .controlSize(.small)
-                    }
-
-                    Button("Abort", role: .destructive) {
-                        Task { await model.abortInProgress() }
-                    }
-                    .buttonStyle(.secondaryGlass)
-                    .controlSize(.small)
                 }
-                .padding(Space.sm)
+                .padding(Space.md)
+                .background(Surface.warningFill)
+                .overlay(alignment: .bottom) { Divider() }
+            } else if let stash = model.stashConflict {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.md) {
+                        stashConflictText(stash)
+                        Spacer(minLength: Space.sm)
+                        stashConflictButtons
+                    }
+                    VStack(alignment: .leading, spacing: Space.md) {
+                        stashConflictText(stash)
+                        stashConflictButtons
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                .padding(Space.md)
                 .background(Surface.warningFill)
                 .overlay(alignment: .bottom) { Divider() }
             } else if model.hasConflicts {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SemanticColor.warning)
-                    Text("Conflicts detected. Resolve conflicted files before continuing.")
-                        .font(.caption.weight(.medium))
-                    Spacer()
-                }
-                .padding(Space.sm)
-                .background(Surface.warningFill)
-                .overlay(alignment: .bottom) { Divider() }
+                warningLabel("Conflicts detected", detail: "Resolve the conflicted files before continuing.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Space.md)
+                    .background(Surface.warningFill)
+                    .overlay(alignment: .bottom) { Divider() }
             }
 
             if let error = model.localChangesError {
@@ -89,11 +80,11 @@ struct LocalChangesView: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(SemanticColor.error)
                     Text(error)
-                        .font(.caption)
+                        .font(.scaled(.caption))
                         .lineLimit(3)
                     Spacer()
                     Button("Dismiss") { model.localChangesError = nil }
-                        .buttonStyle(.borderless)
+                        .zoomedButtonStyle(.borderless)
                         .controlSize(.small)
                 }
                 .padding(Space.sm)
@@ -102,19 +93,25 @@ struct LocalChangesView: View {
             }
 
             if model.unstaged.isEmpty && model.staged.isEmpty {
-                VStack {
-                    Text("No Local Changes")
-                        .foregroundStyle(.secondary)
+                ContentUnavailableView {
+                    Label("No Local Changes", systemImage: "checkmark.circle")
+                } description: {
+                    Text("Files you change in this repository appear here.")
+                } actions: {
+                    if AppSettings.shared.value.recoveryEnabled {
+                        Button("Recover Lost Work…") { model.requestRecoverLostWork() }
+                            .buttonStyle(.secondaryGlass)
+                            .help("Get back changes you discarded in Cairn (⌥⌘Z)")
+                    }
                 }
+                .zoomedEmptyState()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 localChangesFilterBar
-                Divider()
                 VSplitView {
                     sectionList(
-                        title: isFiltering
-                            ? "Unstaged (\(filteredUnstaged.count)/\(model.unstaged.count))"
-                            : "Unstaged (\(model.unstaged.count))",
+                        title: "Unstaged",
+                        total: model.unstaged.count,
                         changes: filteredUnstaged,
                         isStaged: false,
                         selection: Binding(
@@ -127,9 +124,8 @@ struct LocalChangesView: View {
                     .frame(minHeight: Layout.sectionListMinHeight)
 
                     sectionList(
-                        title: isFiltering
-                            ? "Staged (\(filteredStaged.count)/\(model.staged.count))"
-                            : "Staged (\(model.staged.count))",
+                        title: "Staged",
+                        total: model.staged.count,
                         changes: filteredStaged,
                         isStaged: true,
                         selection: Binding(
@@ -153,9 +149,13 @@ struct LocalChangesView: View {
             focusedList = .filter
         }
         .confirmationDialog("No Staged Changes", isPresented: $model.showConfirmEmptyCommit) {
-            Button("Stage All and Commit") {
-                Task { await model.performCommit(stageAllFirst: true) }
+            if !model.unstaged.isEmpty {
+                Button("Stage All and Commit") { Task { await model.commitAfterStaging(.stageAll) } }
+                if !model.selectedUnstaged.isEmpty {
+                    Button("Stage Selected and Commit") { Task { await model.commitAfterStaging(.stageSelected) } }
+                }
             }
+            Button("Create Empty Commit") { Task { await model.commitAfterStaging(.commitNothing) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text((["There are no staged changes to commit."] + model.commitWarnings(autoStage: true)).joined(separator: "\n\n"))
@@ -176,44 +176,142 @@ struct LocalChangesView: View {
         }
     }
 
-    private var localChangesFilterBar: some View {
-        HStack(spacing: Space.xs) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextField("Filter files…", text: $model.localChangesFilter)
-                .textFieldStyle(.plain)
-                .font(.callout)
-                .focused($focusedList, equals: .filter)
-                .accessibilityLabel("Filter local changes")
-                .onExitCommand {
-                    if !model.localChangesFilter.isEmpty {
-                        model.localChangesFilter = ""
-                    } else {
-                        focusedList = nil
-                    }
+    private func inProgressText(_ inProgress: InProgressState) -> some View {
+        warningLabel(
+            "\(inProgress.operation.title) in progress",
+            detail: model.hasConflicts ? "Resolve conflicts before continuing." : nil
+        )
+    }
+
+    /// Git keeps a stash it could not put back cleanly: the way out while files conflict, the cleanup after.
+    private func stashConflictText(_ stash: Stash) -> some View {
+        Group {
+            if model.hasConflicts {
+                warningLabel(
+                    "Stash reapplied with conflicts",
+                    detail: "Resolve them, or cancel to go back to the clean branch. \(stash.name) is kept either way."
+                )
+            } else {
+                // A close button, not a third button below: three do not fit the narrow column.
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    warningLabel(
+                        "Conflicts resolved",
+                        detail: "\(stash.name) is still kept. Drop it if you no longer need it.",
+                        systemImage: "tray.full",
+                        tint: .secondary
+                    )
+                    Spacer(minLength: 0)
+                    Button("Keep Stash", systemImage: "xmark") { model.keepConflictStash() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.quietIcon)
+                        .help("Hide this and keep the stash in the Stashes list")
                 }
-            if !model.localChangesFilter.isEmpty {
-                Button {
-                    model.localChangesFilter = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Clear file filter")
-                .accessibilityLabel("Clear file filter")
             }
         }
-        .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.xs)
-        .background(.bar)
+        .help(stash.subject)
+    }
+
+    private var stashConflictButtons: some View {
+        HStack(spacing: Space.sm) {
+            Button("Cancel Reapply…", role: .destructive) {
+                Task { await model.cancelStashReapply() }
+            }
+            .buttonStyle(.secondaryGlass)
+            .help("Put the stash’s files back as the branch has them. The stash is kept.")
+
+            if !model.hasConflicts {
+                Button("Drop Stash") {
+                    Task { await model.dropConflictStash() }
+                }
+                .zoomedButtonStyle(.glassProminent)
+                .help("Delete the stash; its changes stay in your working tree")
+            }
+        }
+        .controlSize(.regular)
+        .fixedSize()
+    }
+
+    /// The banner's icon and words, large enough to notice: until it is done, nothing else in the repository goes ahead.
+    private func warningLabel(
+        _ title: String,
+        detail: String?,
+        systemImage: String = "exclamationmark.triangle.fill",
+        tint: Color = SemanticColor.warning
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+            Image(systemName: systemImage)
+                .font(.scaled(.title3))
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(title)
+                    .font(.scaled(.headline))
+                if let detail {
+                    Text(detail)
+                        .font(.scaled(.callout))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func inProgressButtons(_ inProgress: InProgressState) -> some View {
+        HStack(spacing: Space.sm) {
+            Button("Continue") {
+                Task { await model.continueInProgress() }
+            }
+            .zoomedButtonStyle(.glassProminent)
+            .disabled(model.hasConflicts)
+            .help(model.hasConflicts ? "Resolve all conflicts before continuing" : "Continue \(inProgress.operation.title.lowercased())")
+
+            if inProgress.operation.canSkip {
+                Button("Skip") {
+                    Task { await model.skipInProgress() }
+                }
+                .buttonStyle(.secondaryGlass)
+            }
+
+            Button("Abort", role: .destructive) {
+                Task { await model.abortInProgress() }
+            }
+            .buttonStyle(.secondaryGlass)
+        }
+        .controlSize(.regular)
+        .fixedSize()
+    }
+
+    /// The filter and the view mode act on both lists, so they sit above both.
+    private var localChangesFilterBar: some View {
+        HStack(spacing: Space.sm) {
+            PaneFieldWell {
+                TextField("Filter files…", text: $model.localChangesFilter)
+                    .focused($focusedList, equals: .filter)
+                    .accessibilityLabel("Filter local changes")
+                    .onExitCommand {
+                        if !model.localChangesFilter.isEmpty {
+                            model.localChangesFilter = ""
+                        } else {
+                            focusedList = nil
+                        }
+                    }
+                ClearFilterButton(text: $model.localChangesFilter)
+            }
+            FileChangeViewModeToggle(mode: $changesViewMode)
+            Button("Recover Lost Work", systemImage: "clock.arrow.circlepath") { model.requestRecoverLostWork() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Get back changes you discarded in Cairn (⌥⌘Z)")
+        }
+        .paneHeader()
+        .gridArea("localFilter", inset: Space.md)
     }
 
     @ViewBuilder
     private func sectionList(
         title: String,
+        total: Int,
         changes: [LocalChange],
         isStaged: Bool,
         selection: Binding<Set<String>>,
@@ -223,133 +321,99 @@ struct LocalChangesView: View {
         VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
                 Text(title)
-                    .font(.headline)
+                    .font(.scaled(.headline))
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text(isFiltering ? "\(changes.count) of \(total)" : "\(total)")
+                    .font(.scaled(.callout).monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .accessibilityLabel(isFiltering ? "\(changes.count) of \(total) files" : "\(total) files")
 
                 if (isStaged && model.isUnstaging) || (!isStaged && model.isStaging) {
                     ProgressView()
-                        .controlSize(.small)
+                        .controlSize(Zoom.controlSize(.small))
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
 
-                if !isStaged {
-                    FileChangeViewModeToggle(mode: $changesViewMode)
+                Group {
+                    if isStaged {
+                        Button("Unstage") { Task { await model.unstageSelected() } }
+                            .disabled(model.selectedStaged.isEmpty || model.isUnstaging)
+                            .help("Unstage the selected files")
+                        Button("Unstage All") { Task { await model.unstageAll() } }
+                            .disabled(model.staged.isEmpty || model.isUnstaging)
+                            .keyboardShortcut(.unstageAll)
+                            .help("Unstage all changes (\(Shortcut.unstageAll.keys))")
+                    } else {
+                        Button("Stage") { Task { await model.stageSelected() } }
+                            .disabled(model.selectedUnstaged.isEmpty || model.isStaging)
+                            .help("Stage the selected files")
+                        Button("Stage All") { Task { await model.stageAll() } }
+                            .disabled(model.unstaged.isEmpty || model.isStaging)
+                            .keyboardShortcut(.stageAll)
+                            .help("Stage all changes (\(Shortcut.stageAll.keys))")
+                    }
                 }
-
-                if isStaged {
-                    Button {
-                        Task { await model.unstageSelected() }
-                    } label: {
-                        Image(systemName: "arrow.up")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(model.selectedStaged.isEmpty || model.isUnstaging)
-                    .help("Unstage selected files")
-                    .accessibilityLabel("Unstage")
-
-                    Button {
-                        Task { await model.unstageAll() }
-                    } label: {
-                        Image(systemName: "arrow.up.to.line")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(model.staged.isEmpty || model.isUnstaging)
-                    .keyboardShortcut("u", modifiers: [.command, .shift])
-                    .help("Unstage all changes (⌘⇧U)")
-                    .accessibilityLabel("Unstage All")
-                } else {
-                    Button {
-                        Task { await model.stageSelected() }
-                    } label: {
-                        Image(systemName: "arrow.down")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(model.selectedUnstaged.isEmpty || model.isStaging)
-                    .help("Stage selected files")
-                    .accessibilityLabel("Stage")
-
-                    Button {
-                        Task { await model.stageAll() }
-                    } label: {
-                        Image(systemName: "arrow.down.to.line")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(model.unstaged.isEmpty || model.isStaging)
-                    .keyboardShortcut("s", modifiers: [.command, .option])
-                    .help("Stage all changes (⌘⌥S)")
-                    .accessibilityLabel("Stage All")
-                }
+                .controlSize(.small)
+                .fixedSize()
             }
-            .padding(.horizontal, Space.md)
-            .padding(.vertical, Space.sm)
-            .background(.bar)
+            .paneHeader()
+            .gridArea(isStaged ? "stagedHeader" : "unstagedHeader", inset: Space.md)
 
-            Divider()
-
-            List(selection: selection) {
+            List(selection: selection) { Group {
                 if changesViewMode == .tree {
-                    let collapsed = isStaged ? collapsedStagedFolders : collapsedUnstagedFolders
-                    let tree = FileChangeTree.build(from: changes, id: \.id, path: \.path)
+                    let collapsed: Set<String> = isFiltering ? [] : isStaged ? collapsedStagedFolders : collapsedUnstagedFolders
+                    let tree = trees.tree(for: changes, isStaged: isStaged)
                     let rows = FileChangeTree.flatten(tree, collapsedFolders: collapsed)
+                    let hasFolders = rows.contains { if case .folder = $0.node.kind { true } else { false } }
                     ForEach(rows) { row in
                         switch row.node.kind {
                         case .folder(let fileCount):
-                            let isExpanded = !collapsed.contains(row.node.path)
-                            HStack(spacing: Space.xs) {
-                                Button {
-                                    toggleFolder(row.node.path, isStaged: isStaged)
-                                } label: {
-                                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: Space.md, height: Space.md)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(isExpanded ? "Collapse \(row.node.name)" : "Expand \(row.node.name)")
-
-                                Image(systemName: isExpanded ? "folder.fill" : "folder")
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: Space.lg)
-
-                                Text(row.node.name)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                    .help(row.node.path)
-
-                                Spacer()
-
-                                Text("\(fileCount)")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.leading, CGFloat(row.depth) * Space.lg)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                toggleFolder(row.node.path, isStaged: isStaged)
-                            }
+                            FolderTreeRow(
+                                name: row.node.name,
+                                path: row.node.path,
+                                fileCount: fileCount,
+                                depth: row.depth,
+                                isExpanded: !collapsed.contains(row.node.path),
+                                toggle: { toggleFolder(row.node.path, isStaged: isStaged) }
+                            )
+                            .listRowSeparator(.hidden)
 
                         case .file(let change):
-                            changeRowContent(change, isStaged: isStaged, displayName: row.node.name)
-                                .padding(.leading, CGFloat(row.depth) * Space.lg)
+                            changeRowContent(change, isStaged: isStaged, isInTree: true)
+                                .padding(.leading, FileChangeTree.fileIndent(depth: row.depth, hasFolders: hasFolders))
                                 .tag(change.id)
+                                .listRowSeparator(.hidden)
                         }
                     }
                 } else {
                     ForEach(changes) { change in
-                        changeRowContent(change, isStaged: isStaged, displayName: nil)
+                        changeRowContent(change, isStaged: isStaged, isInTree: false)
                             .tag(change.id)
+                            .listRowSeparator(.hidden)
                     }
                 }
-            }
+            }.zoomedListRows() }
             .listStyle(.inset)
+            .overlay {
+                if changes.isEmpty {
+                    Text(emptyText(isStaged: isStaged, isFiltered: total > 0))
+                        .font(.scaled(.callout))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(Space.md)
+                        .allowsHitTesting(false)
+                }
+            }
             .focused($focusedList, equals: focusTarget)
-            .onKeyPress(.tab) {
+            .onKeyPress(Shortcut.switchFileList.key) {
                 focusedList = otherFocusTarget
                 return .handled
             }
-            .onKeyPress(.space) {
+            .onKeyPress(Shortcut.quickLook.key) {
                 guard !QuickLookController.isTextInputFocused() else { return .ignored }
                 let urls = selectedFileURLs(changes: changes, selection: selection.wrappedValue)
                 guard !urls.isEmpty else { return .ignored }
@@ -363,8 +427,8 @@ struct LocalChangesView: View {
                     QuickLookController.shared.updateIfVisible(urls: urls)
                 }
             }
-            .onKeyPress(keys: [.delete]) { press in
-                guard !isStaged, press.modifiers.contains(.command), !model.selectedUnstaged.isEmpty else {
+            .onKeyPress(keys: [Shortcut.discard.key]) { press in
+                guard !isStaged, press.modifiers.contains(Shortcut.discard.modifiers), !model.selectedUnstaged.isEmpty else {
                     return .ignored
                 }
                 let targets = model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
@@ -394,19 +458,15 @@ struct LocalChangesView: View {
         }
     }
 
+    private func emptyText(isStaged: Bool, isFiltered: Bool) -> String {
+        if isFiltered { return "No matching files" }
+        return isStaged ? "Stage files to include them in the next commit." : "All changes are staged."
+    }
+
     private func selectedFileURLs(changes: [LocalChange], selection: Set<String>) -> [URL] {
         changes
             .filter { selection.contains($0.id) && model.fileExistsOnDisk($0.path) }
             .compactMap { model.fileURL(for: $0.path) }
-    }
-
-    private func dragPayload(for change: LocalChange, isStaged: Bool) -> String {
-        let selected = isStaged ? model.selectedStaged : model.selectedUnstaged
-        let source = isStaged ? model.staged : model.unstaged
-        let ids: [String] = selected.contains(change.id)
-            ? source.filter { selected.contains($0.id) }.map(\.id)
-            : [change.id]
-        return StagingDragPayload(fromStaged: isStaged, ids: ids).encode()
     }
 
     private func handleDrop(items: [String], intoStaged: Bool) -> Bool {
@@ -441,9 +501,37 @@ struct LocalChangesView: View {
         }
     }
 
-    @ViewBuilder
-    private func changeRowContent(_ change: LocalChange, isStaged: Bool, displayName: String?) -> some View {
-        ChangeRowView(change: change, isStaged: isStaged, displayName: displayName)
+    private func changeRowContent(_ change: LocalChange, isStaged: Bool, isInTree: Bool) -> some View {
+        // A struct in a one-view container, so List counts its rows without building them,
+        // and builds the gestures and menus only for rows on screen.
+        ZStack(alignment: .leading) {
+            LocalChangeRow(model: model, change: change, isStaged: isStaged, isInTree: isInTree)
+        }
+    }
+}
+
+/// Not observed: a cache filled while drawing.
+private final class TreeCache {
+    private var built: [Bool: (changes: [LocalChange], tree: [FileChangeTreeNode<LocalChange>])] = [:]
+
+    func tree(for changes: [LocalChange], isStaged: Bool) -> [FileChangeTreeNode<LocalChange>] {
+        if let cached = built[isStaged], cached.changes == changes { return cached.tree }
+        let tree = FileChangeTree.build(from: changes, id: \.id, path: \.path)
+        built[isStaged] = (changes, tree)
+        return tree
+    }
+}
+
+/// A Local Changes row: drag, double-click to stage or unstage, and its context menu.
+private struct LocalChangeRow: View {
+    let model: RepoModel
+    let change: LocalChange
+    let isStaged: Bool
+    let isInTree: Bool
+
+    var body: some View {
+        ChangeRowView(change: change, isStaged: isStaged, isInTree: isInTree)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .draggable(dragPayload(for: change, isStaged: isStaged))
             .simultaneousGesture(TapGesture(count: 2).onEnded {
@@ -464,167 +552,186 @@ struct LocalChangesView: View {
                     }
                 }
             }
-            .contextMenu {
-                if model.fileExistsOnDisk(change.path) {
-                    Button("Quick Look") {
-                        if let url = model.fileURL(for: change.path) {
-                            QuickLookController.shared.preview(urls: [url])
-                        }
-                    }
-                    Button("Open File") { model.openFile(change.path) }
-                    Button("Show in Finder") { model.revealFile(change.path) }
-                    Divider()
-                }
-                if change.index != .added && change.workTree != .untracked && change.workTree != .added {
-                    Button("Blame") { model.activeSheet = .blame(path: change.path, revision: change.committedRevision) }
-                    Button("File History") { model.activeSheet = .fileHistory(path: change.path, isDirectory: false) }
-                    let folder = (change.path as NSString).deletingLastPathComponent
-                    if !folder.isEmpty {
-                        Button("Folder History") { model.activeSheet = .fileHistory(path: folder, isDirectory: true) }
-                    }
-                    Divider()
-                }
-                if isStaged {
-                    Button("Unstage") {
-                        let targets = model.selectedStaged.contains(change.id)
-                            ? model.staged.filter { model.selectedStaged.contains($0.id) }
-                            : [change]
-                        Task { await model.unstage(targets) }
-                    }
-                    Button("Save as Patch…") {
-                        let targets = model.selectedStaged.contains(change.id)
-                            ? model.staged.filter { model.selectedStaged.contains($0.id) }
-                            : [change]
-                        model.saveLocalChangesAsPatch(targets, isStaged: true)
-                    }
-                } else if change.isConflicted {
-                    let targets = model.selectedUnstaged.contains(change.id)
-                        ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) && $0.isConflicted }
-                        : [change]
-                    if change.conflictReason.canUseMergeTool {
-                        Button("Resolve Conflicts…") { model.activeSheet = .resolveConflicts(change) }
-                    }
-                    Button("Use Mine") {
-                        Task { await model.resolveConflict(targets, side: .mine) }
-                    }
-                    Button("Use Theirs") {
-                        Task { await model.resolveConflict(targets, side: .theirs) }
-                    }
-                    if change.conflictReason.canUseMergeTool {
-                        Button("Open Merge Tool") {
-                            Task {
-                                do {
-                                    try await model.openExternalMergeTool(for: change)
-                                } catch {
-                                    model.localChangesError = error.localizedDescription
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Stage") {
-                        Task { await model.stage(targets) }
-                    }
-                } else {
-                    Button("Stage") {
-                        let targets = model.selectedUnstaged.contains(change.id)
-                            ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
-                            : [change]
-                        Task { await model.stage(targets) }
-                    }
-                    Button("Stash Selected…") {
-                        let targets = model.selectedUnstaged.contains(change.id)
-                            ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
-                            : [change]
-                        model.activeSheet = .stash(targets)
-                    }
-                    Button("Save as Patch…") {
-                        let targets = model.selectedUnstaged.contains(change.id)
-                            ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
-                            : [change]
-                        model.saveLocalChangesAsPatch(targets, isStaged: false)
-                    }
-                    if change.workTree != .untracked && change.index != .added {
-                        Button("Assume Unchanged") {
-                            Task { await model.assumeUnchanged(change.path) }
-                        }
-                    }
-                    if change.workTree == .untracked {
-                        Menu("Add to .gitignore") {
-                            Button("Ignore \"\(change.path)\"…") {
-                                model.activeSheet = .addToIgnore(pattern: change.path)
-                            }
-                            let ext = (change.path as NSString).pathExtension
-                            let dir = (change.path as NSString).deletingLastPathComponent
-                            if !ext.isEmpty {
-                                Button("Ignore all *.\(ext)…") {
-                                    model.activeSheet = .addToIgnore(pattern: "*.\(ext)")
-                                }
-                                if !dir.isEmpty {
-                                    Button("Ignore *.\(ext) in \(dir)…") {
-                                        model.activeSheet = .addToIgnore(pattern: "\(dir)/*.\(ext)")
-                                    }
-                                }
-                            }
-                            if !dir.isEmpty {
-                                Button("Ignore folder \(dir)/…") {
-                                    model.activeSheet = .addToIgnore(pattern: "\(dir)/")
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Discard Changes…", role: .destructive) {
-                        let targets = model.selectedUnstaged.contains(change.id)
-                            ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
-                            : [change]
-                        model.activeSheet = .discard(targets)
-                    }
-                }
-                Divider()
-                if model.isLFSEnabled {
-                    Menu("Git LFS") {
-                        Button("Track \"\(change.path)\"…") {
-                            model.activeSheet = .lfsTrack(pattern: change.path)
-                        }
-                        let ext = (change.path as NSString).pathExtension
-                        if !ext.isEmpty {
-                            Button("Track *.\(ext)…") {
-                                model.activeSheet = .lfsTrack(pattern: "*.\(ext)")
-                            }
-                        }
-                        if !model.remotes.isEmpty {
-                            Divider()
-                            Button("Lock") {
-                                Task {
-                                    await model.runLFSAction { url, remote in
-                                        try await LFSCommand.lock(remote: remote, path: change.path, in: url)
-                                    }
-                                }
-                            }
-                            Button("Unlock") {
-                                Task {
-                                    await model.runLFSAction { url, remote in
-                                        try await LFSCommand.unlock(remote: remote, path: change.path, force: false, in: url)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-                }
-                Button("Copy Relative Path") { model.copyToPasteboard(change.path) }
-                if let full = model.fileURL(for: change.path) {
-                    Button("Copy Full Path") { model.copyToPasteboard(full.path) }
+            // Built when the menu opens, not with every row: it reads the disk.
+            .contextMenu { LocalChangeMenu(model: model, change: change, isStaged: isStaged) }
+    }
+
+    private func dragPayload(for change: LocalChange, isStaged: Bool) -> String {
+        let selected = isStaged ? model.selectedStaged : model.selectedUnstaged
+        let source = isStaged ? model.staged : model.unstaged
+        let ids: [String] = selected.contains(change.id)
+            ? source.filter { selected.contains($0.id) }.map(\.id)
+            : [change.id]
+        return StagingDragPayload(fromStaged: isStaged, ids: ids).encode()
+    }
+}
+
+/// The context menu of a Local Changes row.
+private struct LocalChangeMenu: View {
+    let model: RepoModel
+    let change: LocalChange
+    let isStaged: Bool
+
+    var body: some View {
+        if model.fileExistsOnDisk(change.path) {
+            Button("Quick Look") {
+                if let url = model.fileURL(for: change.path) {
+                    QuickLookController.shared.preview(urls: [url])
                 }
             }
+            Button("Open File") { model.openFile(change.path) }
+            Button("Show in Finder") { model.revealFile(change.path) }
+            Divider()
+        }
+        if change.index != .added && change.workTree != .untracked && change.workTree != .added {
+            Button("Blame") { model.activeSheet = .blame(path: change.path, revision: change.committedRevision) }
+            Button("File History") { model.activeSheet = .fileHistory(path: change.path, isDirectory: false) }
+            let folder = (change.path as NSString).deletingLastPathComponent
+            if !folder.isEmpty {
+                Button("Folder History") { model.activeSheet = .fileHistory(path: folder, isDirectory: true) }
+            }
+            Divider()
+        }
+        if isStaged {
+            Button("Unstage") {
+                let targets = model.selectedStaged.contains(change.id)
+                    ? model.staged.filter { model.selectedStaged.contains($0.id) }
+                    : [change]
+                Task { await model.unstage(targets) }
+            }
+            Button("Save as Patch…") {
+                let targets = model.selectedStaged.contains(change.id)
+                    ? model.staged.filter { model.selectedStaged.contains($0.id) }
+                    : [change]
+                model.saveLocalChangesAsPatch(targets, isStaged: true)
+            }
+        } else if change.isConflicted {
+            let targets = model.selectedUnstaged.contains(change.id)
+                ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) && $0.isConflicted }
+                : [change]
+            if change.conflictReason.canUseMergeTool {
+                Button("Resolve Conflicts…") { model.activeSheet = .resolveConflicts(change) }
+            }
+            Button("Use \(model.conflictSideNames.mine)") {
+                Task { await model.resolveConflict(targets, side: .mine) }
+            }
+            Button("Use \(model.conflictSideNames.theirs)") {
+                Task { await model.resolveConflict(targets, side: .theirs) }
+            }
+            if change.conflictReason.canUseMergeTool {
+                Button("Open Merge Tool") {
+                    Task {
+                        do {
+                            try await model.openExternalMergeTool(for: change)
+                        } catch {
+                            model.localChangesError = error.localizedDescription
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Stage") {
+                Task { await model.stage(targets) }
+            }
+        } else {
+            Button("Stage") {
+                let targets = model.selectedUnstaged.contains(change.id)
+                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                    : [change]
+                Task { await model.stage(targets) }
+            }
+            Button("Stash Selected…") {
+                let targets = model.selectedUnstaged.contains(change.id)
+                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                    : [change]
+                model.activeSheet = .stash(targets)
+            }
+            Button("Save as Patch…") {
+                let targets = model.selectedUnstaged.contains(change.id)
+                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                    : [change]
+                model.saveLocalChangesAsPatch(targets, isStaged: false)
+            }
+            if change.workTree != .untracked && change.index != .added {
+                Button("Assume Unchanged") {
+                    Task { await model.assumeUnchanged(change.path) }
+                }
+            }
+            if change.workTree == .untracked {
+                Menu("Add to .gitignore") {
+                    Button("Ignore \"\(change.path)\"…") {
+                        model.activeSheet = .addToIgnore(pattern: change.path)
+                    }
+                    let ext = (change.path as NSString).pathExtension
+                    let dir = (change.path as NSString).deletingLastPathComponent
+                    if !ext.isEmpty {
+                        Button("Ignore all *.\(ext)…") {
+                            model.activeSheet = .addToIgnore(pattern: "*.\(ext)")
+                        }
+                        if !dir.isEmpty {
+                            Button("Ignore *.\(ext) in \(dir)…") {
+                                model.activeSheet = .addToIgnore(pattern: "\(dir)/*.\(ext)")
+                            }
+                        }
+                    }
+                    if !dir.isEmpty {
+                        Button("Ignore folder \(dir)/…") {
+                            model.activeSheet = .addToIgnore(pattern: "\(dir)/")
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Discard Changes…", role: .destructive) {
+                let targets = model.selectedUnstaged.contains(change.id)
+                    ? model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
+                    : [change]
+                model.activeSheet = .discard(targets)
+            }
+        }
+        Divider()
+        if model.isLFSEnabled {
+            Menu("Git LFS") {
+                Button("Track \"\(change.path)\"…") {
+                    model.activeSheet = .lfsTrack(pattern: change.path)
+                }
+                let ext = (change.path as NSString).pathExtension
+                if !ext.isEmpty {
+                    Button("Track *.\(ext)…") {
+                        model.activeSheet = .lfsTrack(pattern: "*.\(ext)")
+                    }
+                }
+                if !model.remotes.isEmpty {
+                    Divider()
+                    Button("Lock") {
+                        Task {
+                            await model.runLFSAction { url, remote in
+                                try await LFSCommand.lock(remote: remote, path: change.path, in: url)
+                            }
+                        }
+                    }
+                    Button("Unlock") {
+                        Task {
+                            await model.runLFSAction { url, remote in
+                                try await LFSCommand.unlock(remote: remote, path: change.path, force: false, in: url)
+                            }
+                        }
+                    }
+                }
+            }
+            Divider()
+        }
+        Button("Copy Relative Path") { model.copyToPasteboard(change.path) }
+        if let full = model.fileURL(for: change.path) {
+            Button("Copy Full Path") { model.copyToPasteboard(full.path) }
+        }
     }
 }
 
 struct ChangeRowView: View {
     let change: LocalChange
     let isStaged: Bool
-    var displayName: String? = nil
+    var isInTree = false
 
     private var state: ChangeState {
         isStaged ? change.index : change.workTree
@@ -632,42 +739,22 @@ struct ChangeRowView: View {
 
     var body: some View {
         HStack(spacing: Space.sm) {
+            FileStatusBadge(letter: state.badge, color: badgeColor)
+                .help(state.label)
+            FileTitleLabel(
+                title: FileTitle(path: change.path, originalPath: change.originalPath),
+                showsFolder: !isInTree
+            )
             if !isStaged && change.isConflicted {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(SemanticColor.warning)
-                    .help("Conflict")
-                statusBadge
+                Spacer(minLength: 0)
                 Text("Conflict")
-                    .font(.caption.weight(.semibold))
+                    .font(.scaled(.caption).weight(.semibold))
                     .foregroundStyle(SemanticColor.warning)
-            } else {
-                statusBadge
-            }
-
-            if !change.originalPath.isEmpty {
-                Text(displayName ?? "\(change.originalPath) → \(change.path)")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help("\(change.originalPath) → \(change.path)")
-            } else {
-                Text(displayName ?? change.path)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(change.path)
+                    .fixedSize()
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(state.label), \(change.path)")
-    }
-
-    private var statusBadge: some View {
-        Text(state.badge)
-            .font(.caption.monospaced().bold())
-            .frame(width: Layout.statusBadgeSize, height: Layout.statusBadgeSize)
-            .background(SemanticColor.badgeFill(for: badgeColor),
-                        in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
-            .foregroundStyle(badgeColor)
-            .help(state.label)
     }
 
     private var badgeColor: Color {

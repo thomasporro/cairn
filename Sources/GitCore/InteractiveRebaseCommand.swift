@@ -195,6 +195,14 @@ public enum InteractiveRebaseCommand {
         return list
     }
 
+    /// Sets the action of single commits, e.g. Reword or Drop chosen from the commit menu.
+    public static func apply(_ actions: [String: InteractiveRebaseAction], in items: inout [InteractiveRebaseItem]) {
+        for i in items.indices {
+            if let action = actions[items[i].id] { items[i].action = action }
+        }
+        normalize(&items)
+    }
+
     /// Squashes `shas` into the oldest of them.
     public static func squash(_ shas: Set<String>, in items: inout [InteractiveRebaseItem]) {
         let chosen = items.indices.filter { shas.contains(items[$0].id) }

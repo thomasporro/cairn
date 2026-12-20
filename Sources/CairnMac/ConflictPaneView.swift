@@ -62,6 +62,7 @@ final class ConflictScroll {
 struct ConflictPaneView: View {
     let pane: ConflictPane
     let title: String
+    let names: ConflictSideNames
     let rows: [ConflictRow]
     let textWidth: CGFloat
     let resolutions: [ConflictResolution?]
@@ -74,7 +75,7 @@ struct ConflictPaneView: View {
 
     static var measuringFont: NSFont {
         let settings = AppSettings.shared.value
-        let size = CGFloat(settings.editorFontSize)
+        let size = Zoom.pt(CGFloat(settings.editorFontSize))
         return NSFont(name: settings.monospaceFontFamily, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
     }
 
@@ -209,6 +210,7 @@ struct ConflictPaneView: View {
                 "Use line \(cell.number) of \(title): \(cell.text)",
                 isOn: Binding(get: { cell.isPicked }, set: { _ in toggle(conflict, side, cell.offset) })
             )
+            .zoomDrawn()
             .toggleStyle(.checkbox)
             .labelsHidden()
             .overlay {
@@ -256,11 +258,11 @@ struct ConflictPaneView: View {
             Spacer(minLength: Space.sm)
             switch pane {
             case .mine:
-                choiceButton("Use Mine", isChosen: resolution == .mine) { resolve(conflict, .mine) }
-                    .help("Keep only the lines from Mine (⌥⌘←)")
+                choiceButton("Use \(names.mine)", isChosen: resolution == .mine) { resolve(conflict, .mine) }
+                    .help("Keep only the lines from \(names.mine) (⌥⌘←)")
             case .theirs:
-                choiceButton("Use Theirs", isChosen: resolution == .theirs) { resolve(conflict, .theirs) }
-                    .help("Keep only the lines from Theirs (⌥⌘→)")
+                choiceButton("Use \(names.theirs)", isChosen: resolution == .theirs) { resolve(conflict, .theirs) }
+                    .help("Keep only the lines from \(names.theirs) (⌥⌘→)")
             case .result:
                 if resolution != nil {
                     Button("Clear") { resolve(conflict, nil) }
@@ -272,19 +274,19 @@ struct ConflictPaneView: View {
                         .tint(.primary)
                         .help("Put the lines of the other side first")
                 }
-                Menu("Use Both") {
-                    Button("Mine First") { resolve(conflict, .bothMineFirst) }
-                    Button("Theirs First") { resolve(conflict, .bothTheirsFirst) }
-                }
+                Menu {
+                    Button("\(names.mine) First") { resolve(conflict, .bothMineFirst) }
+                    Button("\(names.theirs) First") { resolve(conflict, .bothTheirsFirst) }
+                } label: { ZoomedControlLabel(title: "Use Both") }
                 .fixedSize()
                 .tint(.primary)
                 .help("Keep the lines from both sides, one after the other")
             }
         }
-        .font(.body)
+        .font(.scaled(.body))
         .lineLimit(1)
         .controlSize(.regular)
-        .buttonStyle(.bordered)
+        .zoomedButtonStyle(.bordered)
         .padding(.leading, Space.md)
         .padding(.trailing, Space.lg)
         .accessibilityElement(children: .contain)
@@ -296,7 +298,7 @@ struct ConflictPaneView: View {
         if isChosen {
             Button(title, systemImage: "checkmark", action: action)
                 .labelStyle(.titleAndIcon)
-                .buttonStyle(.borderedProminent)
+                .zoomedButtonStyle(.borderedProminent)
                 .accessibilityAddTraits(.isSelected)
         } else {
             // A workspace color or accent would tint the label and wash out the button.
@@ -315,17 +317,17 @@ struct ConflictPaneView: View {
         case .result:
             switch resolutions[conflict] {
             case nil: "Unresolved"
-            case .mine: "Mine"
-            case .theirs: "Theirs"
-            case .bothMineFirst: "Mine, then Theirs"
-            case .bothTheirsFirst: "Theirs, then Mine"
+            case .mine: names.mine
+            case .theirs: names.theirs
+            case .bothMineFirst: "\(names.mine), then \(names.theirs)"
+            case .bothTheirsFirst: "\(names.theirs), then \(names.mine)"
             case .lines(_, _, let theirsFirst): pickedSummary(conflict, theirsFirst: theirsFirst)
             }
         }
     }
 
     private func pickedSummary(_ conflict: Int, theirsFirst: Bool) -> String {
-        let sides = [(ConflictSide.mine, "Mine"), (.theirs, "Theirs")]
+        let sides = [(ConflictSide.mine, names.mine), (.theirs, names.theirs)]
         return (theirsFirst ? sides.reversed() : sides)
             .filter { pickedCount($0.0, conflict) > 0 }
             .map { "\(pickedCount($0.0, conflict)) of \(lines(lineCount($0.0, conflict))) from \($0.1)" }
