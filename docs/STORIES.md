@@ -1707,6 +1707,27 @@ UX:
 Differences from SourceGit: C# has a dialog with the commit chart and author list; the page, heatmaps, author detail and hotspots are not in C#.
 Status: done
 
+## Settings
+
+### S-111 Keyboard Shortcuts page in Settings
+As the user, I can see every keyboard shortcut in one place and find one by name.
+Swift: `Sources/CairnMac/KeyboardShortcuts.swift` (the table and the page), `CairnMacApp.swift`, `SettingsView.swift`, `SettingsSearch.swift`
+Acceptance:
+- [snapshot] Settings has a Keyboard Shortcuts page, last of the pages in the sidebar (Appearance, Git, Repositories, Tools, Keyboard Shortcuts), above About and Report a Bug.
+- [snapshot] The page lists shortcuts in sections named after the menu bar (File, Edit, View, Window, Repository), then Local Changes, Commit Message and Conflict Editor for keys that only work there.
+- [self] Every menu item with a shortcut in `CairnMacApp.swift` and every in-view shortcut listed on the page reads its key from one table; no `.keyboardShortcut("…")` literal is left for them, so the page and the menus cannot disagree.
+- [self] No two entries in the same section share a key.
+- [self] Searching Settings for "push" shows "Push…" with "Keyboard Shortcuts › Repository"; choosing it opens the page with the row highlighted.
+- [self] Help > Keyboard Shortcuts opens the page.
+Differences from SourceGit: C# shows a Hotkeys window from the Help menu with fixed text; here it is a Settings page built from the same table the menus use. Not rebindable.
+UX:
+- Flow: Settings sidebar "Keyboard Shortcuts", Help > Keyboard Shortcuts, or Settings search by command name -> page scrolled to the section -> read; nothing to save, Back (⌘[) or another page leaves
+- Surface: Settings sidebar page (a place people come back to); read-only form sections, no sheet or window
+- States: always full (no empty state); about 60 rows scroll inside the form; a long command name wraps, the keys never wrap or truncate; a search hit gets the same highlight as other settings (S-075)
+- Words: page and menu item "Keyboard Shortcuts"; section headers are the menu names; row = command name exactly as in its menu, without a changing part ("Fetch…", "Open in Editor", "Commit"), keys on the right in macOS glyph order ⌃⌥⇧⌘ ("⌘⇧↑" shown as "⇧⌘↑"); footer line "Shortcuts follow the menus. They can't be changed yet."
+- Access: rows read by VoiceOver as "Push…, Shift Command Up Arrow" (spoken key names, not glyphs); keys are text, never an image; sidebar badge has the keyboard symbol and the row title, not color alone
+Status: done
+
 ## SourceGit Parity Follow-ups
 
 Tracked gaps identified during the SourceGit (`../sourcegit`) parity audit to implement later.

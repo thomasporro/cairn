@@ -1,0 +1,181 @@
+import AppKit
+import SwiftUI
+
+/// Every keyboard shortcut in Cairn. The menus and views read their keys from here, and
+/// Settings > Keyboard Shortcuts lists them, so the two cannot disagree.
+enum Shortcut: String, CaseIterable, Identifiable {
+    // File
+    case newTab, openRepository, cloneRepository, closeTab
+    // Edit
+    case find, findNext, findPrevious, findInDiff
+    // View
+    case actualSize, zoomIn, zoomOut
+    case commandPalette, repositoryCommands, switchTab
+    case history, localChanges, stashes, statistics
+    case commitInfo, commitChanges, commitFiles
+    case nextHunk, previousHunk, moreDiffLines, fewerDiffLines, nextChangedFile, previousChangedFile
+    case searchCommits, filterSidebar, goToParentCommit, goToChildCommit
+    // Window
+    case previousTab, nextTab, configureWorkspaces
+    // Repository
+    case fetch, pull, push, commitWithAutoStage, commitAndPush, newBranch, stashChanges
+    case recoverLostWork, showInFinder, openInTerminal, reload
+    // Local Changes
+    case stageAll, unstageAll, discard, quickLook, switchFileList
+    // Commit Message
+    case commit
+    // Conflict Editor
+    case previousConflict, nextConflict, useMine, useTheirs, undoConflict
+
+    enum Group: String, CaseIterable, Identifiable {
+        case file = "File", edit = "Edit", view = "View", window = "Window", repository = "Repository"
+        case localChanges = "Local Changes", commitMessage = "Commit Message", conflictEditor = "Conflict Editor"
+
+        var id: String { rawValue }
+        var title: String { rawValue }
+        /// Menu bar groups share one key space; the others only work in their own view.
+        var isMenu: Bool { [.file, .edit, .view, .window, .repository].contains(self) }
+    }
+
+    var id: String { rawValue }
+    var title: String { info.title }
+    var group: Group { info.group }
+    var key: KeyEquivalent { resolved.key }
+    var modifiers: EventModifiers { resolved.modifiers }
+    var keyboardShortcut: KeyboardShortcut {
+        KeyboardShortcut(key, modifiers: modifiers, localization: Self.layoutKeys.contains(info.key.character) ? .custom : .automatic)
+    }
+
+    /// Keys that move between layouts follow the one in use, so menus and this page show what to press.
+    private static let layoutKeys: Set<Character> = ["=", "`"]
+    private var resolved: (key: KeyEquivalent, modifiers: EventModifiers) {
+        guard Self.layoutKeys.contains(info.key.character) else { return (info.key, info.modifiers) }
+        let (character, extra) = KeyLayout.resolve(info.key.character)
+        return (KeyEquivalent(character), info.modifiers.union(extra))
+    }
+
+    /// Command names as their menu or button shows them, without the part that changes.
+    private var info: (group: Group, title: String, key: KeyEquivalent, modifiers: EventModifiers) {
+        switch self {
+        case .newTab: (.file, "New Tab…", "t", .command)
+        case .openRepository: (.file, "Open Repository…", "l", .command)
+        case .cloneRepository: (.file, "Clone Repository…", "r", .command)
+        case .closeTab: (.file, "Close Tab", "w", .command)
+        case .find: (.edit, "Find…", "f", .command)
+        case .findNext: (.edit, "Find Next", "g", .command)
+        case .findPrevious: (.edit, "Find Previous", "g", [.command, .shift])
+        case .findInDiff: (.edit, "Find in Diff…", "f", [.command, .option, .shift])
+        case .actualSize: (.view, "Actual Size", "0", .command)
+        case .zoomIn: (.view, "Zoom In", "=", .command)
+        case .zoomOut: (.view, "Zoom Out", "-", .command)
+        case .commandPalette: (.view, "Command Palette…", "k", .command)
+        case .repositoryCommands: (.view, "Repository Commands…", "p", [.command, .shift])
+        case .switchTab: (.view, "Switch Tab…", "p", .command)
+        case .history: (.view, "History", "1", .command)
+        case .localChanges: (.view, "Local Changes", "2", .command)
+        case .stashes: (.view, "Stashes", "3", .command)
+        case .statistics: (.view, "Statistics", "4", .command)
+        case .commitInfo: (.view, "Commit Info", "1", [.command, .option])
+        case .commitChanges: (.view, "Commit Changes", "2", [.command, .option])
+        case .commitFiles: (.view, "Commit Files", "3", [.command, .option])
+        case .nextHunk: (.view, "Next Hunk", .downArrow, [.command, .option])
+        case .previousHunk: (.view, "Previous Hunk", .upArrow, [.command, .option])
+        case .moreDiffLines: (.view, "Show More Lines in Diff", "=", [.command, .control])
+        case .fewerDiffLines: (.view, "Show Fewer Lines in Diff", "-", [.command, .control])
+        case .nextChangedFile: (.view, "Next Changed File", .rightArrow, [.command, .control])
+        case .previousChangedFile: (.view, "Previous Changed File", .leftArrow, [.command, .control])
+        case .searchCommits: (.view, "Search Commits…", "f", [.command, .shift])
+        case .filterSidebar: (.view, "Filter Sidebar…", "f", [.command, .option])
+        case .goToParentCommit: (.view, "Go to Parent Commit", .downArrow, .option)
+        case .goToChildCommit: (.view, "Go to Child Commit", .upArrow, .option)
+        case .previousTab: (.window, "Show Previous Tab", .leftArrow, [.command, .option])
+        case .nextTab: (.window, "Show Next Tab", .rightArrow, [.command, .option])
+        case .configureWorkspaces: (.window, "Configure Workspaces…", "p", [.command, .option])
+        case .fetch: (.repository, "Fetch…", .downArrow, .command)
+        case .pull: (.repository, "Pull…", .downArrow, [.command, .shift])
+        case .push: (.repository, "Push…", .upArrow, [.command, .shift])
+        case .commitWithAutoStage: (.repository, "Commit with Auto-Stage", .return, [.command, .shift])
+        case .commitAndPush: (.repository, "Commit and Push", .return, [.command, .option])
+        case .newBranch: (.repository, "New Branch…", "b", .command)
+        case .stashChanges: (.repository, "Stash Changes…", "s", [.command, .shift])
+        case .recoverLostWork: (.repository, "Recover Lost Work…", "z", [.command, .option])
+        case .showInFinder: (.repository, "Show in Finder", "e", .command)
+        case .openInTerminal: (.repository, "Open in Terminal", "`", .control)
+        case .reload: (.repository, "Reload", KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), [])
+        case .stageAll: (.localChanges, "Stage All", "s", [.command, .option])
+        case .unstageAll: (.localChanges, "Unstage All", "u", [.command, .shift])
+        case .discard: (.localChanges, "Discard…", .delete, .command)
+        case .quickLook: (.localChanges, "Quick Look", .space, [])
+        case .switchFileList: (.localChanges, "Switch Between Unstaged and Staged", .tab, [])
+        case .commit: (.commitMessage, "Commit", .return, .command)
+        case .previousConflict: (.conflictEditor, "Previous Conflict", .upArrow, .command)
+        case .nextConflict: (.conflictEditor, "Next Conflict", .downArrow, .command)
+        case .useMine: (.conflictEditor, "Use Mine", .leftArrow, [.command, .option])
+        case .useTheirs: (.conflictEditor, "Use Theirs", .rightArrow, [.command, .option])
+        case .undoConflict: (.conflictEditor, "Undo", "z", .command)
+        }
+    }
+
+    /// The keys as a menu shows them: ⌃⌥⇧⌘ order, then the key ("⇧⌘↑").
+    var keys: String {
+        let mods: [(EventModifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        return mods.filter { modifiers.contains($0.0) }.map(\.1).joined() + keyName.glyph
+    }
+
+    /// The keys in words, for VoiceOver ("Shift Command Up Arrow").
+    var spokenKeys: String {
+        let mods: [(EventModifiers, String)] = [(.control, "Control"), (.option, "Option"), (.shift, "Shift"), (.command, "Command")]
+        return (mods.filter { modifiers.contains($0.0) }.map(\.1) + [keyName.spoken]).joined(separator: " ")
+    }
+
+    private var keyName: (glyph: String, spoken: String) {
+        switch key {
+        case .upArrow: ("↑", "Up Arrow")
+        case .downArrow: ("↓", "Down Arrow")
+        case .leftArrow: ("←", "Left Arrow")
+        case .rightArrow: ("→", "Right Arrow")
+        case .return: ("↩", "Return")
+        case .delete: ("⌫", "Delete")
+        case .space: ("Space", "Space")
+        case .tab: ("⇥", "Tab")
+        case "=": ("=", "Equals")
+        case "+": ("+", "Plus")
+        case "-": ("-", "Minus")
+        case "`": ("`", "Grave Accent")
+        default:
+            key.character == Character(UnicodeScalar(NSF5FunctionKey)!) ? ("F5", "F5")
+                : (key.character.uppercased(), key.character.uppercased())
+        }
+    }
+}
+
+extension View {
+    func keyboardShortcut(_ shortcut: Shortcut) -> some View { keyboardShortcut(shortcut.keyboardShortcut) }
+}
+
+/// Settings > Keyboard Shortcuts: every shortcut by menu, then by the view it works in.
+struct KeyboardShortcutsSettings: View {
+    var body: some View {
+        ForEach(Shortcut.Group.allCases) { group in
+            Section {
+                ForEach(Shortcut.allCases.filter { $0.group == group }) { shortcut in
+                    LabeledContent(shortcut.title) {
+                        Text(shortcut.keys)
+                            .fixedSize()
+                            .accessibilityLabel(shortcut.spokenKeys)
+                    }
+                    .settingsItem(.shortcut(shortcut))
+                }
+            } header: {
+                Text(group.title)
+                    .zoomedSectionHeader()
+            } footer: {
+                if group == Shortcut.Group.allCases.last {
+                    Text("Shortcuts follow the menus. They can't be changed yet.")
+                        .font(.scaled(.caption))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}

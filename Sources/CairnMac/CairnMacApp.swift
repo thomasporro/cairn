@@ -179,6 +179,7 @@ private struct AppMenuCommands: Commands {
             }
             CommandGroup(replacing: .help) {
                 Link("Cairn on GitHub", destination: AppInfo.repositoryURL)
+                Button("Keyboard Shortcuts") { launcher.requestSettings(.keyboardShortcuts) }
                 Button("Report a Bug…") { launcher.requestSettings(.reportBug) }
             }
         }
@@ -188,19 +189,19 @@ private struct AppMenuCommands: Commands {
                     launcher.requestOpenRepository()
                 }
             }
-            .keyboardShortcut("l", modifiers: [.command])
+            .keyboardShortcut(.openRepository)
             .disabled(!isMainWindowKey)
             Button("Clone Repository…") {
                 launcher.requestClone()
             }
-            .keyboardShortcut("r", modifiers: [.command])
+            .keyboardShortcut(.cloneRepository)
             .disabled(!isMainWindowKey)
         }
         CommandGroup(before: .newItem) {
             Button("New Tab…") {
                 launcher.requestNewTab()
             }
-            .keyboardShortcut("t", modifiers: [.command])
+            .keyboardShortcut(.newTab)
             .disabled(!isMainWindowKey)
         }
         CommandGroup(replacing: .saveItem) {
@@ -211,7 +212,7 @@ private struct AppMenuCommands: Commands {
                     NSApp.keyWindow?.performClose(nil)
                 }
             }
-            .keyboardShortcut("w", modifiers: [.command])
+            .keyboardShortcut(.closeTab)
         }
         CommandGroup(after: .windowArrangement) {
             Button("Show Previous Tab") {
@@ -219,14 +220,14 @@ private struct AppMenuCommands: Commands {
                     launcher.selectPrevious()
                 }
             }
-            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            .keyboardShortcut(.previousTab)
             .disabled(!isMainWindowKey)
             Button("Show Next Tab") {
                 if launcher.activeRepoForMenuCommand != nil {
                     launcher.selectNext()
                 }
             }
-            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            .keyboardShortcut(.nextTab)
             .disabled(!isMainWindowKey)
 
             Divider()
@@ -253,80 +254,80 @@ private struct AppMenuCommands: Commands {
             Button("Configure Workspaces…") {
                 launcher.requestConfigureWorkspaces()
             }
-            .keyboardShortcut("p", modifiers: [.command, .option])
+            .keyboardShortcut(.configureWorkspaces)
             .disabled(!isMainWindowKey)
         }
         CommandGroup(after: .textEditing) {
             Divider()
             Button("Find…") { launcher.requestFind() }
-                .keyboardShortcut("f", modifiers: [.command])
+                .keyboardShortcut(.find)
                 .disabled(!isMainWindowKey)
             Button("Find Next") { launcher.activeRepoForMenuCommand?.requestFindNext() }
-                .keyboardShortcut("g", modifiers: [.command])
+                .keyboardShortcut(.findNext)
                 .disabled(!canActOnRepo || !(activeRepo.isFindingInDiff || (activeRepo.isSearchingCommits && !activeRepo.searchResults.isEmpty)))
             Button("Find Previous") { launcher.activeRepoForMenuCommand?.requestFindPrevious() }
-                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .keyboardShortcut(.findPrevious)
                 .disabled(!canActOnRepo || !(activeRepo.isFindingInDiff || (activeRepo.isSearchingCommits && !activeRepo.searchResults.isEmpty)))
             Button("Find in Diff…") { launcher.activeRepoForMenuCommand?.requestFindInDiff() }
-                .keyboardShortcut("f", modifiers: [.command, .option, .shift])
+                .keyboardShortcut(.findInDiff)
                 .disabled(!canActOnRepo)
         }
         CommandGroup(before: .sidebar) {
             Button("Actual Size") { AppSettings.shared.value.uiZoom = 1 }
-                .keyboardShortcut("0", modifiers: [.command])
+                .keyboardShortcut(.actualSize)
             Button("Zoom In") { AppSettings.shared.stepZoom(up: true) }
-                .keyboardShortcut(KeyLayout.shortcut("=", .command))
+                .keyboardShortcut(.zoomIn)
             Button("Zoom Out") { AppSettings.shared.stepZoom(up: false) }
-                .keyboardShortcut("-", modifiers: [.command])
+                .keyboardShortcut(.zoomOut)
 
             Divider()
 
             Button("Command Palette…") { launcher.requestCommandPalette() }
-                .keyboardShortcut("k", modifiers: [.command])
+                .keyboardShortcut(.commandPalette)
                 .disabled(!isMainWindowKey)
             Button("Repository Commands…") { launcher.requestCommandPalette() }
-                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .keyboardShortcut(.repositoryCommands)
                 .disabled(!isMainWindowKey)
             Button("Switch Tab…") { launcher.requestCommandPalette() }
-                .keyboardShortcut("p", modifiers: [.command])
+                .keyboardShortcut(.switchTab)
                 .disabled(!isMainWindowKey)
 
             Divider()
 
             Button("History") { launcher.activeRepoForMenuCommand?.showPage(.allBranches) }
-                .keyboardShortcut("1", modifiers: [.command])
+                .keyboardShortcut(.history)
                 .disabled(!canActOnRepo)
             Button("Local Changes") { launcher.activeRepoForMenuCommand?.showPage(.localChanges) }
-                .keyboardShortcut("2", modifiers: [.command])
+                .keyboardShortcut(.localChanges)
                 .disabled(!canActOnRepo)
             Button("Stashes") { launcher.activeRepoForMenuCommand?.showPage(.stashes) }
-                .keyboardShortcut("3", modifiers: [.command])
+                .keyboardShortcut(.stashes)
                 .disabled(!canActOnRepo)
             Button("Statistics") { launcher.activeRepoForMenuCommand?.showPage(.statistics) }
-                .keyboardShortcut("4", modifiers: [.command])
+                .keyboardShortcut(.statistics)
                 .disabled(!canActOnRepo)
 
             Divider()
 
             ForEach(CommitDetailTab.allCases) { tab in
                 Button("Commit \(tab.title)") { launcher.activeRepoForMenuCommand?.showCommitDetailTab(tab) }
-                    .keyboardShortcut(tab.key, modifiers: [.command, .option])
+                    .keyboardShortcut(tab.shortcut)
                     .disabled(!canActOnRepo)
             }
 
             Divider()
 
             Button("Next Hunk") { launcher.activeRepoForMenuCommand?.requestStepHunk(delta: 1) }
-                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .keyboardShortcut(.nextHunk)
                 .disabled(!canActOnRepo)
             Button("Previous Hunk") { launcher.activeRepoForMenuCommand?.requestStepHunk(delta: -1) }
-                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                .keyboardShortcut(.previousHunk)
                 .disabled(!canActOnRepo)
             Button("Show More Lines in Diff") { launcher.activeRepoForMenuCommand?.requestDiffLines(more: true) }
-                .keyboardShortcut(KeyLayout.shortcut("=", [.command, .control]))
+                .keyboardShortcut(.moreDiffLines)
                 .disabled(!canActOnRepo || AppSettings.shared.value.showsAllDiffLines)
             Button("Show Fewer Lines in Diff") { launcher.activeRepoForMenuCommand?.requestDiffLines(more: false) }
-                .keyboardShortcut("-", modifiers: [.command, .control])
+                .keyboardShortcut(.fewerDiffLines)
                 .disabled(!canActOnRepo || AppSettings.shared.value.showsAllDiffLines)
             Toggle("Show All Lines in Diff", isOn: Binding(
                 get: { AppSettings.shared.value.showsAllDiffLines },
@@ -334,10 +335,10 @@ private struct AppMenuCommands: Commands {
             ))
             .disabled(!canActOnRepo)
             Button("Next Changed File") { launcher.activeRepoForMenuCommand?.requestStepCommitFile(delta: 1) }
-                .keyboardShortcut(.rightArrow, modifiers: [.command, .control])
+                .keyboardShortcut(.nextChangedFile)
                 .disabled(!canActOnRepo)
             Button("Previous Changed File") { launcher.activeRepoForMenuCommand?.requestStepCommitFile(delta: -1) }
-                .keyboardShortcut(.leftArrow, modifiers: [.command, .control])
+                .keyboardShortcut(.previousChangedFile)
                 .disabled(!canActOnRepo)
 
             Divider()
@@ -345,16 +346,16 @@ private struct AppMenuCommands: Commands {
             Button("Focus Commit Message") { launcher.activeRepoForMenuCommand?.requestFocusCommitMessage() }
                 .disabled(!canActOnRepo)
             Button("Search Commits…") { launcher.activeRepoForMenuCommand?.requestSearchCommits() }
-                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .keyboardShortcut(.searchCommits)
                 .disabled(!canActOnRepo)
             Button("Filter Sidebar…") { launcher.activeRepoForMenuCommand?.requestFocusSidebarFilter() }
-                .keyboardShortcut("f", modifiers: [.command, .option])
+                .keyboardShortcut(.filterSidebar)
                 .disabled(!canActOnRepo)
             Button("Go to Parent Commit") { launcher.activeRepoForMenuCommand?.selectParentCommit() }
-                .keyboardShortcut(.downArrow, modifiers: [.option])
+                .keyboardShortcut(.goToParentCommit)
                 .disabled(!canActOnRepo)
             Button("Go to Child Commit") { launcher.activeRepoForMenuCommand?.selectChildCommit() }
-                .keyboardShortcut(.upArrow, modifiers: [.option])
+                .keyboardShortcut(.goToChildCommit)
                 .disabled(!canActOnRepo)
 
             Menu("Graph Highlighting") {
@@ -376,13 +377,13 @@ private struct AppMenuCommands: Commands {
         }
         CommandMenu("Repository") {
             Button(launcher.activeRepoForMenuCommand?.savedFetch == nil ? "Fetch…" : "Fetch") { launcher.activeRepoForMenuCommand?.requestFetch() }
-                .keyboardShortcut(.downArrow, modifiers: [.command])
+                .keyboardShortcut(.fetch)
                 .disabled(!canActOnRepo || activeRepo.remotes.isEmpty)
             Button("Pull…") { launcher.activeRepoForMenuCommand?.requestPull() }
-                .keyboardShortcut(.downArrow, modifiers: [.command, .shift])
+                .keyboardShortcut(.pull)
                 .disabled(!canActOnRepo || activeRepo.remotes.isEmpty || activeRepo.currentBranch == nil)
             Button("Push…") { launcher.activeRepoForMenuCommand?.requestPush() }
-                .keyboardShortcut(.upArrow, modifiers: [.command, .shift])
+                .keyboardShortcut(.push)
                 .disabled(!canActOnRepo || activeRepo.remotes.isEmpty || !activeRepo.hasLocalBranches)
 
             Divider()
@@ -392,25 +393,25 @@ private struct AppMenuCommands: Commands {
                     Task { await repo.commitFromShortcut(autoStage: true, push: false) }
                 }
             }
-            .keyboardShortcut(.return, modifiers: [.command, .shift])
+            .keyboardShortcut(.commitWithAutoStage)
             .disabled(!canActOnRepo)
             Button("Commit and Push") {
                 if let repo = launcher.activeRepoForMenuCommand {
                     Task { await repo.commitFromShortcut(autoStage: false, push: true) }
                 }
             }
-            .keyboardShortcut(.return, modifiers: [.command, .option])
+            .keyboardShortcut(.commitAndPush)
             .disabled(!canActOnRepo)
 
             Divider()
 
             Button("New Branch…") { launcher.activeRepoForMenuCommand?.requestNewBranch() }
-                .keyboardShortcut("b", modifiers: [.command])
+                .keyboardShortcut(.newBranch)
                 .disabled(!canActOnRepo)
             Button("Add Remote…") { launcher.activeRepoForMenuCommand?.requestAddRemote() }
                 .disabled(!canActOnRepo)
             Button("Stash Changes…") { launcher.activeRepoForMenuCommand?.requestStash() }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .keyboardShortcut(.stashChanges)
                 .disabled(!canActOnRepo || activeRepo.localChanges.isEmpty)
             Button("Apply Patch…") { launcher.activeRepoForMenuCommand?.requestApplyPatch() }
                 .disabled(!canActOnRepo)
@@ -485,7 +486,7 @@ private struct AppMenuCommands: Commands {
             Button("Reflog…") { launcher.activeRepoForMenuCommand?.requestReflog() }
                 .disabled(!canActOnRepo)
             Button("Recover Lost Work…") { launcher.activeRepoForMenuCommand?.requestRecoverLostWork() }
-                .keyboardShortcut("z", modifiers: [.command, .option])
+                .keyboardShortcut(.recoverLostWork)
                 .disabled(!canActOnRepo)
 
             Menu("Bisect") {
@@ -534,12 +535,12 @@ private struct AppMenuCommands: Commands {
             Button("Show in Finder") {
                 if let url = launcher.activeRepoForMenuCommand?.url { NSWorkspace.shared.open(url) }
             }
-            .keyboardShortcut("e", modifiers: [.command])
+            .keyboardShortcut(.showInFinder)
             .disabled(!canActOnRepo)
             Button("Open in Terminal") {
                 if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInTerminal(url) }
             }
-            .keyboardShortcut(KeyLayout.shortcut("`", .control))
+            .keyboardShortcut(.openInTerminal)
             .disabled(!canActOnRepo)
             Button(AppSettings.shared.value.editor.isEmpty ? "Open in Editor" : "Open in \(AppSettings.shared.value.editor)") {
                 if let url = launcher.activeRepoForMenuCommand?.url { AppSettings.shared.openInEditor(url) }
@@ -550,7 +551,7 @@ private struct AppMenuCommands: Commands {
                     Task { await repo.reload() }
                 }
             }
-            .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), modifiers: [])
+            .keyboardShortcut(.reload)
             .disabled(!canActOnRepo)
         }
     }

@@ -85,8 +85,8 @@ struct CommitBox: View {
                             model.commitValidationError = nil
                         }
                     }
-                    .onKeyPress(keys: [.return]) { press in
-                        if press.modifiers.contains(.command) {
+                    .onKeyPress(keys: [Shortcut.commit.key]) { press in
+                        if press.modifiers.contains(Shortcut.commit.modifiers) {
                             Task { await model.requestCommit() }
                             return .handled
                         }
@@ -177,8 +177,8 @@ struct CommitBox: View {
                 }
                 .zoomedButtonStyle(.glassProminent)
                 .disabled(model.isCommitting)
-                .keyboardShortcut(.return, modifiers: .command)
-                .help("Commit staged changes (⌘↩)")
+                .keyboardShortcut(.commit)
+                .help("Commit staged changes (\(Shortcut.commit.keys))")
             }
             .gridProbe("commitActions", area: "commitBox")
         }

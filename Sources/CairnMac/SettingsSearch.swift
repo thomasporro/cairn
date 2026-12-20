@@ -3,13 +3,23 @@ import SwiftUI
 
 /// Every setting the search in the Settings window can find. `title` is also the label on the page,
 /// so a result always reads like the row it leads to.
-enum SettingsItem: String, CaseIterable {
+enum SettingsItem: Hashable, CaseIterable {
     case theme, accentColor, appIcon, editorFont, editorFontSize, collapsedFolders, compactBranchNames
     case userName, email, hostingAccounts, backgroundFetch, fetchInterval, recoverLostWork, recoveryDays, cloneFolder
     case mergeTool, mergeCommand, terminal, editor, commandLineTool
     case repositoryUserName, repositoryEmail, signCommits, signTags, signingKey
     case skipFetchSheet, httpProxy, pruneOnFetch, issueTrackers, commitTemplates
     case automaticUpdates, reportBug
+    case shortcut(Shortcut)
+
+    static let allCases: [SettingsItem] = [
+        .theme, .accentColor, .appIcon, .editorFont, .editorFontSize, .collapsedFolders, .compactBranchNames,
+        .userName, .email, .hostingAccounts, .backgroundFetch, .fetchInterval, .recoverLostWork, .recoveryDays, .cloneFolder,
+        .mergeTool, .mergeCommand, .terminal, .editor, .commandLineTool,
+        .repositoryUserName, .repositoryEmail, .signCommits, .signTags, .signingKey,
+        .skipFetchSheet, .httpProxy, .pruneOnFetch, .issueTrackers, .commitTemplates,
+        .automaticUpdates, .reportBug,
+    ] + Shortcut.allCases.map(SettingsItem.shortcut)
 
     var title: String { info.title }
     var page: SettingsTab { info.page }
@@ -52,6 +62,8 @@ enum SettingsItem: String, CaseIterable {
         case .commitTemplates: (.repositories, "Commit Templates", "Commit Templates", "message")
         case .automaticUpdates: (.about, "Updates", "Check for updates automatically", "version release sparkle download install")
         case .reportBug: (.reportBug, "Report a Bug", "Report a Bug", "issue github problem crash feedback support")
+        case .shortcut(let shortcut): (.keyboardShortcuts, shortcut.group.title, shortcut.title,
+                                       "shortcut key hotkey \(shortcut.keys) \(shortcut.spokenKeys)")
         }
     }
 

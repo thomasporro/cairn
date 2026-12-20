@@ -87,3 +87,4 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Fixup | Join a Commit into its parent and drop its message, in Interactive Rebase | squash (that keeps both messages), meld |
 | Drop | Remove a Commit from the Branch, in Interactive Rebase; for a Stash, delete it | delete commit, skip |
 | New Tag | The menu action that makes a Tag on a Commit | Create Tag, Add Tag |
+| Keyboard Shortcuts | The Settings page listing every shortcut, and the Help menu item that opens it | Hotkeys, Key Bindings, Keymap |

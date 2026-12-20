@@ -345,16 +345,16 @@ struct LocalChangesView: View {
                             .help("Unstage the selected files")
                         Button("Unstage All") { Task { await model.unstageAll() } }
                             .disabled(model.staged.isEmpty || model.isUnstaging)
-                            .keyboardShortcut("u", modifiers: [.command, .shift])
-                            .help("Unstage all changes (⌘⇧U)")
+                            .keyboardShortcut(.unstageAll)
+                            .help("Unstage all changes (\(Shortcut.unstageAll.keys))")
                     } else {
                         Button("Stage") { Task { await model.stageSelected() } }
                             .disabled(model.selectedUnstaged.isEmpty || model.isStaging)
                             .help("Stage the selected files")
                         Button("Stage All") { Task { await model.stageAll() } }
                             .disabled(model.unstaged.isEmpty || model.isStaging)
-                            .keyboardShortcut("s", modifiers: [.command, .option])
-                            .help("Stage all changes (⌘⌥S)")
+                            .keyboardShortcut(.stageAll)
+                            .help("Stage all changes (\(Shortcut.stageAll.keys))")
                     }
                 }
                 .controlSize(.small)
@@ -409,11 +409,11 @@ struct LocalChangesView: View {
                 }
             }
             .focused($focusedList, equals: focusTarget)
-            .onKeyPress(.tab) {
+            .onKeyPress(Shortcut.switchFileList.key) {
                 focusedList = otherFocusTarget
                 return .handled
             }
-            .onKeyPress(.space) {
+            .onKeyPress(Shortcut.quickLook.key) {
                 guard !QuickLookController.isTextInputFocused() else { return .ignored }
                 let urls = selectedFileURLs(changes: changes, selection: selection.wrappedValue)
                 guard !urls.isEmpty else { return .ignored }
@@ -427,8 +427,8 @@ struct LocalChangesView: View {
                     QuickLookController.shared.updateIfVisible(urls: urls)
                 }
             }
-            .onKeyPress(keys: [.delete]) { press in
-                guard !isStaged, press.modifiers.contains(.command), !model.selectedUnstaged.isEmpty else {
+            .onKeyPress(keys: [Shortcut.discard.key]) { press in
+                guard !isStaged, press.modifiers.contains(Shortcut.discard.modifiers), !model.selectedUnstaged.isEmpty else {
                     return .ignored
                 }
                 let targets = model.unstaged.filter { model.selectedUnstaged.contains($0.id) }

@@ -81,11 +81,11 @@ struct ConflictEditorSheet: View {
 
             HStack(spacing: 0) {
                 Button("Previous Conflict", systemImage: "chevron.up") { step(-1) }
-                    .keyboardShortcut(.upArrow, modifiers: .command)
-                    .help("Go to the previous unresolved conflict (⌘↑)")
+                    .keyboardShortcut(.previousConflict)
+                    .help("Go to the previous unresolved conflict (\(Shortcut.previousConflict.keys))")
                 Button("Next Conflict", systemImage: "chevron.down") { step(1) }
-                    .keyboardShortcut(.downArrow, modifiers: .command)
-                    .help("Go to the next unresolved conflict (⌘↓)")
+                    .keyboardShortcut(.nextConflict)
+                    .help("Go to the next unresolved conflict (\(Shortcut.nextConflict.keys))")
             }
             .buttonStyle(.quietIcon)
             .disabled(unresolvedCount == 0)
@@ -97,11 +97,11 @@ struct ConflictEditorSheet: View {
     private var shortcuts: some View {
         Group {
             Button("Use \(model.conflictSideNames.mine)") { resolveCurrent(.mine) }
-                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                .keyboardShortcut(.useMine)
             Button("Use \(model.conflictSideNames.theirs)") { resolveCurrent(.theirs) }
-                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                .keyboardShortcut(.useTheirs)
             Button("Undo", action: undo)
-                .keyboardShortcut("z", modifiers: .command)
+                .keyboardShortcut(.undoConflict)
         }
         .opacity(0)
         .accessibilityHidden(true)

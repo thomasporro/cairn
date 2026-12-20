@@ -153,6 +153,7 @@ enum Snapshot {
             }
 
             checkHotkeys()
+            checkShortcutTable()
 
             for mode in ["light", "dark"] {
                 NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
@@ -243,7 +244,7 @@ enum Snapshot {
                         let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
                         await capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
                     }
-                    for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("recover", .setting(.recoveryDays)), ("zzz", nil)] {
+                    for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("recover", .setting(.recoveryDays)), ("push", .setting(.shortcut(.push))), ("zzz", nil)] {
                         launcher.settingsSearch.query = query
                         try? await Task.sleep(for: .seconds(0.3))
                         if let row { launcher.selectSettingsRow(row) }
@@ -316,6 +317,31 @@ enum Snapshot {
         walk(NSApp.mainMenu)
         let missing = expected.filter { key, mods in !found.contains { $0.0 == key && $0.1 == mods } }
         print("SELF C# hotkeys in menus: \(missing.isEmpty ? "PASS" : "FAIL missing \(missing.map { "\($0.1.rawValue)+\($0.0.unicodeScalars.map { String($0.value, radix: 16) })" })")")
+    }
+
+    /// The shortcut table has no clash, and each menu entry in it is a key equivalent of the main menu.
+    private static func checkShortcutTable() {
+        let flags: [(EventModifiers, NSEvent.ModifierFlags)] = [(.command, .command), (.shift, .shift), (.option, .option), (.control, .control)]
+        func mask(_ s: Shortcut) -> NSEvent.ModifierFlags { NSEvent.ModifierFlags(flags.filter { s.modifiers.contains($0.0) }.map(\.1)) }
+        func ident(_ s: Shortcut) -> String { "\(s.group.isMenu ? "menu" : s.group.title) \(s.keys)" }
+        let clashes = Dictionary(grouping: Shortcut.allCases, by: ident).filter { $0.value.count > 1 }.keys.sorted()
+        var found: [(key: String, mods: NSEvent.ModifierFlags, title: String)] = []
+        func walk(_ menu: NSMenu?) {
+            for item in menu?.items ?? [] {
+                found.append((item.keyEquivalent.lowercased(), item.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control]), item.title))
+                walk(item.submenu)
+            }
+        }
+        walk(NSApp.mainMenu)
+        let missing = Shortcut.allCases.filter(\.group.isMenu).filter { s in
+            // AppKit moves a punctuation key to the same physical key on other layouts (⌘= is ⌘* in Italian).
+            let isPunctuation = s.key.character.isPunctuation || s.key.character.isSymbol
+            return !found.contains {
+                $0.mods == mask(s) && ($0.key == String(s.key.character).lowercased() || (isPunctuation && $0.title == s.title && !$0.key.isEmpty))
+            }
+        }
+        let ok = clashes.isEmpty && missing.isEmpty
+        print("SELF shortcut table: \(ok ? "PASS" : "FAIL clashes=\(clashes) missing=\(missing.map(\.rawValue))")")
     }
 
     /// Settings > Git writes `git config --global`, here redirected to a /tmp file by APP_STORE.

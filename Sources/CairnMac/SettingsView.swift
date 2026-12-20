@@ -26,7 +26,7 @@ struct SettingsView: View {
                 if search.isActive {
                     ForEach(results, id: \.self, content: resultRow)
                 } else {
-                    ForEach([SettingsTab.appearance, .git, .tools, .repositories], content: pageRow)
+                    ForEach([SettingsTab.appearance, .git, .repositories, .tools, .keyboardShortcuts], content: pageRow)
                 }
             }.zoomedListRows(sidebar: true) }
             .overlay {
@@ -101,6 +101,7 @@ struct SettingsView: View {
             Group {
                 switch launcher.settingsTab {
                 case .appearance: SettingsForm { AppearanceSettings() }
+                case .keyboardShortcuts: SettingsForm { KeyboardShortcutsSettings() }
                 case .git: SettingsForm { GitSettings() }
                 case .tools: SettingsForm { ToolsSettings() }
                 case .repositories: RepositoriesSettings(open: open, recent: recent, launcher: launcher)
@@ -211,8 +212,9 @@ private struct UnifiedToolbar: NSViewRepresentable {
 enum SettingsTab: String, CaseIterable, Identifiable {
     case appearance
     case git
-    case tools
     case repositories
+    case tools
+    case keyboardShortcuts
     case about
     case reportBug
 
@@ -221,6 +223,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .appearance: "Appearance"
+        case .keyboardShortcuts: "Keyboard Shortcuts"
         case .git: "Git"
         case .tools: "Tools"
         case .repositories: "Repositories"
@@ -232,6 +235,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .appearance: "paintpalette.fill"
+        case .keyboardShortcuts: "keyboard.fill"
         case .git: "point.3.connected.trianglepath.dotted"
         case .tools: "wrench.and.screwdriver.fill"
         case .repositories: "folder.fill"
@@ -243,6 +247,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var badgeColor: Color {
         switch self {
         case .appearance: .indigo
+        case .keyboardShortcuts: .blue
         case .git: .orange
         case .tools: .teal
         case .repositories: .brown

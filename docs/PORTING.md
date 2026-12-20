@@ -86,5 +86,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-093a: ⌘T and + open a New Tab sheet over the repository instead of an empty welcome tab; the welcome page stays when no tab is open (`NewTabSheet.swift`, `LauncherModel.requestNewTab`). C# adds a Welcome tab.
 - S-110: Statistics is a sidebar page with summary tiles, an activity heatmap, commit times, authors with their own numbers, and hotspots from `git log --numstat` (`GitCore/StatisticsDetail.swift`, `StatisticsView.swift`, `StatisticsParts.swift`). C# has a dialog with the chart and author list.
 - S-093: Recover Lost Work. Before a command that removes work, `Git.runCapture` saves a copy in a hidden bare repository per repository under Application Support that borrows the repository's objects and packs what its branches do not keep, so gc cannot break it. Gitignored files and files over 50 MB are left out (`GitCore/Recovery.swift`, `RecoverySheet.swift`, `RepoModel+Recovery.swift`). Not in C#.
+- S-111: Settings > Keyboard Shortcuts lists every shortcut, found by Settings search; menus and views read their keys from the same table, so a new shortcut needs a `Shortcut` case (`KeyboardShortcuts.swift`). C# has a fixed Hotkeys window.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059 and S-063). Terms: `docs/GLOSSARY.md`.

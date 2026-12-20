@@ -17,12 +17,11 @@ enum CommitDetailTab: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Shortcut key, pressed with ⌥⌘.
-    var key: KeyEquivalent {
+    var shortcut: Shortcut {
         switch self {
-        case .info: "1"
-        case .changes: "2"
-        case .files: "3"
+        case .info: .commitInfo
+        case .changes: .commitChanges
+        case .files: .commitFiles
         }
     }
 }
