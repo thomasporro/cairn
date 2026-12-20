@@ -9,7 +9,7 @@ History · Local Changes · Diffs · Branches · Remotes · Conflicts
 
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B%20(Apple%20Silicon)-5856D6?logo=apple&logoColor=white)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
-![Status: alpha](https://img.shields.io/badge/status-alpha%200.5-FF9500)
+![Status: beta](https://img.shields.io/badge/status-beta%200.5-FF9500)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34C759.svg)](LICENSE)
 
 [Install](#install) · [Tour](#tour) · [Features](#features) · [Building](#building) · [Contributing](#contributing)
@@ -34,7 +34,7 @@ Cairn started as a port of [SourceGit](https://github.com/sourcegit-org/sourcegi
 - **From the terminal** — `cairn .` opens the repository you are in.
 
 > [!WARNING]
-> **Alpha (0.5).** Local work is well tested. Remotes that need a login, hosting accounts, Git LFS servers and signed commits have had little real-world use, so try those on a repository you can afford to lose first.
+> **Beta (0.5).** Cairn does nearly everything SourceGit does, and before it throws work away it saves a copy you can restore. It has not had much use outside its author's Macs yet. Logins to remotes, hosting accounts, Git LFS servers and signed commits have been tried the least, so try them first on a repository you can afford to lose. Pull requests are next: see [docs/STORIES.md](docs/STORIES.md).
 
 ---
 
@@ -134,7 +134,8 @@ Cairn needs **macOS 26 or later** on Apple Silicon, and Git.
 ### Around the app
 
 - Repository tabs restored on restart, a welcome page with groups and worktrees, and a log of every git command.
-- Submodules, worktrees, Git LFS, Git Flow, patches and archives, statistics and custom actions.
+- Submodules, worktrees, Git LFS, Git Flow, patches and archives, custom actions, and a Statistics page with an activity heatmap and the most changed files.
+- Every keyboard shortcut listed in **Settings › Keyboard Shortcuts**, and a ⌘K palette for actions, branches and files.
 - Repository settings as pages of the Settings window, with search; app icon colors that follow the macOS icon style.
 
 ---

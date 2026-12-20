@@ -3,7 +3,7 @@ import Foundation
 /// Where Cairn lives on the web, and the issue form Report a Bug fills in.
 public enum AppInfo {
     /// How finished Cairn is. Goes away at 1.0.
-    public static let stage = "Alpha"
+    public static let stage = "Beta"
     public static let repositoryURL = URL(string: "https://github.com/thomasporro/cairn")!
     public static let sourceGitURL = URL(string: "https://github.com/sourcegit-org/sourcegit")!
     public static var releasesURL: URL { repositoryURL.appending(path: "releases") }
