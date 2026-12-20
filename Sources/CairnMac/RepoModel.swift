@@ -73,6 +73,7 @@ final class RepoModel {
     @ObservationIgnored private var inFlightLoad: InFlightLoad?
     /// Numbers every refresh by start time, so an older result never lands on top of a newer one.
     @ObservationIgnored private var lastTicket = 0
+    @ObservationIgnored private var recoveryPreparedAt = Date.distantPast
     @ObservationIgnored private var appliedReload = 0
     @ObservationIgnored private var appliedLocalChanges = 0
     @ObservationIgnored private var statusError: String?
@@ -1126,6 +1127,11 @@ final class RepoModel {
         let stagedIDs = Set(newStaged.map(\.id))
         selectedUnstaged = selectedUnstaged.intersection(unstagedIDs)
         selectedStaged = selectedStaged.intersection(stagedIDs)
+        // Many changes make the first Recover Lost Work copy slow: write the files ahead, at most every 5 minutes.
+        if parsed.count >= 500, let url, Date().timeIntervalSince(recoveryPreparedAt) > 300 {
+            recoveryPreparedAt = Date()
+            RecoveryStore.active.prepare(in: url)
+        }
     }
 
     private func startWatcher(for repoURL: URL) {

@@ -97,6 +97,7 @@ The 2026-12-19 baseline build (`b835e88`) measures the same today (44 / 226 ms),
 | ⌘K Blame list: type the first letter | 116 ms | **29 ms** |
 | Statistics page: longest stall while it loads | 221 ms | **146 ms** |
 | Statistics page: clicking an author, changing the period | ~300 ms on the main thread | off the main thread |
+| Recover Lost Work: first copy before Reset --hard, 3,000 changed files | 5.4 s (over the 5 s limit: asks) | **3.1 s** |
 
 ## What changed
 
@@ -106,6 +107,9 @@ The 2026-12-19 baseline build (`b835e88`) measures the same today (44 / 226 ms),
    card (133 ms) on every redraw, including every refresh of the repository while the page is open. They now run in
    a task keyed by the commits, period and author. `StatisticsDetail.author` counts the period's commits instead of
    building a second full detail (133 ms → 1 ms).
+3. **Recover Lost Work writes the files ahead.** When Local Changes lists 500 or more changes (at most every
+   5 minutes), `RecoveryStore.prepare` writes the files into the store in the background (3.8 s on that clone), so the
+   copy before Reset --hard or Discard All only writes what changed since. A copy cancels a `prepare` still running.
 
 ## Bugs found while testing
 
@@ -120,13 +124,13 @@ The 2026-12-19 baseline build (`b835e88`) measures the same today (44 / 226 ms),
 
 - ⌘K's first letter is still 63 ms on t3code: SwiftUI lays out all 8,040 branches of the Checkout section.
   Capping that section would change what the palette lists.
-- **Recover Lost Work on a very dirty repository.** The first copy of 3,500 changed files takes ~5.6 s, over the
-  5 s limit, so Reset --hard or Discard All then asks whether to go on without a copy; later copies take ~1.4 s.
-  Most of it is git writing one loose object per file (`add -A` 2.6 s, all system time; `core.fsync` and
-  `core.bigFileThreshold` do not help). Writing the copy as a pack (`git fast-import`) would fix it; too large for now.
+- **Recover Lost Work on a very dirty repository, right after opening it.** Until `prepare` is done, the first copy
+  of 3,000 changed files still takes ~5.4 s and asks whether to go on without a copy. Every copy also packs all its
+  changed files again (~1.5 s); packing only what is new (`pack-objects --incremental`) could skip objects that only
+  a pack in the repository holds, which its gc may delete.
 - Blame (615 ms) and File History (345 ms) of `GitManager.ts` are git itself, off the main thread.
 
 ## Checked
 
-`swift test`: 412 pass. `tools/e2e-test.sh`: 67 pass. `tools/grid-lint.sh` passes. `tools/snap.sh`: 222 screenshots,
+`swift test`: 413 pass. `tools/e2e-test.sh`: 67 pass. `tools/grid-lint.sh` passes. `tools/snap.sh`: 222 screenshots,
 layouts pass, every self-check passes (the stash conflict page run 5 more times after its fix).

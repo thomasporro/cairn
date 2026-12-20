@@ -266,6 +266,7 @@ public final class RecoveryStore: @unchecked Sendable {
     private var _root: URL
     private var _onFailure: (@Sendable (String, String) async -> Bool)?
     private var tail: Task<Void, Never>?
+    private var warming: Task<Void, Error>?
 
     public init(root: URL = RecoveryStore.defaultRoot, settings: Settings = Settings()) {
         _root = root
@@ -305,6 +306,7 @@ public final class RecoveryStore: @unchecked Sendable {
 
     /// Saves a copy within `settings.timeout`; when that fails, `onFailure` decides whether the action goes on.
     func protect(_ plan: RecoveryPlan, in dir: URL) async throws {
+        lock.withLock { warming }?.cancel()
         do {
             _ = try await captureWithTimeout(plan, in: dir)
         } catch {
@@ -328,6 +330,25 @@ public final class RecoveryStore: @unchecked Sendable {
             }
             defer { group.cancelAll() }
             return try await group.next() ?? nil
+        }
+    }
+
+    /// Writes the worktree's files into the store in the background, so the next copy only writes what
+    /// changed since: the first copy of 3,500 changed files took 5.6 s, over `timeout`, and 1.4 s once
+    /// the files were in the store. Saves no copy itself; the next copy cancels it.
+    public func prepare(in dir: URL) {
+        guard settings.isEnabled else { return }
+        // Joins the queue now, so a copy asked for right after waits for it or cancels it.
+        let task = enqueue(priority: .background) { [self] in
+            try Task.checkCancellation()
+            try await Self.$isInternal.withValue(true) {
+                guard let repo = await RepoInfo.load(dir) else { return }
+                _ = try await self.saveFiles(.all, repo: repo, store: try await self.openStore(for: repo))
+            }
+        }
+        lock.withLock {
+            warming?.cancel()
+            warming = task
         }
     }
 
@@ -848,15 +869,19 @@ public final class RecoveryStore: @unchecked Sendable {
 
     /// Store work runs one at a time: two actions at once must not share a store mid-write.
     private func serialized<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
-        let task: Task<T, Error> = lock.withLock {
+        let task = enqueue(work)
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    private func enqueue<T: Sendable>(priority: TaskPriority? = nil, _ work: @escaping @Sendable () async throws -> T) -> Task<T, Error> {
+        lock.withLock {
             let previous = tail
-            let task = Task { [previous] in
+            let task = Task(priority: priority) { [previous] in
                 _ = await previous?.value
                 return try await work()
             }
             tail = Task { _ = try? await task.value }
             return task
         }
-        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 }

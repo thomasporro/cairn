@@ -305,6 +305,14 @@ struct PerformanceTests {
             settings.isEnabled = true
             settings.timeout = .seconds(60)
             let store = RecoveryStore(root: root, settings: settings)
+            if ProcessInfo.processInfo.environment["BENCH_PREPARE"] != nil {
+                let t = await clock.measure {
+                    store.prepare(in: dirty)
+                    // An empty copy waits for the store's queue, so it ends when `prepare` does.
+                    _ = try? await store.capture(RecoveryPlan(title: "wait", files: .none), in: dirty)
+                }
+                print(String(format: "BENCH Recovery prepare: %.1fms", Self.ms(t)))
+            }
             for args in [["reset", "--hard", "HEAD"], ["reset", "--hard", "HEAD"], ["branch", "-D", "main"]] {
                 let plan = try #require(RecoveryPlan.parse(args))
                 let t = try await clock.measure { _ = try await store.capture(plan, in: dirty) }

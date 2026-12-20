@@ -241,3 +241,21 @@ private func forgetEverything(in repo: URL) async throws {
     let mine = CommandLog.shared.entries().filter { $0.id > before && $0.args.contains("write-tree") }
     #expect(!mine.isEmpty && mine.allSatisfy(\.isRecovery))
 }
+
+@Test func prepareWritesFilesAheadWithoutSavingACopy() async throws {
+    let repo = try await makeRepo()
+    let store = try makeStore()
+    try write("new.txt", "fresh\n", in: repo)
+    try write("a.txt", "changed\n", in: repo)
+    store.prepare(in: repo)
+    // A copy with nothing to save still waits for the store's queue, so `prepare` is done after it.
+    _ = try await store.capture(RecoveryPlan(title: "wait"), in: repo)
+
+    #expect(await store.snapshots(forRepoAt: repo).isEmpty)
+    let storeDir = store.storeURL(for: repo.appendingPathComponent(".git").resolvingSymlinksInPath())
+    for path in ["new.txt", "a.txt"] {
+        let sha = try await Git.run(["hash-object", path], in: repo).trimmingCharacters(in: .whitespacesAndNewlines)
+        let found = try await Git.runCapture(["cat-file", "-e", sha], in: repo, extraEnv: ["GIT_DIR": storeDir.path, "GIT_ALTERNATE_OBJECT_DIRECTORIES": ""])
+        #expect(found.exitCode == 0, "\(path) not in the store")
+    }
+}
