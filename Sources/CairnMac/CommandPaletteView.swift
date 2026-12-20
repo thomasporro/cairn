@@ -358,6 +358,7 @@ struct CommandPaletteView: View {
                 model.activeSheet = .discard(model.localChanges)
             })
         }
+        list += menuActions(model)
         return list.sorted { $0.title < $1.title }
     }
 }

@@ -37,7 +37,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-010: `GIT_ASKPASS` / `SSH_ASKPASS` modal credential helper and `GIT_TERMINAL_PROMPT=0` (`Askpass.swift`, `AskpassRunner.swift`).
 - M2 (S-011–S-022) and M3 (S-023–S-030): see `docs/STORIES.md`.
 - S-031: Repository tabs in one window, restored on restart (`LauncherModel.swift`, `RepoTabBar.swift`, `TabSession.swift`).
-- S-032: ⌘K command palette (`CommandPaletteView.swift`, `GitCore/CommandPalette.swift`). Blame, File History, Compare and Merge pick their target in a second list, as in C#. Unlike C#, search is fuzzy like VS Code (`PaletteFilter.fuzzyMatch`): letters in order, the first at a word start unless they run together, matched letters in bold; the section with the best match comes first and Open File always last.
+- S-032: ⌘K command palette (`CommandPaletteView.swift`, `GitCore/CommandPalette.swift`). Blame, File History, Compare and Merge pick their target in a second list, as in C#. Unlike C#, search is fuzzy like VS Code (`PaletteFilter.fuzzyMatch`): letters in order, the first at a word start unless they run together, matched letters in bold; the section with the best match comes first and Open File always last. Most Repository and View menu commands are palette actions too (`CommandPaletteView+MenuActions.swift`).
 - S-033: Blame sheet (`GitCore/Blame.swift`, `BlameSheet.swift`).
 - S-034: File and folder history (`GitCore/FileHistory.swift`, `FileHistorySheet.swift`).
 - S-035: Compare two revisions or a revision and the working tree (`GitCore/CompareRevisions.swift`, `CompareSheet.swift`).
