@@ -24,6 +24,8 @@ extension RepoModel {
         var found: Stash?
         if hasConflicts, inProgressState == nil {
             found = try? await StashConflict.find(among: stashes, in: url)
+            // A newer reload may have cleared the conflicts meanwhile (Cancel Reapply): the stash found is stale.
+            if !hasConflicts { found = nil }
         }
         let record = StashConflictRecord.next(current: uiState.stashConflict, found: found, head: headSHA, stashes: stashes)
         if record != uiState.stashConflict {

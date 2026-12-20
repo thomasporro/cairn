@@ -38,6 +38,16 @@ extension Snapshot {
             return ok ? nil : "sheet \(model.activeSheet != nil), page \(model.sidebarSelection), toast \(toast), branch \(model.currentBranch?.name ?? "-"), banner \(banner())"
         }
 
+        /// Git and the reload after a button run in the background: waits up to 5 s for `done`.
+        func waitFor(_ done: () async -> Bool) async -> Bool {
+            for _ in 0..<50 {
+                await model.reload()
+                if await done() { return true }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            return false
+        }
+
         func selectConflict() async -> Bool {
             guard let change = model.unstaged.first(where: { $0.path == "Theme.swift" && $0.isConflicted }) else { return false }
             model.selectUnstaged([change.id])
@@ -60,7 +70,7 @@ extension Snapshot {
         // 3. Cancel Reapply for real.
         answered = await UIDriver.press("Cancel Reapply…", in: window)
             ? await UIDriver.answerAlert("Cancel Reapply", on: window) : false
-        try? await Task.sleep(for: .seconds(0.5))
+        _ = await waitFor { theme() == branchTheme && banner() == "none" }
         let notes = FileManager.default.fileExists(atPath: url.appendingPathComponent("Notes.md").path)
         let stashes = await stashCount()
         report("Cancel Reapply leaves the clean branch and keeps the stash",
@@ -72,9 +82,9 @@ extension Snapshot {
         if let failure = await checkoutWithStash() { return report("Use Your Changes, then Drop Stash", failure) }
         let selected = await selectConflict()
         let usedMine = selected ? await UIDriver.press("Use Your Changes", in: window) : false
-        await model.reload()
-        let resolved = usedMine && theme() == stashTheme && !model.hasConflicts
-            && model.staged.contains { $0.path == "Theme.swift" } && banner() == "resolved"
+        let resolved = usedMine ? await waitFor {
+            theme() == stashTheme && !model.hasConflicts && model.staged.contains { $0.path == "Theme.swift" } && banner() == "resolved"
+        } : false
         var dropped = false
         if resolved, await UIDriver.press("Drop Stash", in: window) {
             dropped = await UIDriver.answerAlert("Drop Stash", on: window)
@@ -88,7 +98,7 @@ extension Snapshot {
         // 5. Resolve with Use Branch, then keep the stash.
         if let failure = await checkoutWithStash() { return report("Use Branch, then Keep Stash", failure) }
         let usedBranch = await selectConflict() ? await UIDriver.press("Use Branch", in: window) : false
-        await model.reload()
+        _ = await waitFor { banner() == "resolved" }
         let keptBanner = banner()
         let closed = await UIDriver.press("Keep Stash", in: window)
         await model.reload()
