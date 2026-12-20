@@ -3,12 +3,18 @@ import GitCore
 import SwiftUI
 
 /// The main window: the active tab's page, with the tab strip under the toolbar when 2+ tabs are open.
+/// With no repository open the welcome window shows instead, like Xcode's (`CairnMacApp`).
 struct LauncherView: View {
     var launcher: LauncherModel
     @State private var isDroppingFolder = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ContentView(model: launcher.active, launcher: launcher)
+            .onAppear {
+                launcher.openWindowWithID = { openWindow(id: $0) }
+                launcher.watchWindows()
+            }
             .tint(launcher.activeWorkspaceTint)
             .background(RepoTabBarAccessory(launcher: launcher))
             .overlay {
@@ -69,12 +75,6 @@ struct ContentView: View {
 
     var body: some View {
         rootContent
-            .frame(
-                minWidth: Layout.windowMinWidth,
-                idealWidth: Layout.windowDefaultWidth,
-                minHeight: Layout.windowMinHeight,
-                idealHeight: Layout.windowDefaultHeight
-            )
             .task(id: model.historyKey) { await model.loadIfNeeded() }
             .task(id: model.selectedCommitKey) { await model.loadFilesIfNeeded() }
             .task(id: model.id) { await model.autoFetchLoop() }
@@ -103,6 +103,12 @@ struct ContentView: View {
             )
         } else {
             repositoryView
+                .frame(
+                    minWidth: Layout.windowMinWidth,
+                    idealWidth: Layout.windowDefaultWidth,
+                    minHeight: Layout.windowMinHeight,
+                    idealHeight: Layout.windowDefaultHeight
+                )
         }
     }
 

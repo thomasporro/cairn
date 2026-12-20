@@ -104,14 +104,14 @@ enum Layout {
     /// About and Report a Bug, pinned under the settings sidebar list.
     static var settingsFooterHeight: CGFloat { Zoom.pt(80) }
     static var aboutIconSize: CGFloat { Zoom.pt(64) }
+    /// The app icon at the top of the welcome page, like Xcode's welcome window.
+    static var welcomeIconSize: CGFloat { Zoom.pt(96) }
     /// Space the system puts around the content of a grouped Form row.
     static var settingsRowInset: CGFloat { Zoom.pt(10) }
-    static var welcomeMaxWidth: CGFloat { Zoom.pt(960) }
     /// Height of a list inside a sheet, such as New Tab's repositories.
     static var sheetListHeight: CGFloat { Zoom.pt(320) }
-    /// Welcome page row columns: current branch and when the repository was last opened.
-    static var welcomeBranchWidth: CGFloat { Zoom.pt(200) }
-    static var welcomeDateWidth: CGFloat { Zoom.pt(112) }
+    /// The welcome dialog's list: taller rows than the New Tab sheet's, so more height.
+    static var welcomeListHeight: CGFloat { Zoom.pt(400) }
     static var previewSidebarWidth: CGFloat { Zoom.pt(156) }
 
     // History table columns
@@ -134,7 +134,6 @@ enum Layout {
     static var diffLineNumberCharWidth: CGFloat { Zoom.pt(8) }
     static var diffLineNumberPadding: CGFloat { Zoom.pt(8) }
     static var statusBadgeSize: CGFloat { Zoom.pt(16) }
-    static var welcomeIconWidth: CGFloat { Zoom.pt(20) }
     static var namePromptWidth: CGFloat { Zoom.pt(320) }
     static var commandLogWidth: CGFloat { Zoom.pt(760) }
     static var commandLogHeight: CGFloat { Zoom.pt(560) }

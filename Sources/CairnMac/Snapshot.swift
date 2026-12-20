@@ -17,6 +17,7 @@ enum Snapshot {
 
     private static let allPages: [String] = [
         "welcome",
+        "first-launch",
         "tabs",
         "submodules",
         "add-worktree-sheet",
@@ -147,7 +148,8 @@ enum Snapshot {
             ).load()
 
             try? await Task.sleep(for: .seconds(1.2))
-            if let main = NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) {
+            // The welcome page sizes the window to its dialog itself.
+            if model.url != nil, let main = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }) {
                 main.setContentSize(NSSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight))
                 main.center()
             }
@@ -167,7 +169,11 @@ enum Snapshot {
                         await prepare(page: page, model: model, seedRepoURL: seedRepoURL)
                     }
                     try? await Task.sleep(for: .seconds(0.9))
-                    let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+                    let main = NSApp.windows.first { $0.isVisible && $0.canBecomeMain && !$0.isSheet }
+                    let shown = NSApp.windows.filter { $0.isVisible && ["main", "welcome"].contains($0.identifier?.rawValue) }
+                    if shown.count != 1 {
+                        print("SELF one of main and welcome window shown (\(page)): FAIL \(NSApp.windows.map { "\($0.identifier?.rawValue ?? "-") vis=\($0.isVisible)" })")
+                    }
                     // The first sheet of a run can take longer to open; without it the page's checks would be skipped.
                     for _ in 0..<20 where page.hasSuffix("-sheet") && main?.attachedSheet == nil {
                         try? await Task.sleep(for: .milliseconds(100))
@@ -196,6 +202,14 @@ enum Snapshot {
                     }
                     dismissSheets(model: model)
                     if page == "tabs" { resetTabs(launcher: launcher, keeping: model) }
+                    // The welcome page has its own window; the next page's checks need the main one ready.
+                    if model.url == nil, let seedRepoURL {
+                        model.openRepository(seedRepoURL)
+                        for _ in 0..<30 where !(launcher.mainWindow?.isKeyWindow == true && model.url != nil) {
+                            try? await Task.sleep(for: .milliseconds(100))
+                        }
+                        try? await Task.sleep(for: .seconds(0.5))
+                    }
                     if page == "working-copy-amend" { await model.setAmend(false) }
                     if page == "working-copy-options" {
                         await model.setAmend(false)
@@ -437,6 +451,11 @@ enum Snapshot {
         }
         guard let url = model.url else { return }
         let typed = model.searchQuery
+        // Focus the field as ⌘F does: a window that replaced the welcome window is not focused yet in a test run.
+        for _ in 0..<20 where !(window.firstResponder is NSTextView) {
+            model.focusSearchToken += 1
+            try? await Task.sleep(for: .milliseconds(150))
+        }
         await press(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125)
         await press("\r", code: 36)
         let picked = model.searchQuery
@@ -772,6 +791,11 @@ enum Snapshot {
             model.closeRepository()
             await prepareWelcomeGroups(model: model, seedRepoURL: seedRepoURL)
 
+        case "first-launch":
+            // What a new user sees: no groups (run without APP_SEED for no repositories).
+            model.closeRepository()
+            for group in model.recentGroups { model.deleteGroup(group) }
+
         case "image-diff", "image-diff-swipe", "image-diff-blend":
             let mode: ImageDiffMode = page.hasSuffix("swipe") ? .swipe : page.hasSuffix("blend") ? .blend : .sideBySide
             AppSettings.shared.value.imageDiffMode = mode.rawValue
@@ -1047,7 +1071,7 @@ enum Snapshot {
                     guard let view else { return [] }
                     return (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables)
                 }
-                let window = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+                let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain && !$0.isSheet }
                 if let list = tables(in: window?.contentView).first(where: { $0.selectedRowIndexes.count == count }) {
                     window?.makeFirstResponder(list)
                 }
@@ -1508,7 +1532,7 @@ enum Snapshot {
 
     private static func capture(to path: String, window: NSWindow? = nil) async {
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
-        guard let window = window ?? NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) else {
+        guard let window = window ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }) else {
             print("SNAPSHOT no window")
             return
         }

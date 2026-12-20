@@ -152,6 +152,21 @@ struct CairnMacApp: App {
             )
         }
 
+        // With no repository open: one dialog-sized window, like Xcode's welcome window.
+        Window("Welcome to Cairn", id: "welcome") {
+            LauncherView(launcher: launcher)
+                .themed()
+                .windowMinimizeBehavior(.disabled)
+                .windowFullScreenBehavior(.disabled)
+                .onOpenURL { url in
+                    delegate.handleOpenURL(url)
+                }
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+
         Settings {
             SettingsView(launcher: launcher)
                 .themed()

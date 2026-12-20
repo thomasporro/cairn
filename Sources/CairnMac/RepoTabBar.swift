@@ -218,7 +218,9 @@ struct RepoTabBarAccessory: NSViewRepresentable {
     func updateNSView(_ attacher: WindowAttacher, context: Context) {
         // RepoTabBar observes the launcher itself; only visibility is driven from here.
         attacher.launcher = launcher
-        if let window = attacher.window, launcher.mainWindow !== window {
+        // The welcome and main windows both host this; a window takes over only when there is no
+        // open main window, or the two would take it from each other in a loop.
+        if let window = attacher.window, launcher.mainWindow !== window, launcher.mainWindow?.isVisible != true {
             attacher.attach(to: window)
         }
         context.coordinator.isHidden = launcher.pages.count < 2
@@ -248,7 +250,10 @@ struct RepoTabBarAccessory: NSViewRepresentable {
             if let controller, !window.titlebarAccessoryViewControllers.contains(controller) {
                 window.addTitlebarAccessoryViewController(controller)
             }
+            let replaced = launcher?.mainWindow
             launcher?.mainWindow = window
+            // The welcome window gave way to the main one or back: the new one takes the focus.
+            if let replaced, replaced !== window { TestRun.bringForward(window) }
             let nc = NotificationCenter.default
             nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didBecomeKeyNotification, object: window)
             nc.addObserver(self, selector: #selector(windowKeyStateChanged), name: NSWindow.didResignKeyNotification, object: window)

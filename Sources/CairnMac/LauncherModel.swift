@@ -62,9 +62,12 @@ final class LauncherModel {
     let settingsSearch = SettingsSearch()
     /// Opens the Settings window. Set by ContentView, where the SwiftUI action is available.
     @ObservationIgnored var openSettingsWindow: () -> Void = {}
+    /// SwiftUI's openWindow, set by `LauncherView`.
+    @ObservationIgnored var openWindowWithID: (String) -> Void = { _ in }
+    @ObservationIgnored private var isWatchingWindows = false
     /// Set by the palette; runs once the palette sheet is gone so follow-up sheets can present.
     var pendingPaletteAction: (@MainActor () -> Void)?
-    /// The main repository window, registered by `RepoTabBarAccessory`.
+    /// The window showing the active page (main, or welcome with no repository open), registered by `RepoTabBarAccessory`.
     weak var mainWindow: NSWindow? {
         didSet { updateMainWindowKeyState() }
     }
@@ -289,6 +292,41 @@ final class LauncherModel {
         let folder = CairnURL.resolveFolder(for: localURL)
         await openOrInit(folder)
         TestRun.bringForward(mainWindow)
+    }
+
+    /// With no repository open the welcome window shows, the main window otherwise. The welcome
+    /// window is created without minimize, resize or full screen, so a tiling window manager such
+    /// as AeroSpace floats it as it does Xcode's (it decides when a window appears). The other
+    /// window is only hidden, and each change reads the current state, so a repository opening and
+    /// closing in quick succession cannot leave both hidden.
+    func watchWindows() {
+        guard !isWatchingWindows else { return }
+        isWatchingWindows = true
+        showWindowForActivePage()
+        observeActivePage()
+    }
+
+    private func observeActivePage() {
+        withObservationTracking { _ = active.url } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.showWindowForActivePage()
+                self?.observeActivePage()
+            }
+        }
+    }
+
+    private func showWindowForActivePage() {
+        let wanted = active.url == nil ? "welcome" : "main"
+        func window(_ id: String) -> NSWindow? { NSApp.windows.first { $0.identifier?.rawValue == id } }
+        if let shown = window(wanted) {
+            if !shown.isVisible {
+                mainWindow = shown
+                TestRun.bringForward(shown)
+            }
+        } else {
+            openWindowWithID(wanted)
+        }
+        if let other = window(wanted == "main" ? "welcome" : "main"), other.isVisible { other.orderOut(nil) }
     }
 
     /// ⌘T and +: the New Tab sheet over a repository; on the welcome page, focus its filter instead.
