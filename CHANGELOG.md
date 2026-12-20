@@ -2,7 +2,7 @@
 
 What changed for people who use Cairn. Versions follow [Semantic Versioning](https://semver.org); before 1.0, any version may change how things work.
 
-## Unreleased
+## 0.5.0 - 2026-12-20
 
 ### Added
 
