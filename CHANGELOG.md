@@ -2,6 +2,18 @@
 
 What changed for people who use Cairn. Versions follow [Semantic Versioning](https://semver.org); before 1.0, any version may change how things work.
 
+## Unreleased
+
+### Changed
+
+- Tabs you are not looking at no longer refresh on every file change: their number of changes updates within about 10 seconds, and the rest when you go back to them
+
+### Fixed
+
+- A repository opened from the Welcome window was drawn and loaded twice, which made the app slower and use more memory
+- The app froze for over a second on each refresh after scrolling far down in History
+- Dropping or popping a stash could pick another one when a stash was made or dropped outside Cairn in the meantime
+
 ## 0.5.0 - 2026-12-20
 
 ### Added

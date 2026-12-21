@@ -20,7 +20,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 
 - `swift build`, `swift test` (swift-testing)
 - `./build.sh` builds Cairn and installs it in `~/Applications` (`./bundle.sh` only writes `build/Cairn.app`)
-- `tools/bench-ui.sh` times the UI on a large repository; results in `docs/performance-runtime.md`
+- `tools/bench-ui.sh` times the UI on a large repository, `tools/bench-soak.sh` what makes it slower over a day; results in `docs/performance-runtime.md`
 
 ## Ported so far
 

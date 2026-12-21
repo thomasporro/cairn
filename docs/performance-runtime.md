@@ -144,3 +144,49 @@ The 2026-12-19 baseline build (`b835e88`) measures the same today (44 / 226 ms),
 
 `swift test`: 413 pass. `tools/e2e-test.sh`: 67 pass. `tools/grid-lint.sh` passes. `tools/snap.sh`: 222 screenshots,
 layouts pass, every self-check passes (the stash conflict page run 5 more times after its fix).
+
+# Long-use pass (2026-12-21)
+
+Cairn felt slower over a day of use. Same machine and repository. `tools/bench-ui.sh` on `develop` at `1949229`
+(4 runs) and on this branch (3 runs), interleaved, medians. New: `tools/bench-soak.sh` (about a minute), for what
+the UI benchmark does not see: files and refs changing in the tab on screen and in one behind it, and a History
+scrolled down to 20,000 commits. One run each.
+
+## The regression
+
+`develop` had become slower than the 2026-12-19 build (`b835e88`), measured the same evening: twice the stalls and
+90 MB more. Since the separate Welcome window (`c813363`), both windows hosted the whole page, and SwiftUI keeps a
+hidden window up to date. A repository opened from the Welcome window was drawn, loaded and fetched twice.
+
+## Results
+
+| What the user does (t3code) | Before | After |
+| --- | ---: | ---: |
+| Open the repository: longest stall | 430 ms | **273 ms** |
+| Switch tab: longest stall | 575 ms | **355 ms** |
+| Step to the next commit | 165 ms | **131 ms** |
+| Local Changes and History pages: longest stall when switching | 430 / 283 ms | **226 / 150 ms** |
+| Memory after the whole run | 367 MB | **278 MB** |
+| Refresh with 20,000 commits loaded | 2,033 ms | **527 ms** |
+| The same: longest stall | 1,715 ms | **51 ms** |
+| Refs move in the tab on screen: longest stall | 273 ms | **32 ms** |
+| Four ref changes in a tab behind: git processes | 44 | **1** |
+
+Unchanged within noise: scrolling, search, Stage All and Unstage All, opening Local Changes (about 700 ms).
+
+## What changed
+
+1. **Only the window on screen has a page** (`LauncherView.isShown`).
+2. **`CommitGraph` and `CommitRefResolver` are classes.** Every History row holds both. SwiftUI compared their arrays
+   element by element, for each row, after each refresh; now it compares one pointer.
+3. **Refreshes after file events run one at a time, and wait behind another tab** (`refreshAfterFileEvents`).
+   Only the change count of such a tab shows, so it is refreshed at most every 10 s. Its History catches up when the
+   tab comes back.
+4. `git status` output is parsed off the main thread.
+
+## Not changed
+
+- What is left of a tab switch is SwiftUI building the window's views again: no code of Cairn's stands out in the
+  profile. Keeping the views of recent tabs, or AppKit tables, would be the next step.
+- Stage All of 3,000 files (3.3 s the first time) is git writing 3,000 objects.
+- `diff-all-lines keeps its place` fails in `tools/snap.sh` on both builds.
