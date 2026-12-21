@@ -86,7 +86,8 @@ public enum CommitGraphHighlighting: Int, Hashable, Sendable, CaseIterable {
 }
 
 /// Commit graph layout engine, ported from `../sourcegit/src/Models/CommitGraph.cs`.
-public struct CommitGraph: Sendable {
+/// A class because every History row holds it: SwiftUI compares a struct's arrays element by element for each row.
+public final class CommitGraph: Sendable {
     public static let defaultPenCount = 10
     public static let unitWidth: Double = 16
     public static let halfWidth: Double = 8
@@ -100,6 +101,24 @@ public struct CommitGraph: Sendable {
     /// Pre-indexed path & link indices touching each row for O(active lanes) visible-row drawing.
     private let pathIndicesByRow: [[Int]]
     private let linkIndicesByRow: [[Int]]
+
+    private init(
+        paths: [CommitGraphPath],
+        links: [CommitGraphLink],
+        dots: [CommitGraphDot],
+        rowLayouts: [CommitGraphRowLayout],
+        maxWidth: Double,
+        pathIndicesByRow: [[Int]],
+        linkIndicesByRow: [[Int]]
+    ) {
+        self.paths = paths
+        self.links = links
+        self.dots = dots
+        self.rowLayouts = rowLayouts
+        self.maxWidth = maxWidth
+        self.pathIndicesByRow = pathIndicesByRow
+        self.linkIndicesByRow = linkIndicesByRow
+    }
 
     public static let empty = CommitGraph(
         paths: [],

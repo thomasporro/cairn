@@ -84,7 +84,8 @@ public struct CommitRefBadge: Identifiable, Hashable, Sendable {
 
 /// Classifies commit decorations and optionally aggregates matching remote branches
 /// into their local branch badge, mirroring SourceGit's `CommitRefsPresenter`.
-public struct CommitRefResolver: Sendable {
+/// A class for the reason `CommitGraph` is one: every History row holds it, with the name of every branch.
+public final class CommitRefResolver: Sendable {
     public let currentBranchName: String?
     public let tagNames: Set<String>
     public let remoteBranchNames: Set<String>
