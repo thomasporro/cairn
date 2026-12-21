@@ -7,6 +7,11 @@ struct StashesView: View {
     @State private var selectedForDeletion: Set<Stash.ID> = []
     @State private var confirmsBulkDrop = false
 
+    /// Without those the filter hides or that are gone: no command may touch what is not shown.
+    private var chosenStashes: [Stash] {
+        model.visibleStashes.filter { selectedForDeletion.contains($0.id) }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             headerBar
@@ -86,8 +91,8 @@ struct StashesView: View {
             .disabled(model.stashes.isEmpty)
             .help("Remove all stashes")
 
-            if selectedForDeletion.count > 1 {
-                Button("Delete \(selectedForDeletion.count)…", role: .destructive) {
+            if chosenStashes.count > 1 {
+                Button("Delete \(chosenStashes.count)…", role: .destructive) {
                     confirmsBulkDrop = true
                 }
                 .buttonStyle(.bordered)
@@ -182,17 +187,21 @@ struct StashesView: View {
                     }
                 }.zoomedListRows() }
                 .listStyle(.inset)
+                .onChange(of: model.selectedStash, initial: true) { _, shown in
+                    // The stash whose files show is the selected row, also before the first click.
+                    if let shown, !selectedForDeletion.contains(shown) { selectedForDeletion = [shown] }
+                }
                 .onChange(of: selectedForDeletion) { _, selection in
                     if let primary = model.visibleStashes.first(where: { selection.contains($0.id) }) {
                         model.selectedStash = primary.id
                     }
                 }
                 .confirmationDialog(
-                    "Delete \(selectedForDeletion.count) Stashes?",
+                    "Delete \(chosenStashes.count) Stashes?",
                     isPresented: $confirmsBulkDrop,
                     titleVisibility: .visible
                 ) {
-                    Button("Delete \(selectedForDeletion.count) Stashes", role: .destructive) {
+                    Button("Delete \(chosenStashes.count) Stashes", role: .destructive) {
                         Task { await deleteSelectedStashes() }
                     }
                     Button("Cancel", role: .cancel) {}
@@ -205,14 +214,10 @@ struct StashesView: View {
 
     private func deleteSelectedStashes() async {
         guard let url = model.url else { return }
-        let targets = model.stashes.enumerated()
-            .filter { selectedForDeletion.contains($0.element.id) }
-            .sorted { $0.offset > $1.offset }
+        let targets = chosenStashes
         do {
             try await model.withWatcherSuspended {
-                for (index, _) in targets {
-                    try await StashCommand.drop(name: "stash@{\(index)}", in: url)
-                }
+                try await StashCommand.drop(targets, in: url)
             }
             selectedForDeletion = []
             await model.reload()

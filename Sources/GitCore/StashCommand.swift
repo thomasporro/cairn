@@ -245,6 +245,24 @@ public enum StashCommand {
         _ = try await Git.run(dropArgs(name: name), in: repo)
     }
 
+    /// Drops `stashes` wherever they are now: the names in a loaded list shift when a stash is pushed or dropped
+    /// elsewhere, and would drop another one. Stashes that are already gone are skipped.
+    public static func drop(_ stashes: [Stash], in repo: URL) async throws {
+        let shas = Set(stashes.map(\.sha))
+        // Oldest first, so dropping one does not move the next.
+        for stash in try await StashList.load(in: repo).reversed() where shas.contains(stash.sha) {
+            try await drop(name: stash.name, in: repo)
+        }
+    }
+
+    /// Pops `stash` wherever it is now, for the same reason.
+    public static func pop(_ stash: Stash, in repo: URL) async throws {
+        guard let current = try await StashList.load(in: repo).first(where: { $0.sha == stash.sha }) else {
+            throw GitError(message: "This stash no longer exists.")
+        }
+        try await pop(name: current.name, in: repo)
+    }
+
     public static func createBranch(from name: String, branch: String, in repo: URL) async throws {
         _ = try await Git.run(branchArgs(name: name, branch: branch), in: repo)
     }

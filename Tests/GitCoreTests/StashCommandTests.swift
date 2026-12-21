@@ -105,6 +105,38 @@ import Testing
     #expect(afterClear.isEmpty)
 }
 
+@Test func dropAndPopFollowTheStashWhenNamesShift() async throws {
+    let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-stash-shift-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: repo) }
+    for args in [["init", "-q"], ["config", "user.name", "T"], ["config", "user.email", "t@example.com"],
+                 ["config", "commit.gpgsign", "false"]] {
+        _ = try await Git.run(args, in: repo)
+    }
+    let file = repo.appendingPathComponent("a.txt")
+    func stash(_ text: String) async throws {
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        _ = try await Git.run(["stash", "push", "-m", text], in: repo)
+    }
+    try "base".write(to: file, atomically: true, encoding: .utf8)
+    _ = try await Git.run(["add", "."], in: repo)
+    _ = try await Git.run(["commit", "-qm", "base"], in: repo)
+    for text in ["one", "two", "three"] { try await stash(text) }
+    let shown = try await StashList.load(in: repo)
+    try await stash("made in Terminal")
+
+    try await StashCommand.drop([shown[0], shown[2]], in: repo)
+    let left = try await StashList.load(in: repo)
+    #expect(left.map(\.subject).map { $0.hasSuffix("Terminal") } == [true, false])
+    #expect(left.last?.sha == shown[1].sha)
+    try await StashCommand.drop([shown[0]], in: repo)
+    #expect(try await StashList.load(in: repo).count == 2)
+
+    try await StashCommand.pop(shown[1], in: repo)
+    #expect(try String(contentsOf: file, encoding: .utf8) == "two")
+    await #expect(throws: GitError.self) { try await StashCommand.pop(shown[1], in: repo) }
+}
+
 @Test func stashListParserReadsNameMessageDateAndParents() {
     let raw = [
         "1111111111111111111111111111111111111111\n2222222222222222222222222222222222222222 3333333333333333333333333333333333333333 4444444444444444444444444444444444444444\n1700000100\nstash@{0}\nOn main: WIP layout tweaks\nSecond line\n",

@@ -237,9 +237,9 @@ struct ApplyStashSheet: View {
         Task {
             do {
                 try await model.withWatcherSuspended {
-                    try await StashCommand.apply(name: stash.name, restoreIndex: shouldRestoreIndex, in: url)
+                    try await StashCommand.apply(name: stash.sha, restoreIndex: shouldRestoreIndex, in: url)
                     if shouldDrop {
-                        try await StashCommand.drop(name: stash.name, in: url)
+                        try await StashCommand.drop([stash], in: url)
                     }
                 }
                 await model.reload()
@@ -313,7 +313,7 @@ struct DropStashSheet: View {
         Task {
             do {
                 try await model.withWatcherSuspended {
-                    try await StashCommand.drop(name: stash.name, in: url)
+                    try await StashCommand.drop([stash], in: url)
                 }
                 await model.reload()
                 isRunning = false

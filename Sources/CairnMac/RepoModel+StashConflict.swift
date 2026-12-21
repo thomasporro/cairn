@@ -79,9 +79,7 @@ extension RepoModel {
         guard await confirm(alert) else { return }
         do {
             try await withWatcherSuspended {
-                // Names shift when a stash is pushed or dropped elsewhere; the SHA does not.
-                guard let current = try await StashList.load(in: url).first(where: { $0.sha == stash.sha }) else { return }
-                try await StashCommand.drop(name: current.name, in: url)
+                try await StashCommand.drop([stash], in: url)
             }
             await reload()
         } catch {

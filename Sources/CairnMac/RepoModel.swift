@@ -950,7 +950,7 @@ final class RepoModel {
         let hadConflicts = hasConflicts
         do {
             try await withWatcherSuspended {
-                try await StashCommand.pop(name: stash.name, in: url)
+                try await StashCommand.pop(stash, in: url)
             }
             await reload()
         } catch {
