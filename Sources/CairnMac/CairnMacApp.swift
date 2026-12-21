@@ -127,7 +127,7 @@ struct CairnMacApp: App {
         let canAct = isMainKey && launcher.active.url != nil
 
         Window("Cairn", id: "main") {
-            LauncherView(launcher: launcher)
+            LauncherView(launcher: launcher, isWelcomeWindow: false)
                 .themed()
                 .onAppear {
                     delegate.attach(launcher: launcher)
@@ -154,7 +154,7 @@ struct CairnMacApp: App {
 
         // With no repository open: one dialog-sized window, like Xcode's welcome window.
         Window("Welcome to Cairn", id: "welcome") {
-            LauncherView(launcher: launcher)
+            LauncherView(launcher: launcher, isWelcomeWindow: true)
                 .themed()
                 .windowMinimizeBehavior(.disabled)
                 .windowFullScreenBehavior(.disabled)

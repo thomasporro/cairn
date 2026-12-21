@@ -6,48 +6,70 @@ import SwiftUI
 /// With no repository open the welcome window shows instead, like Xcode's (`CairnMacApp`).
 struct LauncherView: View {
     var launcher: LauncherModel
+    /// Which of the two windows this is.
+    let isWelcomeWindow: Bool
     @State private var isDroppingFolder = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+
+    /// The other window is hidden, not closed, and SwiftUI keeps a hidden window up to date: it must stay
+    /// empty, or every repository is drawn, loaded and fetched twice.
+    private var isShown: Bool { (launcher.active.url == nil) == isWelcomeWindow }
 
     var body: some View {
-        ContentView(model: launcher.active, launcher: launcher)
-            .onAppear {
-                launcher.openWindowWithID = { openWindow(id: $0) }
-                launcher.watchWindows()
+        Group {
+            if isShown {
+                ContentView(model: launcher.active, launcher: launcher)
+            } else {
+                Color.clear.frame(
+                    minWidth: isWelcomeWindow ? Layout.wideSheetWidth : Layout.windowMinWidth,
+                    minHeight: Layout.windowMinHeight
+                )
             }
-            .tint(launcher.activeWorkspaceTint)
-            .background(RepoTabBarAccessory(launcher: launcher))
-            .overlay {
-                if isDroppingFolder {
-                    RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
-                        .strokeBorder(Palette.accent, lineWidth: 2)
-                        .padding(Space.xs)
-                        .allowsHitTesting(false)
+        }
+        .onAppear {
+            launcher.openWindowWithID = { openWindow(id: $0) }
+            launcher.openSettingsWindow = { openSettings() }
+            launcher.watchWindows()
+            Snapshot.runIfRequested(launcher: launcher, openSettings: openSettings)
+            DebugBridge.startIfRequested(launcher: launcher, openSettings: openSettings)
+        }
+        .tint(launcher.activeWorkspaceTint)
+        .background(RepoTabBarAccessory(launcher: launcher))
+        .overlay {
+            if isDroppingFolder {
+                RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
+                    .strokeBorder(Palette.accent, lineWidth: 2)
+                    .padding(Space.xs)
+                    .allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            let folders = urls.filter { url in
+                var isDir: ObjCBool = false
+                return url.isFileURL
+                    && FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+                    && isDir.boolValue
+            }
+            guard !folders.isEmpty else { return false }
+            Task {
+                for folder in folders {
+                    await launcher.openOrInit(folder)
                 }
             }
-            .dropDestination(for: URL.self) { urls, _ in
-                let folders = urls.filter { url in
-                    var isDir: ObjCBool = false
-                    return url.isFileURL
-                        && FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
-                        && isDir.boolValue
-                }
-                guard !folders.isEmpty else { return false }
-                Task {
-                    for folder in folders {
-                        await launcher.openOrInit(folder)
-                    }
-                }
-                return true
-            } isTargeted: { targeted in
-                isDroppingFolder = targeted
+            return true
+        } isTargeted: { targeted in
+            isDroppingFolder = targeted
+        }
+        .fileImporter(
+            isPresented: isShown ? Bindable(launcher).isImportingRepository : .constant(false),
+            allowedContentTypes: [.folder]
+        ) { result in
+            if case .success(let url) = result {
+                Task { await launcher.openOrInit(url) }
             }
-            .fileImporter(isPresented: Bindable(launcher).isImportingRepository, allowedContentTypes: [.folder]) { result in
-                if case .success(let url) = result {
-                    Task { await launcher.openOrInit(url) }
-                }
-            }
-            .sheet(item: Bindable(launcher).sheet, onDismiss: {
+        }
+        .sheet(item: isShown ? Bindable(launcher).sheet : .constant(nil), onDismiss: {
             let action = launcher.pendingPaletteAction
             launcher.pendingPaletteAction = nil
             action?()
@@ -70,7 +92,6 @@ extension RepoModel: Identifiable {}
 struct ContentView: View {
     @Bindable var model: RepoModel
     var launcher: LauncherModel
-    @Environment(\.openSettings) private var openSettings
     @AppStorage("historyVerticalSplit") private var historyVerticalSplit = true
 
     var body: some View {
@@ -78,11 +99,6 @@ struct ContentView: View {
             .task(id: model.historyKey) { await model.loadIfNeeded() }
             .task(id: model.selectedCommitKey) { await model.loadFilesIfNeeded() }
             .task(id: model.id) { await model.autoFetchLoop() }
-            .onAppear {
-                launcher.openSettingsWindow = { openSettings() }
-                Snapshot.runIfRequested(launcher: launcher, openSettings: openSettings)
-                DebugBridge.startIfRequested(launcher: launcher, openSettings: openSettings)
-            }
     }
 
     @ViewBuilder
