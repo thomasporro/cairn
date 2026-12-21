@@ -62,8 +62,17 @@ extension RepoModel {
         }
     }
 
-    /// Runs while the repository is on screen. Checks often, so a tab that was away catches up soon.
-    func autoFetchLoop() async {
+    /// Runs while the repository is on screen: catches up with what changed meanwhile, then fetches in the background.
+    func whileOnScreen() async {
+        // A count: coming back quickly starts this again before the last one has ended.
+        screenCount += 1
+        defer { screenCount -= 1 }
+        refreshAfterFileEvents()
+        await autoFetchLoop()
+    }
+
+    /// Checks often, so a tab that was away catches up soon.
+    private func autoFetchLoop() async {
         while !Task.isCancelled {
             await autoFetchIfDue()
             try? await Task.sleep(for: .seconds(30))

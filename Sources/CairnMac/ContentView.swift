@@ -98,7 +98,7 @@ struct ContentView: View {
         rootContent
             .task(id: model.historyKey) { await model.loadIfNeeded() }
             .task(id: model.selectedCommitKey) { await model.loadFilesIfNeeded() }
-            .task(id: model.id) { await model.autoFetchLoop() }
+            .task(id: model.id) { await model.whileOnScreen() }
     }
 
     @ViewBuilder

@@ -21,6 +21,12 @@ final class RepoModel {
     let recentStore: RecentRepositoryStore
     let uiStateStore: RepoUIStateStore
     private var watcher: RepoWatcher?
+    /// Above zero while a window shows this repository (`whileOnScreen`).
+    @ObservationIgnored var screenCount = 0
+    /// What the watcher saw change and no refresh has picked up yet.
+    @ObservationIgnored private var pendingEvents: RepoWatchEvent = []
+    @ObservationIgnored private var isRefreshing = false
+    @ObservationIgnored private var backgroundRefresh: Task<Void, Never>?
 
     var recentRepositories: [RepositoryEntry] = []
     var recentGroups: [String] = []
@@ -753,11 +759,12 @@ final class RepoModel {
         let ticket = nextTicket()
         do {
             let out = try await Git.run(LocalChanges.args(), in: url)
+            let parsed = await Task.detached(priority: .userInitiated) { LocalChanges.parse(out) }.value
             let amended = useAmend ? try await AmendedChanges.load(in: url) : nil
             guard !Task.isCancelled, self.url == url, ticket > appliedLocalChanges else { return }
             appliedLocalChanges = ticket
             inProgressState = InProgressCommand.detect(in: url)
-            applyLocalChanges(LocalChanges.parse(out), amended: amended)
+            applyLocalChanges(parsed, amended: amended)
             // A refresh must not wipe the message of a failed command, only its own.
             if localChangesError == statusError { localChangesError = nil }
             statusError = nil
@@ -1138,11 +1145,8 @@ final class RepoModel {
         let w = RepoWatcher(repoURL: repoURL) { [weak self] event in
             Task { @MainActor [weak self] in
                 guard let self, self.url == repoURL else { return }
-                if event.contains(.refs) {
-                    await self.reload()
-                } else if event.contains(.workingCopy) {
-                    await self.loadLocalChanges()
-                }
+                self.pendingEvents.formUnion(event)
+                self.refreshAfterFileEvents()
             }
         }
         watcher = w
@@ -1152,5 +1156,42 @@ final class RepoModel {
     private func stopWatcher() {
         watcher?.stop()
         watcher = nil
+        pendingEvents = []
+        backgroundRefresh?.cancel()
+        backgroundRefresh = nil
+    }
+
+    /// One refresh at a time: on a large repository `git status` takes longer than the watcher waits between
+    /// events, so they would pile up. Behind another tab only the number of changes shows, so it is refreshed
+    /// every 10 s at most, and the history waits until the tab is back.
+    func refreshAfterFileEvents() {
+        guard !isRefreshing, !pendingEvents.isEmpty else { return }
+        if screenCount > 0 {
+            backgroundRefresh?.cancel()
+            backgroundRefresh = nil
+            refresh(pendingEvents)
+        } else if pendingEvents.contains(.workingCopy), backgroundRefresh == nil {
+            backgroundRefresh = Task {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled else { return }
+                backgroundRefresh = nil
+                refresh(screenCount > 0 ? pendingEvents : .workingCopy)
+            }
+        }
+    }
+
+    private func refresh(_ events: RepoWatchEvent) {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        pendingEvents.subtract(events)
+        Task {
+            if events.contains(.refs) {
+                await reload()
+            } else {
+                await loadLocalChanges()
+            }
+            isRefreshing = false
+            refreshAfterFileEvents()
+        }
     }
 }
