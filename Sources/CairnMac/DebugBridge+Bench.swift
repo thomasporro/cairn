@@ -31,6 +31,34 @@ extension DebugBridge {
         case "context_menu":
             // `count` is offset * 100 + list: the click is `offset` points lower than the first row's middle.
             return contextMenu(list: (count ?? 0) % 100, offset: (count ?? 0) / 100, window: launcher.mainWindow)
+        case "commands":
+            // Git processes run so far and the time they took: what a refresh costs outside the app.
+            let entries = CommandLog.shared.entries()
+            return .success(message: json([
+                "count": Double((entries.last?.id ?? -1) + 1),
+                "ms": entries.reduce(0) { $0 + $1.duration } * 1000,
+            ]))
+        case "cpu":
+            return .success(message: json(["cpuMs": PerfProbe.cpuMs(), "rssMB": PerfProbe.shared.report()["rssMB"] ?? 0]))
+        case "load_more":
+            for _ in 0..<(count ?? 1) { await launcher.active.loadMoreCommits() }
+            return .success(message: json(["commits": Double(launcher.active.commits.count), "settleMs": await settle()]))
+        case "reload":
+            var times: [Double] = []
+            for _ in 0..<(count ?? 1) {
+                let start = Date()
+                await launcher.active.reload()
+                times.append(Date().timeIntervalSince(start) * 1000 + (await settle()))
+            }
+            return .success(message: json(stats(times)))
+        case "select_unmerged":
+            // Commits outside the current branch highlight their own line in the graph.
+            var times: [Double] = []
+            for commit in launcher.active.commits.filter({ !$0.isMerged }).prefix(count ?? 10) {
+                launcher.active.click(commit, .only)
+                times.append(await settle())
+            }
+            return .success(message: json(stats(times)))
         case "palette_blame":
             // ⌘K's Blame step: lists every tracked file once they load.
             launcher.sheet = .palette(step: .blame)
