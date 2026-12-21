@@ -4,6 +4,8 @@ import SwiftUI
 struct StashesView: View {
     @Bindable var model: RepoModel
     @FocusState private var filterFocused: Bool
+    @State private var selectedForDeletion: Set<Stash.ID> = []
+    @State private var confirmsBulkDrop = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,13 +76,25 @@ struct StashesView: View {
             .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.sm))
             .overlay(RoundedRectangle(cornerRadius: Radius.sm).stroke(Surface.hairline, lineWidth: 1))
 
-            Button("Clear All…", role: .destructive) {
+            Button(role: .destructive) {
                 model.activeSheet = .clearStashes
+            } label: {
+                Label("Clear All…", systemImage: "trash")
             }
-            .zoomedButtonStyle(.borderless)
+            .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(model.stashes.isEmpty)
             .help("Remove all stashes")
+
+            if selectedForDeletion.count > 1 {
+                Button("Delete \(selectedForDeletion.count)…", role: .destructive) {
+                    confirmsBulkDrop = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(SemanticColor.error)
+                .help("Delete selected stashes")
+            }
         }
         .padding(.horizontal, Space.md)
         .padding(.vertical, Space.sm)
@@ -95,7 +109,7 @@ struct StashesView: View {
                     .zoomedEmptyState()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(model.visibleStashes, selection: $model.selectedStash) { stash in Group {
+                List(model.visibleStashes, selection: $selectedForDeletion) { stash in Group {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         HStack(spacing: Space.sm) {
                             Text(stash.subject.isEmpty ? stash.name : stash.subject)
@@ -103,8 +117,35 @@ struct StashesView: View {
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                             Spacer()
+                            HStack(spacing: Space.xs) {
+                                    Button("Apply…") {
+                                        model.activeSheet = .applyStash(stash)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .help("Apply stash")
+
+                                    Button("Pop") {
+                                        Task { await model.popStash(stash) }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .help("Apply and drop stash")
+
+                                    Button("Drop…") {
+                                        model.activeSheet = .dropStash(stash)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .foregroundStyle(SemanticColor.error)
+                                    .help("Drop stash")
+                                }
+                            .fixedSize()
+                            .opacity(selectedForDeletion.count == 1 && selectedForDeletion.contains(stash.id) ? 1 : 0)
+                            .allowsHitTesting(selectedForDeletion.count == 1 && selectedForDeletion.contains(stash.id))
                             Text(stash.name)
                                 .font(.scaled(.caption2).monospaced())
+                                .fixedSize()
                                 .foregroundStyle(.secondary)
                         }
 
@@ -112,32 +153,6 @@ struct StashesView: View {
                             Text(stash.date, format: .dateTime.day().month().year().hour().minute())
                                 .font(.scaled(.caption))
                                 .foregroundStyle(.secondary)
-                            Spacer()
-                            if model.selectedStash == stash.id {
-                                HStack(spacing: Space.xs) {
-                                    Button("Apply…") {
-                                        model.activeSheet = .applyStash(stash)
-                                    }
-                                    .zoomedButtonStyle(.borderless)
-                                    .controlSize(.mini)
-                                    .help("Apply stash")
-
-                                    Button("Pop") {
-                                        Task { await model.popStash(stash) }
-                                    }
-                                    .zoomedButtonStyle(.borderless)
-                                    .controlSize(.mini)
-                                    .help("Apply and drop stash")
-
-                                    Button("Drop…") {
-                                        model.activeSheet = .dropStash(stash)
-                                    }
-                                    .zoomedButtonStyle(.borderless)
-                                    .controlSize(.mini)
-                                    .foregroundStyle(SemanticColor.error)
-                                    .help("Drop stash")
-                                }
-                            }
                         }
                     }
                     .padding(.vertical, Space.xs)
@@ -167,7 +182,42 @@ struct StashesView: View {
                     }
                 }.zoomedListRows() }
                 .listStyle(.inset)
+                .onChange(of: selectedForDeletion) { _, selection in
+                    if let primary = model.visibleStashes.first(where: { selection.contains($0.id) }) {
+                        model.selectedStash = primary.id
+                    }
+                }
+                .confirmationDialog(
+                    "Delete \(selectedForDeletion.count) Stashes?",
+                    isPresented: $confirmsBulkDrop,
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete \(selectedForDeletion.count) Stashes", role: .destructive) {
+                        Task { await deleteSelectedStashes() }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This permanently removes the selected stashes. This can’t be undone.")
+                }
             }
+        }
+    }
+
+    private func deleteSelectedStashes() async {
+        guard let url = model.url else { return }
+        let targets = model.stashes.enumerated()
+            .filter { selectedForDeletion.contains($0.element.id) }
+            .sorted { $0.offset > $1.offset }
+        do {
+            try await model.withWatcherSuspended {
+                for (index, _) in targets {
+                    try await StashCommand.drop(name: "stash@{\(index)}", in: url)
+                }
+            }
+            selectedForDeletion = []
+            await model.reload()
+        } catch {
+            model.showFailure("Couldn’t Delete Stashes", error)
         }
     }
 
