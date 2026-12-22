@@ -90,6 +90,8 @@ final class RepoModel {
     private static let uiStateQueue = DispatchQueue(label: "it.thomasporro.cairn.uistate", qos: .utility)
     /// Nil until the first load, when no filter can be judged yet.
     private(set) var liveRefs: LiveRefs?
+    /// False until the first `git status` of this repository ends, when an empty list does not mean "no changes" yet.
+    private(set) var hasLoadedLocalChanges = false
     @ObservationIgnored private var lastCheckedOutRef: String?
     private(set) var refClassifier = CommitRefResolver(branches: [], tags: [], remotesCount: 0)
 
@@ -478,6 +480,7 @@ final class RepoModel {
         issueTrackerRules = []
         files = []
         localChanges = []
+        hasLoadedLocalChanges = false
         unstaged = []
         staged = []
         selectedUnstaged = []
@@ -768,6 +771,7 @@ final class RepoModel {
             appliedLocalChanges = ticket
             inProgressState = InProgressCommand.detect(in: url)
             applyLocalChanges(parsed, amended: amended)
+            hasLoadedLocalChanges = true
             // A refresh must not wipe the message of a failed command, only its own.
             if localChangesError == statusError { localChangesError = nil }
             statusError = nil
@@ -777,6 +781,7 @@ final class RepoModel {
             guard self.url == url else { return }
             statusError = "\(error)"
             localChangesError = statusError
+            hasLoadedLocalChanges = true
         }
     }
 

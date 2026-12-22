@@ -60,7 +60,9 @@ struct HistoryView: View {
     private var historyBody: some View {
         let rows = model.historyRows
         if rows.isEmpty {
-            if model.isHistoryLimitedToMatches {
+            if model.liveRefs == nil {
+                LoadingPlaceholder("Loading Commits…")
+            } else if model.isHistoryLimitedToMatches {
                 ContentUnavailableView(
                     "No Matching Commits",
                     systemImage: "magnifyingglass",

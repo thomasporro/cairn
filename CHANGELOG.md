@@ -11,6 +11,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Fixed
 
+- While a repository was opening, History said “No Commits” and Local Changes said “No Local Changes”. They now say that they are loading, if it takes a moment
 - A repository opened from the Welcome window was drawn and loaded twice, which made the app slower and use more memory
 - The app froze for over a second on each refresh after scrolling far down in History
 - Dropping or popping a stash could pick another one when a stash was made or dropped outside Cairn in the meantime

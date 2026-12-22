@@ -92,7 +92,9 @@ struct LocalChangesView: View {
                 Divider()
             }
 
-            if model.unstaged.isEmpty && model.staged.isEmpty {
+            if !model.hasLoadedLocalChanges {
+                LoadingPlaceholder("Loading Changes…")
+            } else if model.unstaged.isEmpty && model.staged.isEmpty {
                 ContentUnavailableView {
                     Label("No Local Changes", systemImage: "checkmark.circle")
                 } description: {
