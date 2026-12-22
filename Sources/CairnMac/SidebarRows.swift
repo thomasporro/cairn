@@ -546,6 +546,7 @@ private struct BranchMenu: View {
             Button("Rename…") {
                 model.activeSheet = .renameBranch(b)
             }
+            .keyboardShortcut(.renameBranch)
             if !model.remotes.isEmpty || !b.upstream.isEmpty {
                 Button("Set Upstream…") {
                     model.activeSheet = .setUpstream(b)
@@ -572,6 +573,7 @@ private struct BranchMenu: View {
             Button("Copy Name") {
                 model.copyToPasteboard(b.name)
             }
+            .keyboardShortcut(.copySelected)
             Button("Export Archive…") {
                 model.activeSheet = .archive(revision: b.ref, label: b.name)
             }
@@ -590,6 +592,7 @@ private struct BranchMenu: View {
                 Button("Delete…", role: .destructive) {
                     model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
                 }
+                .keyboardShortcut(.deleteBranch)
             }
             if model.branches.filter({ !$0.isCurrent }).count > 1 {
                 Button("Delete Multiple Branches…", role: .destructive) {
@@ -635,6 +638,7 @@ private struct BranchMenu: View {
             Button("Copy Name") {
                 model.copyToPasteboard(b.name)
             }
+            .keyboardShortcut(.copySelected)
             Button("Export Archive…") {
                 model.activeSheet = .archive(revision: b.ref, label: b.name)
             }
@@ -652,6 +656,7 @@ private struct BranchMenu: View {
             Button("Delete…", role: .destructive) {
                 model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
             }
+            .keyboardShortcut(.deleteBranch)
             if model.branches.filter({ !$0.isCurrent }).count > 1 {
                 Button("Delete Multiple Branches…", role: .destructive) {
                     model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: true))

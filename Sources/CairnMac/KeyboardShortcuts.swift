@@ -4,6 +4,12 @@ import SwiftUI
 /// Every keyboard shortcut in Cairn. The menus and views read their keys from here, and
 /// Settings > Keyboard Shortcuts lists them, so the two cannot disagree.
 enum Shortcut: String, CaseIterable, Identifiable {
+    // Fast Actions
+    case applyStash, popStash, dropStash
+    case checkoutBranch, renameBranch, deleteBranch
+    case stageOrUnstage, discardSelected
+    case newBranchFromCommit, newTagOnCommit
+    case openFile, copySelected, copyFullPath
     // File
     case newTab, openRepository, cloneRepository, closeTab
     // Edit
@@ -28,6 +34,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
     case previousConflict, nextConflict, useMine, useTheirs, undoConflict
 
     enum Group: String, CaseIterable, Identifiable {
+        case fastActions = "Fast Actions"
         case file = "File", edit = "Edit", view = "View", window = "Window", repository = "Repository"
         case localChanges = "Local Changes", commitMessage = "Commit Message", conflictEditor = "Conflict Editor"
 
@@ -57,6 +64,19 @@ enum Shortcut: String, CaseIterable, Identifiable {
     /// Command names as their menu or button shows them, without the part that changes.
     private var info: (group: Group, title: String, key: KeyEquivalent, modifiers: EventModifiers) {
         switch self {
+        case .applyStash: (.fastActions, "Apply Stash…", .return, [])
+        case .popStash: (.fastActions, "Pop Stash", .return, .shift)
+        case .dropStash: (.fastActions, "Drop Stash…", .delete, [])
+        case .checkoutBranch: (.fastActions, "Checkout Branch", .return, [])
+        case .renameBranch: (.fastActions, "Rename Branch…", KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), [])
+        case .deleteBranch: (.fastActions, "Delete Branch…", .delete, [])
+        case .stageOrUnstage: (.fastActions, "Stage or Unstage File", .return, [])
+        case .discardSelected: (.fastActions, "Discard Changes…", .delete, [])
+        case .newBranchFromCommit: (.fastActions, "New Branch from Commit…", "b", [.command, .shift])
+        case .newTagOnCommit: (.fastActions, "New Tag on Commit…", "t", [.command, .shift])
+        case .openFile: (.fastActions, "Open File", "o", .command)
+        case .copySelected: (.fastActions, "Copy Name, Message, Path or SHA", "c", .command)
+        case .copyFullPath: (.fastActions, "Copy Full Path", "c", [.command, .option])
         case .newTab: (.file, "New Tab…", "t", .command)
         case .openRepository: (.file, "Open Repository…", "l", .command)
         case .cloneRepository: (.file, "Clone Repository…", "r", .command)
@@ -144,6 +164,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
         case "`": ("`", "Grave Accent")
         default:
             key.character == Character(UnicodeScalar(NSF5FunctionKey)!) ? ("F5", "F5")
+                : key.character == Character(UnicodeScalar(NSF2FunctionKey)!) ? ("F2", "F2")
                 : (key.character.uppercased(), key.character.uppercased())
         }
     }
@@ -153,7 +174,7 @@ extension View {
     func keyboardShortcut(_ shortcut: Shortcut) -> some View { keyboardShortcut(shortcut.keyboardShortcut) }
 }
 
-/// Settings > Keyboard Shortcuts: every shortcut by menu, then by the view it works in.
+/// Settings > Keyboard Shortcuts: keys for the selected row, then every shortcut by menu and by the view it works in.
 struct KeyboardShortcutsSettings: View {
     var body: some View {
         ForEach(Shortcut.Group.allCases) { group in
@@ -170,6 +191,11 @@ struct KeyboardShortcutsSettings: View {
                 Text(group.title)
                     .zoomedSectionHeader()
             } footer: {
+                if group == .fastActions {
+                    Text("These work on the selected row of the list you clicked last.")
+                        .font(.scaled(.caption))
+                        .foregroundStyle(.secondary)
+                }
                 if group == Shortcut.Group.allCases.last {
                     Text("Shortcuts follow the menus. They can't be changed yet.")
                         .font(.scaled(.caption))

@@ -300,6 +300,23 @@ struct SidebarView: View {
             }
             .id("section-worktrees")
         }.zoomedListRows(sidebar: true) }
+        // On the list itself, before the filter field is added: keys typed there must not reach these.
+        .onShortcut(.checkoutBranch) {
+            guard let branch = model.selectedSidebarBranch, !branch.isCurrent else { return false }
+            model.requestCheckout(branch)
+            return true
+        }
+        .onShortcut(.renameBranch) {
+            guard let branch = model.selectedSidebarBranch, branch.isLocal else { return false }
+            model.activeSheet = .renameBranch(branch)
+            return true
+        }
+        .onShortcut(.deleteBranch) {
+            guard let branch = model.selectedSidebarBranch, !branch.isCurrent else { return false }
+            model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [branch], allowMultiSelect: false))
+            return true
+        }
+        .copiesText { model.selectedSidebarBranch?.name }
         .safeAreaInset(edge: .top, spacing: 0) {
             sidebarTopHeader(data: data)
         }

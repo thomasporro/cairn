@@ -344,7 +344,7 @@ struct LocalChangesView: View {
                     if isStaged {
                         Button("Unstage") { Task { await model.unstageSelected() } }
                             .disabled(model.selectedStaged.isEmpty || model.isUnstaging)
-                            .help("Unstage the selected files")
+                            .help(Shortcut.stageOrUnstage.help("Unstage the selected files"))
                         Button("Unstage All") { Task { await model.unstageAll() } }
                             .disabled(model.staged.isEmpty || model.isUnstaging)
                             .keyboardShortcut(.unstageAll)
@@ -352,7 +352,7 @@ struct LocalChangesView: View {
                     } else {
                         Button("Stage") { Task { await model.stageSelected() } }
                             .disabled(model.selectedUnstaged.isEmpty || model.isStaging)
-                            .help("Stage the selected files")
+                            .help(Shortcut.stageOrUnstage.help("Stage the selected files"))
                         Button("Stage All") { Task { await model.stageAll() } }
                             .disabled(model.unstaged.isEmpty || model.isStaging)
                             .keyboardShortcut(.stageAll)
@@ -429,16 +429,18 @@ struct LocalChangesView: View {
                     QuickLookController.shared.updateIfVisible(urls: urls)
                 }
             }
-            .onKeyPress(keys: [Shortcut.discard.key]) { press in
-                guard !isStaged, press.modifiers.contains(Shortcut.discard.modifiers), !model.selectedUnstaged.isEmpty else {
-                    return .ignored
+            .onShortcut(.stageOrUnstage) {
+                let targets = changes.filter { selection.wrappedValue.contains($0.id) }
+                guard !targets.isEmpty, isStaged ? !model.isUnstaging : !model.isStaging else { return false }
+                Task {
+                    if isStaged { await model.unstage(targets) } else { await model.stage(targets) }
                 }
-                let targets = model.unstaged.filter { model.selectedUnstaged.contains($0.id) }
-                if !targets.isEmpty {
-                    model.activeSheet = .discard(targets)
-                    return .handled
-                }
-                return .ignored
+                return true
+            }
+            .onShortcut(.discardSelected) { discardSelected(in: changes, isStaged: isStaged) }
+            .onShortcut(.discard) { discardSelected(in: changes, isStaged: isStaged) }
+            .fileShortcuts(model) {
+                changes.filter { selection.wrappedValue.contains($0.id) }.map(\.path)
             }
         }
         .overlay {
@@ -458,6 +460,13 @@ struct LocalChangesView: View {
                 isTargetingUnstaged = targeted
             }
         }
+    }
+
+    private func discardSelected(in changes: [LocalChange], isStaged: Bool) -> Bool {
+        let targets = changes.filter { model.selectedUnstaged.contains($0.id) }
+        guard !isStaged, !targets.isEmpty else { return false }
+        model.activeSheet = .discard(targets)
+        return true
     }
 
     private func emptyText(isStaged: Bool, isFiltered: Bool) -> String {
@@ -590,6 +599,7 @@ private struct LocalChangeMenu: View {
                 }
             }
             Button("Open File") { model.openFile(change.path) }
+                .keyboardShortcut(.openFile)
             Button("Show in Finder") { model.revealFile(change.path) }
             Divider()
         }
@@ -698,6 +708,7 @@ private struct LocalChangeMenu: View {
                     : [change]
                 model.activeSheet = .discard(targets)
             }
+            .keyboardShortcut(.discardSelected)
         }
         Divider()
         if model.isLFSEnabled {
@@ -732,8 +743,10 @@ private struct LocalChangeMenu: View {
             Divider()
         }
         Button("Copy Relative Path") { model.copyToPasteboard(change.path) }
+            .keyboardShortcut(.copySelected)
         if let full = model.fileURL(for: change.path) {
             Button("Copy Full Path") { model.copyToPasteboard(full.path) }
+                .keyboardShortcut(.copyFullPath)
         }
     }
 }

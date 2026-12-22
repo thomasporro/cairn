@@ -717,6 +717,9 @@ struct CommitDetailView: View {
                         }
                     }
                 }
+                .fileShortcuts(model) {
+                    visibleFiles.filter { $0.id == model.selectedCommitFile }.map(\.path)
+                }
                 .onChange(of: model.selectedCommitFile) { _, file in
                     if let file { proxy.scrollTo(file) }
                 }
@@ -752,6 +755,7 @@ struct CommitDetailView: View {
         }
         if model.fileExistsOnDisk(f.path) {
             Button("Open File") { model.openFile(f.path) }
+                .keyboardShortcut(.openFile)
             Button("Show in Finder") { model.revealFile(f.path) }
         }
         Divider()
@@ -798,8 +802,10 @@ struct CommitDetailView: View {
         }
         Divider()
         Button("Copy Relative Path") { model.copyToPasteboard(f.path) }
+            .keyboardShortcut(.copySelected)
         if let full = model.fileURL(for: f.path) {
             Button("Copy Full Path") { model.copyToPasteboard(full.path) }
+                .keyboardShortcut(.copyFullPath)
         }
     }
 

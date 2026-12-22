@@ -217,6 +217,7 @@ enum Snapshot {
                         model.setCommitOption(\.skipsCommitHooks, false)
                         await SnapshotChecks.checkCommitOptions()
                     }
+                    if page == "stashes", mode == "dark", let main { await SnapshotChecks.checkFastActions(model: model, window: main) }
                     if page == "stash-branch-sheet" { await SnapshotChecks.checkBranchFromStash() }
                     if page == "history-several", let main {
                         await SnapshotChecks.checkCommitClicks(model: model, window: main)
@@ -338,7 +339,8 @@ enum Snapshot {
         let flags: [(EventModifiers, NSEvent.ModifierFlags)] = [(.command, .command), (.shift, .shift), (.option, .option), (.control, .control)]
         func mask(_ s: Shortcut) -> NSEvent.ModifierFlags { NSEvent.ModifierFlags(flags.filter { s.modifiers.contains($0.0) }.map(\.1)) }
         func ident(_ s: Shortcut) -> String { "\(s.group.isMenu ? "menu" : s.group.title) \(s.keys)" }
-        let clashes = Dictionary(grouping: Shortcut.allCases, by: ident).filter { $0.value.count > 1 }.keys.sorted()
+        // Fast Actions reuse a key in different lists, so they are only checked against the menus.
+        let clashes = Dictionary(grouping: Shortcut.allCases.filter { $0.group != .fastActions }, by: ident).filter { $0.value.count > 1 }.keys.sorted()
         var found: [(key: String, mods: NSEvent.ModifierFlags, title: String)] = []
         func walk(_ menu: NSMenu?) {
             for item in menu?.items ?? [] {
@@ -354,8 +356,12 @@ enum Snapshot {
                 $0.mods == mask(s) && ($0.key == String(s.key.character).lowercased() || (isPunctuation && $0.title == s.title && !$0.key.isEmpty))
             }
         }
-        let ok = clashes.isEmpty && missing.isEmpty
-        print("SELF shortcut table: \(ok ? "PASS" : "FAIL clashes=\(clashes) missing=\(missing.map(\.rawValue))")")
+        // ⌘C is Edit > Copy itself.
+        let taken = Shortcut.allCases.filter { $0.group == .fastActions && $0 != .copySelected }.filter { s in
+            found.contains { $0.mods == mask(s) && $0.key == String(s.key.character).lowercased() }
+        }
+        let ok = clashes.isEmpty && missing.isEmpty && taken.isEmpty
+        print("SELF shortcut table: \(ok ? "PASS" : "FAIL clashes=\(clashes) missing=\(missing.map(\.rawValue)) taken=\(taken.map(\.rawValue))")")
     }
 
     /// Settings > Git writes `git config --global`, here redirected to a /tmp file by APP_STORE.
