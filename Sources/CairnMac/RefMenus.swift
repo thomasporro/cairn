@@ -2,6 +2,24 @@ import AppKit
 import GitCore
 import SwiftUI
 
+/// An item without an icon in a menu where others have one: an empty icon keeps the text of all items on one edge.
+/// AppKit only aligns a group by itself when most of its items have an icon.
+extension Button where Label == SwiftUI.Label<Text, Image> {
+    init(plain title: String, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
+        self.init(role: role, action: action) { SwiftUI.Label { Text(title) } icon: { Image(nsImage: .emptyMenuIcon) } }
+    }
+}
+
+extension Menu where Label == SwiftUI.Label<Text, Image> {
+    init(plain title: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content) { SwiftUI.Label { Text(title) } icon: { Image(nsImage: .emptyMenuIcon) } }
+    }
+}
+
+private extension NSImage {
+    static let emptyMenuIcon = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in true }
+}
+
 extension View {
     /// Shows the icons of a menu's items, which macOS 27 hides unless asked. Submenus do not inherit it.
     func showsMenuIcons() -> some View {
@@ -130,7 +148,7 @@ struct TagMenu: View {
     let tag: Tag
 
     var body: some View {
-        Button("New Branch…") {
+        Button(plain: "New Branch…") {
             model.activeSheet = .createBranch(.tag(name: tag.name, sha: tag.sha))
         }
         Button("Checkout (Detached HEAD)", systemImage: "checkmark.circle") {
@@ -147,16 +165,16 @@ struct TagMenu: View {
             }
         }
         Divider()
-        Button("Compare with HEAD") {
+        Button(plain: "Compare with HEAD") {
             model.activeSheet = .compare(start: tag.sha, end: "HEAD")
         }
-        Button("Export Archive…") {
+        Button(plain: "Export Archive…") {
             model.activeSheet = .archive(revision: tag.sha, label: tag.name)
         }
         BranchFilterMenuItems(model: model, pattern: tag.name, type: .tag)
         let tagActions = model.customActions(for: .tag)
         if !tagActions.isEmpty {
-            Menu("Custom Actions") {
+            Menu(plain: "Custom Actions") {
                 ForEach(tagActions) { action in
                     Button(action.name) {
                         model.runCustomAction(action, context: model.customActionContext(tag: tag))
@@ -188,17 +206,17 @@ struct BranchFilterMenuItems: View {
     var body: some View {
         let current = model.filterMode(for: pattern, type: type)
         if current != .included {
-            Button("Include in History") {
+            Button(plain: "Include in History") {
                 model.setHistoryFilter(pattern: pattern, type: type, mode: .included)
             }
         }
         if current != .excluded {
-            Button("Exclude from History") {
+            Button(plain: "Exclude from History") {
                 model.setHistoryFilter(pattern: pattern, type: type, mode: .excluded)
             }
         }
         if current != .none {
-            Button("Clear Filter") {
+            Button(plain: "Clear Filter") {
                 model.setHistoryFilter(pattern: pattern, type: type, mode: .none)
             }
         }
@@ -223,7 +241,7 @@ struct BranchMenu: View {
                     model.requestCheckout(b)
                 }
                 if !model.isCheckedOutAnywhere(b) {
-                    Button("Checkout as Worktree…") {
+                    Button(plain: "Checkout as Worktree…") {
                         model.activeSheet = .addWorktreeFor(b)
                     }
                 }
@@ -231,18 +249,18 @@ struct BranchMenu: View {
                     Button("Merge into \(current.name)…", systemImage: "arrow.triangle.merge") {
                         model.activeSheet = .merge(b)
                     }
-                    Button("Rebase \(current.name) onto \(b.name)…") {
+                    Button(plain: "Rebase \(current.name) onto \(b.name)…") {
                         model.activeSheet = .rebase(.branch(b))
                     }
                 }
             }
             if !b.isCurrent, let upstream = model.upstreamBranch(of: b), !model.isCheckedOutAnywhere(b) {
                 Divider()
-                Button("Fast-Forward to \(upstream.name)") {
+                Button(plain: "Fast-Forward to \(upstream.name)") {
                     Task { await model.fastForward(b) }
                 }
                 .disabled(!(b.ahead == 0 && b.behind > 0))
-                Button("Fetch \(upstream.name) into \(b.name)") {
+                Button(plain: "Fetch \(upstream.name) into \(b.name)") {
                     Task { await model.fetchInto(b) }
                 }
                 .disabled(b.ahead != 0)
@@ -253,35 +271,35 @@ struct BranchMenu: View {
                 }
             }
             if !b.isCurrent { Divider() }
-            Button("New Branch…") {
+            Button(plain: "New Branch…") {
                 model.activeSheet = .createBranch(.branch(b))
             }
             if let flowType = model.gitFlow.branchType(for: b.name) {
-                Button("Finish \(flowType.title)…") {
+                Button(plain: "Finish \(flowType.title)…") {
                     model.activeSheet = .gitFlowFinish(b, flowType)
                 }
             }
-            Button("Rename…") {
+            Button(plain: "Rename…") {
                 model.activeSheet = .renameBranch(b)
             }
             if !model.remotes.isEmpty || !b.upstream.isEmpty {
-                Button("Set Upstream…") {
+                Button(plain: "Set Upstream…") {
                     model.activeSheet = .setUpstream(b)
                 }
             }
             Divider()
             if !b.isCurrent {
-                Button("Compare with HEAD") {
+                Button(plain: "Compare with HEAD") {
                     model.activeSheet = .compare(start: b.ref, end: "HEAD")
                 }
             }
             if !b.upstream.isEmpty, !b.isUpstreamGone {
-                Button("Compare with Upstream") {
+                Button(plain: "Compare with Upstream") {
                     model.activeSheet = .compare(start: b.upstream, end: b.ref)
                 }
             }
             if let prURL = model.pullRequestURL(for: b) {
-                Button("Create Pull Request…") {
+                Button(plain: "Create Pull Request…") {
                     NSWorkspace.shared.open(prURL)
                 }
             }
@@ -290,12 +308,12 @@ struct BranchMenu: View {
             Button("Copy Name", systemImage: "doc.on.doc") {
                 model.copyToPasteboard(b.name)
             }
-            Button("Export Archive…") {
+            Button(plain: "Export Archive…") {
                 model.activeSheet = .archive(revision: b.ref, label: b.name)
             }
             let branchActions = model.customActions(for: .branch)
             if !branchActions.isEmpty {
-                Menu("Custom Actions") {
+                Menu(plain: "Custom Actions") {
                     ForEach(branchActions) { action in
                         Button(action.name) {
                             model.runCustomAction(action, context: model.customActionContext(branch: b))
@@ -310,7 +328,7 @@ struct BranchMenu: View {
                 }
             }
             if model.branches.filter({ !$0.isCurrent }).count > 1 {
-                Button("Delete Multiple Branches…", role: .destructive) {
+                Button(plain: "Delete Multiple Branches…", role: .destructive) {
                     model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: b.isCurrent ? [] : [b], allowMultiSelect: true))
                 }
             }
@@ -319,7 +337,7 @@ struct BranchMenu: View {
                 model.requestCheckout(b)
             }
             if let pair = b.remoteAndBranch, !model.branches.contains(where: { $0.isLocal && $0.name == pair.branch }) {
-                Button("Checkout as Worktree…") {
+                Button(plain: "Checkout as Worktree…") {
                     model.activeSheet = .addWorktreeFor(b)
                 }
             }
@@ -327,24 +345,24 @@ struct BranchMenu: View {
                 Button("Merge into \(current.name)…", systemImage: "arrow.triangle.merge") {
                     model.activeSheet = .merge(b)
                 }
-                Button("Rebase \(current.name) onto \(b.name)…") {
+                Button(plain: "Rebase \(current.name) onto \(b.name)…") {
                     model.activeSheet = .rebase(.branch(b))
                 }
             }
-            Button("New Branch…") {
+            Button(plain: "New Branch…") {
                 model.activeSheet = .createBranch(.branch(b))
             }
             if let flowType = model.gitFlow.branchType(for: b.name) {
-                Button("Finish \(flowType.title)…") {
+                Button(plain: "Finish \(flowType.title)…") {
                     model.activeSheet = .gitFlowFinish(b, flowType)
                 }
             }
             Divider()
-            Button("Compare with HEAD") {
+            Button(plain: "Compare with HEAD") {
                 model.activeSheet = .compare(start: b.ref, end: "HEAD")
             }
             if let prURL = model.pullRequestURL(for: b) {
-                Button("Create Pull Request…") {
+                Button(plain: "Create Pull Request…") {
                     NSWorkspace.shared.open(prURL)
                 }
             }
@@ -353,12 +371,12 @@ struct BranchMenu: View {
             Button("Copy Name", systemImage: "doc.on.doc") {
                 model.copyToPasteboard(b.name)
             }
-            Button("Export Archive…") {
+            Button(plain: "Export Archive…") {
                 model.activeSheet = .archive(revision: b.ref, label: b.name)
             }
             let branchActions = model.customActions(for: .branch)
             if !branchActions.isEmpty {
-                Menu("Custom Actions") {
+                Menu(plain: "Custom Actions") {
                     ForEach(branchActions) { action in
                         Button(action.name) {
                             model.runCustomAction(action, context: model.customActionContext(branch: b))
@@ -371,7 +389,7 @@ struct BranchMenu: View {
                 model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
             }
             if model.branches.filter({ !$0.isCurrent }).count > 1 {
-                Button("Delete Multiple Branches…", role: .destructive) {
+                Button(plain: "Delete Multiple Branches…", role: .destructive) {
                     model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: true))
                 }
             }

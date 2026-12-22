@@ -328,13 +328,13 @@ private struct CommitRowMenu: View {
             let shownRefs = isCapped ? Array(refs.prefix(Self.maxRefRows)) : refs
             ForEach(shownRefs) { RefSubmenu(model: model, name: $0.name, kind: $0.kind) }
             if isCapped {
-                Button("All Branches and Tags…") { model.allRefsCommit = commit.id }
+                Button(plain: "All Branches and Tags…") { model.allRefsCommit = commit.id }
             }
             if !refs.isEmpty { Divider() }
-            Button("New Branch…") {
+            Button(plain: "New Branch…") {
                 model.activeSheet = .createBranch(.commit(commit))
             }
-            Button("New Tag…") {
+            Button(plain: "New Tag…") {
                 model.activeSheet = .createTag(commit)
             }
             if !commit.isCurrentHead {
@@ -363,68 +363,68 @@ private struct CommitRowMenu: View {
                 case .checkoutDetached, .noAction:
                     EmptyView()
                 }
-                Button("Checkout (Detached HEAD)…") {
+                Button(plain: "Checkout (Detached HEAD)…") {
                     model.activeSheet = .checkoutDetached(commit)
                 }
             }
             Divider()
             if let selected = model.selectedCommit, selected != commit.id {
-                Button("Compare with Selected") {
+                Button(plain: "Compare with Selected") {
                     model.activeSheet = .compare(start: selected, end: commit.id)
                 }
             }
             if let headID = model.headCommitID, headID != commit.id {
-                Button("Compare with HEAD") {
+                Button(plain: "Compare with HEAD") {
                     model.activeSheet = .compare(start: commit.id, end: headID)
                 }
             }
-            Button("Compare with Working Tree") {
+            Button(plain: "Compare with Working Tree") {
                 model.activeSheet = .compare(start: commit.id, end: "")
             }
             Divider()
-            Button("Cherry-Pick…") {
+            Button(plain: "Cherry-Pick…") {
                 model.activeSheet = .cherryPick([commit])
             }
-            Button("Revert…") {
+            Button(plain: "Revert…") {
                 model.activeSheet = .revert(commit)
             }
             if let current = model.currentBranch {
                 Divider()
-                Button("Reset \(current.name) to Here…") {
+                Button(plain: "Reset \(current.name) to Here…") {
                     model.activeSheet = .reset(commit)
                 }
-                Button("Rebase \(current.name) onto Here…") {
+                Button(plain: "Rebase \(current.name) onto Here…") {
                     model.activeSheet = .rebase(.commit(commit))
                 }
-                Button("Interactive Rebase from Here…") {
+                Button(plain: "Interactive Rebase from Here…") {
                     model.activeSheet = .interactiveRebase(commit)
                 }
                 // Steps on one commit of this branch; the root has no parent to rebase onto.
                 if commit.isMerged, !commit.isMerge, !commit.parents.isEmpty, model.bisectState == nil {
-                    Button("Reword…") { model.requestQuickRebase(.reword, on: commit) }
+                    Button(plain: "Reword…") { model.requestQuickRebase(.reword, on: commit) }
                     if model.canJoinParent(commit) {
-                        Button("Squash into Parent…") { model.requestQuickRebase(.squash, on: commit) }
-                        Button("Fixup into Parent…") { model.requestQuickRebase(.fixup, on: commit) }
+                        Button(plain: "Squash into Parent…") { model.requestQuickRebase(.squash, on: commit) }
+                        Button(plain: "Fixup into Parent…") { model.requestQuickRebase(.fixup, on: commit) }
                     }
-                    Button("Drop…") { model.requestQuickRebase(.drop, on: commit) }
+                    Button(plain: "Drop…") { model.requestQuickRebase(.drop, on: commit) }
                 }
                 if model.unpushedCommits.contains(commit.sha), !commit.isCurrentHead {
                     Divider()
-                    Button("Push up to Here…") {
+                    Button(plain: "Push up to Here…") {
                         Task { await model.pushUpToHere(commit) }
                     }
                 }
             }
             Divider()
-            Button("Save as Patch…") {
+            Button(plain: "Save as Patch…") {
                 model.saveCommitAsPatch(commit)
             }
-            Button("Export Archive…") {
+            Button(plain: "Export Archive…") {
                 model.activeSheet = .archive(revision: commit.id, label: commit.shortSHA)
             }
             Divider()
             if model.bisectState != nil {
-                Menu("Bisect") {
+                Menu(plain: "Bisect") {
                     Button("Mark Good") { Task { await model.bisectGood(commit.id) } }
                     Button("Mark Bad") { Task { await model.bisectBad(commit.id) } }
                     Button("Skip") { Task { await model.bisectSkip(commit.id) } }
@@ -432,13 +432,13 @@ private struct CommitRowMenu: View {
                     Button("Reset Bisect", role: .destructive) { Task { await model.bisectReset() } }
                 }
             } else {
-                Button("Start Bisect") {
+                Button(plain: "Start Bisect") {
                     Task { await model.startBisect() }
                 }
             }
             let commitActions = model.customActions(for: .commit)
             if !commitActions.isEmpty {
-                Menu("Custom Actions") {
+                Menu(plain: "Custom Actions") {
                     ForEach(commitActions) { action in
                         Button(action.name) {
                             model.runCustomAction(action, context: model.customActionContext(commit: commit))

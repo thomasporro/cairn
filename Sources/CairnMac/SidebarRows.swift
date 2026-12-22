@@ -458,6 +458,7 @@ struct BranchTreeNodeRow: View {
 
     private func branchFilterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
         BranchFilterMenuItems(model: model, pattern: pattern, type: type)
+            .labelStyle(.titleOnly) // No item of a folder's menu has an icon.
     }
 }
 
