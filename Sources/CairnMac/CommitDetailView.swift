@@ -739,6 +739,7 @@ struct CommitDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .selectsOnPress { model.selectedCommitFile = f.id }
         .listRowSeparator(.hidden)
     }
 

@@ -203,10 +203,24 @@ check("arrow keys move in the next tab's History", history("arrow_down")["row"] 
 send_cmd({"cmd": "switch_tab", "index": 0})
 history("settle")
 
+# The button is held for 100 ms: a row is selected on press, not on release.
+r = history("press_history", 1)
+check("History selects on press", 0 < r["selected"] < 90 and r["commits"] == 1, str(r))
+time.sleep(0.6)
+r = history("press_history:command", 0)
+check("command-click adds a commit", r["commits"] == 2, str(r))
+
 # 2. Local Changes -> Stage -> Unstage -> Stage -> Commit -> History
 resp = send_cmd({"cmd": "switch_page", "page": "changes"})
 st = resp["state"]
 check("switch_page changes", resp["ok"] and st["activePage"] == "changes" and st["unstagedCount"] == 1, str(st))
+
+history("settle")
+r = history("press_row", 1000)
+check("Local Changes selects on press", 0 < r["selected"] < 90 and r["files"] == 1, str(r))
+time.sleep(0.6)
+r = history("press_row:command", 1000)
+check("command-click still reaches the file list", r["files"] == 0, str(r))
 
 resp = send_cmd({"cmd": "stage_all"})
 st = resp["state"]

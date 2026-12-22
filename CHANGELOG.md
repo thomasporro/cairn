@@ -6,6 +6,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Changed
 
+- Commits and files are selected as soon as you press the mouse button, not when you let it go
 - Switching between tabs is about twice as fast, and each tab keeps its own place in History: scrolling one used to scroll the next
 - Tabs you are not looking at no longer refresh on every file change: their number of changes updates within about 10 seconds, and the rest when you go back to them
 

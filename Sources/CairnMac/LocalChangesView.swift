@@ -536,6 +536,14 @@ private struct LocalChangeRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .draggable(dragPayload(for: change, isStaged: isStaged))
+            .selectsOnPress {
+                // A row of several selected ones may be the start of a drag of them all: the list decides on release.
+                if isStaged {
+                    if !model.selectedStaged.contains(change.id) { model.selectedStaged = [change.id] }
+                } else if !model.selectedUnstaged.contains(change.id) {
+                    model.selectedUnstaged = [change.id]
+                }
+            }
             .simultaneousGesture(TapGesture(count: 2).onEnded {
                 Task {
                     if isStaged {

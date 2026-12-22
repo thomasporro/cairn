@@ -211,3 +211,42 @@ struct SplitPaneWidth: NSViewRepresentable {
         if view.window != nil { view.apply() }
     }
 }
+
+extension View {
+    /// Runs `action` when the mouse goes down on this row. A tap, and a click in a SwiftUI `List`, only count once the
+    /// button is let go, which feels slow. Not for ⌃-click, which opens the menu.
+    func onPress(perform action: @escaping (NSEvent.ModifierFlags) -> Void) -> some View {
+        gesture(PressGesture(onPress: action))
+    }
+
+    /// Selects a row of a `List` on press. ⌘-click and ⇧-click stay with the list.
+    func selectsOnPress(perform select: @escaping () -> Void) -> some View {
+        onPress { if $0.isDisjoint(with: [.command, .shift]) { select() } }
+    }
+}
+
+/// Sees the press and fails at once. A SwiftUI gesture that succeeds would keep the click from the `List`,
+/// and with it ⌘-click, ⇧-click and drags.
+private struct PressGesture: NSGestureRecognizerRepresentable {
+    let onPress: (NSEvent.ModifierFlags) -> Void
+
+    final class Recognizer: NSGestureRecognizer {
+        var onPress: (NSEvent.ModifierFlags) -> Void = { _ in }
+
+        override func mouseDown(with event: NSEvent) {
+            if !event.modifierFlags.contains(.control) { onPress(event.modifierFlags) }
+            state = .failed
+        }
+    }
+
+    func makeNSGestureRecognizer(context: Context) -> Recognizer {
+        let recognizer = Recognizer()
+        recognizer.delaysPrimaryMouseButtonEvents = false
+        recognizer.onPress = onPress
+        return recognizer
+    }
+
+    func updateNSGestureRecognizer(_ recognizer: Recognizer, context: Context) {
+        recognizer.onPress = onPress
+    }
+}

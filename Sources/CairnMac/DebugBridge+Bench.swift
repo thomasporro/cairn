@@ -66,6 +66,11 @@ extension DebugBridge {
             _ = await settle()
             let row = launcher.active.selectedCommit.flatMap { launcher.active.commitIndexByID[$0] } ?? -1
             return .success(message: json(["row": Double(row)]))
+        case let action where action.hasPrefix("press_history") || action.hasPrefix("press_row"):
+            // Presses the mouse on a row, holds it 100 ms and lets go: when it gets selected, and when the window is quiet again.
+            // `:command`, `:shift` and `:double` are the other clicks.
+            guard let window = launcher.mainWindow else { return .failure("No main window.") }
+            return await pressRow(count ?? 0, isTable: action.hasPrefix("press_row"), how: String(action.drop { $0 != ":" }.dropFirst()), repo: launcher.active, in: window)
         case "divider":
             // Height of History above the commit; `count` moves the divider there first, like a drag.
             guard let split = historySplit(in: launcher.mainWindow) else {
@@ -194,6 +199,70 @@ extension DebugBridge {
     }
 
     /// Titles of the context menu of a row (24 pt each) of the `list`-th scroll view, left to right.
+    private static func pressRow(_ row: Int, isTable: Bool, how: String, repo: RepoModel, in window: NSWindow) async -> DebugBridgeResponse {
+        func collect(_ view: NSView) -> [NSScrollView] {
+            (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(collect)
+        }
+        let lists = window.contentView.map(collect) ?? []
+        let point: NSPoint
+        var isHighlighted: @MainActor @Sendable () -> Bool = { false }
+        if isTable {
+            // Tables from left to right, the sidebar first; `row` is table * 1000 + row.
+            let tables = lists.compactMap { $0.documentView as? NSTableView }.sorted {
+                let (a, b) = ($0.convert($0.visibleRect, to: nil), $1.convert($1.visibleRect, to: nil))
+                return (a.minX, -a.maxY) < (b.minX, -b.maxY)
+            }
+            let (index, row) = row.quotientAndRemainder(dividingBy: 1000)
+            guard tables.indices.contains(index), row < tables[index].numberOfRows else { return .failure("No such row.") }
+            let rect = tables[index].rect(ofRow: row)
+            isHighlighted = { [table = tables[index]] in table.isRowSelected(row) }
+            point = tables[index].convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        } else {
+            guard let list = historySplit(in: window).flatMap({ collect($0.arrangedSubviews[0]).first }) else { return .failure("No History.") }
+            let area = list.convert(list.bounds, to: nil)
+            point = NSPoint(x: area.midX, y: area.maxY - list.contentInsets.top - (CGFloat(row) + 0.5) * Layout.historyRowHeight)
+        }
+        final class Times: @unchecked Sendable { var selected = 0.0, highlighted = 0.0, drawn = 0.0 }
+        let times = Times()
+        let start = ProcessInfo.processInfo.systemUptime
+        withObservationTracking {
+            _ = (repo.selectedUnstaged, repo.selectedStaged, repo.selectedCommit, repo.selectedCommitFile, repo.sidebarSelection)
+        } onChange: { times.selected = (ProcessInfo.processInfo.systemUptime - start) * 1000 }
+        let modifiers: NSEvent.ModifierFlags = how == "command" ? .command : how == "shift" ? .shift : []
+        func post(_ type: NSEvent.EventType, click: Int = 1) {
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: click, pressure: type == .leftMouseDown ? 1 : 0
+            ).map { NSApp.postEvent($0, atStart: false) }
+        }
+        // From the run loop's timer, because a table tracks the mouse in a loop of its own.
+        let release = Timer(timeInterval: 0.1, repeats: false) { _ in MainActor.assumeIsolated {
+                post(.leftMouseUp)
+                if how == "double" { post(.leftMouseDown, click: 2); post(.leftMouseUp, click: 2) }
+            } }
+        RunLoop.main.add(release, forMode: .common)
+        let highlight = isHighlighted
+        // A table highlights the row on press, but changes the selection on release.
+        let watch = Timer(timeInterval: 0.002, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                if times.highlighted == 0, highlight() { times.highlighted = (ProcessInfo.processInfo.systemUptime - start) * 1000 }
+            }
+        }
+        RunLoop.main.add(watch, forMode: .common)
+        defer { watch.invalidate() }
+        post(.leftMouseDown)
+        while ProcessInfo.processInfo.systemUptime - start < 1, times.selected == 0 { try? await Task.sleep(for: .milliseconds(5)) }
+        CATransaction.flush()
+        times.drawn = (ProcessInfo.processInfo.systemUptime - start) * 1000
+        _ = await settle { isTable || repo.loadedCommitKey == repo.selectedCommitKey }
+        let quiet = (ProcessInfo.processInfo.systemUptime - start) * 1000
+        return .success(message: json([
+            "highlighted": times.highlighted, "selected": times.selected, "drawn": times.drawn, "quiet": quiet,
+            "commits": Double(repo.selectedBatch?.commits.count ?? (repo.selectedCommit == nil ? 0 : 1)),
+            "files": Double(repo.selectedUnstaged.count), "sheet": repo.activeSheet == nil ? 0 : 1,
+        ]))
+    }
+
     private static func contextMenu(list: Int, offset: Int, window: NSWindow?) -> DebugBridgeResponse {
         guard let window, let root = window.contentView else { return .failure("No main window.") }
         var scrollViews: [NSScrollView] = []

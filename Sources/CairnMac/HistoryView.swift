@@ -139,13 +139,13 @@ struct HistoryView: View {
                                 listFocused = true
                                 model.requestCheckout(commit: commit)
                             }
-                            .simultaneousGesture(TapGesture(count: 1).onEnded {
+                            .onPress { _ in
                                 model.click(commit, .current)
                                 listFocused = true
                                 if searchActive, let idx = model.searchResults.firstIndex(where: { $0.id == commit.id }) {
                                     model.searchMatchIndex = idx
                                 }
-                            })
+                            }
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                             .accessibilityAction { model.click(commit, .only) }
                             .accessibilityAction(named: "Add to or Remove from Selection") { model.click(commit, .toggle) }
