@@ -176,6 +176,8 @@ struct HistoryView: View {
                         .focusable()
                         .focusEffectDisabled()
                         .focused($listFocused)
+                        .onChange(of: listFocused) { _, focused in model.isHistoryFocused = focused }
+                        .onChange(of: model.focusHistoryToken) { _, _ in listFocused = true }
                         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
                             moveSelection(
                                 by: press.key == .downArrow ? 1 : -1,

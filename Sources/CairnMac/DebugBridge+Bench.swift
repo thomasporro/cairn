@@ -59,6 +59,20 @@ extension DebugBridge {
                 times.append(await settle())
             }
             return .success(message: json(stats(times)))
+        case "click_history", "arrow_down":
+            // A real click on the first row of History, or a Down key: shows where the keyboard focus is, by the row it selects.
+            guard let window = launcher.mainWindow else { return .failure("No main window.") }
+            if action == "arrow_down" { pressDown(in: window) } else { clickHistory(in: window) }
+            _ = await settle()
+            let row = launcher.active.selectedCommit.flatMap { launcher.active.commitIndexByID[$0] } ?? -1
+            return .success(message: json(["row": Double(row)]))
+        case "divider":
+            // Height of History above the commit; `count` moves the divider there first, like a drag.
+            guard let split = historySplit(in: launcher.mainWindow) else {
+                return .failure("No divider under History.")
+            }
+            if let count { split.setPosition(CGFloat(count), ofDividerAt: 0) }
+            return .success(message: json(["position": split.arrangedSubviews[0].frame.height]))
         case "palette_blame":
             // ⌘K's Blame step: lists every tracked file once they load.
             launcher.sheet = .palette(step: .blame)
@@ -145,6 +159,38 @@ extension DebugBridge {
         var result = stats(times)
         result["documentHeight"] = Double(scroll.documentView?.frame.height ?? 0)
         return .success(message: json(result))
+    }
+
+    /// History above the commit; nil on another page, or with the two side by side.
+    private static func historySplit(in window: NSWindow?) -> NSSplitView? {
+        window?.contentView.flatMap { RecentPanesView.split(in: $0, isVertical: false) }
+    }
+
+    private static func pressDown(in window: NSWindow) {
+        let key = String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [.function, .numericPad],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 125
+            ) else { continue }
+            window.sendEvent(event)
+        }
+    }
+
+    private static func clickHistory(in window: NSWindow) {
+        func list(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(list).first }
+        guard let list = historySplit(in: window).flatMap({ list($0.arrangedSubviews[0]) }) else { return }
+        let frame = list.convert(list.bounds, to: nil)
+        let point = NSPoint(x: frame.midX, y: frame.maxY - list.contentInsets.top - 12)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
+            ) else { continue }
+            window.sendEvent(event)
+        }
     }
 
     /// Titles of the context menu of a row (24 pt each) of the `list`-th scroll view, left to right.

@@ -21,6 +21,9 @@ final class RepoModel {
     let recentStore: RecentRepositoryStore
     let uiStateStore: RepoUIStateStore
     private var watcher: RepoWatcher?
+    /// The commit list has the keyboard: the next tab's list takes it over (`RecentPanesView`).
+    @ObservationIgnored var isHistoryFocused = false
+    var focusHistoryToken = 0
     /// Above zero while a window shows this repository (`whileOnScreen`).
     @ObservationIgnored var screenCount = 0
     /// What the watcher saw change and no refresh has picked up yet.

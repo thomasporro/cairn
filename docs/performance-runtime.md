@@ -186,7 +186,25 @@ Unchanged within noise: scrolling, search, Stage All and Unstage All, opening Lo
 
 ## Not changed
 
-- What is left of a tab switch is SwiftUI building the window's views again: no code of Cairn's stands out in the
-  profile. Keeping the views of recent tabs, or AppKit tables, would be the next step.
 - Stage All of 3,000 files (3.3 s the first time) is git writing 3,000 objects.
 - `diff-all-lines keeps its place` fails in `tools/snap.sh` on both builds.
+
+# Tab switching pass (2026-12-22)
+
+Each of the last 5 tabs keeps the pane beside its sidebar (`RecentPanes`), so going back to one does not build it
+again. Three tabs, longest stall of a switch, medians of three interleaved runs:
+
+| Switch to (3 tabs open) | Before | After |
+| --- | ---: | ---: |
+| Local Changes, 3,000 files | 270 ms | **129 ms** |
+| History, second repository | 199 ms | **98 ms** |
+| History, 67k commits | 125 ms | **98 ms** |
+| Worst switch in `tools/bench-ui.sh` | 313 ms | **174 ms** |
+| Memory at the end of that run | 259 MB | 307 MB |
+
+- A pane behind is taken out of the window. Hidden with SwiftUI, its ⌘↩ would still commit, in the wrong repository.
+- Keeping the sidebar as well saved 5 to 40 ms more. Left out: it needs its own sidebar style and safe area.
+- Memory grows by about 14 MB each time a tab is opened and closed, with or without this change, then levels off
+  (450 to 550 MB over 40 rounds) and falls again. It is CoreGraphics' cache of drawn letters, not a leak: `leaks`
+  finds none, and closed tabs are freed.
+- Selecting the first commit of a repository can move the divider under History. It did before this change too.

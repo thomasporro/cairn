@@ -185,6 +185,24 @@ resp = send_cmd({"cmd": "switch_tab", "direction": "previous"})
 st = resp["state"]
 check("switch_tab previous", resp["ok"] and st["activeTabIndex"] == 0 and same_path(st["activeRepoPath"], repo_a), str(st))
 
+# Each tab has its own History view: the keyboard and the divider must follow to the tab in front.
+def history(action, index=None):
+    return json.loads(send_cmd({"cmd": "bench", "mode": action} | ({} if index is None else {"index": index}))["message"])
+
+for index in (0, 1):
+    send_cmd({"cmd": "switch_tab", "index": index})
+    send_cmd({"cmd": "switch_page", "page": "history"})
+send_cmd({"cmd": "switch_tab", "index": 0})
+history("settle")
+check("a click in History selects its first row", history("click_history")["row"] == 0)
+moved = history("divider", 260)["position"]
+send_cmd({"cmd": "switch_tab", "index": 1})
+history("settle")
+check("the next tab has the divider where it was left", abs(history("divider")["position"] - moved) <= 1, str(history("divider")))
+check("arrow keys move in the next tab's History", history("arrow_down")["row"] >= 0)
+send_cmd({"cmd": "switch_tab", "index": 0})
+history("settle")
+
 # 2. Local Changes -> Stage -> Unstage -> Stage -> Commit -> History
 resp = send_cmd({"cmd": "switch_page", "page": "changes"})
 st = resp["state"]

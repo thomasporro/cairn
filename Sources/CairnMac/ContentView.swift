@@ -92,7 +92,6 @@ extension RepoModel: Identifiable {}
 struct ContentView: View {
     @Bindable var model: RepoModel
     var launcher: LauncherModel
-    @AppStorage("historyVerticalSplit") private var historyVerticalSplit = true
 
     var body: some View {
         rootContent
@@ -137,70 +136,7 @@ struct ContentView: View {
         NavigationSplitView {
             SidebarView(model: model)
         } detail: {
-            Group {
-                if model.sidebarSelection == .localChanges {
-                HSplitView {
-                    LocalChangesView(model: model)
-                        .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
-                        .background(SplitPaneWidth(name: "localChanges", ideal: Layout.localChangesIdeal))
-                    // One pane for both, so the divider stays put when a conflicted file is selected.
-                    VStack(spacing: 0) {
-                        if let conflict = model.activeConflictedChange {
-                            ConflictDetailView(model: model, change: conflict)
-                        } else {
-                            DiffView(
-                                target: model.activeLocalDiffTarget,
-                                repoURL: model.url,
-                                sideBySide: $model.diffSideBySide,
-                                findModel: model,
-                                onWorkingCopyChanged: {
-                                    Task { await model.loadLocalChanges() }
-                                },
-                                selectedFileCount: model.selectedUnstaged.count + model.selectedStaged.count
-                            )
-                        }
-                    }
-                    .frame(minWidth: Layout.detailMin, maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } else if model.sidebarSelection == .statistics {
-                StatisticsView(model: model)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if model.sidebarSelection == .stashes {
-                HSplitView {
-                    StashesView(model: model)
-                        .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
-                    DiffView(target: model.activeStashDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide, findModel: model)
-                        .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
-                }
-            } else if historyVerticalSplit {
-                VSplitView {
-                    HistoryView(model: model)
-                        .frame(
-                            minWidth: Layout.historyMin,
-                            maxWidth: .infinity,
-                            minHeight: Layout.historySplitTopMin,
-                            idealHeight: Layout.historySplitTopIdeal,
-                            maxHeight: .infinity
-                        )
-                    CommitDetailView(model: model, isVerticalSplit: $historyVerticalSplit)
-                        .frame(
-                            minWidth: Layout.detailMin,
-                            maxWidth: .infinity,
-                            minHeight: Layout.historySplitBottomMin,
-                            idealHeight: Layout.historySplitBottomIdeal,
-                            maxHeight: .infinity
-                        )
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                HSplitView {
-                    HistoryView(model: model)
-                        .frame(minWidth: Layout.historyMin, idealWidth: Layout.historyIdeal, maxWidth: .infinity)
-                    CommitDetailView(model: model, isVerticalSplit: $historyVerticalSplit)
-                        .frame(minWidth: Layout.detailMin, idealWidth: Layout.detailIdeal, maxWidth: .infinity)
-                }
-            }
-            }
+            RecentPanes(active: model, open: launcher.pages) { RepositoryPane(model: $0) }
             // HSplitView draws its divider up behind the title bar, cutting through the toolbar and repository tabs.
             // Cover it there: `.clipped()` would drop the safe area and slide the panes under the sidebar.
             .overlay(alignment: .top) {
@@ -352,6 +288,79 @@ struct ContentView: View {
                 }
                 .gridArea("toastOverlay", inset: Space.lg)
             }
+        }
+    }
+}
+
+/// What the sidebar selection shows: a page of its own, or History with the commit under or beside it.
+private struct RepositoryPane: View {
+    @Bindable var model: RepoModel
+    @AppStorage("historyVerticalSplit") private var historyVerticalSplit = true
+
+    var body: some View {
+        Group {
+            if model.sidebarSelection == .localChanges {
+            HSplitView {
+                LocalChangesView(model: model)
+                    .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
+                    .background(SplitPaneWidth(name: "localChanges", ideal: Layout.localChangesIdeal))
+                // One pane for both, so the divider stays put when a conflicted file is selected.
+                VStack(spacing: 0) {
+                    if let conflict = model.activeConflictedChange {
+                        ConflictDetailView(model: model, change: conflict)
+                    } else {
+                        DiffView(
+                            target: model.activeLocalDiffTarget,
+                            repoURL: model.url,
+                            sideBySide: $model.diffSideBySide,
+                            findModel: model,
+                            onWorkingCopyChanged: {
+                                Task { await model.loadLocalChanges() }
+                            },
+                            selectedFileCount: model.selectedUnstaged.count + model.selectedStaged.count
+                        )
+                    }
+                }
+                .frame(minWidth: Layout.detailMin, maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else if model.sidebarSelection == .statistics {
+            StatisticsView(model: model)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.sidebarSelection == .stashes {
+            HSplitView {
+                StashesView(model: model)
+                    .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
+                DiffView(target: model.activeStashDiffTarget, repoURL: model.url, sideBySide: $model.diffSideBySide, findModel: model)
+                    .frame(minWidth: Layout.detailMin, maxWidth: .infinity)
+            }
+        } else if historyVerticalSplit {
+            VSplitView {
+                HistoryView(model: model)
+                    .frame(
+                        minWidth: Layout.historyMin,
+                        maxWidth: .infinity,
+                        minHeight: Layout.historySplitTopMin,
+                        idealHeight: Layout.historySplitTopIdeal,
+                        maxHeight: .infinity
+                    )
+                CommitDetailView(model: model, isVerticalSplit: $historyVerticalSplit)
+                    .frame(
+                        minWidth: Layout.detailMin,
+                        maxWidth: .infinity,
+                        minHeight: Layout.historySplitBottomMin,
+                        idealHeight: Layout.historySplitBottomIdeal,
+                        maxHeight: .infinity
+                    )
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            HSplitView {
+                HistoryView(model: model)
+                    .frame(minWidth: Layout.historyMin, idealWidth: Layout.historyIdeal, maxWidth: .infinity)
+                CommitDetailView(model: model, isVerticalSplit: $historyVerticalSplit)
+                    .frame(minWidth: Layout.detailMin, idealWidth: Layout.detailIdeal, maxWidth: .infinity)
+            }
+        }
         }
     }
 }
