@@ -208,3 +208,21 @@ again. Three tabs, longest stall of a switch, medians of three interleaved runs:
   (450 to 550 MB over 40 rounds) and falls again. It is CoreGraphics' cache of drawn letters, not a leak: `leaks`
   finds none, and closed tabs are freed.
 - Selecting the first commit of a repository can move the divider under History. It did before this change too.
+
+# Scrolling pass (2026-12-22)
+
+A History row draws its graph, avatar, author, SHA and date in one `Canvas` instead of a view for each. Those columns
+were over half the cost of a new row. Main-thread CPU per frame on a large repository, two interleaved runs (each the
+median of three scrolls); a frame has 8.3 ms at 120 Hz:
+
+| Scroll speed | Before | After | Frames over 8.3 ms |
+| --- | ---: | ---: | ---: |
+| 30 pt per frame | 4.5 ms | **3.4 ms** | 0 → 0 of 500 |
+| 120 pt per frame | 8.3 ms | **6.3 ms** | 160 → 4 of 300 |
+| 400 pt per frame (hard flick) | 22.4 ms | **15.4 ms** | 110 → 78 of 110 |
+
+- Measured with the debug bridge's `scroll_frames:<points per frame>` bench. The older `scroll_history` always shows
+  about one display frame (8.3 ms), so it cannot tell a fast row from a slow one.
+- Hard flicks still drop frames: SwiftUI builds every row from scratch, and one with only text costs about 5 ms per
+  frame at that speed. Going further needs an AppKit table that reuses its rows.
+- Not measured: diffs, file lists and the sidebar.

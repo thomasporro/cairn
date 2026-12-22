@@ -24,6 +24,9 @@ extension DebugBridge {
             let used = PerfProbe.cpuMs() - before
             PerfProbe.shared.isPaused = false
             return .success(message: json(["cpuMs": used]))
+        case let action where action.hasPrefix("scroll_frames:"):
+            // Scrolls History by that many points per 120 Hz frame: main-thread CPU of each frame, with what SwiftUI does after it.
+            return await scrollFrames(count ?? 300, step: Double(action.dropFirst(14)) ?? 40, window: launcher.mainWindow)
         case "step_commits":
             return await stepCommits(count ?? 30, repo: launcher.active)
         case "scroll_history":
@@ -163,6 +166,33 @@ extension DebugBridge {
         scroll.reflectScrolledClipView(clip)
         var result = stats(times)
         result["documentHeight"] = Double(scroll.documentView?.frame.height ?? 0)
+        return .success(message: json(result))
+    }
+
+    private static func scrollFrames(_ count: Int, step: Double, window: NSWindow?) async -> DebugBridgeResponse {
+        func list(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(list).first }
+        guard let scroll = historySplit(in: window).flatMap({ list($0.arrangedSubviews[0]) }) else { return .failure("No History.") }
+        func cpu() -> Double {
+            var t = timespec()
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)
+            return Double(t.tv_sec) * 1000 + Double(t.tv_nsec) / 1_000_000
+        }
+        let clip = scroll.contentView
+        var times: [Double] = []
+        var next = ProcessInfo.processInfo.systemUptime
+        for i in 1...max(count, 1) {
+            let before = cpu()
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: Double(i) * step))
+            scroll.reflectScrolledClipView(clip)
+            next = max(next + 1 / 120, ProcessInfo.processInfo.systemUptime + 0.002)
+            try? await Task.sleep(for: .seconds(next - ProcessInfo.processInfo.systemUptime))
+            times.append(cpu() - before)
+        }
+        clip.scroll(to: .zero)
+        scroll.reflectScrolledClipView(clip)
+        var result = stats(times)
+        result["over8"] = Double(times.count { $0 > 8.3 })
+        result["over16"] = Double(times.count { $0 > 16.6 })
         return .success(message: json(result))
     }
 
