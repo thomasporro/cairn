@@ -100,3 +100,9 @@ Compared the git arguments of every command, and the steps of checkout, branch, 
 - Discard All left the new folder of a moved submodule behind.
 Left as it is: SourceGit hides changes that are only line endings (`--ignore-cr-at-eol`) by default; Cairn shows them, because hunks are staged byte for byte.
 Rule: When a command has one entry point that loops and one that does not, they drift. Keep one.
+
+## 2026-12-23 Panes stayed light when the app turned dark
+Symptom: after a change from light to dark while Cairn is open, Local Changes, Stashes and the diff stayed white next to a dark sidebar.
+Cause: `RecentPanes` hands its hosting views a copy of the environment. SwiftUI updates a view only for the values it reads, and copying `context.environment` reads none.
+Fix: `RecentPanes` reads `colorScheme` itself. A dark snapshot of Local Changes is now checked.
+Rule: A pane that reads another environment value that can change while it is open needs that value read in `RecentPanes` too.

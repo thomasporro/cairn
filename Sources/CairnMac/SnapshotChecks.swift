@@ -36,6 +36,15 @@ enum SnapshotChecks {
         print("SELF \(name): \(failure.map { "FAIL \($0)" } ?? "PASS")")
     }
 
+    /// The pane has a hosting view of its own, which must follow the app from light to dark.
+    static func checkPaneIsDark(_ shot: String) {
+        let name = "the pane follows the app to dark"
+        guard let data = FileManager.default.contents(atPath: shot), let image = NSBitmapImageRep(data: data),
+              let color = image.colorAt(x: image.pixelsWide * 2 / 5, y: image.pixelsHigh * 2 / 5)
+        else { return report(name, "no snapshot") }
+        report(name, color.brightnessComponent < 0.5 ? nil : "brightness \(color.brightnessComponent)")
+    }
+
     /// Commit, Commit with Auto-Stage, and Commit and Push all sign off and skip a failing hook.
     static func checkCommitOptions() async {
         let name = "commit options apply to every way to commit"
