@@ -187,54 +187,7 @@ struct SidebarView: View {
                             model.sidebarSelection = .allBranches
                             model.selectCommit(sha: tag.sha)
                         }
-                        .contextMenu {
-                            Button("New Branch…") {
-                                model.activeSheet = .createBranch(.tag(name: tag.name, sha: tag.sha))
-                            }
-                            Button("Checkout (Detached HEAD)") {
-                                Task { await model.checkoutDetached(tag.sha) }
-                            }
-                            if !model.remotes.isEmpty {
-                                Button("Push…") {
-                                    model.activeSheet = .pushTag(tag)
-                                }
-                            }
-                            if let current = model.currentBranch {
-                                Button("Merge into \(current.name)…") {
-                                    model.activeSheet = .mergeTag(tag)
-                                }
-                            }
-                            Divider()
-                            Button("Compare with HEAD") {
-                                model.activeSheet = .compare(start: tag.sha, end: "HEAD")
-                            }
-                            Button("Export Archive…") {
-                                model.activeSheet = .archive(revision: tag.sha, label: tag.name)
-                            }
-                            filterMenuItems(pattern: tag.name, type: .tag)
-                            let tagActions = model.customActions(for: .tag)
-                            if !tagActions.isEmpty {
-                                Menu("Custom Actions") {
-                                    ForEach(tagActions) { action in
-                                        Button(action.name) {
-                                            model.runCustomAction(action, context: model.customActionContext(tag: tag))
-                                        }
-                                    }
-                                }
-                            }
-                            Divider()
-                            Menu("Copy") {
-                                Button("Copy Name") { model.copyToPasteboard(tag.name) }
-                                Button("Copy SHA") { model.copyToPasteboard(tag.sha) }
-                                if let message = tag.message, !message.isEmpty {
-                                    Button("Copy Message") { model.copyToPasteboard(message) }
-                                }
-                            }
-                            Divider()
-                            Button("Delete…", role: .destructive) {
-                                model.activeSheet = .deleteTag(tag)
-                            }
-                        }
+                        .contextMenu { TagMenu(model: model, tag: tag).showsMenuIcons() }
                     }
                 } label: {
                     SidebarSectionHeader(
@@ -420,26 +373,6 @@ struct SidebarView: View {
                 .foregroundStyle(SemanticColor.warning)
                 .help("Excluded from History")
                 .accessibilityLabel("Excluded from History")
-        }
-    }
-
-    @ViewBuilder
-    private func filterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
-        let current = model.filterMode(for: pattern, type: type)
-        if current != .included {
-            Button("Include in History") {
-                model.setHistoryFilter(pattern: pattern, type: type, mode: .included)
-            }
-        }
-        if current != .excluded {
-            Button("Exclude from History") {
-                model.setHistoryFilter(pattern: pattern, type: type, mode: .excluded)
-            }
-        }
-        if current != .none {
-            Button("Clear Filter") {
-                model.setHistoryFilter(pattern: pattern, type: type, mode: .none)
-            }
         }
     }
 }

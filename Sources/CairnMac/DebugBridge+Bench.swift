@@ -33,7 +33,12 @@ extension DebugBridge {
             return scrollHistory(count ?? 200, window: launcher.mainWindow)
         case "context_menu":
             // `count` is offset * 100 + list: the click is `offset` points lower than the first row's middle.
-            return contextMenu(list: (count ?? 0) % 100, offset: (count ?? 0) / 100, window: launcher.mainWindow)
+            return await contextMenu(list: (count ?? 0) % 100, offset: (count ?? 0) / 100, window: launcher.mainWindow)
+        case let action where action.hasPrefix("context_menu:"):
+            // The same, that many points from the list's leading edge: on a badge of a History row.
+            return await contextMenu(
+                list: (count ?? 0) % 100, offset: (count ?? 0) / 100, x: Double(action.dropFirst(13)), window: launcher.mainWindow
+            )
         case "commands":
             // Git processes run so far and the time they took: what a refresh costs outside the app.
             let entries = CommandLog.shared.entries()
@@ -293,7 +298,7 @@ extension DebugBridge {
         ]))
     }
 
-    private static func contextMenu(list: Int, offset: Int, window: NSWindow?) -> DebugBridgeResponse {
+    private static func contextMenu(list: Int, offset: Int, x: Double? = nil, window: NSWindow?) async -> DebugBridgeResponse {
         guard let window, let root = window.contentView else { return .failure("No main window.") }
         var scrollViews: [NSScrollView] = []
         func collect(_ view: NSView) {
@@ -305,7 +310,7 @@ extension DebugBridge {
         let order = scrollViews.indices.sorted { (frames[$0].minX, -frames[$0].maxY) < (frames[$1].minX, -frames[$1].maxY) }
         guard order.indices.contains(list) else { return .failure("Only \(order.count) lists.") }
         let frame = frames[order[list]]
-        let point = NSPoint(x: frame.midX, y: frame.maxY - scrollViews[order[list]].contentInsets.top - 12 - CGFloat(offset))
+        let point = NSPoint(x: x.map { frame.minX + $0 } ?? frame.midX, y: frame.maxY - scrollViews[order[list]].contentInsets.top - 12 - CGFloat(offset))
         func event(_ type: NSEvent.EventType) -> NSEvent? {
             NSEvent.mouseEvent(
                 with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -313,12 +318,31 @@ extension DebugBridge {
             )
         }
         // Mouse-down only: the menu opens on it, and a mouse-up in its tracking loop can choose the first item.
+        // Hover first, as a real pointer does: History asks what is under it.
+        // SwiftUI gets that from tracking areas, which only the real pointer triggers.
+        if let moved = event(.mouseMoved) {
+            func hover(_ view: NSView) {
+                for area in view.trackingAreas where area.options.contains(.mouseMoved) {
+                    guard let owner = area.owner as? NSResponder else { continue }
+                    if let entered = NSEvent.enterExitEvent(
+                        with: .mouseEntered, location: point, modifierFlags: [], timestamp: moved.timestamp,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                        trackingNumber: Int(bitPattern: ObjectIdentifier(area)), userData: nil
+                    ) { owner.mouseEntered(with: entered) }
+                    owner.mouseMoved(with: moved)
+                }
+                view.subviews.forEach(hover)
+            }
+            hover(root)
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         guard let down = event(.rightMouseDown) else { return .failure("No event.") }
         func titles(_ m: NSMenu) -> [String] {
-            // A disabled item is "~Title".
+            // A disabled item is "~Title", one whose icon macOS hides "○Title".
             m.items.map { item in
                 if item.isSeparatorItem { return "-" }
-                let title = item.isEnabled ? item.title : "~" + item.title
+                var title = item.isEnabled ? item.title : "~" + item.title
+                if #available(macOS 27, *), item.image != nil, item.preferredImageVisibility != .visible { title = "○" + title }
                 return item.submenu.map { "\(title)[\(titles($0).joined(separator: ","))]" } ?? title
             }
         }
@@ -336,7 +360,9 @@ extension DebugBridge {
                 RunLoop.main.perform(inModes: [.common, .eventTracking]) { menu.cancelTrackingWithoutAnimation() }
             }
         }
-        window.sendEvent(down)
+        // Through the queue, which makes it `NSApp.currentEvent`. The menu blocks until it is closed.
+        NSApp.postEvent(down, atStart: false)
+        for _ in 0 ..< 20 where found.titles == nil { try? await Task.sleep(for: .milliseconds(25)) }
         NotificationCenter.default.removeObserver(observer)
         if let titles = found.titles { return .success(message: titles.joined(separator: "|")) }
         return .failure("No menu at the first row of list \(list).")

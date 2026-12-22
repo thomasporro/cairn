@@ -74,5 +74,6 @@ Every page with a file list beside a diff or preview is built from these, so the
 - Glass buttons beside the primary one (Cancel, Clear, Skip) use `.secondaryGlass`, never `.glass`, which takes the workspace color.
 - Style custom controls with `ButtonStyle` / `ToggleStyle`, never raw shapes.
 - Icon buttons and toggles in dense content headers (commit detail, diff, file preview) use `.quietIcon`; `QuietOverflowMenu` is their `…` menu and `CopyButton` their copy button. "On" is a neutral fill, never the accent, so the diff keeps the strongest color. Switching between tabs of a pane uses a segmented `Picker`.
+- Commit, branch and tag menus give an icon only to a branch or tag and to Checkout (`checkmark.circle`), Pull (`arrow.down.to.line`), Push (`arrow.up.to.line`), Merge (`arrow.triangle.merge`), Copy (`doc.on.doc`) and Delete (`trash`). The current branch has a checkmark. macOS 27 hides menu icons without `.showsMenuIcons()`. Other actions stay text: an icon on every item helps nobody find one.
 - Never animate a view's first layout, search results, or switchers. Respect Reduce Motion.
 - Truncate long paths in the middle with full path in `.help(...)`.

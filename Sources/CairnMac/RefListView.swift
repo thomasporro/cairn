@@ -6,6 +6,8 @@ struct RefListView: View {
     private static let filterThreshold = 12
 
     let badges: [CommitRefBadge]
+    /// Set to give each branch and tag its context menu.
+    var model: RepoModel?
     var actionHint: (CommitRefBadge) -> String? = { _ in nil }
     var onDoubleClick: ((CommitRefBadge) -> Void)?
     @State private var filter = ""
@@ -51,6 +53,9 @@ struct RefListView: View {
                     if let onDoubleClick {
                         RefBadgeView(badge: badge, actionHint: actionHint(badge))
                             .onTapGesture(count: 2) { onDoubleClick(badge) }
+                            .contextMenu {
+                                if let model { BadgeMenu(model: model, badge: badge) }
+                            }
                     } else {
                         RefBadgeView(badge: badge)
                     }
@@ -68,6 +73,7 @@ struct RefListView: View {
 
 /// "+N" after the refs of a History row. Opens all the refs of the commit.
 struct MoreRefsButton: View {
+    let model: RepoModel
     let count: Int
     let badges: [CommitRefBadge]
     let isSelected: Bool
@@ -94,7 +100,7 @@ struct MoreRefsButton: View {
             VStack(alignment: .leading, spacing: Space.md) {
                 Text("Branches and Tags")
                     .font(.scaled(.headline))
-                RefListView(badges: badges, actionHint: actionHint) { badge in
+                RefListView(badges: badges, model: model, actionHint: actionHint) { badge in
                     showsAll = false
                     onDoubleClick(badge)
                 }
@@ -102,6 +108,10 @@ struct MoreRefsButton: View {
             .font(.scaled(.callout))
             .padding(Space.lg)
             .frame(width: Layout.compactSheetWidth, alignment: .leading)
+            // An action from a context menu can open a sheet, which must not share the window with the popover.
+            .onChange(of: model.activeSheet == nil) { _, isClosed in
+                if !isClosed { showsAll = false }
+            }
         }
     }
 }

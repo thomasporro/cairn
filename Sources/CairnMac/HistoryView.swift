@@ -100,6 +100,7 @@ struct HistoryView: View {
                             let place = batch == nil || !isSelected ? nil
                                 : model.isHistoryLimitedToMatches ? rows.firstIndex { $0.id == commit.id } : loadedIndex
                             CommitHistoryRow(
+                                model: model,
                                 commit: commit,
                                 index: index,
                                 graph: loadedIndex == nil ? .empty : model.commitGraph,
@@ -150,7 +151,9 @@ struct HistoryView: View {
                             .accessibilityAction { model.click(commit, .only) }
                             .accessibilityAction(named: "Add to or Remove from Selection") { model.click(commit, .toggle) }
                             // Built when the menu opens, not with every row: it looks through every branch.
-                            .contextMenu { CommitRowMenu(model: model, commit: commit, batch: batch, classifier: classifier) }
+                            .contextMenu {
+                                CommitRowMenu(model: model, commit: commit, batch: batch, classifier: classifier).showsMenuIcons()
+                            }
                                 }
 
                                 if !model.searchFilterGraph && model.hasMoreCommits {
@@ -310,10 +313,24 @@ private struct CommitRowMenu: View {
     let batch: CommitBatch?
     let classifier: CommitRefResolver
 
+    private static let maxRefRows = 5
+
     var body: some View {
         if let batch, model.commitSelection.contains(commit.id) {
             CommitBatchMenu(model: model, batch: batch)
         } else {
+            // One row per branch and tag, also for remote branches that share a badge with a local one.
+            let refs = classifier.badges(for: commit.refs, isCommitHead: commit.isCurrentHead, compact: false)
+                .filter { model.refTarget(name: $0.name, kind: $0.kind) != nil }
+            let badges = classifier.badges(for: commit.refs, isCommitHead: commit.isCurrentHead)
+            // The full list opens from "+N", which a row with few badges does not have.
+            let isCapped = refs.count > Self.maxRefRows && badges.count > CommitHistoryRow.maxVisibleBadges
+            let shownRefs = isCapped ? Array(refs.prefix(Self.maxRefRows)) : refs
+            ForEach(shownRefs) { RefSubmenu(model: model, name: $0.name, kind: $0.kind) }
+            if isCapped {
+                Button("All Branches and Tags…") { model.allRefsCommit = commit.id }
+            }
+            if !refs.isEmpty { Divider() }
             Button("New Branch…") {
                 model.activeSheet = .createBranch(.commit(commit))
             }
@@ -328,17 +345,19 @@ private struct CommitRowMenu: View {
                     classifier: classifier,
                     isBisecting: model.bisectState != nil
                 )
-                switch checkoutTarget {
+                // With more than one branch to choose from, their own rows have the checkout.
+                let isAmbiguous = badges.filter { $0.kind == .localBranch || $0.kind == .remoteBranch }.count > 1
+                switch isAmbiguous ? .noAction : checkoutTarget {
                 case .checkoutLocal(let branch):
-                    Button("Checkout \(branch.name)") {
+                    Button("Checkout \(branch.name)", systemImage: "checkmark.circle") {
                         model.requestCheckout(branch)
                     }
                 case .checkoutAndFastForward(let local, let remote):
-                    Button("Checkout & Fast-Forward \(local.name)…") {
+                    Button("Checkout & Fast-Forward \(local.name)…", systemImage: "checkmark.circle") {
                         model.requestCheckoutAndFastForward(local: local, remote: remote)
                     }
                 case .createFromRemote(let remote):
-                    Button("Checkout \(remote.name)…") {
+                    Button("Checkout \(remote.name)…", systemImage: "checkmark.circle") {
                         model.activeSheet = .checkout(remote)
                     }
                 case .checkoutDetached, .noAction:
@@ -428,7 +447,17 @@ private struct CommitRowMenu: View {
                 }
             }
             Divider()
-            Menu("Copy") {
+            Menu("Copy", systemImage: "doc.on.doc") {
+                if shownRefs.count == 1, let ref = shownRefs.first {
+                    Button(ref.kind == .tag ? "Copy Tag Name" : "Copy Branch Name") {
+                        model.copyToPasteboard(ref.name)
+                    }
+                } else {
+                    ForEach(shownRefs) { ref in
+                        Button("Copy “\(ref.name)”") { model.copyToPasteboard(ref.name) }
+                    }
+                }
+                if !shownRefs.isEmpty { Divider() }
                 Button("Copy SHA") {
                     model.copyToPasteboard(commit.id)
                 }
