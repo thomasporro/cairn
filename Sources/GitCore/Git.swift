@@ -224,7 +224,7 @@ public enum Git {
     }
 
     /// Not on a GCD worker: each run already holds one while it waits for this, and GCD stops at 64, so enough runs at once would wait forever.
-    private static func readOnOwnThread(_ work: @escaping @Sendable () -> Void) {
+    static func readOnOwnThread(_ work: @escaping @Sendable () -> Void) {
         let thread = Thread(block: work)
         thread.qualityOfService = .userInitiated
         thread.start()
