@@ -4,16 +4,16 @@
 
 | Branch | Holds |
 | --- | --- |
-| `main` | What has been released. Moves only for a release or an urgent fix |
-| `develop` | The next version. Default branch, and the base of pull requests |
+| `main` | The latest release, nothing else. Never the base of a pull request: it is only fast-forwarded, see [docs/RELEASING.md](docs/RELEASING.md) |
+| `develop` | The next version. Default branch, the base of pull requests, and what nightly builds are made from |
 | `feat/…`, `fix/…`, `chore/…`, `docs/…` | One change each, from `develop`, deleted after the merge |
-| `hotfix/…` | An urgent fix for the released version, from `main` |
+| `hotfix/…` | An urgent fix for the released version, from `main`, when `develop` cannot be released |
 
 1. Branch from `develop`.
 2. Open a pull request into `develop`. CI builds and tests it. It is squashed into one commit, so the pull request title becomes the commit message: `feat: …`, `fix: …`, `chore: …`, `docs: …`.
-3. Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) when users notice the change.
+3. Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) when users notice the change, in words they would use. If it fixes or changes something that is still unreleased, edit that line instead of adding one.
 
-A hotfix is merged into `main`, then `main` is merged back into `develop`.
+If a release came out while your pull request was open, merge `develop` into it and check that your line is still under "Unreleased": git can put it in the released section without a conflict.
 
 ## Before you push
 

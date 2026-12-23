@@ -22,6 +22,12 @@ for arg; do
   esac
 done
 fail() { echo "FAIL: $1" >&2; exit 1 }
+require_ci() {
+  local passed
+  passed=$(gh api "repos/$repo/commits/$1/check-runs?check_name=test" -q 'any(.check_runs[]; .conclusion == "success")') \
+    || fail "could not ask GitHub if CI passed on $1"
+  [[ "$passed" == true ]] || fail "CI has not passed on $1"
+}
 
 source="$here"
 if (( nightly )); then
@@ -36,6 +42,7 @@ if (( nightly )); then
       body=$(gh release view nightly -R $repo --json body -q .body)
       [[ "$body" != *"$commit"* ]] || { echo "$commit is published already"; exit 0 }
     fi
+    require_ci "$commit"
   fi
   # Built in a clone that borrows this repository's objects, so your checkout stays as it is.
   # If you move the repository, delete this folder.
@@ -66,6 +73,7 @@ if (( publish && ! nightly )); then
   git fetch -q origin main --tags
   [[ -z "$(git status --porcelain)" ]] || fail "commit your changes first"
   [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || fail "check out main, up to date with origin"
+  require_ci "$(git rev-parse HEAD)"
   [[ -z "$(git tag -l "$tag")" ]] || fail "$tag exists already; raise the version in Info.plist.in"
   [[ "$(gh repo view $repo --json visibility -q .visibility)" == PUBLIC ]] \
     || fail "$repo is private, so nobody could download the update or the cask. Make it public first"
