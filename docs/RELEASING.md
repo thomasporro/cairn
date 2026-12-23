@@ -28,6 +28,21 @@ Homebrew and the update inside the app both download from the GitHub releases of
 
 The build number is the date and time, so a later build is always the newer one.
 
+## Nightly builds
+
+People who turn on Settings > About > Get nightly builds get `develop` as an update. To give them the latest `origin/develop`, from any branch:
+
+```sh
+tools/release.sh --nightly             # look at build/nightly first
+tools/release.sh --nightly --publish   # replaces the build in the "nightly" prerelease
+```
+
+A nightly build has a night sky with stars in its icon and behind its toolbar (`tools/make_icon_nightly.py`, `NightSky.swift`).
+
+It does nothing if the latest commit is published already. The "Unreleased" section of `CHANGELOG.md` becomes the release notes. The build uses the same update key as releases, so it needs your keychain.
+
+Releases are never marked "nightly" and nightlies never "latest", so everyone else stays on releases. The `nightly` tag stays on the first commit it was made for; the release notes name the commit that was built.
+
 ## Signing
 
 Releases are signed ad hoc, without an Apple Developer ID. The cask removes the download quarantine. Whoever downloads the zip by hand must allow Cairn once in System Settings > Privacy & Security. Updates inside the app are checked with the update key.

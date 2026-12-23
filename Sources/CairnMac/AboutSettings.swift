@@ -9,6 +9,9 @@ extension Bundle {
         let build = object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         return "\(version) (\(build))"
     }
+
+    /// `tools/release.sh --nightly` puts "-nightly." and the commit in the version.
+    var isNightly: Bool { versionAndBuild.contains("-nightly.") }
 }
 
 /// Settings > About: version, updates and links.
@@ -48,6 +51,10 @@ struct AboutSettings: View {
             Toggle("Download and install updates automatically", isOn: $updater.installsAutomatically)
                 .zoomedFormSwitch("Download and install updates automatically")
                 .disabled(!updater.checksAutomatically)
+            Toggle(SettingsItem.nightlyBuilds.title,
+                   isOn: Binding { updater.getsNightlyBuilds } set: { updater.setGetsNightlyBuilds($0) })
+                .settingsItem(.nightlyBuilds)
+                .zoomedFormSwitch(SettingsItem.nightlyBuilds.title)
             LabeledContent {
                 Button("Check Now") { updater.check() }
                     .disabled(!updater.canCheck)
@@ -62,10 +69,8 @@ struct AboutSettings: View {
             Text("Updates")
                 .zoomedSectionHeader()
         } footer: {
-            if !updater.isAvailable {
-                Text("This copy was built from source, so it does not update itself.")
-                    .zoomedSectionFooter()
-            }
+            Text(updatesNote)
+                .zoomedSectionFooter()
         }
         .disabled(!updater.isAvailable)
 
@@ -78,6 +83,15 @@ struct AboutSettings: View {
             Text("Links")
                 .zoomedSectionHeader()
         }
+    }
+
+    private var updatesNote: String {
+        if !updater.isAvailable { return "This copy was built from source, so it does not update itself." }
+        if let error = updater.nightlyError { return error }
+        if !updater.getsNightlyBuilds, Bundle.main.isNightly {
+            return "You keep this nightly build until the next release."
+        }
+        return "Nightly builds have the newest changes and may break. Your settings are backed up when you turn them on. When you turn them off, you keep the build you have until the next release."
     }
 
     private func link(_ title: String, _ url: URL) -> some View {

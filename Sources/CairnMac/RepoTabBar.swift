@@ -250,6 +250,7 @@ struct RepoTabBarAccessory: NSViewRepresentable {
             if let controller, !window.titlebarAccessoryViewControllers.contains(controller) {
                 window.addTitlebarAccessoryViewController(controller)
             }
+            if Bundle.main.isNightly, window.identifier?.rawValue == "main" { NightSky.add(to: window) }
             let replaced = launcher?.mainWindow
             launcher?.mainWindow = window
             // The welcome window gave way to the main one or back: the new one takes the focus.

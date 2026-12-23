@@ -2,6 +2,12 @@
 
 What changed for people who use Cairn. Versions follow [Semantic Versioning](https://semver.org); before 1.0, any version may change how things work.
 
+## 0.5.1 - 2026-12-23
+
+### Added
+
+- Settings > About > Get nightly builds: updates with the newest changes, before they are released
+
 ## 0.5.0 - 2026-12-20
 
 ### Added
