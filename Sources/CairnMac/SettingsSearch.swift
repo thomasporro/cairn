@@ -91,6 +91,8 @@ final class SettingsSearch {
     }
 
     var query = ""
+    /// The search on the Keyboard Shortcuts page.
+    var shortcutQuery = ""
     fileprivate(set) var selected: SettingsRow?
     /// The repository whose settings are in the results.
     fileprivate(set) var repository: RepositorySettingsModel?
@@ -105,6 +107,7 @@ final class SettingsSearch {
     }
 
     fileprivate func point(at item: SettingsItem) {
+        shortcutQuery = ""
         let new = Highlight(item: item)
         highlight = new
         Task {

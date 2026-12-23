@@ -1717,6 +1717,7 @@ Acceptance:
 - [snapshot] The page lists shortcuts in sections named after the menu bar (File, Edit, View, Window, Repository), then Local Changes, Commit Message and Conflict Editor for keys that only work there.
 - [self] Every menu item with a shortcut in `CairnMacApp.swift` and every in-view shortcut listed on the page reads its key from one table; no `.keyboardShortcut("…")` literal is left for them, so the page and the menus cannot disagree.
 - [self] No two entries in the same section share a key.
+- [self] A search field on top of the page finds shortcuts by name, section or key ("stash", "⌘T", "shift return") and says when nothing matches.
 - [self] Searching Settings for "push" shows "Push…" with "Keyboard Shortcuts › Repository"; choosing it opens the page with the row highlighted.
 - [self] Help > Keyboard Shortcuts opens the page.
 Differences from SourceGit: C# shows a Hotkeys window from the Help menu with fixed text; here it is a Settings page built from the same table the menus use. Not rebindable.
@@ -1736,14 +1737,14 @@ Acceptance:
 - [self] A click or an arrow key selects a tag and shows its commit in History. A click on a remote selects it and opens or closes it; the page that is open stays.
 - [self] Sheets: ↩ confirms, ⌘↩ presses a red button (↩ alone does not), esc cancels. Each button shows its key while the mouse rests on it.
 - [self] Keys typed in a filter field never reach a list, and no Fast Action shares a key with a menu command.
-- [snapshot] Settings > Keyboard Shortcuts starts with a Fast Actions section.
+- [snapshot] Settings > Keyboard Shortcuts ends with the Fast Actions, one section per page: Sidebar, Local Changes, History, Stashes and Every Page.
 - Every button that does the same as a Fast Action shows its key in its tooltip.
 Differences from SourceGit: Space stays Quick Look, so only ↩ stages; ⌥⌘C instead of ⇧⌘C, as in Finder; ↩ on a stash or branch and ⇧↩ are new. Several tags cannot be deleted at once, and ↩ does nothing on a tag: checking one out detaches HEAD, so it stays in the menu.
 UX:
 - Flow: click or arrow to a row -> key -> the same sheet or action as its button or menu item -> Escape cancels the sheet
 - Surface: none of its own; deleting always goes through the existing confirmation
 - States: nothing selected, or a row that the filter or a closed section hides: the key does nothing
-- Words: section "Fast Actions"; tooltip = what the button does, then the key: "Drop stash (⌫)"
+- Words: sections "Fast Actions: History" and so on; tooltip = what the button does, then the key: "Drop stash (⌫)"
 - Access: keys are read by VoiceOver in words on the Settings page; context menus show them, except ↩ and ⇧↩, which choose the highlighted item in an open menu
 Status: done
 

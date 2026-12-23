@@ -6,7 +6,8 @@ struct SidebarSearchField: View {
     let prompt: String
     @Binding var text: String
     var focus: FocusState<Bool>.Binding
-    let shortcut: String
+    /// The key that moves here, if there is one.
+    let shortcut: String?
     let help: String
     let label: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,7 +24,7 @@ struct SidebarSearchField: View {
                 .textFieldStyle(.plain)
                 .font(.scaled(.body))
                 .focused(focus)
-                .help("\(help) (\(shortcut))")
+                .help(shortcut.map { "\(help) (\($0))" } ?? help)
                 .accessibilityLabel(label)
                 .onExitCommand {
                     if !text.isEmpty { text = "" } else { focus.wrappedValue = false }
@@ -38,7 +39,7 @@ struct SidebarSearchField: View {
                 .transition(.opacity)
                 .help("Clear \(label.lowercased())")
                 .accessibilityLabel("Clear \(label.lowercased())")
-            } else if !isFocused {
+            } else if !isFocused, let shortcut {
                 Text(shortcut)
                     .font(.scaled(.caption).monospaced())
                     .foregroundStyle(.tertiary)

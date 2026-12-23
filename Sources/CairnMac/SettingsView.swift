@@ -101,7 +101,7 @@ struct SettingsView: View {
             Group {
                 switch launcher.settingsTab {
                 case .appearance: SettingsForm { AppearanceSettings() }
-                case .keyboardShortcuts: SettingsForm { KeyboardShortcutsSettings() }
+                case .keyboardShortcuts: KeyboardShortcutsSettings()
                 case .git: SettingsForm { GitSettings() }
                 case .tools: SettingsForm { ToolsSettings() }
                 case .repositories: RepositoriesSettings(open: open, recent: recent, launcher: launcher)

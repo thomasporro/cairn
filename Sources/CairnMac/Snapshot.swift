@@ -271,6 +271,13 @@ enum Snapshot {
                             print("SELF settings search opens \(item): FAIL")
                         }
                     }
+                    for query in ["stash", "zzz"] {
+                        launcher.showSettings(.keyboardShortcuts)
+                        launcher.settingsSearch.shortcutQuery = query
+                        try? await Task.sleep(for: .seconds(0.7))
+                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                        await capture(to: "\(dir)/settings-shortcuts-\(query)-\(mode).png", window: settings)
+                    }
                     launcher.selectSettingsRow(.setting(.httpProxy))
                     launcher.settingsSearch.query = ""
                     try? await Task.sleep(for: .seconds(0.5))
@@ -340,8 +347,7 @@ enum Snapshot {
         let flags: [(EventModifiers, NSEvent.ModifierFlags)] = [(.command, .command), (.shift, .shift), (.option, .option), (.control, .control)]
         func mask(_ s: Shortcut) -> NSEvent.ModifierFlags { NSEvent.ModifierFlags(flags.filter { s.modifiers.contains($0.0) }.map(\.1)) }
         func ident(_ s: Shortcut) -> String { "\(s.group.isMenu ? "menu" : s.group.title) \(s.keys)" }
-        // Fast Actions reuse a key in different lists, so they are only checked against the menus.
-        let clashes = Dictionary(grouping: Shortcut.allCases.filter { $0.group != .fastActions }, by: ident).filter { $0.value.count > 1 }.keys.sorted()
+        let clashes = Dictionary(grouping: Shortcut.allCases, by: ident).filter { $0.value.count > 1 }.keys.sorted()
         var found: [(key: String, mods: NSEvent.ModifierFlags, title: String)] = []
         func walk(_ menu: NSMenu?) {
             for item in menu?.items ?? [] {
@@ -358,7 +364,7 @@ enum Snapshot {
             }
         }
         // ⌘C is Edit > Copy itself.
-        let taken = Shortcut.allCases.filter { $0.group == .fastActions && $0 != .copySelected }.filter { s in
+        let taken = Shortcut.allCases.filter { $0.group.isFastActions && $0 != .copySelected }.filter { s in
             found.contains { $0.mods == mask(s) && $0.key == String(s.key.character).lowercased() }
         }
         let ok = clashes.isEmpty && missing.isEmpty && taken.isEmpty
@@ -384,10 +390,13 @@ enum Snapshot {
         func found(_ query: String) -> [SettingsItem] { SettingsItem.allCases.filter { $0.matches(query) } }
         let matchesOK = found("dark mode") == [.theme] && found("GIT email") == [.email]
             && found("proxy") == [.httpProxy] && found("zzz").isEmpty
+        func keys(_ query: String) -> [Shortcut] { Shortcut.allCases.filter { $0.matches(query) } }
+        let keysOK = keys("⇧⌘T") == [.newTagOnCommit] && keys("fast stashes") == [.applyStash, .popStash, .dropStash]
+            && keys(" ").count == Shortcut.allCases.count && keys("zzz").isEmpty
         launcher.selectSettingsRow(.setting(.editorFont))
         let pageOK = launcher.settingsTab == .appearance && launcher.settingsSearch.highlight?.item == .editorFont
         launcher.settingsSearch.clear()
-        print("SELF settings search: \(matchesOK && pageOK ? "PASS" : "FAIL [matches=\(matchesOK) page=\(pageOK)]")")
+        print("SELF settings search: \(matchesOK && pageOK && keysOK ? "PASS" : "FAIL [matches=\(matchesOK) page=\(pageOK) keys=\(keysOK)]")")
     }
 
     /// Settings > Repositories edits a repository with and without a tab, and an open tab never undoes it.
