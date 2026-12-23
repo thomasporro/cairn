@@ -1,9 +1,11 @@
 name: CI
 
-# Pull requests only: macOS minutes count ten times on a private repository.
+# Pushes too: `main` only takes commits that passed here, and two pull requests can pass alone but break together.
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [develop]
+  push:
+    branches: [develop, 'hotfix/**']
   workflow_dispatch:
 
 concurrency:
