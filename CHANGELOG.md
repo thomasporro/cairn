@@ -24,6 +24,12 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Dropping or popping a stash could pick another one when a stash was made or dropped outside Cairn in the meantime
 - ⌘+ did not zoom in on keyboards where + is typed with Shift
 
+## 0.5.1 - 2026-12-23
+
+### Added
+
+- Settings > About > Get nightly builds: updates with the newest changes, before they are released
+
 ## 0.5.0 - 2026-12-20
 
 ### Added

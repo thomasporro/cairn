@@ -3,6 +3,8 @@
 #
 # Usage: tools/release.sh            builds everything into build/release, publishes nothing
 #        tools/release.sh --publish  also creates the GitHub release and updates thomasporro/homebrew-tap
+#        tools/release.sh --nightly [--publish]
+#            the latest origin/develop instead, for people who get nightly builds; no Homebrew cask
 #
 # See docs/RELEASING.md for the steps before and after.
 set -euo pipefail
@@ -11,16 +13,56 @@ cd "$here"
 repo=thomasporro/cairn
 tap=thomasporro/homebrew-tap
 out="$here/build/release"
-publish=0
-[[ "${1:-}" == --publish ]] && publish=1
+publish=0 nightly=0
+for arg; do
+  case "$arg" in
+    --publish) publish=1 ;;
+    --nightly) nightly=1 ;;
+    *) echo "unknown option $arg" >&2; exit 2 ;;
+  esac
+done
 fail() { echo "FAIL: $1" >&2; exit 1 }
 
-version=$(sed 's/__BUILD__/0/' Info.plist.in | plutil -extract CFBundleShortVersionString raw -)
-tag="v$version"
-notes=$(awk -v heading="## $version" 'index($0, heading) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md)
-[[ -n "${notes//[[:space:]]/}" ]] || fail "CHANGELOG.md has no section \"## $version\""
+source="$here"
+if (( nightly )); then
+  out="$here/build/nightly"
+  git fetch -q origin develop
+  # CAIRN_NIGHTLY_REF: another commit, for tests.
+  commit=$(git rev-parse --verify "${CAIRN_NIGHTLY_REF:-origin/develop}^{commit}")
+  if (( publish )); then
+    [[ -z "${CAIRN_NIGHTLY_REF:-}" ]] || fail "only origin/develop can be published"
+    published=$(gh release list -R $repo --limit 100 --json tagName -q '.[] | select(.tagName == "nightly") | .tagName')
+    if [[ -n "$published" ]]; then
+      body=$(gh release view nightly -R $repo --json body -q .body)
+      [[ "$body" != *"$commit"* ]] || { echo "$commit is published already"; exit 0 }
+    fi
+  fi
+  # Built in a clone that borrows this repository's objects, so your checkout stays as it is.
+  # If you move the repository, delete this folder.
+  work="$HOME/Library/Developer/Cairn/nightly"
+  source="$work/source"
+  [[ -d "$source/.git" ]] || git clone -q --shared --no-checkout \
+    "$(git rev-parse --path-format=absolute --git-common-dir)" "$source"
+  git -C "$source" checkout -q --force --detach "$commit"
+  "$source/tools/make_icon_nightly.py" "$source/Icon/AppIcon.icon"
+  export CAIRN_SCRATCH="$work/build"
+fi
 
-if (( publish )); then
+version=$(sed 's/__BUILD__/0/' "$source/Info.plist.in" | plutil -extract CFBundleShortVersionString raw -)
+tag="v$version" section="$version"
+if (( nightly )); then
+  tag=nightly section=Unreleased
+  release_version=$version
+  version="$version-nightly.${commit[1,7]}"
+  sed -i '' "s#<string>$release_version</string>#<string>$version</string>#" "$source/Info.plist.in"
+fi
+notes=$(awk -v heading="## $section" 'index($0, heading) == 1 { on = 1; next } /^## / { on = 0 } on' "$source/CHANGELOG.md")
+if [[ -z "${notes//[[:space:]]/}" ]]; then
+  (( nightly )) || fail "CHANGELOG.md has no section \"## $version\""
+  notes="No changes that you would notice."
+fi
+
+if (( publish && ! nightly )); then
   git fetch -q origin main --tags
   [[ -z "$(git status --porcelain)" ]] || fail "commit your changes first"
   [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || fail "check out main, up to date with origin"
@@ -43,7 +85,7 @@ export CAIRN_FEED_KEY CAIRN_FEED_URL="https://github.com/$repo/releases/latest/d
 
 rm -rf "$out"
 mkdir -p "$out"
-CAIRN_APP_DIR="$out/app" ./build.sh
+CAIRN_APP_DIR="$out/app" "$source/build.sh"
 codesign --verify --deep --strict "$out/app/Cairn.app"
 
 mkdir "$out/upload"
@@ -54,6 +96,25 @@ print -r -- "$notes" > "$out/upload/Cairn-$version.md"
   --download-url-prefix "https://github.com/$repo/releases/download/$tag/" \
   -o "$out/upload/appcast.xml" "$out/upload"
 grep -q 'sparkle:edSignature=' "$out/upload/appcast.xml" || fail "the update is not signed"
+
+if (( nightly )); then
+  echo "ready in $out/upload: $(ls "$out/upload" | tr '\n' ' ')"
+  (( publish )) || { echo "nothing published; add --publish for that"; exit 0 }
+  # The tag is never moved: git refuses to fetch a tag that moved, in every clone that has it.
+  [[ -n "$published" ]] || gh release create nightly -R $repo --prerelease --target "$commit" \
+    --title "Nightly build of develop" --notes "The first build is on its way."
+  # The zip before the feed that points to it, and the commit last, so a run that fails is repeated.
+  gh release upload nightly -R $repo "$zip" --clobber
+  gh release upload nightly -R $repo "$out/upload/appcast.xml" --clobber
+  gh release edit nightly -R $repo --notes "Cairn $version, built from $commit. To get these builds: Settings > About > Get nightly builds.
+
+$notes"
+  gh release view nightly -R $repo --json assets -q '.assets[].name' | while read -r old; do
+    [[ "$old" != Cairn-*.zip || "$old" == "${zip:t}" ]] || gh release delete-asset nightly "$old" -R $repo --yes
+  done
+  echo "published Cairn $version for people who get nightly builds"
+  exit 0
+fi
 
 sha=$(shasum -a 256 "$zip" | cut -d' ' -f1)
 sed -e "s/__VERSION__/$version/" -e "s/__SHA256__/$sha/" packaging/cairn.rb.in > "$out/cairn.rb"
