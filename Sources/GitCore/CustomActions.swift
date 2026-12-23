@@ -212,6 +212,9 @@ public enum CustomActionRunner {
                 proc.standardOutput = outPipe
                 proc.standardError = errPipe
             }
+            // Not `waitUntilExit`: after the `await` below this can be another thread, where it misses the exit and never returns.
+            let (exit, onExit) = AsyncStream.makeStream(of: Void.self)
+            proc.terminationHandler = { _ in onExit.finish() }
 
             try proc.run()
             if !action.waitForExit {
@@ -222,7 +225,7 @@ public enum CustomActionRunner {
             async let errData = Task.detached { errPipe.fileHandleForReading.readDataToEndOfFile() }.value
             let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
             let stderr = String(decoding: await errData, as: UTF8.self)
-            proc.waitUntilExit()
+            for await _ in exit {}
 
             return CustomActionResult(
                 exitCode: proc.terminationStatus,

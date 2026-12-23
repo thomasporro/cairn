@@ -1,5 +1,11 @@
 # Fix log
 
+## 2026-12-23 A custom action could stay on "running" after its program ended
+Symptom: `swift test` hung in `CustomActionTests`; in the app the sheet would never finish.
+Cause: `Process.waitUntilExit` ran after an `await`, on another thread than the one that started the program, and missed its exit.
+Fix: `CustomActionRunner` waits for `terminationHandler`.
+Rule: After an `await`, never call `waitUntilExit`; use `terminationHandler`.
+
 ## 2026-12-23 Sheet row labels wrapped vertically beside pop-up controls
 Symptom: “Remote Branch” in the Pull sheet wrapped one character per line.
 Cause: the pop-up’s intrinsic width compressed the flexible label column in `SheetRow`.
