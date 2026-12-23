@@ -45,8 +45,8 @@ def render_variant(item):
     try:
         icon_copy = os.path.join(tmp, "AppIcon.icon")
         shutil.copytree(src_icon, icon_copy)
-        data = json.loads(json.dumps(base_json))
-        data["fill"] = {"automatic-gradient": srgb}
+        # The first variant is the color in icon.json, which nightly builds use in a sky.
+        data = json.loads(json.dumps(base_json).replace(variants[0][1], srgb))
         with open(os.path.join(icon_copy, "icon.json"), "w") as f:
             json.dump(data, f, indent=2)
 
