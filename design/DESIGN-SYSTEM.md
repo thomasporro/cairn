@@ -15,6 +15,7 @@ Cairn keeps macOS's native look (`NavigationSplitView`, system toolbars, grouped
 
 ## Surfaces & Semantic Colors (`UI/Surfaces.swift`)
 - `Surface.editor` for code wells, diffs, and text editors; `Surface.hairline` for subtle 1 pt borders. `Surface.titleBar` sits behind the toolbar and repository tabs so pane dividers stop below them.
+- `NightSky` (`Surface.nightSky`, `Surface.nightSkyHorizon`) is the starry sky behind the toolbar of the main window, only in nightly builds: night in dark mode, dawn in light mode. It fades into the page. `tools/make_icon_nightly.py` puts the same sky in the app icon, above the chosen icon color.
 - `Surface.countFill` for translucent neutral count capsules; `Surface.refFill` for accent-tinted branch/tag pills; `Surface.headRowFill` and `Surface.headRowBorder` for the warm wash and hairline frame on the current HEAD commit row.
 - `Surface.warningFill` and `Surface.errorFill` for inline banners (conflicts, git errors, push rejections).
 - `Surface.conflictMineFill` and `Surface.conflictTheirsFill` for the two sides in the conflict editor. Never green or red: neither side is an addition or a deletion.
@@ -74,5 +75,6 @@ Every page with a file list beside a diff or preview is built from these, so the
 - Glass buttons beside the primary one (Cancel, Clear, Skip) use `.secondaryGlass`, never `.glass`, which takes the workspace color.
 - Style custom controls with `ButtonStyle` / `ToggleStyle`, never raw shapes.
 - Icon buttons and toggles in dense content headers (commit detail, diff, file preview) use `.quietIcon`; `QuietOverflowMenu` is their `…` menu and `CopyButton` their copy button. "On" is a neutral fill, never the accent, so the diff keeps the strongest color. Switching between tabs of a pane uses a segmented `Picker`.
+- Commit, branch and tag menus give an icon only to a branch or tag and to Checkout (`checkmark.circle`), Pull (`arrow.down.to.line`), Push (`arrow.up.to.line`), Merge (`arrow.triangle.merge`), Copy (`doc.on.doc`) and Delete (`trash`). The current branch has a checkmark. macOS 27 hides menu icons without `.showsMenuIcons()`. Other actions stay text, made with `Button(plain:)` so that all text starts on one edge: an icon on every item helps nobody find one.
 - Never animate a view's first layout, search results, or switchers. Respect Reduce Motion.
 - Truncate long paths in the middle with full path in `.help(...)`.

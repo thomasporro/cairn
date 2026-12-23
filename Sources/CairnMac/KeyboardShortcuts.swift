@@ -193,6 +193,10 @@ enum Shortcut: String, CaseIterable, Identifiable {
 extension View {
     func keyboardShortcut(_ shortcut: Shortcut) -> some View { keyboardShortcut(shortcut.keyboardShortcut) }
 
+    func fastActionKey(_ shortcut: Shortcut, isShown: Bool) -> some View {
+        keyboardShortcut(isShown ? shortcut.keyboardShortcut : nil)
+    }
+
     /// The key of a button at the bottom of a sheet, shown while the mouse rests on it.
     /// A button that deletes takes `.confirmDeletion`: ↩ alone is too easy to press by accident.
     func sheetKey(_ shortcut: Shortcut) -> some View {

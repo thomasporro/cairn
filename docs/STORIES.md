@@ -1729,7 +1729,7 @@ UX:
 - Access: rows read by VoiceOver as "Push…, Shift Command Up Arrow" (spoken key names, not glyphs); keys are text, never an image; sidebar badge has the keyboard symbol and the row title, not color alone
 Status: done
 
-### S-112 Fast Actions: keys for the selected row
+### S-113 Fast Actions: keys for the selected row
 As the user, I can act on the selected stash, branch, tag, remote, commit or file from the keyboard.
 Swift: `Sources/CairnMac/FastActions.swift`, `KeyboardShortcuts.swift`, `StashesView.swift`, `SidebarView.swift`, `LocalChangesView.swift`, `HistoryView.swift`, `CommitDetailView.swift`
 Acceptance:
@@ -1848,6 +1848,24 @@ Status: done
 - Restore single files from a stash.
 - Branch descriptions (EditBranchDescription).
 - Localization (src/Resources/Locales).
+
+### S-112 Actions for each branch and tag of a commit
+As the user, I can copy the name of a branch or tag in History and act on it there, without looking for it in the sidebar.
+Swift: `Sources/CairnMac/RefMenus.swift`, `Sources/CairnMac/HistoryView.swift`, `Sources/CairnMac/RefListView.swift`
+Acceptance:
+- [e2e] The menu of a commit starts with a submenu for each branch and tag, with the actions of the sidebar.
+- [e2e] Above five it ends with "All Branches and Tags…".
+- That item opens the "+N" list. A commit without "+N" shows all its branches and tags in the menu.
+- [e2e] Copy has "Copy Branch Name" or "Copy Tag Name", or one "Copy “name”" for each of several.
+- [e2e] A right-click on a badge opens the menu of that branch or tag, never the one clicked before.
+- [e2e] "Checkout <branch>" is only there when one branch can be meant.
+- Badges in the "+N" list have the same menu. A sheet opened from it closes the list.
+UX:
+- Flow: right-click a badge -> Copy Name; or right-click the commit -> branch -> action
+- Surface: context menu (actions on something on screen)
+- Words: "Copy Branch Name", "Copy Tag Name", "Copy “main”", "All Branches and Tags…"
+- Access: the menu of the commit has every action, so the badge menu is only a shortcut
+Status: done
 
 ## Dropped
 

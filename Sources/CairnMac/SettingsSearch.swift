@@ -9,7 +9,7 @@ enum SettingsItem: Hashable, CaseIterable {
     case mergeTool, mergeCommand, terminal, editor, commandLineTool
     case repositoryUserName, repositoryEmail, signCommits, signTags, signingKey
     case skipFetchSheet, httpProxy, pruneOnFetch, issueTrackers, commitTemplates
-    case automaticUpdates, reportBug
+    case automaticUpdates, nightlyBuilds, reportBug
     case shortcut(Shortcut)
 
     static let allCases: [SettingsItem] = [
@@ -18,7 +18,7 @@ enum SettingsItem: Hashable, CaseIterable {
         .mergeTool, .mergeCommand, .terminal, .editor, .commandLineTool,
         .repositoryUserName, .repositoryEmail, .signCommits, .signTags, .signingKey,
         .skipFetchSheet, .httpProxy, .pruneOnFetch, .issueTrackers, .commitTemplates,
-        .automaticUpdates, .reportBug,
+        .automaticUpdates, .nightlyBuilds, .reportBug,
     ] + Shortcut.allCases.map(SettingsItem.shortcut)
 
     var title: String { info.title }
@@ -61,6 +61,7 @@ enum SettingsItem: Hashable, CaseIterable {
         case .issueTrackers: (.repositories, "Issue Trackers", "Issue Trackers", "rules links jira github regex")
         case .commitTemplates: (.repositories, "Commit Templates", "Commit Templates", "message")
         case .automaticUpdates: (.about, "Updates", "Check for updates automatically", "version release sparkle download install")
+        case .nightlyBuilds: (.about, "Updates", "Get nightly builds", "beta develop preview test early channel")
         case .reportBug: (.reportBug, "Report a Bug", "Report a Bug", "issue github problem crash feedback support")
         case .shortcut(let shortcut): (.keyboardShortcuts, shortcut.group.title, shortcut.title,
                                        "shortcut key hotkey \(shortcut.keys) \(shortcut.spokenKeys)")

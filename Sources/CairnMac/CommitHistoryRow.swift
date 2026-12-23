@@ -45,8 +45,9 @@ struct CommitSearchHighlight {
 struct CommitHistoryRow: View {
     private static let dateStyle: Date.FormatStyle = .dateTime.year().month().day().hour().minute()
 
-    private static let maxVisibleBadges = 3
+    static let maxVisibleBadges = 3
 
+    let model: RepoModel
     let commit: Commit
     let index: Int
     let graph: CommitGraph
@@ -218,6 +219,7 @@ struct CommitHistoryRow: View {
         HStack(spacing: Space.xs) {
             ForEach(badges.prefix(shown)) { badge in
                 RefBadgeView(badge: badge, actionHint: badgeActionHint(badge))
+                    .badgeMenu(badge, model: model)
                     // Long ref names (CI branches) shrink before they can push the fixed columns.
                     .layoutPriority(1)
                     .saturation(isHighlighted ? 1 : 0.15)
@@ -228,6 +230,7 @@ struct CommitHistoryRow: View {
             }
             if shown < badges.count {
                 MoreRefsButton(
+                    model: model,
                     count: badges.count - shown,
                     badges: badges,
                     isSelected: isSelected,

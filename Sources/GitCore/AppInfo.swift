@@ -9,6 +9,9 @@ public enum AppInfo {
     public static var releasesURL: URL { repositoryURL.appending(path: "releases") }
     public static var licenseURL: URL { repositoryURL.appending(path: "blob/main/LICENSE") }
 
+    /// The update feed of nightly builds. `tools/release.sh --nightly --publish` writes it.
+    public static var nightlyFeedURL: URL { releasesURL.appending(path: "download/nightly/appcast.xml") }
+
     /// GitHub answers "414 URI Too Long" a little above this.
     static let maxIssueURLLength = 8000
 

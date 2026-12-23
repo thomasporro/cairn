@@ -10,6 +10,17 @@ enum Surface {
     /// Behind the toolbar and repository tabs, so pane dividers stop below them.
     static let titleBar = Color(nsColor: .windowBackgroundColor)
 
+    /// `NightSky`, behind the toolbar of a nightly build: night in dark mode, dawn in light mode.
+    static let nightSky = Color(
+        light: 0xAEBBFC, dark: 0x0A1040,
+        highContrastLight: 0xAEBBFC, highContrastDark: 0x0A1040
+    )
+    /// The lower end of the sky: the warm light of dawn, or more night.
+    static let nightSkyHorizon = Color(
+        light: 0xFFC4C4, dark: 0x0A1040,
+        highContrastLight: 0xFFC4C4, highContrastDark: 0x0A1040
+    )
+
     /// Hairline border for custom text boxes and code wells.
     static let hairline = Color(
         light: 0x000000, dark: 0xFFFFFF,
