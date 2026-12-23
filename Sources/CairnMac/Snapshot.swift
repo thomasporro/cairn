@@ -83,6 +83,7 @@ enum Snapshot {
         "recover-empty",
         "checkout-sheet",
         "checkout-overwrite-sheet",
+        "remote-pruning",
         "checkout-error-toast",
         "create-branch-sheet",
         "delete-branch-sheet",
@@ -788,6 +789,7 @@ enum Snapshot {
         model.bisectState = nil
         model.bisectMessage = ""
         model.toasts = []
+        model.remoteActivity = nil
         AppSettings.shared.value.showsAllDiffLines = false
     }
 
@@ -1270,6 +1272,16 @@ enum Snapshot {
             await model.reload()
             if let branch = model.branches.first(where: { $0.isRemote && $0.name == "origin/main" }) {
                 model.activeSheet = .checkout(branch)
+            }
+
+        case "remote-pruning":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            if let remote = model.remotes.first {
+                model.showPruneResult(0, remote: remote)
+                model.showPruneResult(3, remote: remote)
+                model.remoteActivity = (remote.name, "Pruning \(remote.name)")
             }
 
         case "checkout-error-toast":

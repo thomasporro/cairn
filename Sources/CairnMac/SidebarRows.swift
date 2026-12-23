@@ -291,7 +291,12 @@ struct BranchTreeNodeRow: View {
                     }
                     .help(remote.url)
                     Spacer()
-                    if count > 0 {
+                    if let activity = model.remoteActivity, activity.remote == remote.name {
+                        ProgressView()
+                            .controlSize(Zoom.controlSize(.small))
+                            .help(activity.title)
+                            .accessibilityLabel(activity.title)
+                    } else if count > 0 {
                         Text("\(count)")
                             .font(.scaled(.caption2).monospacedDigit())
                             .foregroundStyle(.secondary)
@@ -310,9 +315,11 @@ struct BranchTreeNodeRow: View {
                     Button("Fetch") {
                         Task { await model.fetchRemote(remote) }
                     }
+                    .disabled(model.isQuickFetching || model.remoteActivity != nil)
                     Button("Prune") {
                         Task { await model.pruneRemote(remote) }
                     }
+                    .disabled(model.isQuickFetching || model.remoteActivity != nil)
                     if AppSettings.shared.value.backgroundFetch != .off {
                         Toggle(
                             AppSettings.shared.value.backgroundFetch == .check ? "Check in Background" : "Fetch in Background",

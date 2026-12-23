@@ -258,6 +258,8 @@ final class RepoModel {
     var previousCommitFileToken = 0
 
     var isQuickFetching = false
+    /// The remote being fetched or pruned from its sidebar menu; its row shows a spinner named `title`.
+    var remoteActivity: (remote: String, title: String)?
     var showsFetchCheckmark = false
     @ObservationIgnored var fetchCheckmarkTask: Task<Void, Never>?
     @ObservationIgnored var autoFetchTask: Task<Void, any Error>?
@@ -743,9 +745,13 @@ final class RepoModel {
     }
 
     func fetchRemote(_ remote: Remote) async {
-        guard let url, !isQuickFetching else { return }
+        guard let url, !isQuickFetching, remoteActivity == nil else { return }
         isQuickFetching = true
-        defer { isQuickFetching = false }
+        remoteActivity = (remote.name, "Fetching \(remote.name)")
+        defer {
+            isQuickFetching = false
+            remoteActivity = nil
+        }
         do {
             try await withWatcherSuspended {
                 try await FetchCommand.fetch(remote: remote.name, in: url)
@@ -758,14 +764,27 @@ final class RepoModel {
     }
 
     func pruneRemote(_ remote: Remote) async {
-        guard let url else { return }
+        guard let url, !isQuickFetching, remoteActivity == nil else { return }
+        remoteActivity = (remote.name, "Pruning \(remote.name)")
+        defer { remoteActivity = nil }
         do {
-            try await withWatcherSuspended {
+            let count = try await withWatcherSuspended {
                 try await RemoteCommand.prune(name: remote.name, in: url)
             }
             await reload()
+            showPruneResult(count, remote: remote)
         } catch {
             showFailure("Couldn’t Prune the Remote", error)
+        }
+    }
+
+    func showPruneResult(_ count: Int, remote: Remote) {
+        if count == 0 {
+            showToast(AppToast(kind: .info, title: "Nothing to Prune",
+                               message: "All branches of \(remote.name) listed here still exist on the remote."))
+        } else {
+            showToast(AppToast(kind: .info, title: count == 1 ? "1 Branch Pruned" : "\(count) Branches Pruned",
+                               message: "No longer on \(remote.name), so removed from the sidebar."))
         }
     }
 
