@@ -156,7 +156,10 @@ public enum RemoteCommand {
         _ = try await Git.run(deleteArgs(name: name), in: repo)
     }
 
-    public static func prune(name: String, in repo: URL) async throws {
-        _ = try await Git.run(pruneArgs(name: name), in: repo, extraEnv: await sshEnvironment(for: name, in: repo))
+    /// Returns how many remote-tracking branches were removed.
+    @discardableResult
+    public static func prune(name: String, in repo: URL) async throws -> Int {
+        let output = try await Git.run(pruneArgs(name: name), in: repo, extraEnv: await sshEnvironment(for: name, in: repo))
+        return output.split(whereSeparator: \.isNewline).count { $0.hasPrefix(" * [pruned] ") }
     }
 }

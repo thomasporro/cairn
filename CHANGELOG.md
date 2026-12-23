@@ -8,6 +8,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 - Right-click a commit in History for a menu of actions for each of its branches and tags, and to copy their names. Right-click a branch or tag label for its own menu
 - Icons on the main actions of the commit, branch and tag menus
+- Fetch and Prune in the menu of a remote show a spinner on its row, and Prune says how many branches it removed
 
 ### Changed
 
