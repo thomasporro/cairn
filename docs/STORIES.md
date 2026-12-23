@@ -1729,18 +1729,19 @@ UX:
 Status: done
 
 ### S-112 Fast Actions: keys for the selected row
-As the user, I can act on the selected stash, branch, commit or file from the keyboard.
+As the user, I can act on the selected stash, branch, tag, remote, commit or file from the keyboard.
 Swift: `Sources/CairnMac/FastActions.swift`, `KeyboardShortcuts.swift`, `StashesView.swift`, `SidebarView.swift`, `LocalChangesView.swift`, `HistoryView.swift`, `CommitDetailView.swift`
 Acceptance:
-- [self] Stashes: ⌫ Drop… (or Delete N… for several), ↩ Apply…, ⇧↩ Pop. Branches: ⌫ Delete… (not the current branch), F2 Rename… (local), ↩ Checkout. Local Changes: ↩ Stage or Unstage, ⌫ Discard… (⌘⌫ too). History: ⇧⌘T New Tag…, ⇧⌘B New Branch…. Files: ⌘O Open File, ⌥⌘C Copy Full Path. ⌘C copies in all of them.
+- [self] Stashes: ⌫ Drop… (or Delete N… for several), ↩ Apply…, ⇧↩ Pop. Branches: ⌫ Delete… (not the current branch), F2 Rename… (local), ↩ Checkout. Tags and remotes: ⌫ Delete…. Local Changes: ↩ Stage or Unstage, ⌫ Discard… (⌘⌫ too). History: ⇧⌘T New Tag…, ⇧⌘B New Branch…. Files: ⌘O Open File, ⌥⌘C Copy Full Path. ⌘C copies in all of them (the URL of a remote).
+- [self] A click or an arrow key selects a tag and shows its commit in History. A click on a remote selects it and opens or closes it; the page that is open stays.
 - [self] Keys typed in a filter field never reach a list, and no Fast Action shares a key with a menu command.
 - [snapshot] Settings > Keyboard Shortcuts starts with a Fast Actions section.
 - Every button that does the same as a Fast Action shows its key in its tooltip.
-Differences from SourceGit: Space stays Quick Look, so only ↩ stages; ⌥⌘C instead of ⇧⌘C, as in Finder; ↩ on a stash or branch and ⇧↩ are new. Tags and remotes have no keys yet: their rows cannot be selected.
+Differences from SourceGit: Space stays Quick Look, so only ↩ stages; ⌥⌘C instead of ⇧⌘C, as in Finder; ↩ on a stash or branch and ⇧↩ are new. Several tags cannot be deleted at once, and ↩ does nothing on a tag: checking one out detaches HEAD, so it stays in the menu.
 UX:
 - Flow: click or arrow to a row -> key -> the same sheet or action as its button or menu item -> Escape cancels the sheet
 - Surface: none of its own; deleting always goes through the existing confirmation
-- States: nothing selected, or a row the filter hides: the key does nothing
+- States: nothing selected, or a row that the filter or a closed section hides: the key does nothing
 - Words: section "Fast Actions"; tooltip = what the button does, then the key: "Drop stash (⌫)"
 - Access: keys are read by VoiceOver in words on the Settings page; context menus show them, except ↩ and ⇧↩, which choose the highlighted item in an open menu
 Status: done

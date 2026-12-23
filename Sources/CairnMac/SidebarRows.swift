@@ -298,7 +298,8 @@ struct BranchTreeNodeRow: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { toggleExpansion() }
+                // Beside the click that selects the row, not instead of it.
+                .simultaneousGesture(TapGesture().onEnded { toggleExpansion() })
                 .contextMenu {
                     if let visitURL = remote.visitURL {
                         Button("Open in Browser") {
@@ -334,11 +335,14 @@ struct BranchTreeNodeRow: View {
                     Button("Copy URL") {
                         model.copyToPasteboard(remote.url)
                     }
+                    .keyboardShortcut(.copySelected)
                     Divider()
                     Button("Delete…", role: .destructive) {
                         model.activeSheet = .deleteRemote(remote)
                     }
+                    .keyboardShortcut(.deleteSidebarItem)
                 }
+                .tag(SidebarSelection.remote(remote.name))
             }
 
         case .branch(let branch):
@@ -358,7 +362,7 @@ struct BranchTreeNodeRow: View {
             }
             Spacer()
             let folderType: HistoryFilterType = node.path.hasPrefix("refs/remotes/") ? .remoteBranchFolder : .localBranchFolder
-            folderFilterBadge(for: node.path, type: folderType)
+            HistoryFilterBadge(model: model, pattern: node.path, type: folderType)
             Text("\(count)")
                 .font(.scaled(.caption2).monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -392,7 +396,7 @@ struct BranchTreeNodeRow: View {
 
             Spacer()
 
-            folderFilterBadge(for: b.ref, type: b.isLocal ? .localBranch : .remoteBranch)
+            HistoryFilterBadge(model: model, pattern: b.ref, type: b.isLocal ? .localBranch : .remoteBranch)
 
             if b.isUpstreamGone {
                 Text("Gone")
@@ -438,8 +442,18 @@ struct BranchTreeNodeRow: View {
         return parts.joined(separator: ", ") + " of upstream"
     }
 
-    @ViewBuilder
-    private func folderFilterBadge(for pattern: String, type: HistoryFilterType) -> some View {
+    private func branchFilterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
+        BranchFilterMenuItems(model: model, pattern: pattern, type: type)
+    }
+}
+
+/// Marks a branch, tag or folder that a History filter includes or excludes.
+private struct HistoryFilterBadge: View {
+    let model: RepoModel
+    let pattern: String
+    let type: HistoryFilterType
+
+    var body: some View {
         let mode = model.filterMode(for: pattern, type: type)
         if mode == .included {
             Image(systemName: "eye.fill")
@@ -455,9 +469,88 @@ struct BranchTreeNodeRow: View {
                 .accessibilityLabel("Excluded from History")
         }
     }
+}
 
-    private func branchFilterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
-        BranchFilterMenuItems(model: model, pattern: pattern, type: type)
+/// A tag in the sidebar. Selecting it shows its commit in History.
+struct TagRow: View {
+    let tag: Tag
+    let model: RepoModel
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Label {
+                Text(tag.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } icon: {
+                Image(systemName: "tag")
+                    .foregroundStyle(.secondary)
+            }
+            .help(tag.message ?? tag.sha)
+            Spacer()
+            HistoryFilterBadge(model: model, pattern: tag.name, type: .tag)
+        }
+        .contentShape(Rectangle())
+        // A click on the selected tag goes back to its commit; the selection does not change then.
+        .simultaneousGesture(TapGesture().onEnded { model.navigateToTag(name: tag.name) })
+        .contextMenu { TagMenu(model: model, tag: tag) }
+    }
+}
+
+/// The context menu of a tag row, built when it opens.
+private struct TagMenu: View {
+    let model: RepoModel
+    let tag: Tag
+
+    var body: some View {
+        Button("New Branch…") {
+            model.activeSheet = .createBranch(.tag(name: tag.name, sha: tag.sha))
+        }
+        Button("Checkout (Detached HEAD)") {
+            Task { await model.checkoutDetached(tag.sha) }
+        }
+        if !model.remotes.isEmpty {
+            Button("Push…") {
+                model.activeSheet = .pushTag(tag)
+            }
+        }
+        if let current = model.currentBranch {
+            Button("Merge into \(current.name)…") {
+                model.activeSheet = .mergeTag(tag)
+            }
+        }
+        Divider()
+        Button("Compare with HEAD") {
+            model.activeSheet = .compare(start: tag.sha, end: "HEAD")
+        }
+        Button("Export Archive…") {
+            model.activeSheet = .archive(revision: tag.sha, label: tag.name)
+        }
+        BranchFilterMenuItems(model: model, pattern: tag.name, type: .tag)
+        let tagActions = model.customActions(for: .tag)
+        if !tagActions.isEmpty {
+            Menu("Custom Actions") {
+                ForEach(tagActions) { action in
+                    Button(action.name) {
+                        model.runCustomAction(action, context: model.customActionContext(tag: tag))
+                    }
+                }
+            }
+        }
+        Divider()
+        Menu("Copy") {
+            Button("Copy Name") { model.copyToPasteboard(tag.name) }
+                .keyboardShortcut(.copySelected)
+            Button("Copy SHA") { model.copyToPasteboard(tag.sha) }
+            if let message = tag.message, !message.isEmpty {
+                Button("Copy Message") { model.copyToPasteboard(message) }
+            }
+        }
+        Divider()
+        Button("Delete…", role: .destructive) {
+            model.activeSheet = .deleteTag(tag)
+        }
+        .keyboardShortcut(.deleteSidebarItem)
     }
 }
 
@@ -592,7 +685,7 @@ private struct BranchMenu: View {
                 Button("Delete…", role: .destructive) {
                     model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
                 }
-                .keyboardShortcut(.deleteBranch)
+                .keyboardShortcut(.deleteSidebarItem)
             }
             if model.branches.filter({ !$0.isCurrent }).count > 1 {
                 Button("Delete Multiple Branches…", role: .destructive) {
@@ -656,7 +749,7 @@ private struct BranchMenu: View {
             Button("Delete…", role: .destructive) {
                 model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
             }
-            .keyboardShortcut(.deleteBranch)
+            .keyboardShortcut(.deleteSidebarItem)
             if model.branches.filter({ !$0.isCurrent }).count > 1 {
                 Button("Delete Multiple Branches…", role: .destructive) {
                     model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: true))

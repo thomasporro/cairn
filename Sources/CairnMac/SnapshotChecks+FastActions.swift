@@ -58,6 +58,25 @@ extension SnapshotChecks {
             if let table { window.makeFirstResponder(table) } else { failures.append("no list") }
             await settle(0.2)
         }
+        /// A real click on the selected row, after another page took the selection.
+        func clickRow(of selection: SidebarSelection, in table: NSTableView?) async {
+            model.sidebarSelection = selection
+            await settle()
+            guard let table, table.selectedRow >= 0 else { return failures.append("no row for \(selection)") }
+            let rect = table.rect(ofRow: table.selectedRow)
+            let location = table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+            model.sidebarSelection = .localChanges
+            await settle()
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: location, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ) else { continue }
+                NSApp.postEvent(event, atStart: false)
+            }
+            await settle(0.8)
+        }
         let board = NSPasteboard.general
         let saved = (board.pasteboardItems ?? []).map { item in
             item.types.reduce(into: [NSPasteboard.PasteboardType: Data]()) { $0[$1] = item.data(forType: $1) }
@@ -97,7 +116,7 @@ extension SnapshotChecks {
             // The seed has local changes, so a checkout asks first.
             await press(.checkoutBranch); expect("↩ on a branch", await sheet(), "checkout")
             await focus(sidebar)
-            await press(.deleteBranch); expect("⌫ on a branch", await sheet(), "deleteBranches")
+            await press(.deleteSidebarItem); expect("⌫ on a branch", await sheet(), "deleteBranches")
             await focus(sidebar)
             await press(.renameBranch); expect("F2 on a branch", await sheet(), "renameBranch")
             await focus(sidebar)
@@ -106,8 +125,48 @@ extension SnapshotChecks {
             model.sidebarSelection = .branch(current.id)
             await settle()
             await focus(sidebar)
-            await press(.deleteBranch); expect("⌫ on the current branch", await sheet(), "none")
+            await press(.deleteSidebarItem); expect("⌫ on the current branch", await sheet(), "none")
         } else { failures.append("no second branch") }
+
+        // Tags and remotes
+        model.collapsedSections = []
+        await settle()
+        model.sidebarSelection = .localChanges
+        if let tag = model.tags.first {
+            model.sidebarSelection = .tag(tag.name)
+            await settle()
+            expect("the page of a tag", "\(model.page)", "allBranches")
+            expect("the commit of a tag", model.selectedCommit ?? "none", tag.sha)
+            await focus(sidebar)
+            await press(.deleteSidebarItem); expect("⌫ on a tag", await sheet(), "deleteTag")
+            await focus(sidebar)
+            let name = await copied { await press(.copySelected) }
+            expect("⌘C on a tag", name, tag.name)
+            model.sidebarFilter = "no such tag"
+            await settle()
+            await focus(sidebar)
+            await press(.deleteSidebarItem); expect("⌫ on a tag the filter hides", await sheet(), "none")
+            model.sidebarFilter = ""
+            await settle()
+            await clickRow(of: .tag(tag.name), in: sidebar)
+            expect("a click on a tag", "\(model.sidebarSelection == .tag(tag.name)) \(model.page)", "true allBranches")
+        } else { failures.append("no tag") }
+        if let remote = model.remotes.first {
+            model.sidebarSelection = .localChanges
+            model.sidebarSelection = .remote(remote.name)
+            await settle()
+            expect("the page behind a remote", "\(model.page)", "localChanges")
+            expect("selected sidebar rows", "\(sidebar?.numberOfSelectedRows ?? -1)", "1")
+            await focus(sidebar)
+            await press(.deleteSidebarItem); expect("⌫ on a remote", await sheet(), "deleteRemote")
+            await focus(sidebar)
+            let url = await copied { await press(.copySelected) }
+            expect("⌘C on a remote", url, remote.url)
+            let wasOpen = model.expandedNodes.contains("refs/remotes/\(remote.name)")
+            await clickRow(of: .remote(remote.name), in: sidebar)
+            let isOpen = model.expandedNodes.contains("refs/remotes/\(remote.name)")
+            expect("a click on a remote", "\(model.sidebarSelection == .remote(remote.name)) \(model.page) \(isOpen != wasOpen)", "true localChanges true")
+        } else { failures.append("no remote") }
 
         // History
         model.sidebarSelection = .allBranches

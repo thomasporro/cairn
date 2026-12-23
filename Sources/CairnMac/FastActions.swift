@@ -52,8 +52,28 @@ extension RepoModel {
     /// The branch selected in the sidebar, unless the filter hides it: no command may touch what is not shown.
     var selectedSidebarBranch: Branch? {
         guard case .branch(let id) = sidebarSelection, let branch = branches.first(where: { $0.id == id }) else { return nil }
+        return isShownInSidebar(branch.name, section: branch.isLocal ? "local" : "remote") ? branch : nil
+    }
+
+    var selectedSidebarTag: Tag? {
+        guard case .tag(let name) = sidebarSelection, isShownInSidebar(name, section: "tags") else { return nil }
+        return tags.first { $0.name == name }
+    }
+
+    var selectedSidebarRemote: Remote? {
+        guard case .remote(let name) = sidebarSelection, let remote = remotes.first(where: { $0.name == name }) else { return nil }
+        // The filter shows a remote only for its branches, not for its own name.
+        guard !sidebarFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return isShownInSidebar(name, section: "remote") ? remote : nil
+        }
+        let branches = branches.filter { $0.remoteAndBranch?.remote == name }
+        return branches.contains { isShownInSidebar($0.name, section: "remote") } ? remote : nil
+    }
+
+    /// The filter opens every section.
+    private func isShownInSidebar(_ name: String, section: String) -> Bool {
         let query = sidebarFilter.trimmingCharacters(in: .whitespacesAndNewlines)
-        return query.isEmpty || branch.name.localizedCaseInsensitiveContains(query) ? branch : nil
+        return query.isEmpty ? !collapsedSections.contains(section) : name.localizedCaseInsensitiveContains(query)
     }
 
     /// The commit selected in History when it is the only one.

@@ -6,7 +6,7 @@ import SwiftUI
 enum Shortcut: String, CaseIterable, Identifiable {
     // Fast Actions
     case applyStash, popStash, dropStash
-    case checkoutBranch, renameBranch, deleteBranch
+    case checkoutBranch, renameBranch, deleteSidebarItem
     case stageOrUnstage, discardSelected
     case newBranchFromCommit, newTagOnCommit
     case openFile, copySelected, copyFullPath
@@ -69,13 +69,13 @@ enum Shortcut: String, CaseIterable, Identifiable {
         case .dropStash: (.fastActions, "Drop Stash…", .delete, [])
         case .checkoutBranch: (.fastActions, "Checkout Branch", .return, [])
         case .renameBranch: (.fastActions, "Rename Branch…", KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), [])
-        case .deleteBranch: (.fastActions, "Delete Branch…", .delete, [])
+        case .deleteSidebarItem: (.fastActions, "Delete Branch, Tag or Remote…", .delete, [])
         case .stageOrUnstage: (.fastActions, "Stage or Unstage File", .return, [])
         case .discardSelected: (.fastActions, "Discard Changes…", .delete, [])
         case .newBranchFromCommit: (.fastActions, "New Branch from Commit…", "b", [.command, .shift])
         case .newTagOnCommit: (.fastActions, "New Tag on Commit…", "t", [.command, .shift])
         case .openFile: (.fastActions, "Open File", "o", .command)
-        case .copySelected: (.fastActions, "Copy Name, Message, Path or SHA", "c", .command)
+        case .copySelected: (.fastActions, "Copy Name, Message, Path, SHA or URL", "c", .command)
         case .copyFullPath: (.fastActions, "Copy Full Path", "c", [.command, .option])
         case .newTab: (.file, "New Tab…", "t", .command)
         case .openRepository: (.file, "Open Repository…", "l", .command)

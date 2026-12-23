@@ -169,82 +169,18 @@ struct SidebarView: View {
 
             DisclosureGroup(isExpanded: tagsExpanded) {
                 ForEach(data.tags) { tag in
-                        HStack(spacing: Space.xs) {
-                            Label {
-                                Text(tag.name)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            } icon: {
-                                Image(systemName: "tag")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .help(tag.message ?? tag.sha)
-                            Spacer()
-                            filterBadge(for: tag.name, type: .tag)
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            model.sidebarSelection = .allBranches
-                            model.selectCommit(sha: tag.sha)
-                        }
-                        .contextMenu {
-                            Button("New Branch…") {
-                                model.activeSheet = .createBranch(.tag(name: tag.name, sha: tag.sha))
-                            }
-                            Button("Checkout (Detached HEAD)") {
-                                Task { await model.checkoutDetached(tag.sha) }
-                            }
-                            if !model.remotes.isEmpty {
-                                Button("Push…") {
-                                    model.activeSheet = .pushTag(tag)
-                                }
-                            }
-                            if let current = model.currentBranch {
-                                Button("Merge into \(current.name)…") {
-                                    model.activeSheet = .mergeTag(tag)
-                                }
-                            }
-                            Divider()
-                            Button("Compare with HEAD") {
-                                model.activeSheet = .compare(start: tag.sha, end: "HEAD")
-                            }
-                            Button("Export Archive…") {
-                                model.activeSheet = .archive(revision: tag.sha, label: tag.name)
-                            }
-                            filterMenuItems(pattern: tag.name, type: .tag)
-                            let tagActions = model.customActions(for: .tag)
-                            if !tagActions.isEmpty {
-                                Menu("Custom Actions") {
-                                    ForEach(tagActions) { action in
-                                        Button(action.name) {
-                                            model.runCustomAction(action, context: model.customActionContext(tag: tag))
-                                        }
-                                    }
-                                }
-                            }
-                            Divider()
-                            Menu("Copy") {
-                                Button("Copy Name") { model.copyToPasteboard(tag.name) }
-                                Button("Copy SHA") { model.copyToPasteboard(tag.sha) }
-                                if let message = tag.message, !message.isEmpty {
-                                    Button("Copy Message") { model.copyToPasteboard(message) }
-                                }
-                            }
-                            Divider()
-                            Button("Delete…", role: .destructive) {
-                                model.activeSheet = .deleteTag(tag)
-                            }
-                        }
-                    }
-                } label: {
-                    SidebarSectionHeader(
-                        title: "Tags",
-                        systemImage: "tag",
-                        countText: data.countText(filtered: data.tags.count, total: model.tags.count),
-                        onToggle: { toggleSection("tags", isFiltering: data.isFiltering) }
-                    )
+                    TagRow(tag: tag, model: model)
+                        .tag(SidebarSelection.tag(tag.name))
                 }
-                .id("section-tags")
+            } label: {
+                SidebarSectionHeader(
+                    title: "Tags",
+                    systemImage: "tag",
+                    countText: data.countText(filtered: data.tags.count, total: model.tags.count),
+                    onToggle: { toggleSection("tags", isFiltering: data.isFiltering) }
+                )
+            }
+            .id("section-tags")
 
             DisclosureGroup(isExpanded: submodulesExpanded) {
                 ForEach(data.submodules) { submodule in
@@ -311,18 +247,27 @@ struct SidebarView: View {
             model.activeSheet = .renameBranch(branch)
             return true
         }
-        .onShortcut(.deleteBranch) {
-            guard let branch = model.selectedSidebarBranch, !branch.isCurrent else { return false }
-            model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [branch], allowMultiSelect: false))
+        .onShortcut(.deleteSidebarItem) {
+            if let branch = model.selectedSidebarBranch, !branch.isCurrent {
+                model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [branch], allowMultiSelect: false))
+            } else if let tag = model.selectedSidebarTag {
+                model.activeSheet = .deleteTag(tag)
+            } else if let remote = model.selectedSidebarRemote {
+                model.activeSheet = .deleteRemote(remote)
+            } else {
+                return false
+            }
             return true
         }
-        .copiesText { model.selectedSidebarBranch?.name }
+        .copiesText { model.selectedSidebarBranch?.name ?? model.selectedSidebarTag?.name ?? model.selectedSidebarRemote?.url }
         .safeAreaInset(edge: .top, spacing: 0) {
             sidebarTopHeader(data: data)
         }
         .onChange(of: model.sidebarSelection) { _, newSelection in
-            if case .branch(let ref) = newSelection {
-                model.navigateToBranch(ref: ref)
+            switch newSelection {
+            case .branch(let ref): model.navigateToBranch(ref: ref)
+            case .tag(let name): model.navigateToTag(name: name)
+            default: break
             }
         }
         .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal)
@@ -420,43 +365,5 @@ struct SidebarView: View {
             help: "Filter branches, tags, submodules, and worktrees", label: "Sidebar filter"
         )
         .onChange(of: model.focusSidebarFilterToken) { filterFocused = true }
-    }
-
-    @ViewBuilder
-    private func filterBadge(for pattern: String, type: HistoryFilterType) -> some View {
-        let mode = model.filterMode(for: pattern, type: type)
-        if mode == .included {
-            Image(systemName: "eye.fill")
-                .font(.scaled(.caption2))
-                .foregroundStyle(Palette.accentText)
-                .help("Included in History")
-                .accessibilityLabel("Included in History")
-        } else if mode == .excluded {
-            Image(systemName: "eye.slash")
-                .font(.scaled(.caption2))
-                .foregroundStyle(SemanticColor.warning)
-                .help("Excluded from History")
-                .accessibilityLabel("Excluded from History")
-        }
-    }
-
-    @ViewBuilder
-    private func filterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
-        let current = model.filterMode(for: pattern, type: type)
-        if current != .included {
-            Button("Include in History") {
-                model.setHistoryFilter(pattern: pattern, type: type, mode: .included)
-            }
-        }
-        if current != .excluded {
-            Button("Exclude from History") {
-                model.setHistoryFilter(pattern: pattern, type: type, mode: .excluded)
-            }
-        }
-        if current != .none {
-            Button("Clear Filter") {
-                model.setHistoryFilter(pattern: pattern, type: type, mode: .none)
-            }
-        }
     }
 }
