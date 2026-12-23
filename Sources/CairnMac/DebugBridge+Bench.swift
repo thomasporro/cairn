@@ -355,7 +355,8 @@ extension DebugBridge {
             m.items.map { item in
                 if item.isSeparatorItem { return "-" }
                 var title = item.isEnabled ? item.title : "~" + item.title
-                if #available(macOS 27, *), item.image != nil, item.preferredImageVisibility != .visible { title = "○" + title }
+                // By name, as CI builds with the macOS 26 SDK; 1 is visible.
+                if #available(macOS 27, *), item.image != nil, item.value(forKey: "preferredImageVisibility") as? Int != 1 { title = "○" + title }
                 return item.submenu.map { "\(title)[\(titles($0).joined(separator: ","))]" } ?? title
             }
         }
