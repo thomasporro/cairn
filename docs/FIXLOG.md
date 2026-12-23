@@ -1,5 +1,11 @@
 # Fix log
 
+## 2026-12-23 Sheet row labels wrapped vertically beside pop-up controls
+Symptom: “Remote Branch” in the Pull sheet wrapped one character per line.
+Cause: the pop-up’s intrinsic width compressed the flexible label column in `SheetRow`.
+Fix: keep row labels at their natural horizontal size.
+Rule: Keep a sheet row's short label readable beside fixed-size pop-up controls.
+
 ## 2026-12-14 Conflict card off the 4 pt grid
 Symptom: `working-copy-conflict` layout check failed: `conflictCard` started 99 pt into `conflictDetail`.
 Cause: a content-sized card centered horizontally in a column whose width is not a multiple of 8 lands on odd points; M4 layout changes moved the column width.
