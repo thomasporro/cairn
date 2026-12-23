@@ -35,6 +35,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = self
         AppSettings.shared.applyTheme()
         AppSettings.shared.applyAppIcon()
+        // Where + is ⇧=, the menu's ⌘= does not match ⌘+; nor does the keypad's +.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.charactersIgnoringModifiers == "+",
+                  event.modifierFlags.intersection([.command, .control, .option]) == .command else { return event }
+            AppSettings.shared.stepZoom(up: true)
+            return nil
+        }
         _ = CommandLogFeed.shared
         _ = AppUpdater.shared
         Task.detached(priority: .background) { await RecoveryStore.shared.prune() }

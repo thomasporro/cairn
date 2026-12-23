@@ -25,6 +25,23 @@ enum TestRun {
         NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NSApp.windows.forEach(sendBehind) }
         }
+        hideMenus()
+    }
+
+    /// macOS opens menus above every app's windows: in a test run they open as usual, but invisible.
+    /// The menu windows set their own opacity, so it is forced to 0 there.
+    private static func hideMenus() {
+        let setAlpha = #selector(setter: NSWindow.alphaValue)
+        for name in ["NSPopupMenuWindow", "NSMenuWindowManagerWindow"] {
+            guard let menuWindow = NSClassFromString(name), let method = class_getInstanceMethod(menuWindow, setAlpha) else {
+                print("SELF test run hides menus: FAIL (no \(name))")
+                continue
+            }
+            typealias SetAlpha = @convention(c) (NSWindow, Selector, CGFloat) -> Void
+            let original = unsafeBitCast(method_getImplementation(method), to: SetAlpha.self)
+            let hidden: @convention(block) (NSWindow, CGFloat) -> Void = { window, _ in original(window, setAlpha, 0) }
+            class_replaceMethod(menuWindow, setAlpha, imp_implementationWithBlock(hidden), method_getTypeEncoding(method))
+        }
     }
 
     /// Brings the app and `window` to the front; in a test run only shows `window`, behind everything.

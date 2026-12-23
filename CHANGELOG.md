@@ -4,6 +4,11 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+### Added
+
+- Right-click a commit in History for a menu of actions for each of its branches and tags, and to copy their names. Right-click a branch or tag label for its own menu
+- Icons on the main actions of the commit, branch and tag menus
+
 ### Changed
 
 - Commits and files are selected as soon as you press the mouse button, not when you let it go
@@ -17,6 +22,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - A repository opened from the Welcome window was drawn and loaded twice, which made the app slower and use more memory
 - The app froze for over a second on each refresh after scrolling far down in History
 - Dropping or popping a stash could pick another one when a stash was made or dropped outside Cairn in the meantime
+- ⌘+ did not zoom in on keyboards where + is typed with Shift
 
 ## 0.5.0 - 2026-12-20
 
