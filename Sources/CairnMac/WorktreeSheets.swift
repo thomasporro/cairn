@@ -104,11 +104,11 @@ struct AddWorktreeSheet: View {
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Add Worktree") { Task { await submit() } }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
                 .disabled(!canSubmit)
         }
         .onAppear {
@@ -222,11 +222,12 @@ struct RemoveWorktreeSheet: View {
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Remove Worktree", role: .destructive) { Task { await submit() } }
                 .zoomedButtonStyle(.glassProminent)
                 .tint(.red)
+                .sheetKey(.confirmDeletion)
                 .disabled(isRunning)
         }
     }

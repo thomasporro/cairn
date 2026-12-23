@@ -74,13 +74,13 @@ struct ApplyPatchSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Apply") {
                 Task { await runApply() }
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(trimmedPath.isEmpty || isRunning)
         }
     }
@@ -176,13 +176,13 @@ struct ArchiveSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Export Archive") {
                 Task { await runArchive() }
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(trimmedPath.isEmpty || isRunning)
         }
         .onAppear {

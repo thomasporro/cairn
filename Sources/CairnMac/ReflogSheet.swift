@@ -239,7 +239,7 @@ struct ReflogSheet: View {
                     onDismiss()
                 }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
             }
         }
         .buttonBorderShape(.capsule)

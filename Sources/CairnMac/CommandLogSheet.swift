@@ -111,7 +111,7 @@ struct CommandLogSheet: View {
                 Button("Done", action: onDismiss)
                     .zoomedButtonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
-                    .keyboardShortcut(.defaultAction)
+                    .sheetKey(.confirmSheet)
             }
             .gridProbe("actions", area: "commandLog")
         }

@@ -99,13 +99,13 @@ struct GitFlowInitSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Initialize") {
                 Task { await submit() }
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(!canSubmit)
         }
         .onAppear {
@@ -191,13 +191,13 @@ struct GitFlowStartSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Start") {
                 Task { await submit() }
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(trimmedName.isEmpty || isRunning)
         }
     }
@@ -278,13 +278,13 @@ struct GitFlowFinishSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Finish") {
                 Task { await submit() }
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning)
         }
     }

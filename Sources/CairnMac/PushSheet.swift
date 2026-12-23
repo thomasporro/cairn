@@ -137,14 +137,14 @@ struct PushSheet: View {
                 cancel()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button(forceWithLease ? "Force Push" : "Push") {
                 startPush()
             }
             .zoomedButtonStyle(.glassProminent)
             .tint(forceWithLease ? SemanticColor.warning : nil)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(!canSubmit)
         }
         .onAppear {

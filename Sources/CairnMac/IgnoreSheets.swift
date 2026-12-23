@@ -63,13 +63,13 @@ struct AddToIgnoreSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
 
             Button("Add") {
                 Task { await submit() }
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(trimmedPattern.isEmpty || selectedTarget == nil)
         }
         .onAppear {
@@ -169,7 +169,7 @@ struct AssumeUnchangedSheet: View {
             Spacer()
             Button("Done") { onDismiss() }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
         }
         .task { await load() }
     }

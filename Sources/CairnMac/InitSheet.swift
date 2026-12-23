@@ -46,10 +46,10 @@ struct InitSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
             Button("Initialize") { Task { await initialize() } }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
                 .disabled(isRunning)
         }
     }

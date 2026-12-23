@@ -1734,6 +1734,7 @@ Swift: `Sources/CairnMac/FastActions.swift`, `KeyboardShortcuts.swift`, `Stashes
 Acceptance:
 - [self] Stashes: ⌫ Drop… (or Delete N… for several), ↩ Apply…, ⇧↩ Pop. Branches: ⌫ Delete… (not the current branch), F2 Rename… (local), ↩ Checkout. Tags and remotes: ⌫ Delete…. Local Changes: ↩ Stage or Unstage, ⌫ Discard… (⌘⌫ too). History: ⇧⌘T New Tag…, ⇧⌘B New Branch…. Files: ⌘O Open File, ⌥⌘C Copy Full Path. ⌘C copies in all of them (the URL of a remote).
 - [self] A click or an arrow key selects a tag and shows its commit in History. A click on a remote selects it and opens or closes it; the page that is open stays.
+- [self] Sheets: ↩ confirms, ⌘↩ presses a red button (↩ alone does not), esc cancels. Each button shows its key while the mouse rests on it.
 - [self] Keys typed in a filter field never reach a list, and no Fast Action shares a key with a menu command.
 - [snapshot] Settings > Keyboard Shortcuts starts with a Fast Actions section.
 - Every button that does the same as a Fast Action shows its key in its tooltip.

@@ -10,6 +10,8 @@ enum Shortcut: String, CaseIterable, Identifiable {
     case stageOrUnstage, discardSelected
     case newBranchFromCommit, newTagOnCommit
     case openFile, copySelected, copyFullPath
+    // Dialogs
+    case confirmSheet, confirmDeletion, cancelSheet
     // File
     case newTab, openRepository, cloneRepository, closeTab
     // Edit
@@ -34,7 +36,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
     case previousConflict, nextConflict, useMine, useTheirs, undoConflict
 
     enum Group: String, CaseIterable, Identifiable {
-        case fastActions = "Fast Actions"
+        case fastActions = "Fast Actions", dialogs = "Dialogs"
         case file = "File", edit = "Edit", view = "View", window = "Window", repository = "Repository"
         case localChanges = "Local Changes", commitMessage = "Commit Message", conflictEditor = "Conflict Editor"
 
@@ -122,6 +124,9 @@ enum Shortcut: String, CaseIterable, Identifiable {
         case .showInFinder: (.repository, "Show in Finder", "e", .command)
         case .openInTerminal: (.repository, "Open in Terminal", "`", .control)
         case .reload: (.repository, "Reload", KeyEquivalent(Character(UnicodeScalar(NSF5FunctionKey)!)), [])
+        case .confirmSheet: (.dialogs, "Confirm", .return, [])
+        case .confirmDeletion: (.dialogs, "Confirm a Red Button (Delete, Discard, Reset)", .return, .command)
+        case .cancelSheet: (.dialogs, "Cancel or Close", .escape, [])
         case .stageAll: (.localChanges, "Stage All", "s", [.command, .option])
         case .unstageAll: (.localChanges, "Unstage All", "u", [.command, .shift])
         case .discard: (.localChanges, "Discard…", .delete, .command)
@@ -156,6 +161,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
         case .rightArrow: ("→", "Right Arrow")
         case .return: ("↩", "Return")
         case .delete: ("⌫", "Delete")
+        case .escape: ("esc", "Escape")
         case .space: ("Space", "Space")
         case .tab: ("⇥", "Tab")
         case "=": ("=", "Equals")
@@ -172,6 +178,12 @@ enum Shortcut: String, CaseIterable, Identifiable {
 
 extension View {
     func keyboardShortcut(_ shortcut: Shortcut) -> some View { keyboardShortcut(shortcut.keyboardShortcut) }
+
+    /// The key of a button at the bottom of a sheet, shown while the mouse rests on it.
+    /// A button that deletes takes `.confirmDeletion`: ↩ alone is too easy to press by accident.
+    func sheetKey(_ shortcut: Shortcut) -> some View {
+        keyboardShortcut(shortcut).help("Press \(shortcut.keys)")
+    }
 }
 
 /// Settings > Keyboard Shortcuts: keys for the selected row, then every shortcut by menu and by the view it works in.

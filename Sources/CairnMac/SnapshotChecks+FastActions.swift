@@ -16,7 +16,8 @@ extension SnapshotChecks {
             return ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
         }
         /// As NSApplication does: key equivalents of the window and the menus first, then a plain key press.
-        func press(_ shortcut: Shortcut) async {
+        func press(_ shortcut: Shortcut, in target: NSWindow? = nil) async {
+            let window = target ?? window
             let flags: [(EventModifiers, NSEvent.ModifierFlags)] = [
                 (.command, .command), (.shift, .shift), (.option, .option), (.control, .control),
             ]
@@ -25,7 +26,8 @@ extension SnapshotChecks {
             var code: UInt16 = 0
             switch shortcut.key {
             case .delete: (characters, code) = ("\u{7F}", 51)
-            case .return: code = 36
+            case .return: (characters, code) = ("\r", 36)
+            case .escape: (characters, code) = ("\u{1B}", 53)
             case "b": code = 11
             case "t": code = 17
             case "o": code = 31
@@ -148,6 +150,23 @@ extension SnapshotChecks {
             await press(.deleteSidebarItem); expect("⌫ on a tag the filter hides", await sheet(), "none")
             model.sidebarFilter = ""
             await settle()
+            // In a sheet, on a tag of its own: esc closes, ↩ alone does not delete, ⌘↩ does.
+            let spare = "cairn-self-test"
+            if let url = model.url { _ = try? await Git.run(["tag", "--no-sign", spare, tag.sha], in: url) }
+            await model.reload()
+            model.sidebarSelection = .tag(spare)
+            await settle()
+            await focus(sidebar)
+            await press(.deleteSidebarItem)
+            await press(.cancelSheet, in: window.attachedSheet)
+            expect("esc in a sheet", await sheet(), "none")
+            await focus(sidebar)
+            await press(.deleteSidebarItem)
+            await press(.confirmSheet, in: window.attachedSheet)
+            expect("↩ in a sheet that deletes", model.activeSheet?.id ?? "none", "deleteTag:\(spare)")
+            await press(.confirmDeletion, in: window.attachedSheet)
+            await settle(1.5)
+            expect("⌘↩ in a sheet that deletes", "\(model.tags.contains { $0.name == spare }) \(await sheet())", "false none")
             await clickRow(of: .tag(tag.name), in: sidebar)
             expect("a click on a tag", "\(model.sidebarSelection == .tag(tag.name)) \(model.page)", "true allBranches")
         } else { failures.append("no tag") }
