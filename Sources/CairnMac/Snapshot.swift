@@ -182,6 +182,7 @@ enum Snapshot {
                     let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
                     let popover = page.hasSuffix("-popover") ? NSApp.windows.first { $0.isVisible && $0.parent === main && !$0.isSheet } : nil
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
+                    if page == "working-copy", mode == "dark" { SnapshotChecks.checkPaneIsDark("\(dir)/\(page)-\(mode).png") }
                     if page.hasPrefix("diff-all-lines") { await SnapshotChecks.checkDiffPlace(model: model, name: page) }
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
                     // Dark: on the first pass of a run the main window may not be found yet.
@@ -218,6 +219,7 @@ enum Snapshot {
                         model.setCommitOption(\.skipsCommitHooks, false)
                         await SnapshotChecks.checkCommitOptions()
                     }
+                    if page == "stashes", mode == "dark", let main { await SnapshotChecks.checkFastActions(model: model, window: main) }
                     if page == "stash-branch-sheet" { await SnapshotChecks.checkBranchFromStash() }
                     if page == "history-several", let main {
                         await SnapshotChecks.checkCommitClicks(model: model, window: main)
@@ -269,6 +271,13 @@ enum Snapshot {
                         if case .setting(let item) = row, item.page == .repositories, launcher.settingsPath.count != 1 {
                             print("SELF settings search opens \(item): FAIL")
                         }
+                    }
+                    for query in ["stash", "zzz"] {
+                        launcher.showSettings(.keyboardShortcuts)
+                        launcher.settingsSearch.shortcutQuery = query
+                        try? await Task.sleep(for: .seconds(0.7))
+                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                        await capture(to: "\(dir)/settings-shortcuts-\(query)-\(mode).png", window: settings)
                     }
                     launcher.selectSettingsRow(.setting(.httpProxy))
                     launcher.settingsSearch.query = ""
@@ -355,8 +364,12 @@ enum Snapshot {
                 $0.mods == mask(s) && ($0.key == String(s.key.character).lowercased() || (isPunctuation && $0.title == s.title && !$0.key.isEmpty))
             }
         }
-        let ok = clashes.isEmpty && missing.isEmpty
-        print("SELF shortcut table: \(ok ? "PASS" : "FAIL clashes=\(clashes) missing=\(missing.map(\.rawValue))")")
+        // ⌘C is Edit > Copy itself.
+        let taken = Shortcut.allCases.filter { $0.group.isFastActions && $0 != .copySelected }.filter { s in
+            found.contains { $0.mods == mask(s) && $0.key == String(s.key.character).lowercased() }
+        }
+        let ok = clashes.isEmpty && missing.isEmpty && taken.isEmpty
+        print("SELF shortcut table: \(ok ? "PASS" : "FAIL clashes=\(clashes) missing=\(missing.map(\.rawValue)) taken=\(taken.map(\.rawValue))")")
     }
 
     /// Settings > Git writes `git config --global`, here redirected to a /tmp file by APP_STORE.
@@ -378,10 +391,13 @@ enum Snapshot {
         func found(_ query: String) -> [SettingsItem] { SettingsItem.allCases.filter { $0.matches(query) } }
         let matchesOK = found("dark mode") == [.theme] && found("GIT email") == [.email]
             && found("proxy") == [.httpProxy] && found("zzz").isEmpty
+        func keys(_ query: String) -> [Shortcut] { Shortcut.allCases.filter { $0.matches(query) } }
+        let keysOK = keys("⇧⌘T") == [.newTagOnCommit] && keys("fast stashes") == [.applyStash, .popStash, .dropStash]
+            && keys(" ").count == Shortcut.allCases.count && keys("zzz").isEmpty
         launcher.selectSettingsRow(.setting(.editorFont))
         let pageOK = launcher.settingsTab == .appearance && launcher.settingsSearch.highlight?.item == .editorFont
         launcher.settingsSearch.clear()
-        print("SELF settings search: \(matchesOK && pageOK ? "PASS" : "FAIL [matches=\(matchesOK) page=\(pageOK)]")")
+        print("SELF settings search: \(matchesOK && pageOK && keysOK ? "PASS" : "FAIL [matches=\(matchesOK) page=\(pageOK) keys=\(keysOK)]")")
     }
 
     /// Settings > Repositories edits a repository with and without a tab, and an open tab never undoes it.

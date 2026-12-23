@@ -156,14 +156,14 @@ struct InteractiveRebaseSheet: View {
                             onDismiss()
                         }
                         .buttonStyle(.secondaryGlass)
-                        .keyboardShortcut(.cancelAction)
+                        .sheetKey(.cancelSheet)
                         .disabled(isRunning)
 
                         Button("Start Rebase") {
                             submit()
                         }
                         .zoomedButtonStyle(.glassProminent)
-                        .keyboardShortcut(.defaultAction)
+                        .sheetKey(.confirmSheet)
                         .disabled(isRunning || isLoading || items.isEmpty)
                     }
                 }

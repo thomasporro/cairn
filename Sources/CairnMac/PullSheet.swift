@@ -120,13 +120,13 @@ struct PullSheet: View {
                 cancel()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Pull") {
                 startPull()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning || selectedRemote.isEmpty || selectedRemoteBranch.isEmpty)
         }
         .onAppear {

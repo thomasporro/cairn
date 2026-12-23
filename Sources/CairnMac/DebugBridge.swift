@@ -517,11 +517,11 @@ enum DebugBridge {
 
         let activePage: String = {
             guard active.url != nil else { return "welcome" }
-            switch active.sidebarSelection {
+            switch active.page {
             case .localChanges: return "changes"
             case .stashes: return "stashes"
             case .statistics: return "statistics"
-            case .allBranches, .branch, nil: return "history"
+            default: return "history"
             }
         }()
 

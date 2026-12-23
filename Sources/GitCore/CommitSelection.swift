@@ -79,7 +79,7 @@ public struct CommitBatch: Equatable, Sendable {
 
     public var shas: String { commits.map(\.sha).joined(separator: "\n") }
     public var subjects: String { commits.map(\.subject).joined(separator: "\n") }
-    public var shasAndSubjects: String { commits.map { "\($0.shortSHA) - \($0.subject)" }.joined(separator: "\n") }
+    public var shasAndSubjects: String { commits.map(\.shaAndSubject).joined(separator: "\n") }
 
     /// The commit to rebase onto to squash these into one, or nil when that is not possible.
     /// A merge above them rules it out too: the rebase would flatten it.
@@ -134,4 +134,8 @@ public struct CommitBatch: Equatable, Sendable {
         oldestFirst.map(\.subject).joined(separator: "\n") + "\n\n"
             + oldestFirst.map { "(cherry picked from commit \($0.sha))" }.joined(separator: "\n")
     }
+}
+
+extension Commit {
+    public var shaAndSubject: String { "\(shortSHA) - \(subject)" }
 }

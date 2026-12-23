@@ -102,13 +102,13 @@ struct CreateTagSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Create") {
                 submit()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(!canSubmit)
         }
     }
@@ -191,13 +191,13 @@ struct PushTagSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Push") {
                 submit()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning || selectedRemote.isEmpty)
         }
         .onAppear {
@@ -270,13 +270,14 @@ struct DeleteTagSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Delete", role: .destructive) {
                 submit()
             }
             .zoomedButtonStyle(.glassProminent)
             .tint(.red)
+            .sheetKey(.confirmDeletion)
             .disabled(isRunning)
         }
     }

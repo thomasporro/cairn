@@ -1717,6 +1717,7 @@ Acceptance:
 - [snapshot] The page lists shortcuts in sections named after the menu bar (File, Edit, View, Window, Repository), then Local Changes, Commit Message and Conflict Editor for keys that only work there.
 - [self] Every menu item with a shortcut in `CairnMacApp.swift` and every in-view shortcut listed on the page reads its key from one table; no `.keyboardShortcut("…")` literal is left for them, so the page and the menus cannot disagree.
 - [self] No two entries in the same section share a key.
+- [self] A search field on top of the page finds shortcuts by name, section or key ("stash", "⌘T", "shift return") and says when nothing matches.
 - [self] Searching Settings for "push" shows "Push…" with "Keyboard Shortcuts › Repository"; choosing it opens the page with the row highlighted.
 - [self] Help > Keyboard Shortcuts opens the page.
 Differences from SourceGit: C# shows a Hotkeys window from the Help menu with fixed text; here it is a Settings page built from the same table the menus use. Not rebindable.
@@ -1726,6 +1727,25 @@ UX:
 - States: always full (no empty state); about 60 rows scroll inside the form; a long command name wraps, the keys never wrap or truncate; a search hit gets the same highlight as other settings (S-075)
 - Words: page and menu item "Keyboard Shortcuts"; section headers are the menu names; row = command name exactly as in its menu, without a changing part ("Fetch…", "Open in Editor", "Commit"), keys on the right in macOS glyph order ⌃⌥⇧⌘ ("⌘⇧↑" shown as "⇧⌘↑"); footer line "Shortcuts follow the menus. They can't be changed yet."
 - Access: rows read by VoiceOver as "Push…, Shift Command Up Arrow" (spoken key names, not glyphs); keys are text, never an image; sidebar badge has the keyboard symbol and the row title, not color alone
+Status: done
+
+### S-113 Fast Actions: keys for the selected row
+As the user, I can act on the selected stash, branch, tag, remote, commit or file from the keyboard.
+Swift: `Sources/CairnMac/FastActions.swift`, `KeyboardShortcuts.swift`, `StashesView.swift`, `SidebarView.swift`, `LocalChangesView.swift`, `HistoryView.swift`, `CommitDetailView.swift`
+Acceptance:
+- [self] Stashes: ⌫ Drop… (or Delete N… for several), ↩ Apply…, ⇧↩ Pop. Branches: ⌫ Delete… (not the current branch), F2 Rename… (local), ↩ Checkout. Tags and remotes: ⌫ Delete…. Local Changes: ↩ Stage or Unstage, ⌫ Discard… (⌘⌫ too). History: ⇧⌘T New Tag…, ⇧⌘B New Branch…. Files: ⌘O Open File, ⌥⌘C Copy Full Path. ⌘C copies in all of them (the URL of a remote).
+- [self] A click or an arrow key selects a tag and shows its commit in History. A click on a remote selects it and opens or closes it; the page that is open stays.
+- [self] Sheets: ↩ confirms, ⌘↩ presses a red button (↩ alone does not), esc cancels. Each button shows its key while the mouse rests on it.
+- [self] Keys typed in a filter field never reach a list, and no Fast Action shares a key with a menu command.
+- [snapshot] Settings > Keyboard Shortcuts ends with the Fast Actions, one section per page: Sidebar, Local Changes, History, Stashes and Every Page.
+- Every button that does the same as a Fast Action shows its key in its tooltip.
+Differences from SourceGit: Space stays Quick Look, so only ↩ stages; ⌥⌘C instead of ⇧⌘C, as in Finder; ↩ on a stash or branch and ⇧↩ are new. Several tags cannot be deleted at once, and ↩ does nothing on a tag: checking one out detaches HEAD, so it stays in the menu.
+UX:
+- Flow: click or arrow to a row -> key -> the same sheet or action as its button or menu item -> Escape cancels the sheet
+- Surface: none of its own; deleting always goes through the existing confirmation
+- States: nothing selected, or a row that the filter or a closed section hides: the key does nothing
+- Words: sections "Fast Actions: History" and so on; tooltip = what the button does, then the key: "Drop stash (⌫)"
+- Access: keys are read by VoiceOver in words on the Settings page; context menus show them, except ↩ and ⇧↩, which choose the highlighted item in an open menu
 Status: done
 
 ## SourceGit Parity Follow-ups

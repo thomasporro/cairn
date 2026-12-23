@@ -62,13 +62,13 @@ struct RenameBranchSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Rename") {
                 submit()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(!canSubmit)
         }
         .onAppear {
@@ -235,13 +235,14 @@ struct DeleteBranchesSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Delete", role: .destructive) {
                 submit(forceOverride: forceDelete)
             }
             .zoomedButtonStyle(.glassProminent)
             .tint(.red)
+            .sheetKey(.confirmDeletion)
             .disabled(isRunning || targets.isEmpty)
         }
         .onAppear {

@@ -142,14 +142,14 @@ struct AddRemoteSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
             .disabled(isRunning)
 
             Button("Add Remote") {
                 submit()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(!canSubmit)
         }
     }
@@ -305,14 +305,14 @@ struct EditRemoteSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
             .disabled(isRunning)
 
             Button("Save") {
                 submit()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(!canSubmit)
         }
         .onAppear {
@@ -404,7 +404,7 @@ struct DeleteRemoteSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
             .disabled(isRunning)
 
             Button("Delete Remote", role: .destructive) {
@@ -412,7 +412,7 @@ struct DeleteRemoteSheet: View {
             }
             .zoomedButtonStyle(.glassProminent)
             .tint(.red)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmDeletion)
             .disabled(isRunning)
         }
     }

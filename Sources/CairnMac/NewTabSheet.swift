@@ -35,7 +35,7 @@ struct NewTabSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
         }
         .onAppear { focusToken += 1 }
     }

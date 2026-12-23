@@ -146,6 +146,8 @@ private struct RefMenu: View {
 struct TagMenu: View {
     let model: RepoModel
     let tag: Tag
+    /// In the sidebar: elsewhere these keys act on another row.
+    var showsKeys = false
 
     var body: some View {
         Button(plain: "New Branch…") {
@@ -185,6 +187,7 @@ struct TagMenu: View {
         Divider()
         Menu("Copy", systemImage: "doc.on.doc") {
             Button("Copy Name") { model.copyToPasteboard(tag.name) }
+                .fastActionKey(.copySelected, isShown: showsKeys)
             Button("Copy SHA") { model.copyToPasteboard(tag.sha) }
             if let message = tag.message, !message.isEmpty {
                 Button("Copy Message") { model.copyToPasteboard(message) }
@@ -194,6 +197,7 @@ struct TagMenu: View {
         Button("Delete…", systemImage: "trash", role: .destructive) {
             model.activeSheet = .deleteTag(tag)
         }
+        .fastActionKey(.deleteSidebarItem, isShown: showsKeys)
     }
 }
 
@@ -227,6 +231,8 @@ struct BranchFilterMenuItems: View {
 struct BranchMenu: View {
     let model: RepoModel
     let b: Branch
+    /// In the sidebar: elsewhere these keys act on another row.
+    var showsKeys = false
 
     var body: some View {
         if b.isLocal {
@@ -282,6 +288,7 @@ struct BranchMenu: View {
             Button(plain: "Rename…") {
                 model.activeSheet = .renameBranch(b)
             }
+            .fastActionKey(.renameBranch, isShown: showsKeys)
             if !model.remotes.isEmpty || !b.upstream.isEmpty {
                 Button(plain: "Set Upstream…") {
                     model.activeSheet = .setUpstream(b)
@@ -308,6 +315,7 @@ struct BranchMenu: View {
             Button("Copy Name", systemImage: "doc.on.doc") {
                 model.copyToPasteboard(b.name)
             }
+            .fastActionKey(.copySelected, isShown: showsKeys)
             Button(plain: "Export Archive…") {
                 model.activeSheet = .archive(revision: b.ref, label: b.name)
             }
@@ -326,6 +334,7 @@ struct BranchMenu: View {
                 Button("Delete…", systemImage: "trash", role: .destructive) {
                     model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
                 }
+                .fastActionKey(.deleteSidebarItem, isShown: showsKeys)
             }
             if model.branches.filter({ !$0.isCurrent }).count > 1 {
                 Button(plain: "Delete Multiple Branches…", role: .destructive) {
@@ -371,6 +380,7 @@ struct BranchMenu: View {
             Button("Copy Name", systemImage: "doc.on.doc") {
                 model.copyToPasteboard(b.name)
             }
+            .fastActionKey(.copySelected, isShown: showsKeys)
             Button(plain: "Export Archive…") {
                 model.activeSheet = .archive(revision: b.ref, label: b.name)
             }
@@ -388,6 +398,7 @@ struct BranchMenu: View {
             Button("Delete…", systemImage: "trash", role: .destructive) {
                 model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: false))
             }
+            .fastActionKey(.deleteSidebarItem, isShown: showsKeys)
             if model.branches.filter({ !$0.isCurrent }).count > 1 {
                 Button(plain: "Delete Multiple Branches…", role: .destructive) {
                     model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [b], allowMultiSelect: true))

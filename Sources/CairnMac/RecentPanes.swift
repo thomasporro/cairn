@@ -7,12 +7,17 @@ struct RecentPanes<Pane: View>: NSViewRepresentable {
     let active: RepoModel
     let open: [RepoModel]
     @ViewBuilder let pane: (RepoModel) -> Pane
+    /// SwiftUI updates this view only for values it reads, and copying the whole environment reads none:
+    /// without this the pane stays light when the app turns dark.
+    @Environment(\.colorScheme) private var colorScheme
 
     func makeNSView(context: Context) -> RecentPanesView { RecentPanesView() }
 
     func updateNSView(_ view: RecentPanesView, context: Context) {
         // A hosting view starts a new environment: hand it this one.
-        view.show(AnyView(pane(active).environment(\.self, context.environment)), of: active, keeping: open)
+        var environment = context.environment
+        environment.colorScheme = colorScheme
+        view.show(AnyView(pane(active).environment(\.self, environment)), of: active, keeping: open)
     }
 }
 

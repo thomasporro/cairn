@@ -80,6 +80,7 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Copy | What Recover Lost Work saves before one action: files of a worktree, and the commits of a branch or stash it removes | snapshot, backup, checkpoint |
 | Restore | Write a Copy's files back into the worktree, or put its branch or stash back | recover (that is the feature), revert, undo |
 | New Branch | The menu action that makes a Branch from a Branch, Tag, Commit or Stash | Create Branch, Branch from |
+| Fast Action | A key that acts on the selected row of the focused list, such as ⌫ on a Stash | hotkey, quick action |
 | Show in Finder | Open Finder with the file or folder selected | Reveal in Finder, Explore, Open Folder |
 | Fast-Forward | Move a Branch to its Upstream when it only lacks the Upstream's Commits | update, sync, catch up |
 | Worktree | A second checkout of the same Repository in another folder | working tree (in menus), clone, copy |

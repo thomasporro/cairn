@@ -12,6 +12,8 @@ struct StashesView: View {
         model.visibleStashes.filter { selectedForDeletion.contains($0.id) }
     }
 
+    private var onlyChosenStash: Stash? { chosenStashes.count == 1 ? chosenStashes.first : nil }
+
     var body: some View {
         VStack(spacing: 0) {
             headerBar
@@ -98,7 +100,7 @@ struct StashesView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .tint(SemanticColor.error)
-                .help("Delete selected stashes")
+                .help(Shortcut.dropStash.help("Delete selected stashes"))
             }
         }
         .padding(.horizontal, Space.md)
@@ -115,78 +117,37 @@ struct StashesView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(model.visibleStashes, selection: $selectedForDeletion) { stash in Group {
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        HStack(spacing: Space.sm) {
-                            Text(stash.subject.isEmpty ? stash.name : stash.subject)
-                                .fontWeight(.medium)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Spacer()
-                            HStack(spacing: Space.xs) {
-                                    Button("Apply…") {
-                                        model.activeSheet = .applyStash(stash)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                    .help("Apply stash")
-
-                                    Button("Pop") {
-                                        Task { await model.popStash(stash) }
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                    .help("Apply and drop stash")
-
-                                    Button("Drop…") {
-                                        model.activeSheet = .dropStash(stash)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                    .foregroundStyle(SemanticColor.error)
-                                    .help("Drop stash")
-                                }
-                            .fixedSize()
-                            .opacity(selectedForDeletion.count == 1 && selectedForDeletion.contains(stash.id) ? 1 : 0)
-                            .allowsHitTesting(selectedForDeletion.count == 1 && selectedForDeletion.contains(stash.id))
-                            Text(stash.name)
-                                .font(.scaled(.caption2).monospaced())
-                                .fixedSize()
-                                .foregroundStyle(.secondary)
-                        }
-
-                        HStack(spacing: Space.sm) {
-                            Text(stash.date, format: .dateTime.day().month().year().hour().minute())
-                                .font(.scaled(.caption))
-                                .foregroundStyle(.secondary)
-                        }
+                    // A struct in a one-view container, so List counts its rows without building them,
+                    // and an arrow key redraws only the rows it changes.
+                    ZStack(alignment: .leading) {
+                        StashRow(model: model, stash: stash, showsActions: selectedForDeletion == [stash.id])
                     }
-                    .padding(.vertical, Space.xs)
                     .tag(stash.id)
-                    .contextMenu {
-                        Button("Apply…") {
-                            model.activeSheet = .applyStash(stash)
-                        }
-                        Button("Pop") {
-                            Task { await model.popStash(stash) }
-                        }
-                        Button("New Branch…") {
-                            model.activeSheet = .branchFromStash(stash)
-                        }
-                        Divider()
-                        // shortcut: tracked changes only (`stash^..stash`); untracked files in `stash^3` are left out.
-                        Button("Save as Patch…") {
-                            model.saveRevisionDiffAsPatch(paths: [], start: "\(stash.sha)^", end: stash.sha)
-                        }
-                        Button("Copy Message") {
-                            model.copyToPasteboard(stash.subject.isEmpty ? stash.name : stash.subject)
-                        }
-                        Divider()
-                        Button("Drop…", role: .destructive) {
-                            model.activeSheet = .dropStash(stash)
-                        }
-                    }
                 }.zoomedListRows() }
                 .listStyle(.inset)
+                .onShortcut(.applyStash) {
+                    guard let stash = onlyChosenStash else { return false }
+                    model.activeSheet = .applyStash(stash)
+                    return true
+                }
+                .onShortcut(.popStash) {
+                    guard let stash = onlyChosenStash else { return false }
+                    Task { await model.popStash(stash) }
+                    return true
+                }
+                .onShortcut(.dropStash) {
+                    if let stash = onlyChosenStash {
+                        model.activeSheet = .dropStash(stash)
+                    } else if chosenStashes.isEmpty {
+                        return false
+                    } else {
+                        confirmsBulkDrop = true
+                    }
+                    return true
+                }
+                .copiesText {
+                    chosenStashes.isEmpty ? nil : chosenStashes.map(\.copyText).joined(separator: "\n")
+                }
                 .onChange(of: model.selectedStash, initial: true) { _, shown in
                     // The stash whose files show is the selected row, also before the first click.
                     if let shown, !selectedForDeletion.contains(shown) { selectedForDeletion = [shown] }
@@ -269,25 +230,12 @@ struct StashesView: View {
                             .help(item.file.path)
                     }
                     .tag(item.id)
-                    .contextMenu {
-                        if model.fileExistsOnDisk(item.file.path) {
-                            Button("Open File") { model.openFile(item.file.path) }
-                            Button("Show in Finder") { model.revealFile(item.file.path) }
-                            Divider()
-                        }
-                        if let stash = model.stashes.first(where: { $0.id == model.selectedStash }), item.file.status != "D" {
-                            Button("Restore This File…") {
-                                Task { await model.restoreFile(item.file.path, from: stash, untracked: item.isUntracked) }
-                            }
-                            Divider()
-                        }
-                        Button("Copy Relative Path") { model.copyToPasteboard(item.file.path) }
-                        if let full = model.fileURL(for: item.file.path) {
-                            Button("Copy Full Path") { model.copyToPasteboard(full.path) }
-                        }
-                    }
+                    .contextMenu { StashFileMenu(model: model, item: item) }
                 }.zoomedListRows() }
                 .listStyle(.inset)
+                .fileShortcuts(model) {
+                    model.stashChanges.filter { $0.id == model.selectedStashChange }.map(\.file.path)
+                }
             }
         }
     }
@@ -300,6 +248,126 @@ struct StashesView: View {
         case "M": return SemanticColor.modified
         case "R": return SemanticColor.renamed
         default: return .secondary
+        }
+    }
+}
+
+private extension Stash {
+    var copyText: String { subject.isEmpty ? name : subject }
+}
+
+private struct StashRow: View {
+    let model: RepoModel
+    let stash: Stash
+    let showsActions: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
+                Text(stash.subject.isEmpty ? stash.name : stash.subject)
+                    .fontWeight(.medium)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer()
+                HStack(spacing: Space.xs) {
+                        Button("Apply…") {
+                            model.activeSheet = .applyStash(stash)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help(Shortcut.applyStash.help("Apply stash"))
+
+                        Button("Pop") {
+                            Task { await model.popStash(stash) }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help(Shortcut.popStash.help("Apply and drop stash"))
+
+                        Button("Drop…") {
+                            model.activeSheet = .dropStash(stash)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .foregroundStyle(SemanticColor.error)
+                        .help(Shortcut.dropStash.help("Drop stash"))
+                    }
+                .fixedSize()
+                .opacity(showsActions ? 1 : 0)
+                .allowsHitTesting(showsActions)
+                Text(stash.name)
+                    .font(.scaled(.caption2).monospaced())
+                    .fixedSize()
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: Space.sm) {
+                Text(stash.date, format: .dateTime.day().month().year().hour().minute())
+                    .font(.scaled(.caption))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, Space.xs)
+        // Built when the menu opens, not with every row.
+        .contextMenu { StashMenu(model: model, stash: stash) }
+    }
+}
+
+/// The context menu of a stash.
+private struct StashMenu: View {
+    let model: RepoModel
+    let stash: Stash
+
+    var body: some View {
+        Button("Apply…") {
+            model.activeSheet = .applyStash(stash)
+        }
+        Button("Pop") {
+            Task { await model.popStash(stash) }
+        }
+        Button("New Branch…") {
+            model.activeSheet = .branchFromStash(stash)
+        }
+        Divider()
+        // shortcut: tracked changes only (`stash^..stash`); untracked files in `stash^3` are left out.
+        Button("Save as Patch…") {
+            model.saveRevisionDiffAsPatch(paths: [], start: "\(stash.sha)^", end: stash.sha)
+        }
+        Button("Copy Message") {
+            model.copyToPasteboard(stash.copyText)
+        }
+        .keyboardShortcut(.copySelected)
+        Divider()
+        Button("Drop…", role: .destructive) {
+            model.activeSheet = .dropStash(stash)
+        }
+        .keyboardShortcut(.dropStash)
+    }
+}
+
+/// The context menu of a file in the selected stash.
+private struct StashFileMenu: View {
+    let model: RepoModel
+    let item: StashFileChange
+
+    var body: some View {
+        if model.fileExistsOnDisk(item.file.path) {
+            Button("Open File") { model.openFile(item.file.path) }
+                .keyboardShortcut(.openFile)
+            Button("Show in Finder") { model.revealFile(item.file.path) }
+            Divider()
+        }
+        if let stash = model.stashes.first(where: { $0.id == model.selectedStash }), item.file.status != "D" {
+            Button("Restore This File…") {
+                Task { await model.restoreFile(item.file.path, from: stash, untracked: item.isUntracked) }
+            }
+            Divider()
+        }
+        Button("Copy Relative Path") { model.copyToPasteboard(item.file.path) }
+            .keyboardShortcut(.copySelected)
+        if let full = model.fileURL(for: item.file.path) {
+            Button("Copy Full Path") { model.copyToPasteboard(full.path) }
+                .keyboardShortcut(.copyFullPath)
         }
     }
 }

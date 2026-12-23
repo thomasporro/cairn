@@ -180,7 +180,7 @@ struct CustomActionsSheet: View {
             Spacer()
             Button("Done") { onDismiss() }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
         }
         .onAppear {
             actions = model.uiState.customActions
@@ -253,13 +253,13 @@ struct ExecuteCustomActionSheet: View {
             Spacer()
             Button(exitCode == nil ? "Cancel" : "Close", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Run") {
                 Task { await execute() }
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning)
         }
     }

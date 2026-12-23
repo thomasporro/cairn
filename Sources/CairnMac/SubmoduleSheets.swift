@@ -53,11 +53,11 @@ struct AddSubmoduleSheet: View {
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Add Submodule") { Task { await submit() } }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
                 .disabled(isRunning || !RemoteCommand.isValidURL(remoteURL.trimmingCharacters(in: .whitespaces)) || targetPath.isEmpty)
         }
     }
@@ -123,11 +123,12 @@ struct RemoveSubmoduleSheet: View {
             Spacer()
             Button("Cancel", role: .cancel, action: onDismiss)
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Remove Submodule", role: .destructive) { Task { await submit() } }
                 .zoomedButtonStyle(.glassProminent)
                 .tint(.red)
+                .sheetKey(.confirmDeletion)
                 .disabled(isRunning)
         }
     }

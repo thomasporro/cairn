@@ -118,10 +118,10 @@ struct CloneSheet: View {
             Spacer()
             Button("Cancel", role: .cancel, action: cancel)
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
             Button("Clone", action: start)
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
                 .disabled(isRunning || !urlIsValid || !parentExists)
         }
         .onAppear { if startImmediately { start() } }

@@ -9,6 +9,8 @@ enum SidebarSelection: Hashable {
     case stashes
     case statistics
     case branch(String)
+    case tag(String)
+    case remote(String)
 }
 
 struct SelectedChangeTarget: Equatable {
@@ -39,7 +41,17 @@ final class RepoModel {
     /// Set by LauncherModel so a submodule opens as its own tab.
     var openInTab: ((URL) -> Void)?
     var url: URL?
-    var sidebarSelection: SidebarSelection? = .allBranches
+    var sidebarSelection: SidebarSelection? = .allBranches {
+        didSet {
+            switch sidebarSelection {
+            case .remote: break
+            case .localChanges, .stashes, .statistics: page = sidebarSelection!
+            case .allBranches, .branch, .tag, nil: page = .allBranches
+            }
+        }
+    }
+    /// What the main area shows. A remote has no page of its own: selecting one keeps the page that is open.
+    private(set) var page: SidebarSelection = .allBranches
     /// Statistics page choices, kept while switching pages. A nil branch counts all branches and remotes.
     var statisticsPeriod: StatisticsPeriod = .year
     var statisticsBranch: String?
@@ -109,7 +121,7 @@ final class RepoModel {
     var commitGraph: CommitGraph = .empty
     @ObservationIgnored private var lastActiveGraphHighlighting: CommitGraphHighlighting = .currentBranchAndSelectedCommits
     var isShowingHistory: Bool {
-        url != nil && sidebarSelection != .localChanges && sidebarSelection != .stashes && sidebarSelection != .statistics
+        url != nil && page == .allBranches
     }
     var isGraphHighlightingActive: Bool {
         graphHighlighting != .all

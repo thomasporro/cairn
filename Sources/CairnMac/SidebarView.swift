@@ -169,35 +169,18 @@ struct SidebarView: View {
 
             DisclosureGroup(isExpanded: tagsExpanded) {
                 ForEach(data.tags) { tag in
-                        HStack(spacing: Space.xs) {
-                            Label {
-                                Text(tag.name)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            } icon: {
-                                Image(systemName: "tag")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .help(tag.message ?? tag.sha)
-                            Spacer()
-                            filterBadge(for: tag.name, type: .tag)
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            model.sidebarSelection = .allBranches
-                            model.selectCommit(sha: tag.sha)
-                        }
-                        .contextMenu { TagMenu(model: model, tag: tag).showsMenuIcons() }
-                    }
-                } label: {
-                    SidebarSectionHeader(
-                        title: "Tags",
-                        systemImage: "tag",
-                        countText: data.countText(filtered: data.tags.count, total: model.tags.count),
-                        onToggle: { toggleSection("tags", isFiltering: data.isFiltering) }
-                    )
+                    TagRow(tag: tag, model: model)
+                        .tag(SidebarSelection.tag(tag.name))
                 }
-                .id("section-tags")
+            } label: {
+                SidebarSectionHeader(
+                    title: "Tags",
+                    systemImage: "tag",
+                    countText: data.countText(filtered: data.tags.count, total: model.tags.count),
+                    onToggle: { toggleSection("tags", isFiltering: data.isFiltering) }
+                )
+            }
+            .id("section-tags")
 
             DisclosureGroup(isExpanded: submodulesExpanded) {
                 ForEach(data.submodules) { submodule in
@@ -253,12 +236,38 @@ struct SidebarView: View {
             }
             .id("section-worktrees")
         }.zoomedListRows(sidebar: true) }
+        // On the list itself, before the filter field is added: keys typed there must not reach these.
+        .onShortcut(.checkoutBranch) {
+            guard let branch = model.selectedSidebarBranch, !branch.isCurrent else { return false }
+            model.requestCheckout(branch)
+            return true
+        }
+        .onShortcut(.renameBranch) {
+            guard let branch = model.selectedSidebarBranch, branch.isLocal else { return false }
+            model.activeSheet = .renameBranch(branch)
+            return true
+        }
+        .onShortcut(.deleteSidebarItem) {
+            if let branch = model.selectedSidebarBranch, !branch.isCurrent {
+                model.activeSheet = .deleteBranches(DeleteBranchesRequest(branches: [branch], allowMultiSelect: false))
+            } else if let tag = model.selectedSidebarTag {
+                model.activeSheet = .deleteTag(tag)
+            } else if let remote = model.selectedSidebarRemote {
+                model.activeSheet = .deleteRemote(remote)
+            } else {
+                return false
+            }
+            return true
+        }
+        .copiesText { model.selectedSidebarBranch?.name ?? model.selectedSidebarTag?.name ?? model.selectedSidebarRemote?.url }
         .safeAreaInset(edge: .top, spacing: 0) {
             sidebarTopHeader(data: data)
         }
         .onChange(of: model.sidebarSelection) { _, newSelection in
-            if case .branch(let ref) = newSelection {
-                model.navigateToBranch(ref: ref)
+            switch newSelection {
+            case .branch(let ref): model.navigateToBranch(ref: ref)
+            case .tag(let name): model.navigateToTag(name: name)
+            default: break
             }
         }
         .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal)
@@ -356,23 +365,5 @@ struct SidebarView: View {
             help: "Filter branches, tags, submodules, and worktrees", label: "Sidebar filter"
         )
         .onChange(of: model.focusSidebarFilterToken) { filterFocused = true }
-    }
-
-    @ViewBuilder
-    private func filterBadge(for pattern: String, type: HistoryFilterType) -> some View {
-        let mode = model.filterMode(for: pattern, type: type)
-        if mode == .included {
-            Image(systemName: "eye.fill")
-                .font(.scaled(.caption2))
-                .foregroundStyle(Palette.accentText)
-                .help("Included in History")
-                .accessibilityLabel("Included in History")
-        } else if mode == .excluded {
-            Image(systemName: "eye.slash")
-                .font(.scaled(.caption2))
-                .foregroundStyle(SemanticColor.warning)
-                .help("Excluded from History")
-                .accessibilityLabel("Excluded from History")
-        }
     }
 }

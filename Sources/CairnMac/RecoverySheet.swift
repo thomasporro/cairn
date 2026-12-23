@@ -102,7 +102,7 @@ struct RecoverySheet: View {
             Button("Done", action: onDismiss)
                 .zoomedButtonStyle(.glassProminent)
                 .buttonBorderShape(.capsule)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
         }
         .padding(Space.margin)
         .gridProbe("recoveryHeader", area: "recoverySheet")

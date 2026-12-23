@@ -233,6 +233,14 @@ extension RepoModel {
         navigateToBranch(branch)
     }
 
+    func navigateToTag(name: String) {
+        guard let tag = tags.first(where: { $0.name == name }) else { return }
+        if sidebarSelection != .tag(name) {
+            sidebarSelection = .tag(name)
+        }
+        selectCommit(sha: tag.sha)
+    }
+
     var visibleStashes: [Stash] {
         let trimmed = stashSearchFilter.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return stashes }

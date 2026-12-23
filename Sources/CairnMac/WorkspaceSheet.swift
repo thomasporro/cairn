@@ -58,7 +58,7 @@ struct WorkspaceSheet: View {
                         dismiss()
                     }
                     .zoomedButtonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
+                    .sheetKey(.confirmSheet)
                 }
             }
             .buttonBorderShape(.capsule)
