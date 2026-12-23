@@ -62,7 +62,7 @@ public enum GitCredential: Sendable {
     public static func fill(for url: URL, in directory: URL? = nil, timeoutSeconds: Double = 3.0) async -> GitCredentialValue? {
         let input = requestInput(for: url)
         return await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
+            Git.readOnOwnThread {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
                 process.arguments = ["git", "credential", "fill"]
@@ -95,7 +95,8 @@ public enum GitCredential: Sendable {
                 }
                 try? stdinPipe.fileHandleForWriting.close()
 
-                let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+                // Its own queue: the global ones can be full of waiting git runs, and the timeout would wait too.
+                let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "GitCredential.timeout"))
                 timer.schedule(deadline: .now() + timeoutSeconds)
                 timer.setEventHandler {
                     if process.isRunning {
