@@ -440,6 +440,10 @@ for _ in range(20):
     time.sleep(0.25)
 check("many refs show five rows, then All Branches and Tags…", top.index("All Branches and Tags…") == 5 if "All Branches and Tags…" in top else False, "|".join(top))
 
+# Zoom: ⌘+ is ⇧= on a US keyboard, and the menu has ⌘=.
+zooms = [round(history("press_key:" + key, shift)["zoom"], 2) for key, shift in (("=", 0), ("+", 1), ("-", 0), ("0", 0), ("-", 0), ("0", 0))]
+check("⌘= ⌘+ ⌘- and ⌘0 zoom", zooms == [1.1, 1.2, 1.1, 1, 0.9, 1], str(zooms))
+
 # Ensure main window is key again and close second tab
 resp = send_cmd({"cmd": "close_tab", "index": 1})
 st = resp["state"]

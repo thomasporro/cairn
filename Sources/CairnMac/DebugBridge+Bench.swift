@@ -39,6 +39,19 @@ extension DebugBridge {
             return await contextMenu(
                 list: (count ?? 0) % 100, offset: (count ?? 0) / 100, x: Double(action.dropFirst(13)), window: launcher.mainWindow
             )
+        case let action where action.hasPrefix("press_key:"):
+            // ⌘ with that key ("press_key:+"; `count` 1 adds ⇧) through the event queue, as when typed. Answers with the zoom.
+            let key = String(action.dropFirst(10))
+            let codes: [String: UInt16] = ["=": 24, "+": 24, "-": 27, "_": 27, "0": 29]
+            let flags: NSEvent.ModifierFlags = count == 1 ? [.command, .shift] : .command
+            guard let window = launcher.mainWindow, let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+                isARepeat: false, keyCode: codes[key] ?? 0
+            ) else { return .failure("No key event for \(key).") }
+            NSApp.postEvent(event, atStart: false)
+            try? await Task.sleep(for: .milliseconds(50))
+            return .success(message: json(["settleMs": await settle(), "zoom": AppSettings.shared.value.uiZoom]))
         case "commands":
             // Git processes run so far and the time they took: what a refresh costs outside the app.
             let entries = CommandLog.shared.entries()
