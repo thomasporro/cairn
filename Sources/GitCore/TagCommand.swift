@@ -128,23 +128,20 @@ public enum TagCommand {
     }
 
     public static func push(name: String, to remote: String, in repo: URL) async throws {
-        _ = try await Git.run(
-            pushArgs(remote: remote, name: name),
-            in: repo,
-            extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo)
-        )
+        _ = try await RemoteCommand.signedIn(to: remote, push: true, in: repo) { env in
+            try await Git.run(pushArgs(remote: remote, name: name), in: repo, extraEnv: env)
+        }
     }
 
     public static func delete(name: String, fromRemotes remotes: [String], in repo: URL) async throws {
+        try await RemoteCommand.prepareSignIn(to: remotes, push: true, in: repo)
         _ = try await Git.run(deleteLocalArgs(name: name), in: repo)
         var failure: (any Error)?
         for remote in remotes {
             do {
-                _ = try await Git.run(
-                    deleteRemoteArgs(remote: remote, name: name),
-                    in: repo,
-                    extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo)
-                )
+                _ = try await RemoteCommand.signedIn(to: remote, push: true, in: repo) { env in
+                    try await Git.run(deleteRemoteArgs(remote: remote, name: name), in: repo, extraEnv: env)
+                }
             } catch {
                 failure = failure ?? error
             }

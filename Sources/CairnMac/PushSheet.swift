@@ -16,7 +16,9 @@ struct PushSheet: View {
 
     @State private var isRunning = false
     @State private var lastOutput = ""
-    @State private var errorMessage: String?
+    @State private var failure: (any Error)? = testFailure
+    /// The error the sheet opens with in a snapshot.
+    static var testFailure: (any Error)?
     @State private var isRejected = false
     @State private var rejectedForce = false
     @State private var runningTask: Task<Void, Never>?
@@ -127,8 +129,8 @@ struct PushSheet: View {
                 }
             }
 
-            if let errorMessage, !isRejected {
-                SheetBanner(kind: .error, message: errorMessage)
+            if let failure, !isRejected {
+                RemoteErrorBanner(error: failure, retry: startPush)
             }
         } footer: {
             Spacer()
@@ -172,7 +174,7 @@ struct PushSheet: View {
         guard !trimmedRemoteBranch.isEmpty else { return }
 
         isRunning = true
-        errorMessage = nil
+        failure = nil
         isRejected = false
         lastOutput = ""
 
@@ -212,7 +214,7 @@ struct PushSheet: View {
                 let msg = "\(error)"
                 isRejected = PushCommand.isNonFastForwardRejection(msg)
                 rejectedForce = force
-                errorMessage = msg
+                failure = error
             }
         }
     }

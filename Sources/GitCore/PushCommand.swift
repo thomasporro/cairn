@@ -47,12 +47,11 @@ public enum PushCommand {
     }
 
     public static func pushRevision(sha: String, remote: String, remoteBranch: String, in repo: URL) async throws {
-        try await Git.runStreaming(
-            revisionArgs(sha: sha, remote: remote, remoteBranch: remoteBranch),
-            in: repo,
-            extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo),
-            onOutput: { _ in }
-        )
+        try await RemoteCommand.signedIn(to: remote, push: true, in: repo) { env in
+            try await Git.runStreaming(
+                revisionArgs(sha: sha, remote: remote, remoteBranch: remoteBranch), in: repo, extraEnv: env, onOutput: { _ in }
+            )
+        }
     }
 
     public static func defaultTarget(for localBranch: Branch, remotes: [Remote]) -> DefaultTarget {
@@ -108,21 +107,19 @@ public enum PushCommand {
                 localBranch: localBranch, remote: remote, remoteBranch: remoteBranch, in: repo
             )
         }
-        try await Git.runStreaming(
-            args(
-                localBranch: localBranch,
-                remote: remote,
-                remoteBranch: remoteBranch,
-                withTags: withTags,
-                checkSubmodules: checkSubmodules,
-                setUpstream: setUpstream,
-                forceWithLease: forceWithLease,
-                forceIfIncludes: forceIfIncludes,
-                noVerify: noVerify
-            ),
-            in: repo,
-            extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo),
-            onOutput: onOutput
+        let args = args(
+            localBranch: localBranch,
+            remote: remote,
+            remoteBranch: remoteBranch,
+            withTags: withTags,
+            checkSubmodules: checkSubmodules,
+            setUpstream: setUpstream,
+            forceWithLease: forceWithLease,
+            forceIfIncludes: forceIfIncludes,
+            noVerify: noVerify
         )
+        try await RemoteCommand.signedIn(to: remote, push: true, in: repo) { env in
+            try await Git.runStreaming(args, in: repo, extraEnv: env, onOutput: onOutput)
+        }
     }
 }

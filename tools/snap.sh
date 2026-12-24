@@ -20,4 +20,5 @@ pkill -f "^$app -ApplePersistenceIgnoreState" 2>/dev/null || true
 sleep 0.3
 rm -f "$store" /tmp/Cairn-test-ui-states.json /tmp/Cairn-test-workspaces.json /tmp/Cairn-test-open-tabs.json
 rm -rf "$shots" /tmp/Cairn-seed-repo /tmp/Cairn-seed-remote.git /tmp/Cairn-seed-docs
+CAIRN_GIT_SERVER="${0:A:h}/git-https-server.py" \
 APP_STORE="$store" APP_SEED=1 APP_SNAPSHOT="$shots" "$app" -ApplePersistenceIgnoreState YES "$@"

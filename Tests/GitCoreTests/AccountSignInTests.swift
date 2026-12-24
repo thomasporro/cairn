@@ -1,0 +1,265 @@
+import Foundation
+@testable import GitCore
+import os
+import Security
+import Testing
+
+private final class Tokens: HostingTokenStorage {
+    private let items = OSAllocatedUnfairLock(initialState: [String: Data]())
+    /// As after an update: reads without a dialog are refused.
+    let isLocked = OSAllocatedUnfairLock(initialState: false)
+    /// What the user answers in the macOS dialog: Always Allow, or Deny.
+    let allows = OSAllocatedUnfairLock(initialState: true)
+
+    func read(_ key: String, interactive: Bool) throws -> Data? {
+        guard let data = items.withLock({ $0[key] }) else { return nil }
+        if interactive, allows.withLock({ $0 }) { isLocked.withLock { $0 = false } }
+        if isLocked.withLock({ $0 }) { throw KeychainError(status: errSecInteractionNotAllowed) }
+        return data
+    }
+    func write(_ data: Data, for key: String) throws { items.withLock { $0[key] = data } }
+    func delete(_ key: String) throws { items.withLock { $0[key] = nil } }
+}
+
+@Suite("Signing in with accounts")
+struct AccountSignInTests {
+    private let folder: URL
+    private let tokens = Tokens()
+    private let store: HostingAccountStore
+
+    init() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-sign-in-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        store = HostingAccountStore(fileURL: folder.appendingPathComponent("accounts.json"), tokenStorage: tokens)
+    }
+
+    private func signIn(_ prompts: AccountSignIn.Prompts? = nil) -> AccountSignIn {
+        AccountSignIn(store: store, helperPath: "/Applications/My Cairn's.app/Cairn", prompts: prompts)
+    }
+
+    private func save(_ accounts: HostingAccount...) throws {
+        try store.saveAccounts(accounts)
+        for account in accounts { try store.saveToken("token-of-\(account.username)", for: account) }
+    }
+
+    // MARK: Matching
+
+    private let anyone = HostingAccount(provider: .github, username: "any")
+    private let contoso = HostingAccount(provider: .github, organization: "Contoso", username: "work")
+    private let contosoToo = HostingAccount(provider: .github, organization: "contoso", username: "admin")
+    private let fabrikam = HostingAccount(provider: .github, organization: "Fabrikam", username: "other")
+
+    @Test func ownerBeatsAnAccountForAllAndAChoiceBeatsBoth() {
+        let address = "https://github.com/contoso/app.git"
+        #expect(HostingAccount.match([anyone, contoso, fabrikam], address: address) == .account(contoso))
+        #expect(HostingAccount.match([anyone, contoso], address: address, choice: .account(anyone.id)) == .account(anyone))
+        #expect(HostingAccount.match([anyone, contoso], address: address, choice: .savedCredentials) == .none)
+        #expect(HostingAccount.match([anyone, fabrikam], address: address) == .account(anyone))
+        #expect(HostingAccount.match([fabrikam], address: address) == .none)
+        #expect(HostingAccount.match([contoso, contosoToo, anyone], address: address) == .several([contoso, contosoToo]))
+        // A removed account.
+        #expect(HostingAccount.match([contoso], address: address, choice: .account(UUID())) == .account(contoso))
+        // The start of a name is not the owner.
+        #expect(HostingAccount.match([contoso], address: "https://github.com/contoso-labs/app") == .none)
+    }
+
+    @Test func hostPortAndSchemeMustMatch() {
+        let server = HostingAccount(provider: .gitea, host: "https://Git.Example.com:8443/")
+        #expect(server.host == "git.example.com:8443")
+        #expect(HostingAccount.match([server], address: "https://git.example.com:8443/a/b") == .account(server))
+        for address in ["https://git.example.com/a/b", "https://git.example.com:9443/a/b", "http://git.example.com:8443/a/b",
+                        "git@git.example.com:a/b.git", "https://git.example.com.evil.test:8443/a/b", "/local/path"] {
+            #expect(HostingAccount.match([server], address: address) == .none, "\(address)")
+        }
+        #expect(HostingAccount(provider: .github, host: "github.com:443").covers(host: "GitHub.com"))
+        // An account chosen for another host is ignored.
+        #expect(HostingAccount.match([anyone, server], address: "https://git.example.com:8443/a/b", choice: .account(anyone.id)) == .account(server))
+    }
+
+    @Test func azureCoversBothAddressesAndGitLabGroupsNest() {
+        let azure = HostingAccount(provider: .azureDevOps, organization: "Contoso")
+        for address in ["https://Contoso@dev.azure.com/Contoso/My%20App/_git/app", "https://contoso.visualstudio.com/App/_git/app"] {
+            #expect(HostingAccount.match([azure], address: address) == .account(azure), "\(address)")
+        }
+        #expect(HostingAccount.match([azure], address: "https://fabrikam.visualstudio.com/App/_git/app") == .none)
+        #expect(!HostingAccount(provider: .gitea, host: "dev.azure.com").covers(host: "contoso.visualstudio.com"))
+        let group = HostingAccount(provider: .gitlab, organization: "acme/mobile")
+        #expect(HostingAccount.match([group], address: "https://gitlab.com/acme/mobile/ios/app.git") == .account(group))
+        #expect(HostingAccount.match([group], address: "https://gitlab.com/acme/web.git") == .none)
+    }
+
+    // MARK: Choice and addresses of a repository
+
+    @Test func choiceIsSharedByWorktreesAndAddressesFollowInsteadOf() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let repo = folder.appendingPathComponent("repo"), tree = folder.appendingPathComponent("tree")
+        _ = try await Git.run(["init", repo.path], in: folder)
+        _ = try await Git.run(["-c", "user.name=A", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "1"], in: repo)
+        _ = try await Git.run(["worktree", "add", "--detach", tree.path], in: repo)
+        try await AccountChoice.save(.account(contoso.id), host: "git.example.com:8443", in: tree)
+        #expect(await AccountChoice.load(host: "git.example.com:8443", in: repo) == .account(contoso.id))
+        #expect(await AccountChoice.load(host: "git.example.com", in: repo) == nil)
+        try await AccountChoice.save(.savedCredentials, host: "git.example.com:8443", in: repo)
+        #expect(await AccountChoice.load(host: "git.example.com:8443", in: tree) == .savedCredentials)
+        try await AccountChoice.save(nil, host: "git.example.com:8443", in: repo)
+        #expect(await AccountChoice.load(host: "git.example.com:8443", in: tree) == nil)
+
+        for (key, value) in [("url.https://github.com/.insteadOf", "gh:"), ("url.git@github.com:.pushInsteadOf", "gh:")] {
+            _ = try await Git.run(["config", key, value], in: repo)
+        }
+        _ = try await Git.run(["remote", "add", "origin", "gh:contoso/app"], in: repo)
+        #expect(await RemoteCommand.addresses(of: "origin", push: false, in: repo) == ["https://github.com/contoso/app"])
+        #expect(await RemoteCommand.addresses(of: "origin", push: true, in: repo) == ["git@github.com:contoso/app"])
+    }
+
+    // MARK: What git gets
+
+    @Test func environmentHasTheHelperAndNoToken() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let server = HostingAccount(provider: .gitea, host: "git.example.com:8443", username: "me")
+        try save(contoso, server)
+        let session = try await signIn().session(
+            for: ["https://github.com/contoso/app", "https://git.example.com:8443/a/b", "http://github.com/contoso/app"],
+            repository: "app", allowsPrompts: false, choice: { _ in nil }
+        )
+        #expect(session.accounts == ["github.com": contoso, "git.example.com:8443": server])
+        #expect(!session.environment.values.contains { $0.contains("token-of") })
+
+        let env = AccountSignIn.environment(for: ["github.com": contoso], helperPath: "/My Cairn's/Cairn", base: ["GIT_CONFIG_COUNT": "2"])
+        #expect(env == [
+            "GIT_CONFIG_COUNT": "4",
+            "GIT_CONFIG_KEY_2": "credential.https://github.com.helper", "GIT_CONFIG_VALUE_2": "",
+            "GIT_CONFIG_KEY_3": "credential.https://github.com.helper",
+            "GIT_CONFIG_VALUE_3": "!'/My Cairn'\\''s/Cairn' --credential-helper \(contoso.id.uuidString)",
+        ])
+        #expect(AccountSignIn.environment(for: [:], helperPath: "/Cairn").isEmpty)
+    }
+
+    @Test func aPasswordInTheAddressAndSavedCredentialsAreLeftToGit() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try save(contoso)
+        let embedded = try await signIn().session(for: ["https://a:b@github.com/contoso/app"], repository: "", allowsPrompts: true, choice: { _ in nil })
+        let chosen = try await signIn().session(for: ["https://github.com/contoso/app"], repository: "", allowsPrompts: true, choice: { _ in .savedCredentials })
+        #expect(embedded.environment.isEmpty && chosen.environment.isEmpty)
+        // The user wants git to sign in, so its error stays as it is.
+        #expect(AccountSignIn.explain(GitError(message: "fatal: Authentication failed for 'https://github.com/'"), in: chosen) is GitError)
+    }
+
+    // MARK: Questions
+
+    @Test func severalAccountsAskOnlyWhenTheUserIsThere() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try save(contoso, contosoToo)
+        let address = ["https://github.com/contoso/app"]
+        let second = contosoToo
+        let asking = signIn(.init(chooseAccount: { _, _, found in found.first { $0.id == second.id } }, explainKeychain: { _ in true }))
+        let session = try await asking.session(for: address, repository: "app", allowsPrompts: true, choice: { _ in nil })
+        #expect(session.accounts["github.com"] == second && session.answers["github.com"] == .account(second.id))
+        await #expect(throws: AccountSignInError.self) {
+            _ = try await asking.session(for: address, repository: "app", allowsPrompts: false, choice: { _ in nil })
+        }
+        let cancelling = signIn(.init(chooseAccount: { _, _, _ in nil }, explainKeychain: { _ in true }))
+        await #expect(throws: CancellationError.self) {
+            _ = try await cancelling.session(for: address, repository: "app", allowsPrompts: true, choice: { _ in nil })
+        }
+    }
+
+    @Test func lockedTokensAskOnlyWhenTheUserIsThere() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try save(contoso)
+        tokens.isLocked.withLock { $0 = true }
+        let sign = signIn(.init(chooseAccount: { _, _, _ in nil }, explainKeychain: { _ in true }))
+        func reason(allowsPrompts: Bool) async -> AccountSignInError.Reason? {
+            do {
+                _ = try await sign.session(for: ["https://github.com/contoso/app"], repository: "", allowsPrompts: allowsPrompts, choice: { _ in nil })
+                return nil
+            } catch { return (error as? AccountSignInError)?.reason }
+        }
+        #expect(await reason(allowsPrompts: false) == .locked)
+        tokens.allows.withLock { $0 = false }
+        #expect(await reason(allowsPrompts: true) == .locked)
+        tokens.allows.withLock { $0 = true }
+        #expect(await reason(allowsPrompts: true) == nil)
+        try store.deleteToken(for: contoso)
+        #expect(await reason(allowsPrompts: true) == .noToken)
+    }
+
+    // MARK: Helper
+
+    @Test func helperAnswersOnlyForItsHostOverHTTPS() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let nameless = HostingAccount(provider: .azureDevOps, organization: "Contoso")
+        let bitbucket = HostingAccount(provider: .bitbucket, username: "me@example.com")
+        try save(contoso, nameless, bitbucket)
+        func ask(_ account: HostingAccount, _ input: String, _ operation: String = "get") -> String {
+            AccountCredentialHelper.respond(to: operation, account: account.id.uuidString, input: input, store: store)
+        }
+        let github = "protocol=https\nhost=github.com\n\n"
+        #expect(ask(contoso, github) == "username=work\npassword=token-of-work\n")
+        #expect(ask(nameless, "protocol=https\nhost=dev.azure.com\nusername=Contoso\n") == "username=Contoso\npassword=token-of-\n")
+        #expect(ask(nameless, "protocol=https\nhost=contoso.visualstudio.com\n") == "username=x-access-token\npassword=token-of-\n")
+        #expect(ask(bitbucket, "protocol=https\nhost=bitbucket.org\n").hasPrefix("username=x-bitbucket-api-token-auth\n"))
+        for bad in ["protocol=http\nhost=github.com\n", "protocol=https\nhost=github.com:8443\n", "protocol=https\nhost=example.com\n", ""] {
+            #expect(ask(contoso, bad) == "quit=1\n", "\(bad)")
+        }
+        for operation in ["store", "erase"] { #expect(ask(contoso, github, operation) == "") }
+        #expect(try store.loadToken(for: contoso) == "token-of-work")
+        // Removed while git runs.
+        #expect(ask(HostingAccount(provider: .github), github) == "quit=1\n")
+        tokens.isLocked.withLock { $0 = true }
+        #expect(ask(contoso, github) == "quit=1\n")
+        #expect(AccountCredentialHelper.invocation(in: ["Cairn", "--credential-helper", "id", "get"])?.operation == "get")
+        #expect(AccountCredentialHelper.invocation(in: ["Cairn", "Password for 'https://github.com':"]) == nil)
+    }
+
+    // MARK: Errors
+
+    @Test func errorsNameTheAccountOrOfferOne() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try save(contoso)
+        func explain(_ message: String, _ address: String) async throws -> AccountSignInError? {
+            let session = try await signIn().session(for: [address], repository: "", allowsPrompts: false, choice: { _ in nil })
+            return AccountSignIn.explain(GitError(message: message), in: session) as? AccountSignInError
+        }
+        let rejected = try #require(try await explain("fatal: Authentication failed for 'https://github.com/contoso/app/'", "https://github.com/contoso/app"))
+        #expect(rejected.reason == .rejected && rejected.account == contoso)
+        #expect(rejected.description.contains("GitHub didn’t accept the token of GitHub — Contoso (work)"))
+        let azure = try #require(try await explain(
+            "fatal: unable to update url base from redirection:\n redirect: https://spsprodweu1.vssps.visualstudio.com/_signin?realm=dev.azure.com",
+            "https://dev.azure.com/Fabrikam/App/_git/app"
+        ))
+        #expect(azure.reason == .noAccount && azure.account?.organization == "Fabrikam" && azure.account?.host == "dev.azure.com")
+        #expect(azure.description.hasPrefix("fatal: unable"))
+        #expect(try await explain("! [rejected] main -> main (non-fast-forward)", "https://github.com/contoso/app") == nil)
+    }
+
+    // MARK: Tokens
+
+    @Test func helpNamesThePermissionsAndPageOfEachHost() {
+        let azure = HostingAccount.tokenHelp(for: .azureDevOps)
+        for scope in ["Code (Read & Write)", "Graph (Read)", "Identity (Read)", "Build (Read)", "Work Items (Read & Write)"] { #expect(azure.contains(scope)) }
+        func page(_ provider: GitHostingProvider, _ host: String = "", _ organization: String = "") -> String? {
+            HostingAccount.tokenPage(for: provider, host: host, organization: organization)?.absoluteString
+        }
+        #expect(page(.azureDevOps, "", "Contoso") == "https://dev.azure.com/Contoso/_usersSettings/tokens")
+        #expect(page(.azureDevOps) == nil)
+        #expect(page(.github) == "https://github.com/settings/personal-access-tokens/new")
+        #expect(page(.gitea, "git.example.com:8443") == "https://git.example.com:8443/user/settings/applications")
+        #expect(page(.gitlab)?.contains("scopes=read_user,write_repository") == true)
+        #expect(page(.sourcehut) == nil)
+        for provider in HostingAccount.supportedProviders where provider != .azureDevOps { #expect(page(provider) != nil) }
+    }
+
+    @Test(arguments: [(200, 200, "can read code. Only"), (200, 401, "Enable Graph (Read)"), (401, 200, "can’t read code. Enable Code (Read & Write)"),
+                      (203, 203, "didn’t accept"), (302, 302, "didn’t accept"), (404, 404, "HTTP 404")])
+    func azureTestNamesTheMissingPermission(code: Int, graph: Int, text: String) async throws {
+        let result = await AccountConnectionTest.run(provider: .azureDevOps, host: "", organization: "Contoso", username: "", token: "t") { request in
+            let url = try #require(request.url)
+            return try #require(HTTPURLResponse(url: url, statusCode: url.host == "dev.azure.com" ? code : graph, httpVersion: nil, headerFields: nil))
+        }
+        switch result {
+        case .success(let message): #expect(code == 200 && message.contains(text), "\(message)")
+        case .failure(let error): #expect(code != 200 && error.message.contains(text), "\(error)")
+        }
+    }
+}

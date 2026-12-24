@@ -1757,11 +1757,11 @@ UX:
 - Flow: Settings > Git > Add Account… -> choose service -> Create Token… -> paste -> Test Connection -> Add Account
 - Surface: the existing account sheet
 - States: testing; connected; "This token can't read code. Enable Code (Read & Write)."; expired or wrong token; no network
-Status: todo
+Status: done
 
 ### S-114 The right account for each repository
 As the user with several accounts on one host, I get the right account for each repository, and can choose another one.
-Swift: `Sources/GitCore/HostingAccount.swift`, `Sources/CairnMac/RepositorySettingsView.swift`, `Sources/GitCore/BranchTree.swift`
+Swift: `Sources/GitCore/AccountSignIn.swift`, `Sources/CairnMac/RepositorySettingsView.swift`, `Sources/CairnMac/AccountPrompts.swift`
 Screens: repository-settings
 Acceptance:
 - [unit] Order: the account chosen for the repository; then one whose owner (organization, group or user) matches the remote; then the only account for that host, if it has no owner set.
@@ -1779,11 +1779,12 @@ UX:
 - Flow: Repository settings -> Account -> choose. Applies at once
 - Surface: one menu row in the existing page (one value)
 - States: no account for this host shows "Add Account…"; several matches "Several accounts match. Choose one."; the question before a command is a sheet, as the command waits for it
-Status: todo
+Notes: the choice is kept in the repository's `.git/config` as `cairn.<host>.account`, one per host, so worktrees share it. The question before a command is an alert over the open sheet.
+Status: done
 
 ### S-115 Fetch, pull and push with an account
 As the user, I fetch, pull and push over HTTPS with my account, without typing a password.
-Swift: `Sources/GitCore/Git.swift`, `Sources/GitCore/AccountCredentialHelper.swift`, `Sources/CairnMac/CairnMacApp.swift`
+Swift: `Sources/GitCore/AccountSignIn.swift`, `Sources/CairnMac/AccountPrompts.swift`, `Sources/CairnMac/CairnMacApp.swift`
 Depends: S-114
 Acceptance:
 - [unit] For a remote with a matching account, git asks Cairn for the login through a credential helper limited to that host. The helper gets the account's id, never the token, and reads the Keychain itself. It checks HTTPS, host and port again before it answers.
@@ -1795,7 +1796,7 @@ Acceptance:
 - [unit] An `http://` remote never gets the token.
 - [self] After an update, a fetch, pull or push the user starts explains the macOS dialog first (S-121), then goes on. Deny stops the command with "Try Again".
 - [unit] No token appears in the command log or in the environment of a `pre-push` hook.
-- [e2e] A rejected token stops the command and names the account. Cairn does not try another login.
+- [self] A rejected token stops the command and names the account. Cairn does not try another login.
 - [unit] Background checks never open a dialog or a Keychain prompt; they fail quietly as in S-071.
 - [self] With no account and no saved credentials, the password dialog works as today, and the error after a failed sign-in offers "Add Account…" with service, host and owner filled in.
 - [unit] Removing an account during a push lets the push finish or fail; it does not switch to another login.
@@ -1805,7 +1806,8 @@ UX:
 - Flow: Push -> done. Nothing new to click
 - Surface: the existing Fetch, Pull and Push sheets and their error area
 - States: rejected "GitHub didn't accept the token of <account>. It may have expired or lack permission." with "Edit Account…"; a missing Keychain token says the same with "Add Token…"
-Status: todo
+Notes: `tools/snap.sh` tests it with real git against `tools/git-https-server.py`, with Cairn as the helper. Files that Git LFS downloads during a checkout, reset or merge still use git's own login: those commands have no remote.
+Status: doing (a real Azure DevOps account works, 2026-12-24; left: the [manual] checks with an expired Azure token, with GitHub, and with git's saved login removed)
 
 ### S-122 Know before a token expires
 As the user, I hear that a token is about to expire before a push fails.

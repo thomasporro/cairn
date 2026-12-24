@@ -1,13 +1,22 @@
 import Foundation
 import GitCore
-import os
 
 /// Observable app-wide store of configured Git hosting accounts (metadata in JSON, tokens in Keychain).
 @Observable @MainActor
 final class HostingAccountsModel {
     static let shared = HostingAccountsModel()
+    /// The folder of the test store in snapshot and test mode, nil in normal use.
+    private static let testFolder: URL? = ProcessInfo.processInfo.environment["APP_STORE"].flatMap {
+        $0.isEmpty ? nil : URL(fileURLWithPath: $0).deletingLastPathComponent()
+    }
     /// Used instead of the Keychain in snapshot and test mode.
-    static let testTokens = MemoryTokenStorage()
+    static let testTokens = testFolder.map { TestTokenStorage(folder: $0.appendingPathComponent("Cairn-test-tokens")) }
+
+    /// Also what git's credential helper reads.
+    static func defaultStore() -> HostingAccountStore {
+        guard let testFolder, let testTokens else { return HostingAccountStore() }
+        return HostingAccountStore(fileURL: testFolder.appendingPathComponent("Cairn-test-accounts.json"), tokenStorage: testTokens)
+    }
 
     enum TokenStatus {
         case saved, missing
@@ -26,17 +35,7 @@ final class HostingAccountsModel {
     var editor: AccountEditor?
 
     init(store: HostingAccountStore? = nil) {
-        if let store {
-            self.store = store
-        } else if let path = ProcessInfo.processInfo.environment["APP_STORE"], !path.isEmpty {
-            let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
-            self.store = HostingAccountStore(
-                fileURL: dir.appendingPathComponent("Cairn-test-accounts.json"),
-                tokenStorage: Self.testTokens
-            )
-        } else {
-            self.store = HostingAccountStore()
-        }
+        self.store = store ?? Self.defaultStore()
         loadAccounts()
     }
 
@@ -152,107 +151,6 @@ final class HostingAccountsModel {
             await AvatarStore.shared.invalidateCredentialsAndMissingCache()
         }
     }
-
-    /// Tests a token against the hosting service's API without saving it.
-    nonisolated static func testConnection(
-        provider: GitHostingProvider,
-        host: String,
-        organization: String,
-        username: String,
-        token: String
-    ) async -> Result<String, Error> {
-        let cleanHost = HostingAccount.normalizeHost(host.isEmpty ? HostingAccount.defaultHost(for: provider) : host)
-        let cleanOrg = organization.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !cleanToken.isEmpty else {
-            return .failure(AccountError("Enter a Personal Access Token to test."))
-        }
-
-        let cred = GitCredentialValue(username: cleanUser, password: cleanToken)
-        var request: URLRequest
-
-        switch provider {
-        case .azureDevOps:
-            guard !cleanOrg.isEmpty else {
-                return .failure(AccountError("Enter your Azure DevOps organization name (e.g. Contoso) to test."))
-            }
-            let encodedOrg = cleanOrg.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanOrg
-            let urlString = cleanHost.hasSuffix(".visualstudio.com")
-                ? "https://\(encodedOrg).vssps.visualstudio.com/_apis/graph/users?api-version=7.1-preview.1"
-                : "https://vssps.dev.azure.com/\(encodedOrg)/_apis/graph/users?api-version=7.1-preview.1"
-            guard let url = URL(string: urlString) else {
-                return .failure(AccountError("Invalid Azure DevOps host or organization."))
-            }
-            request = URLRequest(url: url)
-            request.setValue(cred.basicAuthHeader, forHTTPHeaderField: "Authorization")
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-        case .github:
-            let apiBase = cleanHost == "github.com" ? "https://api.github.com" : "https://\(cleanHost)/api/v3"
-            guard let url = URL(string: "\(apiBase)/user") else {
-                return .failure(AccountError("Invalid GitHub host."))
-            }
-            request = URLRequest(url: url)
-            request.setValue("Bearer \(cleanToken)", forHTTPHeaderField: "Authorization")
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-
-        case .gitlab:
-            guard let url = URL(string: "https://\(cleanHost)/api/v4/user") else {
-                return .failure(AccountError("Invalid GitLab host."))
-            }
-            request = URLRequest(url: url)
-            request.setValue(cleanToken, forHTTPHeaderField: "PRIVATE-TOKEN")
-
-        case .bitbucket:
-            guard let url = URL(string: "https://api.bitbucket.org/2.0/user") else {
-                return .failure(AccountError("Invalid Bitbucket host."))
-            }
-            request = URLRequest(url: url)
-            request.setValue(cred.basicAuthHeader, forHTTPHeaderField: "Authorization")
-
-        case .codeberg, .gitea:
-            guard let url = URL(string: "https://\(cleanHost)/api/v1/user") else {
-                return .failure(AccountError("Invalid host."))
-            }
-            request = URLRequest(url: url)
-            request.setValue("token \(cleanToken)", forHTTPHeaderField: "Authorization")
-
-        case .gitee:
-            guard let encoded = cleanToken.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-                  let url = URL(string: "https://gitee.com/api/v5/user?access_token=\(encoded)") else {
-                return .failure(AccountError("Invalid Gitee token."))
-            }
-            request = URLRequest(url: url)
-
-        case .sourcehut, .awsCodeCommit:
-            return .failure(AccountError("Connection test is not supported for this provider."))
-        }
-
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 8
-        let session = URLSession(configuration: config)
-
-        do {
-            let (_, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
-                return .failure(AccountError("Unexpected server response."))
-            }
-            if (200..<300).contains(http.statusCode) {
-                return .success("Connected successfully (\(HostingAccount.displayName(for: provider))).")
-            }
-            if http.statusCode == 401 || http.statusCode == 403 {
-                if provider == .azureDevOps {
-                    return .failure(AccountError("Unauthorized (\(http.statusCode)). Make sure the PAT has Graph (Read) and Identity (Read) scopes."))
-                }
-                return .failure(AccountError("Unauthorized (\(http.statusCode)). Check your token and scopes."))
-            }
-            return .failure(AccountError("Server returned HTTP \(http.statusCode)."))
-        } catch {
-            return .failure(AccountError(error.localizedDescription))
-        }
-    }
 }
 
 private struct AccountError: LocalizedError {
@@ -265,37 +163,36 @@ private struct AccountError: LocalizedError {
 struct AccountEditor: Identifiable {
     let id = UUID()
     let existing: HostingAccount?
+    /// What a new account starts from.
+    var draft: HostingAccount?
 }
 
-/// Keeps tokens in memory in snapshot and test mode, so the Keychain is untouched.
-final class MemoryTokenStorage: HostingTokenStorage {
-    private struct State {
-        var items: [String: Data] = [:]
-        var isLocked = false
-    }
-    private let state = OSAllocatedUnfairLock(initialState: State())
+/// Keeps tokens in files next to the test store in snapshot and test mode, so the Keychain is untouched.
+/// Files, because git's credential helper is another process.
+struct TestTokenStorage: HostingTokenStorage {
+    let folder: URL
+    private var lock: URL { folder.appendingPathComponent("locked") }
 
     /// As after an update: only a read that may show a dialog gets through, and it unlocks.
     func lockItems() {
-        state.withLock { $0.isLocked = true }
+        try? write(Data(), for: "locked")
     }
 
     func read(_ key: String, interactive: Bool) throws -> Data? {
-        try state.withLock { state in
-            guard let data = state.items[key] else { return nil }
-            if state.isLocked {
-                guard interactive else { throw KeychainError(status: errSecInteractionNotAllowed) }
-                state.isLocked = false
-            }
-            return data
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(key)) else { return nil }
+        if FileManager.default.fileExists(atPath: lock.path) {
+            guard interactive else { throw KeychainError(status: errSecInteractionNotAllowed) }
+            try FileManager.default.removeItem(at: lock)
         }
+        return data
     }
 
     func write(_ data: Data, for key: String) throws {
-        state.withLock { $0.items[key] = data }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: folder.appendingPathComponent(key), options: .atomic)
     }
 
     func delete(_ key: String) throws {
-        state.withLock { $0.items[key] = nil }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(key))
     }
 }

@@ -19,7 +19,7 @@ struct CloneSheet: View {
     @State private var extraArgs = ""
     @State private var output: [String] = []
     @State private var isRunning = false
-    @State private var errorMessage: String?
+    @State private var failure: (any Error)?
     @State private var runningTask: Task<Void, Never>?
 
     private var trimmedURL: String { url.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -107,8 +107,8 @@ struct CloneSheet: View {
                 }
             }
 
-            if let errorMessage {
-                SheetBanner(kind: .error, message: errorMessage)
+            if let failure {
+                RemoteErrorBanner(error: failure, retry: start)
             }
         } footer: {
             if isRunning {
@@ -140,7 +140,7 @@ struct CloneSheet: View {
     func start() {
         guard !isRunning else { return }
         isRunning = true
-        errorMessage = nil
+        failure = nil
         output = []
         let parent = URL(fileURLWithPath: parentFolder)
         let (remote, name, extra) = (trimmedURL, localName.trimmingCharacters(in: .whitespaces), extraArgs)
@@ -156,7 +156,7 @@ struct CloneSheet: View {
                 isRunning = false
             } catch {
                 isRunning = false
-                errorMessage = "\(error)"
+                failure = error
             }
         }
     }

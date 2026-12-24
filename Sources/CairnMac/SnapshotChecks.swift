@@ -353,9 +353,15 @@ enum SnapshotChecks {
             seedAccounts()
             HostingAccountsModel.shared.editor = AccountEditor(existing: HostingAccountsModel.shared.accounts.first)
         }),
+        ("account-sheet-github", {
+            clearAccounts()
+            HostingAccountsModel.shared.editor = AccountEditor(
+                existing: nil, draft: HostingAccount(provider: .github, organization: "contoso")
+            )
+        }),
         ("accounts-locked", {
             seedAccounts()
-            HostingAccountsModel.testTokens.lockItems()
+            HostingAccountsModel.testTokens?.lockItems()
             HostingAccountsModel.shared.refresh()
         }),
         ("accounts-unreadable", {
@@ -363,6 +369,40 @@ enum SnapshotChecks {
             HostingAccountsModel.shared.refresh()
         }),
     ]
+
+    /// The Account menu of a repository's settings: found, chosen, several matches, and none on the second host.
+    static func accountPages(launcher: LauncherModel) async -> [(String, RepositorySettingsModel)] {
+        clearAccounts()
+        let accounts = HostingAccountsModel.shared
+        try? accounts.add(provider: .github, host: "", organization: "Contoso", username: "alex", token: "test-token")
+        try? accounts.add(provider: .gitlab, host: "", organization: "", username: "alex", token: "test-token")
+        try? accounts.add(provider: .gitlab, host: "", organization: "", username: "work", token: "test-token")
+        var pages: [(String, RepositorySettingsModel)] = []
+        for (name, urls) in [
+            ("automatic", ["https://github.com/contoso/app.git"]), ("chosen", ["git@github.com:contoso/app.git"]),
+            ("several", ["https://gitlab.com/acme/app.git", "https://codeberg.org/acme/app.git"]),
+        ] {
+            guard let (tab, url) = try? await probe("account-\(name)") else { continue }
+            tab.closeRepository()
+            for (index, address) in urls.enumerated() { _ = try? await Git.run(["remote", "add", "remote\(index)", address], in: url) }
+            if name == "chosen" { try? await AccountChoice.save(.savedCredentials, host: "github.com", in: url) }
+            let page = RepositorySettingsModel(url: url, launcher: launcher)
+            await page.load()
+            pages.append((name, page))
+        }
+        // A choice survives a new model, as after a restart.
+        if let page = pages.first?.1, let id = accounts.accounts.first?.id {
+            page.setAccount(.account(id), host: "github.com")
+            await page.load()
+            let again = RepositorySettingsModel(url: page.url, launcher: launcher)
+            await again.load()
+            report("the account of a repository is kept", again.accountChoices == ["github.com": .account(id)] ? nil : "\(again.accountChoices)")
+            page.setAccount(nil, host: "github.com")
+            await page.load()
+            report("Automatic removes the choice", page.accountChoices.isEmpty ? nil : "\(page.accountChoices)")
+        }
+        return pages
+    }
 
     static func checkAccounts() async {
         let model = HostingAccountsModel.shared
@@ -379,7 +419,7 @@ enum SnapshotChecks {
         let changed = edit(host: "github.example.com", token: "new-token") && model.tokenStatus[account.id] == .saved
         report("a new host asks for the token again", refused && changed ? nil : "\(refused) \(changed)")
 
-        HostingAccountsModel.testTokens.lockItems()
+        HostingAccountsModel.testTokens?.lockItems()
         model.refresh()
         let asked = model.needsKeychainAccess
         try? await model.allowKeychainAccess()

@@ -7,7 +7,7 @@ enum SettingsItem: Hashable, CaseIterable {
     case theme, accentColor, appIcon, editorFont, editorFontSize, collapsedFolders, compactBranchNames
     case userName, email, hostingAccounts, backgroundFetch, fetchInterval, recoverLostWork, recoveryDays, cloneFolder
     case mergeTool, mergeCommand, terminal, editor, commandLineTool
-    case repositoryUserName, repositoryEmail, signCommits, signTags, signingKey
+    case repositoryAccount, repositoryUserName, repositoryEmail, signCommits, signTags, signingKey
     case skipFetchSheet, httpProxy, pruneOnFetch, issueTrackers, commitTemplates
     case automaticUpdates, nightlyBuilds, reportBug
     case shortcut(Shortcut)
@@ -16,7 +16,7 @@ enum SettingsItem: Hashable, CaseIterable {
         .theme, .accentColor, .appIcon, .editorFont, .editorFontSize, .collapsedFolders, .compactBranchNames,
         .userName, .email, .hostingAccounts, .backgroundFetch, .fetchInterval, .recoverLostWork, .recoveryDays, .cloneFolder,
         .mergeTool, .mergeCommand, .terminal, .editor, .commandLineTool,
-        .repositoryUserName, .repositoryEmail, .signCommits, .signTags, .signingKey,
+        .repositoryAccount, .repositoryUserName, .repositoryEmail, .signCommits, .signTags, .signingKey,
         .skipFetchSheet, .httpProxy, .pruneOnFetch, .issueTrackers, .commitTemplates,
         .automaticUpdates, .nightlyBuilds, .reportBug,
     ] + Shortcut.allCases.map(SettingsItem.shortcut)
@@ -50,6 +50,7 @@ enum SettingsItem: Hashable, CaseIterable {
         case .terminal: (.tools, "Open In", "Terminal", "shell iterm console")
         case .editor: (.tools, "Open In", "Editor", "vs code xcode zed sublime")
         case .commandLineTool: (.tools, "Command Line Tool", "Command Line Tool", "cli cairn install uninstall symlink path")
+        case .repositoryAccount: (.repositories, "Account", "Account", "sign in login token password credentials keychain hosting")
         case .repositoryUserName: (.repositories, "Identity", "User Name", "author user.name local")
         case .repositoryEmail: (.repositories, "Identity", "Email", "author user.email local mail")
         case .signCommits: (.repositories, "Signing", "Sign commits with GPG", "signature gpgsign")

@@ -452,7 +452,8 @@ private actor AvatarFetcher {
     // MARK: - Helpers
 
     private func credential(for context: GitHostingContext, repoDirectory: URL?) async -> GitCredentialValue? {
-        let key = context.cacheKey
+        // Two repositories of one owner can use different accounts.
+        let key = "\(context.cacheKey)|\(repoDirectory?.path ?? "")"
         if let cached = credentialCache[key] {
             switch cached {
             case .some(let value): return value
@@ -461,9 +462,21 @@ private actor AvatarFetcher {
         }
         // Prefer an explicit account configured in Cairn Settings > Git (Keychain),
         // then fall back to `git credential fill`.
-        if let configured = accountStore.credential(for: context) {
-            credentialCache[key] = .some(configured)
-            return configured
+        var choice: AccountChoice?
+        if let repoDirectory, let host = HostingAccount.httpsHost(of: context.webURL.absoluteString) {
+            choice = await AccountChoice.load(host: host, in: repoDirectory)
+        }
+        switch accountStore.match(for: context, choice: choice) {
+        case .account(let account):
+            if let configured = accountStore.credential(for: account) {
+                credentialCache[key] = .some(configured)
+                return configured
+            }
+        case .several:
+            // Not the user's answer yet, and git's saved login could be the wrong person too.
+            credentialCache[key] = .absent
+            return nil
+        case .none: break
         }
         let fetched = await GitCredential.fill(for: context.webURL, in: repoDirectory)
         credentialCache[key] = fetched.map(CredentialCacheEntry.some) ?? .absent

@@ -97,12 +97,16 @@ public enum Submodules {
     public static func removeArgs(path: String) -> [String] { ["rm", "-rf", path] }
 
     public static func add(url: String, path: String, in repo: URL) async throws {
-        _ = try await Git.run(addArgs(url: url, path: path), in: repo)
-        _ = try await Git.run(updateArgs(paths: [path]), in: repo)
+        try await RemoteCommand.signedIn(to: nil, in: repo) { env in
+            _ = try await Git.run(addArgs(url: url, path: path), in: repo, extraEnv: env)
+            _ = try await Git.run(updateArgs(paths: [path]), in: repo, extraEnv: env)
+        }
     }
 
     public static func update(paths: [String], remote: Bool = false, in repo: URL) async throws {
-        _ = try await Git.run(updateArgs(paths: paths, remote: remote), in: repo)
+        _ = try await RemoteCommand.signedIn(to: nil, in: repo) { env in
+            try await Git.run(updateArgs(paths: paths, remote: remote), in: repo, extraEnv: env)
+        }
     }
 
     /// Initialized submodules checked out at another commit than the one the repository asks for.
@@ -116,7 +120,9 @@ public enum Submodules {
     public static func followParent(before: Set<String>, in repo: URL) async throws {
         let paths = try await outOfStep(in: repo).subtracting(before).sorted()
         guard !paths.isEmpty else { return }
-        _ = try await Git.run(updateArgs(paths: paths, initialize: false), in: repo)
+        _ = try await RemoteCommand.signedIn(to: nil, in: repo) { env in
+            try await Git.run(updateArgs(paths: paths, initialize: false), in: repo, extraEnv: env)
+        }
     }
 
     /// Same two steps as C# `DeleteSubmodule`: deinit, then `git rm`.

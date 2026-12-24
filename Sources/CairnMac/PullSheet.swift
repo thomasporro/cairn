@@ -11,7 +11,7 @@ struct PullSheet: View {
     @State private var localChangesAction: DealWithLocalChanges = .stashAndReapply
     @State private var isRunning = false
     @State private var lastOutput = ""
-    @State private var errorMessage: String?
+    @State private var failure: (any Error)?
     @State private var runningTask: Task<Void, Never>?
 
     private var currentBranch: Branch? {
@@ -110,8 +110,8 @@ struct PullSheet: View {
                 SheetProgressStrip(text: lastOutput.isEmpty ? "Pulling…" : lastOutput)
             }
 
-            if let errorMessage {
-                SheetBanner(kind: .error, message: errorMessage)
+            if let failure {
+                RemoteErrorBanner(error: failure, retry: startPull)
             }
         } footer: {
             Spacer()
@@ -164,7 +164,7 @@ struct PullSheet: View {
     private func startPull() {
         guard let url = model.url, !isRunning else { return }
         isRunning = true
-        errorMessage = nil
+        failure = nil
         lastOutput = ""
 
         let remote = selectedRemote
@@ -204,7 +204,7 @@ struct PullSheet: View {
                     model.sidebarSelection = .localChanges
                     onDismiss()
                 } else {
-                    errorMessage = "\(error)"
+                    failure = error
                 }
             }
         }

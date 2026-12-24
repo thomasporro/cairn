@@ -8,8 +8,9 @@ public enum RemoteHeads {
     /// Never opens a password dialog.
     public static func load(remote: String, in repo: URL) async throws -> [String: String] {
         let specs = try await Git.run(["config", "--get-all", "remote.\(remote).fetch"], in: repo)
-        let env = await RemoteCommand.sshEnvironment(for: remote, in: repo).merging(Git.noPrompts) { $1 }
-        let output = try await Git.run(args(remote), in: repo, extraEnv: env)
+        let output = try await RemoteCommand.signedIn(to: remote, allowsPrompts: false, in: repo) { env in
+            try await Git.run(args(remote), in: repo, extraEnv: env)
+        }
         return parse(output, refspecs: specs.gitLines().map(String.init))
     }
 

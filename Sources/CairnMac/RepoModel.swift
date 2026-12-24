@@ -296,7 +296,12 @@ final class RepoModel {
         guard !(error is CancellationError) else { return }
         let text = "\(error)".trimmingCharacters(in: .whitespacesAndNewlines)
         let firstLine = CheckoutErrorFormatter.firstMeaningfulLine(in: text) ?? "Git did not say why."
-        showToast(AppToast(title: title, message: firstLine, details: text.contains(where: \.isNewline) ? text : nil))
+        let action = AccountFix(error).flatMap { fix in
+            (fix.editor.existing ?? fix.editor.draft).map {
+                ToastAction.editAccount($0, isNew: fix.editor.existing == nil, title: fix.title)
+            }
+        }
+        showToast(AppToast(title: title, message: firstLine, details: text.contains(where: \.isNewline) ? text : nil, action: action))
     }
 
     func dismissToast(_ id: UUID) {

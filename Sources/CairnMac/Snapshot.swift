@@ -99,6 +99,7 @@ enum Snapshot {
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
+        "push-sheet-rejected",
         "add-to-ignore-sheet",
         "apply-sheet",
         "lfs-locks-sheet",
@@ -243,6 +244,7 @@ enum Snapshot {
                 checkSettingsSearch(launcher: launcher)
                 await checkGitIdentity()
                 await SnapshotChecks.checkAccounts()
+                await SnapshotChecks.checkAccountSignIn()
                 await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
                 await checkRepositorySettings(launcher: launcher, model: model)
                 let main = launcher.mainWindow
@@ -267,6 +269,12 @@ enum Snapshot {
                         await capture(to: "\(dir)/settings-\(name)-\(mode).png", window: settings?.attachedSheet ?? settings)
                         HostingAccountsModel.shared.editor = nil
                         try? await Task.sleep(for: .seconds(0.5))
+                    }
+                    for (name, page) in await SnapshotChecks.accountPages(launcher: launcher) {
+                        launcher.showSettings(.repositories, path: [.repository(page)])
+                        try? await Task.sleep(for: .seconds(0.9))
+                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                        await capture(to: "\(dir)/settings-repositories-account-\(name)-\(mode).png", window: settings)
                     }
                     SnapshotChecks.clearAccounts()
                     for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("recover", .setting(.recoveryDays)), ("push", .setting(.shortcut(.push))), ("zzz", nil)] {
@@ -1391,6 +1399,17 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             model.activeSheet = .push
+
+        case "push-sheet-rejected":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            PushSheet.testFailure = AccountSignInError(
+                reason: .rejected, account: HostingAccount(provider: .github, organization: "Contoso", username: "alex"),
+                host: "github.com", detail: "fatal: Authentication failed for 'https://github.com/contoso/app/'"
+            )
+            model.activeSheet = .push
+            try? await Task.sleep(for: .seconds(0.3))
+            PushSheet.testFailure = nil
 
         case "add-to-ignore-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

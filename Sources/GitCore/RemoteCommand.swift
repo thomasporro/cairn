@@ -157,6 +157,8 @@ public enum RemoteCommand {
     }
 
     public static func prune(name: String, in repo: URL) async throws {
-        _ = try await Git.run(pruneArgs(name: name), in: repo, extraEnv: await sshEnvironment(for: name, in: repo))
+        _ = try await signedIn(to: name, in: repo) { env in
+            try await Git.run(pruneArgs(name: name), in: repo, extraEnv: env)
+        }
     }
 }

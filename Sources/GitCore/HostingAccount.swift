@@ -7,7 +7,7 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
     public var provider: GitHostingProvider
     /// Hostname without scheme (e.g. `dev.azure.com`, `github.com`, `gitlab.company.com`).
     public var host: String
-    /// Optional organization/workspace filter (primarily for Azure DevOps, e.g. `Contoso`).
+    /// Optional owner of the repositories it is for: an organization, group or user, e.g. `Contoso`.
     public var organization: String
     /// Optional username or email address.
     public var username: String
@@ -70,31 +70,57 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Which permissions to enable. A token with more than these also works, but is worth more to a thief.
     public static func tokenHelp(for provider: GitHostingProvider) -> String {
         switch provider {
         case .azureDevOps:
-            "Create a Personal Access Token in Azure DevOps with Graph (Read) and Identity (Read) scopes to load team avatars."
+            "Enable Code (Read & Write), Graph (Read) and Identity (Read). For pull requests also Build (Read) and Work Items (Read & Write)."
         case .github:
-            "Personal Access Token (classic or fine-grained) for GitHub API user/avatar lookups."
+            "Choose your repositories and enable Contents (Read and write). Add Workflows (Read and write) to push GitHub Actions files. For a classic token: repo and workflow."
         case .gitlab:
-            "Personal Access Token with read_user or read_api scope for self-hosted GitLab instances."
+            "Enable write_repository to fetch and push, and read_user for Test Connection and avatars."
         case .bitbucket:
-            "App Password or API token for Bitbucket."
+            "Create an API token with read:repository:bitbucket, write:repository:bitbucket and read:user:bitbucket. Username is your Atlassian email."
         case .codeberg, .gitea:
-            "Access Token for private or self-hosted Gitea / Forgejo / Codeberg servers."
+            "Enable repository (Read and Write) to fetch and push, and user (Read) for Test Connection and avatars."
         case .gitee:
-            "Private token for Gitee API requests."
+            "Enable projects to fetch and push, and user_info for Test Connection and avatars."
         case .sourcehut, .awsCodeCommit:
             "Personal Access Token."
         }
     }
 
-    public static func normalizeHost(_ raw: String) -> String {
-        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if let url = URL(string: value), let host = url.host, !host.isEmpty {
-            value = host.lowercased()
+    /// Where the host creates tokens. nil without a known page, or while the Azure DevOps organization is missing.
+    public static func tokenPage(for provider: GitHostingProvider, host: String, organization: String) -> URL? {
+        let host = normalizeHost(host.isEmpty ? defaultHost(for: provider) : host)
+        var page = URLComponents(string: "https://\(host)")
+        switch provider {
+        case .azureDevOps:
+            let organization = organization.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isOwnHost = host.hasSuffix(".visualstudio.com")
+            guard isOwnHost || !organization.isEmpty else { return nil }
+            page?.path = (isOwnHost ? "" : "/\(organization)") + "/_usersSettings/tokens"
+        case .github: page?.path = "/settings/personal-access-tokens/new"
+        case .gitlab:
+            page?.path = "/-/user_settings/personal_access_tokens"
+            page?.queryItems = [.init(name: "name", value: "Cairn"), .init(name: "scopes", value: "read_user,write_repository")]
+        case .bitbucket:
+            guard host == defaultHost(for: .bitbucket) else { return nil }
+            return URL(string: "https://id.atlassian.com/manage-profile/security/api-tokens")
+        case .codeberg, .gitea: page?.path = "/user/settings/applications"
+        case .gitee: page?.path = "/profile/personal_access_tokens"
+        case .sourcehut, .awsCodeCommit: return nil
         }
-        return value.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return page?.url
+    }
+
+    /// `host`, or `host:port` for a port other than 443, from whatever the user typed or git reports.
+    public static func normalizeHost(_ raw: String) -> String {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let parts = URLComponents(string: value.contains("://") ? value : "https://\(value)"),
+              let host = parts.host, !host.isEmpty else { return value }
+        guard let port = parts.port, port != 443 else { return host }
+        return "\(host):\(port)"
     }
 
     /// Whether the saved token may still be used after an edit: only on the server it was saved for.
@@ -122,34 +148,8 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         return parts.joined(separator: " · ")
     }
 
-    /// Match score against a repository's `GitHostingContext`:
-    /// `2` = exact provider + host + organization match, `1` = provider + host match (org-agnostic), `0` = no match.
-    public func matchScore(for context: GitHostingContext) -> Int {
-        guard provider == context.provider else { return 0 }
-        let accountHost = Self.normalizeHost(host)
-        let contextHost = Self.normalizeHost(context.webHost)
-
-        // Azure DevOps accepts dev.azure.com accounts for {org}.visualstudio.com when org matches or is empty.
-        let hostMatches: Bool = {
-            if accountHost == contextHost { return true }
-            if provider == .azureDevOps,
-               accountHost == "dev.azure.com",
-               contextHost.hasSuffix(".visualstudio.com") {
-                return true
-            }
-            return false
-        }()
-        guard hostMatches else { return 0 }
-
-        if organization.isEmpty {
-            return 1
-        }
-        if let contextOrg = context.organization,
-           organization.caseInsensitiveCompare(contextOrg) == .orderedSame {
-            return 2
-        }
-        return 0
-    }
+    /// Tells accounts of one service apart.
+    public var label: String { username.isEmpty ? displayTitle : "\(displayTitle) (\(username))" }
 }
 
 /// Persists `HostingAccount` metadata to `accounts.json` and tokens to `HostingTokenVault`.
@@ -229,18 +229,14 @@ public struct HostingAccountStore: Sendable {
         try vault.delete(for: account)
     }
 
-    /// Resolves the best-matching stored credential for `context` (org-specific match beats host-wide).
-    public func credential(for context: GitHostingContext) -> GitCredentialValue? {
-        guard context.webURL.scheme == "https", let accounts = try? loadAccounts() else { return nil }
-        let best = accounts
-            .map { ($0, $0.matchScore(for: context)) }
-            .filter { $0.1 > 0 }
-            .sorted { $0.1 > $1.1 }
-            .first?.0
-        guard let best, let token = try? loadToken(for: best), !token.isEmpty else {
-            return nil
-        }
-        return GitCredentialValue(username: best.username, password: token)
+    /// The account for the web address of a repository; `.none` when the accounts cannot be read.
+    public func match(for context: GitHostingContext, choice: AccountChoice? = nil) -> AccountMatch {
+        HostingAccount.match((try? loadAccounts()) ?? [], address: context.webURL.absoluteString, choice: choice)
+    }
+
+    public func credential(for account: HostingAccount) -> GitCredentialValue? {
+        guard let token = try? loadToken(for: account), !token.isEmpty else { return nil }
+        return GitCredentialValue(username: account.username, password: token)
     }
 }
 

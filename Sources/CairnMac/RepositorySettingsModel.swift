@@ -15,6 +15,7 @@ final class RepositorySettingsModel {
     private(set) var inherited = RepositoryConfig()
     private(set) var rules: [IssueTrackerRule] = []
     private(set) var remotes: [Remote] = []
+    private(set) var accountChoices: [String: AccountChoice] = [:]
     private var storedState = RepoUIState()
     private(set) var isLoaded = false
     var errorMessage: String?
@@ -42,6 +43,7 @@ final class RepositorySettingsModel {
         inherited.pruneOnFetch = await GitConfig.inheritedBool("fetch.prune", in: url, globalFile: globalFile)
         self.inherited = inherited
         remotes = Remotes.parse((try? await Git.run(Remotes.args, in: url)) ?? "")
+        await loadAccountChoices()
         rules = await IssueTracker.loadRules(in: url)
         // Someone may already be typing when the page comes back.
         if config == saved { config = await RepositoryConfig.load(in: url); saved = config }
@@ -72,6 +74,34 @@ final class RepositorySettingsModel {
 
     func removeRule(_ rule: IssueTrackerRule) {
         write { [self] in try await IssueTracker.remove(name: rule.name, in: url) }
+    }
+
+    // MARK: - Accounts
+
+    /// The hosts of the remotes, each with the web address of one repository on it. SSH remotes count too:
+    /// their account loads avatars.
+    var accountHosts: [(host: String, address: String)] {
+        var seen = Set<String>()
+        return remotes.flatMap { [$0.url, $0.pushURL].compactMap(\.self) }.compactMap { url in
+            guard let address = GitHostingService.visitURL(for: url)?.absoluteString,
+                  let host = HostingAccount.httpsHost(of: address), seen.insert(host).inserted else { return nil }
+            return (host, address)
+        }
+    }
+
+    private func loadAccountChoices() async {
+        var choices: [String: AccountChoice] = [:]
+        for (host, _) in accountHosts { choices[host] = await AccountChoice.load(host: host, in: url) }
+        accountChoices = choices
+    }
+
+    func setAccount(_ choice: AccountChoice?, host: String) {
+        accountChoices[host] = choice
+        write { [self] in
+            defer { Task { await loadAccountChoices() } }
+            try await AccountChoice.save(choice, host: host, in: url)
+            await AvatarStore.shared.invalidateCredentialsAndMissingCache()
+        }
     }
 
     /// One write at a time: git refuses a second one while the config file is locked.

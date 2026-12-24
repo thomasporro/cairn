@@ -40,16 +40,16 @@ public enum PullCommand {
         in repo: URL,
         onOutput: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws {
-        if localChangesAction == .discard {
-            try await DiscardCommand.discardAll(includeModified: true, includeUntracked: false, includeIgnored: false, in: repo)
-        }
-        try await StashCommand.withAutoStash("PULL_AUTO_STASH", enabled: localChangesAction == .stashAndReapply, in: repo) {
-            try await Git.runStreaming(
-                args(remote: remote, remoteBranch: remoteBranch, useRebase: useRebase),
-                in: repo,
-                extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo),
-                onOutput: onOutput
-            )
+        // Around everything: a cancelled question about the account must not discard changes first.
+        try await RemoteCommand.signedIn(to: remote, in: repo) { env in
+            if localChangesAction == .discard {
+                try await DiscardCommand.discardAll(includeModified: true, includeUntracked: false, includeIgnored: false, in: repo)
+            }
+            try await StashCommand.withAutoStash("PULL_AUTO_STASH", enabled: localChangesAction == .stashAndReapply, in: repo) {
+                try await Git.runStreaming(
+                    args(remote: remote, remoteBranch: remoteBranch, useRebase: useRebase), in: repo, extraEnv: env, onOutput: onOutput
+                )
+            }
         }
     }
 }

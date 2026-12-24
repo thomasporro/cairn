@@ -69,20 +69,24 @@ struct HostingAccountTests {
         try store.saveToken("contoso-pat", for: orgAzure)
         try store.saveToken("other-pat", for: otherOrgAzure)
 
+        func credential(_ context: GitHostingContext) -> GitCredentialValue? {
+            guard case .account(let account) = store.match(for: context) else { return nil }
+            return store.credential(for: account)
+        }
         // Exact org match wins over host-wide match
         let contosoCtx = try #require(GitHostingService.hostingContext(for: "git@ssh.dev.azure.com:v3/contoso/App/Repo"))
-        let cred1 = try #require(store.credential(for: contosoCtx))
+        let cred1 = try #require(credential(contosoCtx))
         #expect(cred1.username == "thomas")
         #expect(cred1.password == "contoso-pat")
 
         // Unknown org falls back to host-wide Azure account
         let thirdOrgCtx = try #require(GitHostingService.hostingContext(for: "https://dev.azure.com/ThirdOrg/Proj/_git/Repo"))
-        let cred2 = try #require(store.credential(for: thirdOrgCtx))
+        let cred2 = try #require(credential(thirdOrgCtx))
         #expect(cred2.password == "generic-pat")
 
         // Legacy visualstudio.com matches dev.azure.com account for same org
         let legacyCtx = try #require(GitHostingService.hostingContext(for: "contoso@vs-ssh.visualstudio.com:v3/Contoso/App/Repo"))
-        let cred3 = try #require(store.credential(for: legacyCtx))
+        let cred3 = try #require(credential(legacyCtx))
         #expect(cred3.password == "contoso-pat")
     }
 
@@ -151,10 +155,7 @@ struct HostingAccountTests {
             account.host = "evil.example"
             #expect(try store.loadToken(for: account) == nil)
             try store.saveAccounts([account])
-            let evil = try GitHostingContext(
-                provider: .gitlab, webHost: "evil.example", webURL: #require(URL(string: "https://evil.example/a/b"))
-            )
-            #expect(store.credential(for: evil) == nil)
+            #expect(store.credential(for: account) == nil)
         }
     }
 
@@ -164,10 +165,10 @@ struct HostingAccountTests {
             let account = HostingAccount(provider: .gitlab, host: "gitlab.example.com")
             try store.saveAccounts([account])
             try store.saveToken("secret", for: account)
-            for (scheme, expected) in [("https", "secret"), ("http", nil)] {
+            for (scheme, expected) in [("https", true), ("http", false)] {
                 let url = try #require(URL(string: "\(scheme)://gitlab.example.com/a/b"))
                 let context = GitHostingContext(provider: .gitlab, webHost: "gitlab.example.com", webURL: url)
-                #expect(store.credential(for: context)?.password == expected)
+                #expect(store.match(for: context) == (expected ? .account(account) : .none))
             }
         }
     }

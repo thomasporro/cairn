@@ -1,7 +1,7 @@
 import GitCore
 import SwiftUI
 
-/// Settings > Git > Git Hosting Accounts: configure Personal Access Tokens for Azure DevOps, GitHub, GitLab,
+/// Settings > Git > Git Hosting Accounts: the accounts that sign in, with access tokens for Azure DevOps, GitHub, GitLab,
 /// Bitbucket, Codeberg, Gitea/Forgejo, and Gitee (tokens stored in macOS Keychain).
 struct AccountsSettings: View {
     @Bindable private var model = HostingAccountsModel.shared
@@ -20,7 +20,7 @@ struct AccountsSettings: View {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("No hosting accounts configured")
                         .font(.scaled(.callout).weight(.medium))
-                    Text("Add a Personal Access Token for Azure DevOps, GitHub, GitLab, or other Git hosts to load private team avatars. Tokens are stored securely in macOS Keychain.")
+                    Text("Add a Personal Access Token for Azure DevOps, GitHub, GitLab, or other Git hosts to fetch, pull and push without a password, and to load avatars. Tokens are kept in the macOS Keychain.")
                         .font(.scaled(.caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -107,7 +107,7 @@ struct AccountsSettings: View {
             .settingsItem(.hostingAccounts)
             .onAppear { model.refresh() }
             .sheet(item: $model.editor) { editor in
-                AccountEditorSheet(existing: editor.existing) { provider, host, org, username, token in
+                AccountEditorSheet(existing: editor.existing, draft: editor.draft) { provider, host, org, username, token in
                     attempt {
                         if let account = editor.existing {
                             try model.update(
@@ -134,7 +134,7 @@ struct AccountsSettings: View {
             Text(SettingsItem.hostingAccounts.title)
                 .zoomedSectionHeader()
         } footer: {
-            Text("When a repository matches an account here, Cairn uses its Keychain token first before falling back to Git's credential helper.")
+            Text("Cairn signs in with the account that matches a repository’s HTTPS remote. Without one, git’s saved credentials sign in. SSH remotes use your SSH key.")
                 .zoomedSectionFooter()
         }
 
@@ -188,6 +188,7 @@ private struct AccountEditorSheet: View {
     let onSave: (GitHostingProvider, String, String, String, String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var provider: GitHostingProvider
     @State private var host: String
     @State private var organization: String
@@ -198,15 +199,17 @@ private struct AccountEditorSheet: View {
 
     init(
         existing: HostingAccount?,
+        draft: HostingAccount?,
         onSave: @escaping (GitHostingProvider, String, String, String, String) -> Void
     ) {
         self.existing = existing
         self.onSave = onSave
-        let initialProvider = existing?.provider ?? .azureDevOps
+        let initial = existing ?? draft
+        let initialProvider = initial?.provider ?? .azureDevOps
         _provider = State(initialValue: initialProvider)
-        _host = State(initialValue: existing?.host ?? HostingAccount.defaultHost(for: initialProvider))
-        _organization = State(initialValue: existing?.organization ?? "")
-        _username = State(initialValue: existing?.username ?? "")
+        _host = State(initialValue: initial?.host ?? HostingAccount.defaultHost(for: initialProvider))
+        _organization = State(initialValue: initial?.organization ?? "")
+        _username = State(initialValue: initial?.username ?? "")
     }
 
     private var canSave: Bool {
@@ -220,6 +223,10 @@ private struct AccountEditorSheet: View {
         existing?.keepsToken(provider: provider, host: host) == true
     }
 
+    private var ownerTitle: String { provider == .azureDevOps ? "Organization" : "Owner" }
+
+    private var tokenPage: URL? { HostingAccount.tokenPage(for: provider, host: host, organization: organization) }
+
     private var tokenPrompt: String {
         if keepsToken { return "Keep existing" }
         return existing == nil ? "Paste token" : "Token for this host"
@@ -228,7 +235,7 @@ private struct AccountEditorSheet: View {
     var body: some View {
         SheetShell(
             title: existing == nil ? "Add Hosting Account" : "Edit Hosting Account",
-            subtitle: "Authenticate with Git hosting APIs for avatars and metadata",
+            subtitle: "Signs in to fetch, pull and push, and loads avatars",
             symbol: "person.badge.key.fill",
             gridArea: "accountEditorSheet",
             onCancel: { dismiss() }
@@ -261,14 +268,13 @@ private struct AccountEditorSheet: View {
                         .frame(width: Zoom.pt(248))
                 }
 
-                if provider == .azureDevOps {
-                    SheetRowDivider()
-                    SheetRow("Organization") {
-                        TextField("Organization", text: $organization, prompt: Text("e.g. Contoso (optional)"))
-                            .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(248))
-                    }
+                SheetRowDivider()
+
+                SheetRow(ownerTitle, caption: "Only for repositories of this owner. Empty for all.") {
+                    TextField(ownerTitle, text: $organization, prompt: Text(provider == .azureDevOps ? "e.g. Contoso" : "Organization, group or user"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: Zoom.pt(196))
                 }
 
                 SheetRowDivider()
@@ -303,6 +309,17 @@ private struct AccountEditorSheet: View {
                 }
             }
         } footer: {
+            if let page = tokenPage {
+                Button("Create Token…") { openURL(page) }
+                    .buttonStyle(.secondaryGlass)
+                    .help("Open the page for access tokens in your browser")
+            } else if provider == .azureDevOps {
+                Button("Create Token…") {}
+                    .buttonStyle(.secondaryGlass)
+                    .disabled(true)
+                    .help("Enter the organization first")
+            }
+
             Button("Test Connection") {
                 runConnectionTest()
             }
@@ -354,7 +371,7 @@ private struct AccountEditorSheet: View {
                     return
                 }
             }
-            let result = await HostingAccountsModel.testConnection(
+            let result = await AccountConnectionTest.run(
                 provider: p,
                 host: h,
                 organization: o,
@@ -362,7 +379,7 @@ private struct AccountEditorSheet: View {
                 token: effectiveToken
             )
             isTesting = false
-            testResult = result
+            testResult = result.mapError { $0 }
         }
     }
 }

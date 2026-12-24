@@ -56,6 +56,7 @@ extension RepoModel {
         switch action {
         case .recover(let id): requestRecoverLostWork(selecting: id)
         case .undo(let id): Task { await undoRecovery(id) }
+        case .editAccount: break // Opens Settings, which the launcher does.
         }
     }
 
