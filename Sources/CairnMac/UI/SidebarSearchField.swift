@@ -11,14 +11,15 @@ struct SidebarSearchField: View {
     let help: String
     let label: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var isHovering = false
 
     var body: some View {
         let isFocused = focus.wrappedValue
         HStack(spacing: Space.sm) {
             Image(systemName: "magnifyingglass")
                 .font(.scaled(.callout).weight(.medium))
-                .foregroundStyle(isFocused ? Palette.accentText : .secondary)
-                .animation(reduceMotion ? nil : SidebarMotion.hover, value: isFocused)
+                .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
@@ -36,23 +37,38 @@ struct SidebarSearchField: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .pointerStyle(.default)
                 .transition(.opacity)
                 .help("Clear \(label.lowercased())")
                 .accessibilityLabel("Clear \(label.lowercased())")
             } else if !isFocused, let shortcut {
                 Text(shortcut)
-                    .font(.scaled(.caption).monospaced())
+                    .font(.scaled(.caption))
                     .foregroundStyle(.tertiary)
                     .transition(.opacity)
                     .accessibilityHidden(true)
             }
         }
-        .animation(reduceMotion ? nil : SidebarMotion.hover, value: text.isEmpty)
-        .animation(reduceMotion ? nil : SidebarMotion.hover, value: isFocused)
         .padding(.horizontal, Space.md)
         .frame(minHeight: Zoom.pt(32))
-        .background(Surface.countFill, in: Capsule())
-        .overlay(Capsule().strokeBorder(isFocused ? Palette.accent.opacity(0.45) : Surface.hairline, lineWidth: 1))
+        .background(isFocused ? Surface.editor : Surface.countFill, in: Capsule())
+        .background(isHovering && !isFocused ? Surface.countFill : .clear, in: Capsule())
+        .overlay {
+            // Borderless at rest, like the system's sidebar search. Increase Contrast needs an edge.
+            if isFocused {
+                Capsule().strokeBorder(Palette.accent, lineWidth: 2)
+            } else if contrast == .increased {
+                Capsule().strokeBorder(Surface.hairline, lineWidth: 1)
+            }
+        }
+        // The whole capsule takes the click, not only the text.
+        .contentShape(Capsule())
+        .onTapGesture { focus.wrappedValue = true }
+        .pointerStyle(.horizontalText)
+        .onHover { isHovering = $0 }
+        .animation(reduceMotion ? nil : SidebarMotion.hover, value: text.isEmpty)
+        .animation(reduceMotion ? nil : SidebarMotion.hover, value: isFocused)
+        .animation(reduceMotion ? nil : SidebarMotion.hover, value: isHovering)
         .padding(.horizontal, Space.sm)
         .padding(.vertical, Space.sm)
     }

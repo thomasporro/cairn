@@ -361,7 +361,7 @@ struct SidebarView: View {
 
     private var sidebarFilterBar: some View {
         SidebarSearchField(
-            prompt: "Filter branches, tags…", text: $model.sidebarFilter, focus: $filterFocused, shortcut: "⌘⌥F",
+            prompt: "Filter branches, tags…", text: $model.sidebarFilter, focus: $filterFocused, shortcut: "⌥⌘F",
             help: "Filter branches, tags, submodules, and worktrees", label: "Sidebar filter"
         )
         .onChange(of: model.focusSidebarFilterToken) { filterFocused = true }
