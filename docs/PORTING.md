@@ -91,5 +91,6 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-112: the menu of a commit starts with a submenu for each of its branches and tags, as in C#, and Copy has their names. Unlike C#, it stops after five and opens the "+N" list, and a badge has the menu of its branch or tag. The sidebar and History share `BranchMenu` and `TagMenu` (`RefMenus.swift`).
 - S-121: hosting accounts: `accounts.json` is private and never overwritten when it cannot be read; all tokens are in one Keychain item, each only for the host it was saved for (`GitCore/HostingAccount.swift`, `GitCore/HostingTokens.swift`, `AccountsSettings.swift`). Not in C#.
 - S-113–S-115: the account that matches an HTTPS remote signs in for fetch, pull, push, clone, submodules and Git LFS. Every command that talks to a remote runs in `RemoteCommand.signedIn`, which gives git Cairn itself as credential helper for that host; a new one must too (`GitCore/AccountSignIn.swift`, `GitCore/AccountConnectionTest.swift`, `AccountPrompts.swift`). Not in C#.
+- S-122: the end of a token, typed or read from GitHub and GitLab, with a warning from 7 days before; background checks pause for an address that refused the token (`GitCore/TokenExpiry.swift`). Not in C#.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059 and S-063). Terms: `docs/GLOSSARY.md`.

@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func attach(launcher: LauncherModel) {
         self.launcher = launcher
+        AccountPrompts.launcher = launcher
         drainPendingURLs()
     }
 

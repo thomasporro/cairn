@@ -236,8 +236,8 @@ struct AccountSignInTests {
     // MARK: Tokens
 
     @Test func helpNamesThePermissionsAndPageOfEachHost() {
-        let azure = HostingAccount.tokenHelp(for: .azureDevOps)
-        for scope in ["Code (Read & Write)", "Graph (Read)", "Identity (Read)", "Build (Read)", "Work Items (Read & Write)"] { #expect(azure.contains(scope)) }
+        #expect(HostingAccount.tokenPermissions(for: .azureDevOps).map(\.name) == ["Code (Read & Write)", "Graph (Read)", "Identity (Read)"])
+        for provider in HostingAccount.supportedProviders { #expect(!HostingAccount.tokenPermissions(for: provider).isEmpty) }
         func page(_ provider: GitHostingProvider, _ host: String = "", _ organization: String = "") -> String? {
             HostingAccount.tokenPage(for: provider, host: host, organization: organization)?.absoluteString
         }
@@ -255,11 +255,112 @@ struct AccountSignInTests {
     func azureTestNamesTheMissingPermission(code: Int, graph: Int, text: String) async throws {
         let result = await AccountConnectionTest.run(provider: .azureDevOps, host: "", organization: "Contoso", username: "", token: "t") { request in
             let url = try #require(request.url)
-            return try #require(HTTPURLResponse(url: url, statusCode: url.host == "dev.azure.com" ? code : graph, httpVersion: nil, headerFields: nil))
+            return (Data(), try #require(HTTPURLResponse(url: url, statusCode: url.host == "dev.azure.com" ? code : graph, httpVersion: nil, headerFields: nil)))
         }
         switch result {
-        case .success(let message): #expect(code == 200 && message.contains(text), "\(message)")
+        case .success(let report): #expect(code == 200 && report.message.contains(text), "\(report.message)")
         case .failure(let error): #expect(code != 200 && error.message.contains(text), "\(error)")
         }
+    }
+
+    // MARK: Expiry
+
+    private func expiring(inDays days: Int, from now: Date = .now) -> HostingAccount {
+        let date = Calendar.current.date(byAdding: .day, value: days, to: now)!
+        return HostingAccount(provider: .azureDevOps, organization: "Contoso", expires: HostingAccount.day(of: date))
+    }
+
+    @Test(arguments: [(-1, "Expired"), (0, "Expires today"), (1, "Expires tomorrow"), (5, "Expires in 5 days"), (7, "Expires in 7 days"), (8, nil)])
+    func expiryIsShownFromSevenDaysBefore(days: Int, text: String?) {
+        // Also just before midnight, and over a change to summer time.
+        for now in [Date.now, Calendar.current.date(from: DateComponents(year: 2027, month: 3, day: 26, hour: 23, minute: 59))!] {
+            #expect(expiring(inDays: days, from: now).expiryText(now: now) == text)
+            #expect(expiring(inDays: days, from: now).expiresSoon(now: now) == (days <= 7))
+        }
+    }
+
+    @Test func noDateAndNeverExpiresDoNotWarn() {
+        let none = HostingAccount(provider: .github)
+        let never = HostingAccount(provider: .github, expires: HostingAccount.neverExpires)
+        let unknown = HostingAccount(provider: .github, expires: "from a later version")
+        #expect(none.expiryText() == nil && never.expiryText() == "Never expires" && unknown.expiryText() == nil)
+        for account in [none, never, unknown] { #expect(!account.expiresSoon()) }
+    }
+
+    @Test func aRefusedTokenSaysWhenItExpired() {
+        func message(_ account: HostingAccount) -> String { AccountSignInError(reason: .rejected, account: account, host: "dev.azure.com").description }
+        #expect(message(expiring(inDays: -3)).hasPrefix("The token of Azure DevOps — Contoso expired on "))
+        #expect(message(expiring(inDays: 3)).contains("may have expired or lack permission"))
+        #expect(message(HostingAccount(provider: .github)).contains("may have expired or lack permission"))
+    }
+
+    @Test func gitHubAndGitLabTellTheDate() async throws {
+        func expires(_ provider: GitHostingProvider, header: String? = nil, body: String = "{}") async throws -> String? {
+            try await AccountConnectionTest.run(provider: provider, host: "", organization: "", username: "", token: "t") { request in
+                let fields = header.map { ["GitHub-Authentication-Token-Expiration": $0] }
+                let answer = request.url?.path.hasSuffix("/personal_access_tokens/self") == true ? body : "{}"
+                return (Data(answer.utf8), try #require(HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: fields)))
+            }.get().expires
+        }
+        #expect(try await expires(.github, header: "2027-03-01 12:00:00 UTC") == "2027-03-01")
+        #expect(try await expires(.github, header: "2027-03-01 12:00:00 +0100") == "2027-03-01")
+        #expect(try await expires(.github) == nil)
+        #expect(try await expires(.github, header: "soon") == nil)
+        #expect(try await expires(.gitlab, body: #"{"expires_at": "2027-03-01"}"#) == "2027-03-01")
+        #expect(try await expires(.gitlab, body: #"{"expires_at": null}"#) == nil)
+    }
+
+    @Test func backgroundChecksPauseAfterARefusal() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-refusal-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await Git.run(["init"], in: folder)
+        _ = try await Git.run(["remote", "add", "origin", "https://github.com/contoso/app-\(UUID().uuidString)"], in: folder)
+        let store = HostingAccountStore(fileURL: folder.appendingPathComponent("accounts.json"), tokenStorage: OneToken())
+        let account = expiring(inDays: 2)
+        let gitHub = HostingAccount(provider: .github, expires: account.expires)
+        try store.saveAccounts([gitHub])
+        try store.saveToken("t", for: gitHub)
+        let warned = OSAllocatedUnfairLock(initialState: 0)
+        let signIn = AccountSignIn(store: store, helperPath: "/x", prompts: .init(
+            chooseAccount: { _, _, _ in nil }, explainKeychain: { _ in false }, warnExpiry: { _ in warned.withLock { $0 += 1 } }
+        ))
+        /// Whether git ran.
+        func run(user: Bool, push: Bool = false, refused: Bool) async -> Bool {
+            var ran = false
+            _ = try? await RemoteCommand.signedIn(to: "origin", push: push, allowsPrompts: user, in: folder, signIn: signIn) { _ in
+                ran = true
+                if refused { throw GitError(message: "fatal: Authentication failed for 'https://github.com/'") }
+            }
+            return ran
+        }
+        #expect(await run(user: true, push: true, refused: true))
+        #expect(await run(user: false, refused: false), "a refused push does not stop reading")
+        #expect(await run(user: false, refused: true))
+        #expect(await !run(user: false, refused: false), "paused")
+        #expect(warned.withLock { $0 } == 0, "the background never warns")
+        #expect(await run(user: true, refused: false), "the user can always try")
+        #expect(warned.withLock { $0 } == 1)
+        #expect(await run(user: false, refused: false), "a success ends the pause")
+    }
+
+    /// Keeps tokens in memory.
+    private final class OneToken: HostingTokenStorage {
+        private let items = OSAllocatedUnfairLock<[String: Data]>(initialState: [:])
+        func read(_ key: String, interactive: Bool) throws -> Data? { items.withLock { $0[key] } }
+        func write(_ data: Data, for key: String) throws { items.withLock { $0[key] = data } }
+        func delete(_ key: String) throws { items.withLock { $0[key] = nil } }
+    }
+
+    @Test func theDateIsKeptInTheAccountsFileAndCanBeRemoved() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-expiry-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = HostingAccountStore(fileURL: folder.appendingPathComponent("accounts.json"), tokenStorage: OneToken())
+        var account = expiring(inDays: 30)
+        try store.saveAccounts([account])
+        #expect(try store.loadAccounts() == [account])
+        account.expires = nil
+        try store.saveAccounts([account])
+        #expect(try store.loadAccounts() == [account])
     }
 }

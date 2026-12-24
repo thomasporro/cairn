@@ -340,10 +340,14 @@ enum SnapshotChecks {
         model.refresh()
     }
 
+    static func day(_ days: Int) -> String {
+        HostingAccount.day(of: Calendar.current.date(byAdding: .day, value: days, to: .now) ?? .now)
+    }
+
     private static func seedAccounts() {
         clearAccounts()
         let model = HostingAccountsModel.shared
-        try? model.add(provider: .azureDevOps, host: "", organization: "Contoso", username: "alex@cairn.dev", token: "test-token")
+        try? model.add(provider: .azureDevOps, host: "", organization: "Contoso", username: "alex@cairn.dev", token: "test-token", expires: day(5))
         try? model.add(provider: .github, host: "", organization: "", username: "alex", token: "test-token")
     }
 
@@ -358,6 +362,12 @@ enum SnapshotChecks {
             HostingAccountsModel.shared.editor = AccountEditor(
                 existing: nil, draft: HostingAccount(provider: .github, organization: "contoso")
             )
+        }),
+        ("accounts-expiring", {
+            seedAccounts()
+            let model = HostingAccountsModel.shared
+            try? model.add(provider: .gitlab, host: "", organization: "", username: "alex", token: "test-token", expires: day(-2))
+            try? model.add(provider: .codeberg, host: "", organization: "", username: "alex", token: "test-token", expires: HostingAccount.neverExpires)
         }),
         ("accounts-locked", {
             seedAccounts()
@@ -418,6 +428,12 @@ enum SnapshotChecks {
         let refused = !edit(host: "github.example.com", token: nil) && model.accounts.last?.host == "github.com"
         let changed = edit(host: "github.example.com", token: "new-token") && model.tokenStatus[account.id] == .saved
         report("a new host asks for the token again", refused && changed ? nil : "\(refused) \(changed)")
+
+        if let soon = model.accounts.first {
+            let tomorrow = Date.now.addingTimeInterval(86_400)
+            let warnings = [model.shouldWarnExpiry(of: soon), model.shouldWarnExpiry(of: soon), model.shouldWarnExpiry(of: soon, now: tomorrow)]
+            report("a token that expires soon warns once a day", warnings == [true, false, true] ? nil : "\(warnings)")
+        }
 
         HostingAccountsModel.testTokens?.lockItems()
         model.refresh()

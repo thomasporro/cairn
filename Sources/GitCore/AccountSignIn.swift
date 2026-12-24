@@ -87,13 +87,17 @@ public struct AccountSignIn: Sendable {
         let chooseAccount: @Sendable (_ repository: String, _ host: String, [HostingAccount]) async -> HostingAccount?
         /// Says that macOS is about to ask for the Keychain. False cancels the command.
         let explainKeychain: @Sendable (HostingAccount) async -> Bool
+        /// A command worked with a token that ends within days.
+        let warnExpiry: @Sendable (HostingAccount) async -> Void
 
         public init(
             chooseAccount: @escaping @Sendable (_ repository: String, _ host: String, [HostingAccount]) async -> HostingAccount?,
-            explainKeychain: @escaping @Sendable (HostingAccount) async -> Bool
+            explainKeychain: @escaping @Sendable (HostingAccount) async -> Bool,
+            warnExpiry: @escaping @Sendable (HostingAccount) async -> Void = { _ in }
         ) {
             self.chooseAccount = chooseAccount
             self.explainKeychain = explainKeychain
+            self.warnExpiry = warnExpiry
         }
     }
 
@@ -113,6 +117,24 @@ public struct AccountSignIn: Sendable {
         set { box.withLock { $0 = newValue } }
     }
     private static let box = OSAllocatedUnfairLock<AccountSignIn?>(initialState: nil)
+
+    /// Accounts with the addresses that refused them. Background checks leave these alone.
+    private static let refusals = OSAllocatedUnfairLock<Set<String>>(initialState: [])
+
+    /// After a change of accounts or tokens every address is worth another try.
+    public static func forgetRefusals() { refusals.withLock { $0 = [] } }
+
+    static func isRefused(_ account: HostingAccount, at addresses: [String]) -> Bool {
+        refusals.withLock { $0.contains(key(account, addresses)) }
+    }
+
+    static func setRefused(_ refused: Bool, _ account: HostingAccount, at addresses: [String]) {
+        refusals.withLock { if refused { $0.insert(key(account, addresses)) } else { $0.remove(key(account, addresses)) } }
+    }
+
+    private static func key(_ account: HostingAccount, _ addresses: [String]) -> String {
+        ([account.id.uuidString] + addresses).joined(separator: " ")
+    }
 
     /// What one command signs in with.
     struct Session {
@@ -251,7 +273,12 @@ public struct AccountSignInError: LocalizedError, CustomStringConvertible, Senda
         let name = account?.label ?? host
         let service = account.map { HostingAccount.displayName(for: $0.provider) } ?? host
         let text = switch reason {
-        case .rejected: "\(service) didn’t accept the token of \(name). It may have expired or lack permission."
+        case .rejected:
+            if let account, let date = account.expiryDate, account.daysToExpiry() ?? 0 < 0 {
+                "The token of \(name) expired on \(date.formatted(date: .long, time: .omitted))."
+            } else {
+                "\(service) didn’t accept the token of \(name). It may have expired or lack permission."
+            }
         case .noToken: "There is no access token for \(name)."
         case .locked: "Cairn can’t read the access token of \(name). Try again and choose Always Allow when macOS asks."
         case .severalAccounts: "Several accounts match \(host). Choose one in the repository’s settings."
@@ -310,25 +337,50 @@ extension RemoteCommand {
     ) async throws -> T {
         var env = await sshEnvironment(for: remote, in: repo)
         if !allowsPrompts { env.merge(Git.noPrompts) { $1 } }
-        guard let signIn else { return try await body(env) }
-
         let addresses = await addresses(of: remote, push: push, in: repo)
-        guard addresses.contains(where: { HostingAccount.httpsHost(of: $0) != nil }) else { return try await body(env) }
+        guard let signIn, let session = try await session(for: addresses, allowsPrompts: allowsPrompts, in: repo, signIn: signIn) else {
+            return try await body(env)
+        }
+        let accounts = session.accounts.values
+        if !allowsPrompts, let refused = session.accounts.first(where: { AccountSignIn.isRefused($0.value, at: addresses) }) {
+            throw AccountSignInError(reason: .rejected, account: refused.value, host: refused.key)
+        }
+        do {
+            let result = try await body(env.merging(session.environment) { $1 })
+            for account in accounts {
+                AccountSignIn.setRefused(false, account, at: addresses)
+                if allowsPrompts, account.expiresSoon() { await signIn.prompts?.warnExpiry(account) }
+            }
+            return result
+        } catch {
+            let error = AccountSignIn.explain(error, in: session)
+            // A refused push says nothing about reading, which is all the background does.
+            if !push, let refused = error as? AccountSignInError, refused.reason == .rejected, let account = refused.account {
+                AccountSignIn.setRefused(true, account, at: addresses)
+            }
+            throw error
+        }
+    }
+
+    /// nil without an HTTPS address.
+    private static func session(
+        for addresses: [String], allowsPrompts: Bool, in repo: URL, signIn: AccountSignIn
+    ) async throws -> AccountSignIn.Session? {
+        guard addresses.contains(where: { HostingAccount.httpsHost(of: $0) != nil }) else { return nil }
         let session = try await signIn.session(
             for: addresses, repository: repo.lastPathComponent, allowsPrompts: allowsPrompts,
             choice: { await AccountChoice.load(host: $0, in: repo) }
         )
         for (host, answer) in session.answers { try await AccountChoice.save(answer, host: host, in: repo) }
-        do {
-            return try await body(env.merging(session.environment) { $1 })
-        } catch {
-            throw AccountSignIn.explain(error, in: session)
-        }
+        return session
     }
 
     /// Settles the accounts of several remotes, so that a cancelled question stops a command before its first step.
     static func prepareSignIn(to remotes: [String], push: Bool, in repo: URL) async throws {
-        for remote in remotes { try await signedIn(to: remote, push: push, in: repo) { _ in } }
+        guard let signIn = AccountSignIn.current else { return }
+        for remote in remotes {
+            _ = try await session(for: addresses(of: remote, push: push, in: repo), allowsPrompts: true, in: repo, signIn: signIn)
+        }
     }
 
     /// The addresses git really uses, after `insteadOf`.

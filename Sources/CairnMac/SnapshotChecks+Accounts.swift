@@ -111,6 +111,21 @@ extension SnapshotChecks {
         report("a rejected token stops the push, names the account and is kept",
                rejected == "rejected" && kept && !FileManager.default.fileExists(atPath: other.path) ? nil : "\(rejected) \(kept)")
 
+        _ = await reason { try await FetchCommand.fetch(remote: "origin", allowsPrompts: false, in: url) }
+        let before = requests().count
+        let paused = await reason { try await FetchCommand.fetch(remote: "origin", allowsPrompts: false, in: url) }
+        let silent = requests().count == before
+        try accounts.update(account, provider: .gitea, host: host, organization: "", username: "", newToken: "good-token", expires: day(5))
+        let resumed = await reason { try await FetchCommand.fetch(remote: "origin", allowsPrompts: false, in: url) }
+        report("background checks pause after a refusal until the token changes",
+               paused == "rejected" && silent && resumed == "none" ? nil : "\(paused) \(silent) \(resumed)")
+
+        let launcher = AccountPrompts.launcher
+        _ = await reason { try await FetchCommand.fetch(remote: "origin", in: url) }
+        let toasts = launcher?.active.toasts.filter { $0.title == "Access Token Expires Soon" && $0.message.hasSuffix("expires in 5 days.") } ?? []
+        report("a fetch with a token that expires soon shows a message", toasts.count == 1 ? nil : "\(toasts.count)")
+        for toast in toasts { launcher?.active.dismissToast(toast.id) }
+
         try accounts.delete(account)
         let missing = await reason { try await FetchCommand.fetch(remote: "origin", allowsPrompts: false, in: url) }
         // Now git's own helper is asked, which also proves the checks above could have seen it.

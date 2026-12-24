@@ -31,6 +31,10 @@ final class HostingAccountsModel {
     private(set) var fileError: String?
     /// Incremented whenever accounts or tokens change so views (like `AuthorAvatarView`) refresh.
     private(set) var revision: Int = 0
+    private static let expiryWarningsKey = "cairn.tokenExpiryWarnings"
+    /// The day of the last warning for each account.
+    private var expiryWarnings: [String: String] = testFolder == nil
+        ? UserDefaults.standard.dictionary(forKey: expiryWarningsKey) as? [String: String] ?? [:] : [:]
     /// The open account sheet in Settings.
     var editor: AccountEditor?
 
@@ -83,13 +87,15 @@ final class HostingAccountsModel {
         host: String,
         organization: String,
         username: String,
-        token: String
+        token: String,
+        expires: String? = nil
     ) throws {
         let account = HostingAccount(
             provider: provider,
             host: host,
             organization: organization,
-            username: username
+            username: username,
+            expires: expires
         )
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedToken.isEmpty {
@@ -103,6 +109,7 @@ final class HostingAccountsModel {
         }
         accounts.append(account)
         notifyChanged()
+        readExpiry(of: account, token: trimmedToken)
     }
 
     func update(
@@ -111,7 +118,8 @@ final class HostingAccountsModel {
         host: String,
         organization: String,
         username: String,
-        newToken: String?
+        newToken: String?,
+        expires: String? = nil
     ) throws {
         guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
         let updated = HostingAccount(
@@ -119,7 +127,8 @@ final class HostingAccountsModel {
             provider: provider,
             host: host,
             organization: organization,
-            username: username
+            username: username,
+            expires: expires
         )
         let token = newToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !token.isEmpty || account.keepsToken(provider: provider, host: host) else {
@@ -132,7 +141,35 @@ final class HostingAccountsModel {
         defer { notifyChanged() }
         if !token.isEmpty {
             try store.saveToken(token, for: updated)
+            readExpiry(of: updated, token: token)
         }
+    }
+
+    /// Asks the host for the date of a new token when the user saved without Test Connection.
+    private func readExpiry(of account: HostingAccount, token: String) {
+        guard Self.testFolder == nil, !token.isEmpty, account.expires == nil, HostingAccount.tellsExpiry(account.provider) else { return }
+        Task {
+            let result = await AccountConnectionTest.run(
+                provider: account.provider, host: account.host, organization: account.organization,
+                username: account.username, token: token
+            )
+            // Unless the account changed meanwhile.
+            guard let day = try? result.get().expires, let index = accounts.firstIndex(of: account) else { return }
+            var changed = accounts
+            changed[index].expires = day
+            guard (try? store.saveAccounts(changed)) != nil else { return }
+            accounts = changed
+        }
+    }
+
+    /// Whether to warn about the token now: once a day for each account.
+    func shouldWarnExpiry(of account: HostingAccount, now: Date = .now) -> Bool {
+        let id = account.id.uuidString, today = HostingAccount.day(of: now)
+        // A command just worked, so a date in the past is wrong.
+        guard account.expiresSoon(now: now), account.daysToExpiry(now: now) ?? 0 >= 0, expiryWarnings[id] != today else { return false }
+        expiryWarnings[id] = today
+        if Self.testFolder == nil { UserDefaults.standard.set(expiryWarnings, forKey: Self.expiryWarningsKey) }
+        return true
     }
 
     /// The account stays when its token cannot be removed.
@@ -147,6 +184,7 @@ final class HostingAccountsModel {
     private func notifyChanged() {
         refreshTokenStatus()
         revision += 1
+        AccountSignIn.forgetRefusals()
         Task {
             await AvatarStore.shared.invalidateCredentialsAndMissingCache()
         }

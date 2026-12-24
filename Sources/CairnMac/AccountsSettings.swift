@@ -41,10 +41,18 @@ struct AccountsSettings: View {
                             Text(account.displayTitle)
                                 .font(.scaled(.callout).weight(.medium))
                                 .lineLimit(1)
-                            Text(account.displaySubtitle)
-                                .font(.scaled(.caption))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            HStack(spacing: Space.xs) {
+                                Text(account.displaySubtitle)
+                                    .foregroundStyle(.secondary)
+                                if let expiry = account.expiryText() {
+                                    Text("·").foregroundStyle(.secondary)
+                                    Text(expiry)
+                                        .foregroundStyle(account.expiresSoon() ? AnyShapeStyle(SemanticColor.warning) : AnyShapeStyle(.secondary))
+                                        .layoutPriority(1)
+                                }
+                            }
+                            .font(.scaled(.caption))
+                            .lineLimit(1)
                         }
 
                         Spacer(minLength: 0)
@@ -106,7 +114,7 @@ struct AccountsSettings: View {
             .settingsItem(.hostingAccounts)
             .onAppear { model.refresh() }
             .sheet(item: $model.editor) { editor in
-                AccountEditorSheet(existing: editor.existing, draft: editor.draft) { provider, host, org, username, token in
+                AccountEditorSheet(existing: editor.existing, draft: editor.draft) { provider, host, org, username, token, expires in
                     attempt {
                         if let account = editor.existing {
                             try model.update(
@@ -115,7 +123,8 @@ struct AccountsSettings: View {
                                 host: host,
                                 organization: org,
                                 username: username,
-                                newToken: token.isEmpty ? nil : token
+                                newToken: token.isEmpty ? nil : token,
+                                expires: expires
                             )
                         } else {
                             try model.add(
@@ -123,7 +132,8 @@ struct AccountsSettings: View {
                                 host: host,
                                 organization: org,
                                 username: username,
-                                token: token
+                                token: token,
+                                expires: expires
                             )
                         }
                     }
@@ -171,7 +181,7 @@ struct AccountsSettings: View {
 
 private struct AccountEditorSheet: View {
     let existing: HostingAccount?
-    let onSave: (GitHostingProvider, String, String, String, String) -> Void
+    let onSave: (GitHostingProvider, String, String, String, String, String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -180,13 +190,14 @@ private struct AccountEditorSheet: View {
     @State private var organization: String
     @State private var username: String
     @State private var token: String = ""
+    @State private var expires: String?
     @State private var isTesting = false
-    @State private var testResult: Result<String, Error>?
+    @State private var testResult: Result<AccountConnectionTest.Report, Error>?
 
     init(
         existing: HostingAccount?,
         draft: HostingAccount?,
-        onSave: @escaping (GitHostingProvider, String, String, String, String) -> Void
+        onSave: @escaping (GitHostingProvider, String, String, String, String, String?) -> Void
     ) {
         self.existing = existing
         self.onSave = onSave
@@ -196,6 +207,7 @@ private struct AccountEditorSheet: View {
         _host = State(initialValue: initial?.host ?? HostingAccount.defaultHost(for: initialProvider))
         _organization = State(initialValue: initial?.organization ?? "")
         _username = State(initialValue: initial?.username ?? "")
+        _expires = State(initialValue: existing?.expires)
     }
 
     private var canSave: Bool {
@@ -207,6 +219,26 @@ private struct AccountEditorSheet: View {
     /// The saved token is only used for the server it was saved for.
     private var keepsToken: Bool {
         existing?.keepsToken(provider: provider, host: host) == true
+    }
+
+    private var expiryCaption: String {
+        let reminder = "Cairn reminds you 7 days before."
+        guard HostingAccount.tellsExpiry(provider) else { return "Optional. " + reminder }
+        return "\(HostingAccount.displayName(for: provider)) fills in the date. " + reminder
+    }
+
+    private var hasExpiryDate: Binding<Bool> {
+        Binding(
+            get: { expires != nil && expires != HostingAccount.neverExpires },
+            set: { expires = $0 ? HostingAccount.day(of: Calendar.current.date(byAdding: .day, value: 90, to: .now) ?? .now) : nil }
+        )
+    }
+
+    private var expiryDate: Binding<Date> {
+        Binding(
+            get: { HostingAccount(provider: provider, expires: expires).expiryDate ?? .now },
+            set: { expires = HostingAccount.day(of: $0) }
+        )
     }
 
     private var ownerTitle: String { provider == .azureDevOps ? "Organization" : "Owner" }
@@ -274,7 +306,7 @@ private struct AccountEditorSheet: View {
 
                 SheetRowDivider()
 
-                SheetRow("Personal Access Token", caption: HostingAccount.tokenHelp(for: provider)) {
+                SheetRow("Personal Access Token", caption: HostingAccount.tokenNote(for: provider)) {
                     SecureField(
                         "Personal Access Token",
                         text: $token,
@@ -283,13 +315,54 @@ private struct AccountEditorSheet: View {
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .frame(width: Zoom.pt(196))
+                    .onChange(of: token) {
+                        // The saved date was of the token before.
+                        if !token.isEmpty, expires == existing?.expires { expires = nil }
+                    }
                 }
+
+                SheetRowDivider()
+
+                SheetRow("Expires", caption: expiryCaption) {
+                    VStack(alignment: .trailing, spacing: Space.xs) {
+                        HStack(spacing: Space.sm) {
+                            Toggle("On a date", isOn: hasExpiryDate)
+                            if hasExpiryDate.wrappedValue {
+                                DatePicker("Expires", selection: expiryDate, displayedComponents: .date)
+                                    .labelsHidden()
+                                    .datePickerStyle(.field)
+                            }
+                        }
+                        Toggle("Never expires", isOn: Binding(
+                            get: { expires == HostingAccount.neverExpires },
+                            set: { expires = $0 ? HostingAccount.neverExpires : nil }
+                        ))
+                    }
+                    .toggleStyle(.checkbox)
+                }
+            }
+
+            SheetSection("Permissions to Enable") {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.md, verticalSpacing: Space.xs) {
+                    ForEach(HostingAccount.tokenPermissions(for: provider), id: \.self) { permission in
+                        GridRow {
+                            Text(permission.name)
+                                .textSelection(.enabled)
+                            Text(permission.purpose)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .font(.scaled(.callout))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Space.md)
+                .padding(.vertical, Space.sm)
             }
 
             if let testResult {
                 switch testResult {
-                case .success(let message):
-                    SheetBanner(kind: .info, message: message)
+                case .success(let report):
+                    SheetBanner(kind: .info, message: report.message)
                 case .failure(let error):
                     SheetBanner(kind: .warning, message: error.localizedDescription)
                 }
@@ -324,7 +397,7 @@ private struct AccountEditorSheet: View {
                 .keyboardShortcut(.cancelAction)
 
             Button(existing == nil ? "Add Account" : "Save") {
-                onSave(provider, host, organization, username, token)
+                onSave(provider, host, organization, username, token, expires)
                 dismiss()
             }
             .zoomedButtonStyle(.glassProminent)
@@ -366,6 +439,7 @@ private struct AccountEditorSheet: View {
             )
             isTesting = false
             testResult = result.mapError { $0 }
+            if case .success(let report) = result, let day = report.expires { expires = day }
         }
     }
 }

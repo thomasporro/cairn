@@ -1815,21 +1815,22 @@ Swift: `Sources/GitCore/HostingAccount.swift`, `Sources/CairnMac/AccountsSetting
 Depends: S-121
 Screens: account-sheet
 Acceptance:
-- [unit] Cairn reads the date where the host tells it: GitHub from the `github-authentication-token-expiration` response header, GitLab from `personal_access_tokens/self`. Confirm both with a real token before building.
-- [self] For Azure DevOps and other hosts that do not tell a token its own date, the account sheet has an optional "Expires" date and a "Never expires" checkbox, which turns the date off. Both can stay empty. A new token clears them.
+- [unit] Cairn reads the date where the host tells it: GitHub from the `github-authentication-token-expiration` response header, GitLab from `personal_access_tokens/self`. It is read by Test Connection and when a new token is saved.
+- [self] For hosts that do not tell the date, such as Azure DevOps, the account sheet has an optional "Expires" date and a "Never expires" checkbox, which turns the date off. Both can stay empty. A new token clears them.
 - [unit] "Never expires" and an empty date both show no warning; the account row says "Never expires" only for the first.
-- [unit] From 7 days before, the account row in Settings says "Expires in 5 days", and the first fetch, pull or push of the day shows one message with "Create Token…". After the date it says "Expired".
+- [unit] From 7 days before, the account row in Settings says "Expires in 5 days", and the first fetch, pull or push of the day shows one message with "Replace Token…". After the date it says "Expired".
 - [unit] The date is only advice: Cairn still tries the token, as the date can be wrong.
 - [self] When the host refuses the token, with or without a date, the command stops as in S-115 and offers "Replace Token…". After saving, "Try Again" runs the same command. Local commits and changes are untouched, and no other login is tried.
 - [unit] If the date has passed the message says "The token of <account> expired on <date>."; otherwise it says the token may have expired or lack permission.
-- [unit] After a refusal, background checks for that account pause without a message until its token changes or a command the user starts succeeds.
+- [unit] After a refusal, background checks of that repository pause without a message until its token changes or a command the user starts succeeds.
 - [unit] No date, no message. Accounts with browser sign-in never show it, as they renew themselves.
 - [unit] The date is saved in `accounts.json`; checking it needs no request in the background.
 - [snap] `account-sheet` with a date, and the account list with a token that expires soon and an expired one, light and dark.
 UX:
-- Flow: message -> Create Token… -> paste in the account sheet -> Save; or refused push -> Replace Token… -> Save -> Try Again
+- Flow: message -> Replace Token… -> Create Token… -> paste in the account sheet -> Save; or refused push -> Replace Token… -> Save -> Try Again
 - Surface: toast (nothing is blocked) and the account row
-Status: todo
+Status: doing (left: the date of a real GitHub and GitLab token)
+Notes: after a refused toast fetch there is no "Try Again"; it is in the Fetch, Pull, Push and Clone sheets.
 
 ### S-116 Sign in to GitHub in the browser
 As the user, I sign in to GitHub in my browser and choose which repositories Cairn may use, instead of creating a token.

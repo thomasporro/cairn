@@ -10,8 +10,18 @@ enum AccountPrompts {
 
     static let prompts = AccountSignIn.Prompts(
         chooseAccount: { await choose(for: $0, host: $1, from: $2) },
-        explainKeychain: { _ in await explainKeychain() }
+        explainKeychain: { _ in await explainKeychain() },
+        warnExpiry: { await warnExpiry(of: $0) }
     )
+    static weak var launcher: LauncherModel?
+
+    private static func warnExpiry(of account: HostingAccount) {
+        guard let launcher, HostingAccountsModel.shared.shouldWarnExpiry(of: account), let text = account.expiryText() else { return }
+        launcher.active.showToast(AppToast(
+            kind: .warning, title: "Access Token Expires Soon", message: "\(account.label): \(text.lowercased()).",
+            action: .editAccount(account, isNew: false, title: "Replace Token…")
+        ))
+    }
 
     private static func choose(for repository: String, host: String, from accounts: [HostingAccount]) async -> HostingAccount? {
         if let testAnswer { return testAnswer(accounts) }
@@ -55,16 +65,25 @@ struct RemoteErrorBanner: View {
     let error: any Error
     let retry: () -> Void
     @Environment(LauncherModel.self) private var launcher
+    private let accounts = HostingAccountsModel.shared
+    /// Of the accounts when the command failed. Once the user changed them, it can run again.
+    @State private var revision: Int?
 
     var body: some View {
         let fix = AccountFix(error)
+        let isLocked = (error as? AccountSignInError)?.reason == .locked
         SheetBanner(kind: .error, message: "\(error)") {
-            if (error as? AccountSignInError)?.reason == .locked {
-                Button("Try Again", action: retry).controlSize(.small)
+            if isLocked || (fix != nil && revision != nil && revision != accounts.revision) {
+                Button("Try Again") {
+                    revision = accounts.revision
+                    retry()
+                }
+                .controlSize(.small)
             } else if let fix {
                 Button(fix.title) { launcher.editAccount(fix.editor) }.controlSize(.small)
             }
         }
+        .onAppear { revision = accounts.revision }
     }
 }
 
@@ -76,7 +95,7 @@ struct AccountFix {
     init?(_ error: any Error) {
         guard let error = error as? AccountSignInError, let account = error.account else { return nil }
         switch error.reason {
-        case .rejected: (title, editor) = ("Edit Account…", AccountEditor(existing: account))
+        case .rejected: (title, editor) = ("Replace Token…", AccountEditor(existing: account))
         case .noToken: (title, editor) = ("Add Token…", AccountEditor(existing: account))
         case .noAccount: (title, editor) = ("Add Account…", AccountEditor(existing: nil, draft: account))
         case .locked, .severalAccounts: return nil

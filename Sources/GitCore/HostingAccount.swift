@@ -11,9 +11,11 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
     public var organization: String
     /// Optional username or email address.
     public var username: String
+    /// The last day of the token, such as `2027-03-01`, or `neverExpires`. nil when nobody said.
+    public var expires: String?
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, provider, host, organization, username
+        case id, provider, host, organization, username, expires
     }
 
     public init(
@@ -21,7 +23,8 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         provider: GitHostingProvider,
         host: String? = nil,
         organization: String = "",
-        username: String = ""
+        username: String = "",
+        expires: String? = nil
     ) {
         self.id = id
         self.provider = provider
@@ -29,6 +32,7 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         self.host = rawHost.isEmpty ? Self.defaultHost(for: provider) : Self.normalizeHost(rawHost)
         self.organization = organization.trimmingCharacters(in: .whitespacesAndNewlines)
         self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.expires = expires
     }
 
     /// Providers configurable in Settings > Git.
@@ -70,23 +74,38 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         }
     }
 
+    /// One permission of a token, spelled as on the host's page, and what Cairn needs it for.
+    public struct TokenPermission: Hashable, Sendable {
+        public let name: String
+        public let purpose: String
+    }
+
     /// Which permissions to enable. A token with more than these also works, but is worth more to a thief.
-    public static func tokenHelp(for provider: GitHostingProvider) -> String {
-        switch provider {
+    public static func tokenPermissions(for provider: GitHostingProvider) -> [TokenPermission] {
+        let list: [(String, String)] = switch provider {
         case .azureDevOps:
-            "Enable Code (Read & Write), Graph (Read) and Identity (Read). For pull requests also Build (Read) and Work Items (Read & Write)."
+            [("Code (Read & Write)", "Fetch and push"), ("Graph (Read)", "Avatars"), ("Identity (Read)", "Avatars")]
         case .github:
-            "Choose your repositories and enable Contents (Read and write). Add Workflows (Read and write) to push GitHub Actions files. For a classic token: repo and workflow."
+            [("Contents (Read and write)", "Fetch and push"), ("Workflows (Read and write)", "Push GitHub Actions files")]
         case .gitlab:
-            "Enable write_repository to fetch and push, and read_user for Test Connection and avatars."
+            [("write_repository", "Fetch and push"), ("read_user", "Test Connection and avatars")]
         case .bitbucket:
-            "Create an API token with read:repository:bitbucket, write:repository:bitbucket and read:user:bitbucket. Username is your Atlassian email."
+            [("read:repository:bitbucket", "Fetch"), ("write:repository:bitbucket", "Push"), ("read:user:bitbucket", "Test Connection")]
         case .codeberg, .gitea:
-            "Enable repository (Read and Write) to fetch and push, and user (Read) for Test Connection and avatars."
+            [("repository (Read and Write)", "Fetch and push"), ("user (Read)", "Test Connection and avatars")]
         case .gitee:
-            "Enable projects to fetch and push, and user_info for Test Connection and avatars."
-        case .sourcehut, .awsCodeCommit:
-            "Personal Access Token."
+            [("projects", "Fetch and push"), ("user_info", "Test Connection and avatars")]
+        case .sourcehut, .awsCodeCommit: []
+        }
+        return list.map { TokenPermission(name: $0.0, purpose: $0.1) }
+    }
+
+    /// What else to know when creating the token.
+    public static func tokenNote(for provider: GitHostingProvider) -> String? {
+        switch provider {
+        case .github: "Choose which repositories it may use. For a classic token: repo and workflow."
+        case .bitbucket: "Create an API token. Username is your Atlassian email."
+        default: nil
         }
     }
 
