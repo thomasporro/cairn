@@ -6,11 +6,24 @@ import os
 @Observable @MainActor
 final class HostingAccountsModel {
     static let shared = HostingAccountsModel()
+    /// Used instead of the Keychain in snapshot and test mode.
+    static let testTokens = MemoryTokenStorage()
+
+    enum TokenStatus {
+        case saved, missing
+        /// The token is there, but macOS wants the user's permission first, as after an update.
+        case locked
+    }
 
     let store: HostingAccountStore
     private(set) var accounts: [HostingAccount] = []
+    private(set) var tokenStatus: [UUID: TokenStatus] = [:]
+    /// Set while `accounts.json` cannot be read. Nothing is saved then.
+    private(set) var fileError: String?
     /// Incremented whenever accounts or tokens change so views (like `AuthorAvatarView`) refresh.
     private(set) var revision: Int = 0
+    /// The open account sheet in Settings.
+    var editor: AccountEditor?
 
     init(store: HostingAccountStore? = nil) {
         if let store {
@@ -19,17 +32,51 @@ final class HostingAccountsModel {
             let dir = URL(fileURLWithPath: path).deletingLastPathComponent()
             self.store = HostingAccountStore(
                 fileURL: dir.appendingPathComponent("Cairn-test-accounts.json"),
-                tokenStorage: EphemeralTokenStorage()
+                tokenStorage: Self.testTokens
             )
         } else {
             self.store = HostingAccountStore()
         }
-        self.accounts = self.store.loadAccounts()
+        loadAccounts()
     }
 
-    func hasToken(for account: HostingAccount) -> Bool {
-        guard let token = store.loadToken(for: account.id) else { return false }
-        return !token.isEmpty
+    var needsKeychainAccess: Bool { tokenStatus.values.contains(.locked) }
+
+    /// Reads the file and the state of each token again, without a Keychain dialog.
+    func refresh() {
+        loadAccounts()
+        refreshTokenStatus()
+    }
+
+    private func loadAccounts() {
+        do {
+            accounts = try store.loadAccounts()
+            fileError = nil
+        } catch {
+            accounts = []
+            fileError = error.localizedDescription
+        }
+    }
+
+    private func refreshTokenStatus() {
+        tokenStatus = Dictionary(uniqueKeysWithValues: accounts.map { account in
+            do {
+                let token = try store.loadToken(for: account)
+                return (account.id, token?.isEmpty == false ? .saved : .missing)
+            } catch {
+                return (account.id, .locked)
+            }
+        })
+    }
+
+    /// Reads the locked tokens again and lets macOS ask the user. Stops at the first Deny.
+    func allowKeychainAccess() async throws {
+        let store = store
+        let locked = accounts.filter { tokenStatus[$0.id] == .locked }
+        defer { notifyChanged() }
+        try await Task.detached {
+            for account in locked { _ = try store.loadToken(for: account, interactive: true) }
+        }.value
     }
 
     func add(
@@ -47,10 +94,15 @@ final class HostingAccountsModel {
         )
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedToken.isEmpty {
-            try store.saveToken(trimmedToken, for: account.id)
+            try store.saveToken(trimmedToken, for: account)
+        }
+        do {
+            try store.saveAccounts(accounts + [account])
+        } catch {
+            try? store.deleteToken(for: account)
+            throw error
         }
         accounts.append(account)
-        try store.saveAccounts(accounts)
         notifyChanged()
     }
 
@@ -70,25 +122,31 @@ final class HostingAccountsModel {
             organization: organization,
             username: username
         )
-        if let newToken {
-            let trimmed = newToken.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                try store.saveToken(trimmed, for: account.id)
-            }
+        let token = newToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !token.isEmpty || account.keepsToken(provider: provider, host: host) else {
+            throw AccountError("Enter the access token for \(updated.host).")
         }
-        accounts[index] = updated
-        try store.saveAccounts(accounts)
-        notifyChanged()
+        var changed = accounts
+        changed[index] = updated
+        try store.saveAccounts(changed)
+        accounts = changed
+        defer { notifyChanged() }
+        if !token.isEmpty {
+            try store.saveToken(token, for: updated)
+        }
     }
 
-    func delete(_ account: HostingAccount) {
-        store.deleteToken(for: account.id)
-        accounts.removeAll { $0.id == account.id }
-        try? store.saveAccounts(accounts)
-        notifyChanged()
+    /// The account stays when its token cannot be removed.
+    func delete(_ account: HostingAccount) throws {
+        try store.deleteToken(for: account)
+        defer { notifyChanged() }
+        let remaining = accounts.filter { $0.id != account.id }
+        try store.saveAccounts(remaining)
+        accounts = remaining
     }
 
     private func notifyChanged() {
+        refreshTokenStatus()
         revision += 1
         Task {
             await AvatarStore.shared.invalidateCredentialsAndMissingCache()
@@ -109,7 +167,7 @@ final class HostingAccountsModel {
         let cleanUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !cleanToken.isEmpty else {
-            return .failure(AccountTestError("Enter a Personal Access Token to test."))
+            return .failure(AccountError("Enter a Personal Access Token to test."))
         }
 
         let cred = GitCredentialValue(username: cleanUser, password: cleanToken)
@@ -118,14 +176,14 @@ final class HostingAccountsModel {
         switch provider {
         case .azureDevOps:
             guard !cleanOrg.isEmpty else {
-                return .failure(AccountTestError("Enter your Azure DevOps organization name (e.g. Contoso) to test."))
+                return .failure(AccountError("Enter your Azure DevOps organization name (e.g. Contoso) to test."))
             }
             let encodedOrg = cleanOrg.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanOrg
             let urlString = cleanHost.hasSuffix(".visualstudio.com")
                 ? "https://\(encodedOrg).vssps.visualstudio.com/_apis/graph/users?api-version=7.1-preview.1"
                 : "https://vssps.dev.azure.com/\(encodedOrg)/_apis/graph/users?api-version=7.1-preview.1"
             guard let url = URL(string: urlString) else {
-                return .failure(AccountTestError("Invalid Azure DevOps host or organization."))
+                return .failure(AccountError("Invalid Azure DevOps host or organization."))
             }
             request = URLRequest(url: url)
             request.setValue(cred.basicAuthHeader, forHTTPHeaderField: "Authorization")
@@ -134,7 +192,7 @@ final class HostingAccountsModel {
         case .github:
             let apiBase = cleanHost == "github.com" ? "https://api.github.com" : "https://\(cleanHost)/api/v3"
             guard let url = URL(string: "\(apiBase)/user") else {
-                return .failure(AccountTestError("Invalid GitHub host."))
+                return .failure(AccountError("Invalid GitHub host."))
             }
             request = URLRequest(url: url)
             request.setValue("Bearer \(cleanToken)", forHTTPHeaderField: "Authorization")
@@ -142,21 +200,21 @@ final class HostingAccountsModel {
 
         case .gitlab:
             guard let url = URL(string: "https://\(cleanHost)/api/v4/user") else {
-                return .failure(AccountTestError("Invalid GitLab host."))
+                return .failure(AccountError("Invalid GitLab host."))
             }
             request = URLRequest(url: url)
             request.setValue(cleanToken, forHTTPHeaderField: "PRIVATE-TOKEN")
 
         case .bitbucket:
             guard let url = URL(string: "https://api.bitbucket.org/2.0/user") else {
-                return .failure(AccountTestError("Invalid Bitbucket host."))
+                return .failure(AccountError("Invalid Bitbucket host."))
             }
             request = URLRequest(url: url)
             request.setValue(cred.basicAuthHeader, forHTTPHeaderField: "Authorization")
 
         case .codeberg, .gitea:
             guard let url = URL(string: "https://\(cleanHost)/api/v1/user") else {
-                return .failure(AccountTestError("Invalid host."))
+                return .failure(AccountError("Invalid host."))
             }
             request = URLRequest(url: url)
             request.setValue("token \(cleanToken)", forHTTPHeaderField: "Authorization")
@@ -164,12 +222,12 @@ final class HostingAccountsModel {
         case .gitee:
             guard let encoded = cleanToken.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
                   let url = URL(string: "https://gitee.com/api/v5/user?access_token=\(encoded)") else {
-                return .failure(AccountTestError("Invalid Gitee token."))
+                return .failure(AccountError("Invalid Gitee token."))
             }
             request = URLRequest(url: url)
 
         case .sourcehut, .awsCodeCommit:
-            return .failure(AccountTestError("Connection test is not supported for this provider."))
+            return .failure(AccountError("Connection test is not supported for this provider."))
         }
 
         let config = URLSessionConfiguration.ephemeral
@@ -179,43 +237,65 @@ final class HostingAccountsModel {
         do {
             let (_, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                return .failure(AccountTestError("Unexpected server response."))
+                return .failure(AccountError("Unexpected server response."))
             }
             if (200..<300).contains(http.statusCode) {
                 return .success("Connected successfully (\(HostingAccount.displayName(for: provider))).")
             }
             if http.statusCode == 401 || http.statusCode == 403 {
                 if provider == .azureDevOps {
-                    return .failure(AccountTestError("Unauthorized (\(http.statusCode)). Make sure the PAT has Graph (Read) and Identity (Read) scopes."))
+                    return .failure(AccountError("Unauthorized (\(http.statusCode)). Make sure the PAT has Graph (Read) and Identity (Read) scopes."))
                 }
-                return .failure(AccountTestError("Unauthorized (\(http.statusCode)). Check your token and scopes."))
+                return .failure(AccountError("Unauthorized (\(http.statusCode)). Check your token and scopes."))
             }
-            return .failure(AccountTestError("Server returned HTTP \(http.statusCode)."))
+            return .failure(AccountError("Server returned HTTP \(http.statusCode)."))
         } catch {
-            return .failure(AccountTestError(error.localizedDescription))
+            return .failure(AccountError(error.localizedDescription))
         }
     }
 }
 
-private struct AccountTestError: LocalizedError {
+private struct AccountError: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
 }
 
-/// Thread-safe in-memory token store used in snapshot/test mode so Keychain is untouched.
-private final class EphemeralTokenStorage: HostingTokenStorage {
-    private let lock = OSAllocatedUnfairLock(initialState: [UUID: String]())
+/// What the account sheet edits: nil for a new account.
+struct AccountEditor: Identifiable {
+    let id = UUID()
+    let existing: HostingAccount?
+}
 
-    func loadToken(for accountID: UUID) -> String? {
-        lock.withLock { $0[accountID] }
+/// Keeps tokens in memory in snapshot and test mode, so the Keychain is untouched.
+final class MemoryTokenStorage: HostingTokenStorage {
+    private struct State {
+        var items: [String: Data] = [:]
+        var isLocked = false
+    }
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// As after an update: only a read that may show a dialog gets through, and it unlocks.
+    func lockItems() {
+        state.withLock { $0.isLocked = true }
     }
 
-    func saveToken(_ token: String, for accountID: UUID) throws {
-        lock.withLock { $0[accountID] = token }
+    func read(_ key: String, interactive: Bool) throws -> Data? {
+        try state.withLock { state in
+            guard let data = state.items[key] else { return nil }
+            if state.isLocked {
+                guard interactive else { throw KeychainError(status: errSecInteractionNotAllowed) }
+                state.isLocked = false
+            }
+            return data
+        }
     }
 
-    func deleteToken(for accountID: UUID) {
-        _ = lock.withLock { $0.removeValue(forKey: accountID) }
+    func write(_ data: Data, for key: String) throws {
+        state.withLock { $0.items[key] = data }
+    }
+
+    func delete(_ key: String) throws {
+        state.withLock { $0.items[key] = nil }
     }
 }

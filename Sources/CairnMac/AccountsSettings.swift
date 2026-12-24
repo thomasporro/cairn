@@ -5,13 +5,18 @@ import SwiftUI
 /// Bitbucket, Codeberg, Gitea/Forgejo, and Gitee (tokens stored in macOS Keychain).
 struct AccountsSettings: View {
     @Bindable private var model = HostingAccountsModel.shared
-    @State private var isAdding = false
-    @State private var editingAccount: HostingAccount?
     @State private var errorMessage: String?
 
     var body: some View {
         Section {
-            if model.accounts.isEmpty {
+            if let fileError = model.fileError {
+                SheetBanner(kind: .error, message: "\(fileError) It was left as it is.") {
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([model.store.fileURL])
+                    }
+                    .controlSize(.small)
+                }
+            } else if model.accounts.isEmpty {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("No hosting accounts configured")
                         .font(.scaled(.callout).weight(.medium))
@@ -45,7 +50,7 @@ struct AccountsSettings: View {
 
                         Spacer(minLength: 0)
 
-                        if model.hasToken(for: account) {
+                        if model.tokenStatus[account.id] == .saved {
                             Image(systemName: "key.fill")
                                 .font(.scaled(.caption))
                                 .foregroundStyle(.secondary)
@@ -53,12 +58,12 @@ struct AccountsSettings: View {
                         }
 
                         Button("Edit…") {
-                            editingAccount = account
+                            model.editor = AccountEditor(existing: account)
                         }
                         .controlSize(.small)
 
                         Button(role: .destructive) {
-                            model.delete(account)
+                            attempt { try model.delete(account) }
                         } label: {
                             Image(systemName: "trash")
                         }
@@ -70,16 +75,61 @@ struct AccountsSettings: View {
                 }
             }
 
+            if model.needsKeychainAccess {
+                SheetBanner(
+                    kind: .info,
+                    message: "Cairn needs your permission to read the saved access tokens. macOS asks because Cairn was updated. Choose Always Allow."
+                ) {
+                    Button("Allow Access…") {
+                        Task {
+                            do {
+                                try await model.allowKeychainAccess()
+                                errorMessage = nil
+                            } catch {
+                                errorMessage = error.localizedDescription
+                            }
+                        }
+                    }
+                    .controlSize(.small)
+                }
+            }
+
             HStack {
                 Button("Add Account…") {
-                    isAdding = true
+                    model.editor = AccountEditor(existing: nil)
                 }
+                .disabled(model.fileError != nil)
                 .zoomedButtonStyle(.borderedProminent)
                 .controlSize(.small)
 
                 Spacer()
             }
             .settingsItem(.hostingAccounts)
+            .onAppear { model.refresh() }
+            .sheet(item: $model.editor) { editor in
+                AccountEditorSheet(existing: editor.existing) { provider, host, org, username, token in
+                    attempt {
+                        if let account = editor.existing {
+                            try model.update(
+                                account,
+                                provider: provider,
+                                host: host,
+                                organization: org,
+                                username: username,
+                                newToken: token.isEmpty ? nil : token
+                            )
+                        } else {
+                            try model.add(
+                                provider: provider,
+                                host: host,
+                                organization: org,
+                                username: username,
+                                token: token
+                            )
+                        }
+                    }
+                }
+            }
         } header: {
             Text(SettingsItem.hostingAccounts.title)
                 .zoomedSectionHeader()
@@ -95,40 +145,15 @@ struct AccountsSettings: View {
                     .font(.scaled(.caption))
             }
         }
-        EmptyView()
-            .sheet(isPresented: $isAdding) {
-                AccountEditorSheet(existing: nil) { provider, host, org, username, token in
-                    do {
-                        try model.add(
-                            provider: provider,
-                            host: host,
-                            organization: org,
-                            username: username,
-                            token: token
-                        )
-                        errorMessage = nil
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                }
-            }
-            .sheet(item: $editingAccount) { account in
-                AccountEditorSheet(existing: account) { provider, host, org, username, token in
-                    do {
-                        try model.update(
-                            account,
-                            provider: provider,
-                            host: host,
-                            organization: org,
-                            username: username,
-                            newToken: token.isEmpty ? nil : token
-                        )
-                        errorMessage = nil
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                }
-            }
+    }
+
+    private func attempt(_ change: () throws -> Void) {
+        do {
+            try change()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private static func symbol(for provider: GitHostingProvider) -> String {
@@ -187,10 +212,17 @@ private struct AccountEditorSheet: View {
     private var canSave: Bool {
         let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedHost.isEmpty else { return false }
-        if existing == nil {
-            return !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-        return true
+        return keepsToken || !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// The saved token is only used for the server it was saved for.
+    private var keepsToken: Bool {
+        existing?.keepsToken(provider: provider, host: host) == true
+    }
+
+    private var tokenPrompt: String {
+        if keepsToken { return "Keep existing" }
+        return existing == nil ? "Paste token" : "Token for this host"
     }
 
     var body: some View {
@@ -254,7 +286,7 @@ private struct AccountEditorSheet: View {
                     SecureField(
                         "Personal Access Token",
                         text: $token,
-                        prompt: Text(existing == nil ? "Paste token" : "Keep existing")
+                        prompt: Text(tokenPrompt)
                     )
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
@@ -275,7 +307,7 @@ private struct AccountEditorSheet: View {
                 runConnectionTest()
             }
             .buttonStyle(.secondaryGlass)
-            .disabled(isTesting || (token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing == nil))
+            .disabled(isTesting || (token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !keepsToken))
 
             if isTesting {
                 ProgressView()
@@ -299,22 +331,29 @@ private struct AccountEditorSheet: View {
     }
 
     private func runConnectionTest() {
-        let effectiveToken: String
-        if !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            effectiveToken = token
-        } else if let existing, let stored = HostingAccountsModel.shared.store.loadToken(for: existing.id) {
-            effectiveToken = stored
-        } else {
-            return
-        }
+        let typed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        let saved = keepsToken ? existing : nil
+        guard !typed.isEmpty || saved != nil else { return }
 
         isTesting = true
         testResult = nil
+        let store = HostingAccountsModel.shared.store
         let p = provider
         let h = host
         let o = organization
         let u = username
         Task {
+            var effectiveToken = typed
+            if typed.isEmpty, let saved {
+                do {
+                    // Off the main thread: macOS may ask the user first.
+                    effectiveToken = try await Task.detached { try store.loadToken(for: saved, interactive: true) }.value ?? ""
+                } catch {
+                    isTesting = false
+                    testResult = .failure(error)
+                    return
+                }
+            }
             let result = await HostingAccountsModel.testConnection(
                 provider: p,
                 host: h,

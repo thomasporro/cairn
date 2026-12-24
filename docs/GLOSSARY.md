@@ -23,6 +23,9 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Push | Upload local commits to a remote branch | publish, upload |
 | Ahead / Behind | Commits the branch has that its upstream lacks / lacks that upstream has | outgoing, incoming |
 | Credentials | Password, token or SSH passphrase git asks for | login, auth |
+| Account | A user on a Git host, added in Settings, with its access token in the Keychain | profile, login |
+| Access Token | The secret an account signs in with, pasted or received from browser sign-in | PAT, API key |
+| Git's Saved Credentials | What git's own credential helper has stored; used when no account matches | saved login |
 | Graph | Colored branch lanes and commit dots drawn beside commit subjects in History | tree, network, diagram |
 | Filter (History) | A branch, folder or tag that History includes or excludes | rule, query |
 | Focus on Current Branch | Show only the current branch and its upstream in History | solo, isolate |

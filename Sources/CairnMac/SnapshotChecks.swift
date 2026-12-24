@@ -332,6 +332,63 @@ enum SnapshotChecks {
         model.commitMessage = ""
     }
 
+    // MARK: - Hosting accounts
+
+    static func clearAccounts() {
+        let model = HostingAccountsModel.shared
+        try? FileManager.default.removeItem(at: model.store.fileURL)
+        model.refresh()
+    }
+
+    private static func seedAccounts() {
+        clearAccounts()
+        let model = HostingAccountsModel.shared
+        try? model.add(provider: .azureDevOps, host: "", organization: "Contoso", username: "alex@cairn.dev", token: "test-token")
+        try? model.add(provider: .github, host: "", organization: "", username: "alex", token: "test-token")
+    }
+
+    /// Settings > Git with an account sheet, with tokens macOS asks about, and with a file that cannot be read.
+    static let accountStates: [(String, @MainActor () -> Void)] = [
+        ("account-sheet", {
+            seedAccounts()
+            HostingAccountsModel.shared.editor = AccountEditor(existing: HostingAccountsModel.shared.accounts.first)
+        }),
+        ("accounts-locked", {
+            seedAccounts()
+            HostingAccountsModel.testTokens.lockItems()
+            HostingAccountsModel.shared.refresh()
+        }),
+        ("accounts-unreadable", {
+            try? Data("broken".utf8).write(to: HostingAccountsModel.shared.store.fileURL)
+            HostingAccountsModel.shared.refresh()
+        }),
+    ]
+
+    static func checkAccounts() async {
+        let model = HostingAccountsModel.shared
+        seedAccounts()
+        defer { clearAccounts() }
+        guard let account = model.accounts.last, model.accounts.count == 2 else {
+            report("hosting accounts", "not added")
+            return
+        }
+        func edit(host: String, token: String?) -> Bool {
+            (try? model.update(account, provider: .github, host: host, organization: "", username: "alex", newToken: token)) != nil
+        }
+        let refused = !edit(host: "github.example.com", token: nil) && model.accounts.last?.host == "github.com"
+        let changed = edit(host: "github.example.com", token: "new-token") && model.tokenStatus[account.id] == .saved
+        report("a new host asks for the token again", refused && changed ? nil : "\(refused) \(changed)")
+
+        HostingAccountsModel.testTokens.lockItems()
+        model.refresh()
+        let asked = model.needsKeychainAccess
+        try? await model.allowKeychainAccess()
+        report("locked tokens wait for Allow Access", asked && !model.needsKeychainAccess ? nil : "\(asked)")
+
+        try? model.delete(account)
+        report("a removed account stays removed", (try? model.store.loadAccounts().count) == 1 ? nil : "\(model.accounts.count)")
+    }
+
     static func checkMessagesAreKept() async {
         let name = "a message is kept when the commit fails"
         do {

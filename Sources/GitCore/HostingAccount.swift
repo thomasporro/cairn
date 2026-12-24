@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 /// A configured Git hosting account whose metadata lives in `accounts.json`
 /// and whose secret token lives in the macOS Keychain.
@@ -12,6 +11,10 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
     public var organization: String
     /// Optional username or email address.
     public var username: String
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, provider, host, organization, username
+    }
 
     public init(
         id: UUID = UUID(),
@@ -94,6 +97,12 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         return value.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
+    /// Whether the saved token may still be used after an edit: only on the server it was saved for.
+    public func keepsToken(provider: GitHostingProvider, host: String) -> Bool {
+        let edited = HostingAccount(provider: provider, host: host)
+        return edited.provider == self.provider && edited.host == Self.normalizeHost(self.host)
+    }
+
     public var displayTitle: String {
         let providerName = Self.displayName(for: provider)
         if !organization.isEmpty {
@@ -143,85 +152,10 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// Abstract secret storage so production uses macOS Keychain while unit tests use an in-memory store.
-public protocol HostingTokenStorage: Sendable {
-    func loadToken(for accountID: UUID) -> String?
-    func saveToken(_ token: String, for accountID: UUID) throws
-    func deleteToken(for accountID: UUID)
-}
-
-/// macOS Keychain storage for `HostingAccount` tokens.
-public struct KeychainTokenStorage: HostingTokenStorage {
-    public let service: String
-
-    public init(service: String = "it.thomasporro.cairn.hosting-accounts") {
-        self.service = service
-    }
-
-    public func loadToken(for accountID: UUID) -> String? {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: accountID.uuidString,
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne,
-        ]
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    public func saveToken(_ token: String, for accountID: UUID) throws {
-        let data = Data(token.utf8)
-        let baseQuery: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: accountID.uuidString,
-        ]
-        let attributes: [CFString: Any] = [
-            kSecValueData: data,
-            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock,
-        ]
-
-        let updateStatus = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
-        if updateStatus == errSecItemNotFound {
-            var addQuery = baseQuery
-            for (k, v) in attributes { addQuery[k] = v }
-            let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-            guard addStatus == errSecSuccess else {
-                throw KeychainError(status: addStatus)
-            }
-        } else if updateStatus != errSecSuccess {
-            throw KeychainError(status: updateStatus)
-        }
-    }
-
-    public func deleteToken(for accountID: UUID) {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: accountID.uuidString,
-        ]
-        SecItemDelete(query as CFDictionary)
-    }
-}
-
-public struct KeychainError: Error, LocalizedError, Sendable {
-    public let status: OSStatus
-
-    public var errorDescription: String? {
-        if let message = SecCopyErrorMessageString(status, nil) as String? {
-            return "Keychain error: \(message) (\(status))"
-        }
-        return "Keychain error (\(status))"
-    }
-}
-
-/// Persists `HostingAccount` metadata to `accounts.json` and tokens to `HostingTokenStorage`.
+/// Persists `HostingAccount` metadata to `accounts.json` and tokens to `HostingTokenVault`.
 public struct HostingAccountStore: Sendable {
     public let fileURL: URL
-    public let tokenStorage: any HostingTokenStorage
+    private let vault: HostingTokenVault
 
     public static var defaultFileURL: URL {
         RecentRepositoryStore.defaultFileURL
@@ -234,44 +168,83 @@ public struct HostingAccountStore: Sendable {
         tokenStorage: any HostingTokenStorage = KeychainTokenStorage()
     ) {
         self.fileURL = fileURL
-        self.tokenStorage = tokenStorage
+        self.vault = HostingTokenVault(
+            storage: tokenStorage,
+            lockURL: fileURL.deletingLastPathComponent().appendingPathComponent("accounts.lock")
+        )
     }
 
-    public func loadAccounts() -> [HostingAccount] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return (try? JSONDecoder().decode([HostingAccount].self, from: data)) ?? []
+    /// Accounts of services this version does not know are left out, and kept by `saveAccounts`.
+    /// Throws when the file is there but cannot be read, so that nobody takes it for an empty list.
+    public func loadAccounts() throws -> [HostingAccount] {
+        try readEntries().compactMap(\.account)
     }
 
     public func saveAccounts(_ accounts: [HostingAccount]) throws {
+        // Another version of Cairn may have written services and fields this one does not know.
+        let entries = try readEntries()
+        let knownFields = Set(HostingAccount.CodingKeys.allCases.map(\.rawValue))
+        var objects: [[String: Any]] = try accounts.map { account in
+            let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(account)) as? [String: Any] ?? [:]
+            let old = entries.first { $0.account?.id == account.id }?.object ?? [:]
+            return encoded.merging(old.filter { !knownFields.contains($0.key) }) { new, _ in new }
+        }
+        objects += entries.filter { $0.account == nil }.map(\.object)
+
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(accounts).write(to: fileURL, options: .atomic)
+        try JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys])
+            .write(to: fileURL, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
 
-    public func loadToken(for accountID: UUID) -> String? {
-        tokenStorage.loadToken(for: accountID)
+    private func readEntries() throws -> [(object: [String: Any], account: HostingAccount?)] {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
+        do {
+            guard let objects = try JSONSerialization.jsonObject(with: Data(contentsOf: fileURL)) as? [[String: Any]] else {
+                throw HostingAccountsFileError()
+            }
+            return try objects.map { object in
+                if let provider = object["provider"] as? String, GitHostingProvider(rawValue: provider) == nil {
+                    return (object, nil)
+                }
+                let data = try JSONSerialization.data(withJSONObject: object)
+                return (object, try JSONDecoder().decode(HostingAccount.self, from: data))
+            }
+        } catch {
+            throw HostingAccountsFileError()
+        }
     }
 
-    public func saveToken(_ token: String, for accountID: UUID) throws {
-        try tokenStorage.saveToken(token, for: accountID)
+    /// `interactive` allows the macOS Keychain dialog: only for something the user started.
+    /// Returns nil when there is no token for the account on its present host.
+    public func loadToken(for account: HostingAccount, interactive: Bool = false) throws -> String? {
+        try vault.token(for: account, interactive: interactive)
     }
 
-    public func deleteToken(for accountID: UUID) {
-        tokenStorage.deleteToken(for: accountID)
+    public func saveToken(_ token: String, for account: HostingAccount) throws {
+        try vault.save(token, for: account)
+    }
+
+    public func deleteToken(for account: HostingAccount) throws {
+        try vault.delete(for: account)
     }
 
     /// Resolves the best-matching stored credential for `context` (org-specific match beats host-wide).
     public func credential(for context: GitHostingContext) -> GitCredentialValue? {
-        let accounts = loadAccounts()
+        guard context.webURL.scheme == "https", let accounts = try? loadAccounts() else { return nil }
         let best = accounts
             .map { ($0, $0.matchScore(for: context)) }
             .filter { $0.1 > 0 }
             .sorted { $0.1 > $1.1 }
             .first?.0
-        guard let best, let token = loadToken(for: best.id), !token.isEmpty else {
+        guard let best, let token = try? loadToken(for: best), !token.isEmpty else {
             return nil
         }
         return GitCredentialValue(username: best.username, password: token)
     }
+}
+
+/// `accounts.json` is there but is not a list of accounts. It is never overwritten.
+public struct HostingAccountsFileError: Error, LocalizedError, Sendable {
+    public var errorDescription: String? { "Cairn can't read the file with your accounts." }
 }

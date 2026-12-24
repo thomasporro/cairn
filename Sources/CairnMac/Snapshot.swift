@@ -242,6 +242,7 @@ enum Snapshot {
             if only == nil || only?.contains("settings") == true {
                 checkSettingsSearch(launcher: launcher)
                 await checkGitIdentity()
+                await SnapshotChecks.checkAccounts()
                 await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
                 await checkRepositorySettings(launcher: launcher, model: model)
                 let main = launcher.mainWindow
@@ -258,6 +259,16 @@ enum Snapshot {
                         let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
                         await capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
                     }
+                    for (name, prepare) in SnapshotChecks.accountStates {
+                        launcher.showSettings(.git)
+                        prepare()
+                        try? await Task.sleep(for: .seconds(0.9))
+                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                        await capture(to: "\(dir)/settings-\(name)-\(mode).png", window: settings?.attachedSheet ?? settings)
+                        HostingAccountsModel.shared.editor = nil
+                        try? await Task.sleep(for: .seconds(0.5))
+                    }
+                    SnapshotChecks.clearAccounts()
                     for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("recover", .setting(.recoveryDays)), ("push", .setting(.shortcut(.push))), ("zzz", nil)] {
                         launcher.settingsSearch.query = query
                         try? await Task.sleep(for: .seconds(0.3))
