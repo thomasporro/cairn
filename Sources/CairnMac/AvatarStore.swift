@@ -267,6 +267,7 @@ private actor AvatarFetcher {
             )
         case .github:
             return await fetchGitHubAvatar(
+                email: email,
                 lookupURL: lookupURL,
                 context: context,
                 repoDirectory: repoDirectory,
@@ -377,6 +378,7 @@ private actor AvatarFetcher {
     }
 
     private func fetchGitHubAvatar(
+        email: String,
         lookupURL: URL,
         context: GitHostingContext,
         repoDirectory: URL?,
@@ -386,12 +388,27 @@ private actor AvatarFetcher {
         if let cred = await credential(for: context, repoDirectory: repoDirectory) {
             headers["Authorization"] = "Bearer \(cred.password)"
         }
+        struct User: Decodable {
+            let avatar_url: String?
+        }
+
+        // 1. The repository's own commits, which also know private emails
+        struct CommitItem: Decodable {
+            let author: User?
+        }
+        if let commitsURL = AvatarResolver.gitHubCommitsURL(email: email, context: context),
+           let data = await fetchJSONData(from: commitsURL, headers: headers),
+           let commits = try? JSONDecoder().decode([CommitItem].self, from: data),
+           let urlString = commits.first?.author?.avatar_url,
+           let avatarURL = Self.withSizeQuery(urlString, size: Self.maxPixelSize),
+           let image = await downloadAndCache(from: avatarURL, headers: [:], to: cacheFile) {
+            return image
+        }
+
+        // 2. Fallback: user search, for commits that are not pushed yet
         guard let data = await fetchJSONData(from: lookupURL, headers: headers) else { return nil }
 
         struct GitHubSearchResponse: Decodable {
-            struct User: Decodable {
-                let avatar_url: String?
-            }
             let items: [User]?
         }
 

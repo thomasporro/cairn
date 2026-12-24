@@ -68,10 +68,7 @@ public enum AvatarResolver: Sendable {
         case .gitlab:
             return URL(string: "https://\(context.webHost)/api/v4/avatar?email=\(encodedEmail)&size=\(clampedSize)")
         case .github:
-            let apiBase = context.webHost == "github.com"
-                ? "https://api.github.com"
-                : "https://\(context.webHost)/api/v3"
-            return URL(string: "\(apiBase)/search/users?q=\(encodedEmail)+in:email&per_page=1")
+            return URL(string: "\(gitHubAPIBase(context))/search/users?q=\(encodedEmail)+in:email&per_page=1")
         case .codeberg, .gitea:
             return URL(string: "https://\(context.webHost)/api/v1/users/search?q=\(encodedEmail)&limit=1")
         case .gitee:
@@ -128,6 +125,25 @@ public enum AvatarResolver: Sendable {
             ? "https://\(org).visualstudio.com"
             : "https://dev.azure.com/\(org)"
         return URL(string: "\(base)/\(encodedProject)/_apis/git/repositories/\(encodedRepo)/commits?searchCriteria.includeUserImageUrl=true&searchCriteria.author=\(encodedEmail)&searchCriteria.$top=1&api-version=7.1")
+    }
+
+    /// The newest commit of `email` in the repository. GitHub names its user there also when the email is
+    /// private, which the user search cannot find.
+    public static func gitHubCommitsURL(email: String, context: GitHostingContext) -> URL? {
+        guard context.provider == .github,
+              let owner = context.organization, !owner.isEmpty,
+              let repo = context.repository, !repo.isEmpty,
+              let encodedOwner = owner.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let encodedRepo = repo.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            return nil
+        }
+        let normalized = normalizeEmail(email)
+        guard !normalized.isEmpty else { return nil }
+        return URL(string: "\(gitHubAPIBase(context))/repos/\(encodedOwner)/\(encodedRepo)/commits?author=\(encodeQueryValue(normalized))&per_page=1")
+    }
+
+    private static func gitHubAPIBase(_ context: GitHostingContext) -> String {
+        context.webHost == "github.com" ? "https://api.github.com" : "https://\(context.webHost)/api/v3"
     }
 
     private static func encodeQueryValue(_ value: String) -> String {

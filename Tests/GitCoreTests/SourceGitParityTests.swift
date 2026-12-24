@@ -207,6 +207,17 @@ struct SourceGitParityTests {
         #expect(commitsURL?.absoluteString.hasPrefix("https://myorg.visualstudio.com/MyProj/_apis/git/repositories/MyRepo/commits?") == true)
     }
 
+    @Test("GitHub avatars are looked up in the repository's commits")
+    func gitHubCommitsURL() throws {
+        func url(_ remote: String) throws -> String? {
+            let context = try #require(GitHostingService.hostingContext(for: remote))
+            return AvatarResolver.gitHubCommitsURL(email: " Dev+x@Example.com", context: context)?.absoluteString
+        }
+        #expect(try url("git@github.com:contoso/app.git") == "https://api.github.com/repos/contoso/app/commits?author=dev%2Bx@example.com&per_page=1")
+        #expect(try url("https://github.contoso.com/team/app") == "https://github.contoso.com/api/v3/repos/team/app/commits?author=dev%2Bx@example.com&per_page=1")
+        #expect(try url("https://gitlab.com/contoso/app") == nil)
+    }
+
     // MARK: - CommandPalette (Models/NumericSort.cs + QueryRevisionFileNames.cs)
 
     @Test("NumericSort uses decimal digits only and RevisionFileNames strips CR")

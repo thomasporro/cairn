@@ -1807,7 +1807,7 @@ UX:
 - Surface: the existing Fetch, Pull and Push sheets and their error area
 - States: rejected "GitHub didn't accept the token of <account>. It may have expired or lack permission." with "Edit Account…"; a missing Keychain token says the same with "Add Token…"
 Notes: `tools/snap.sh` tests it with real git against `tools/git-https-server.py`, with Cairn as the helper. Files that Git LFS downloads during a checkout, reset or merge still use git's own login: those commands have no remote.
-Status: doing (a real Azure DevOps account works, 2026-12-24; left: the [manual] checks with an expired Azure token, with GitHub, and with git's saved login removed)
+Status: done (tried with real Azure DevOps and GitHub accounts and a revoked Azure token, 2026-12-24; the check with git's saved login removed was skipped with a real host and only runs in `tools/snap.sh`)
 
 ### S-122 Know before a token expires
 As the user, I hear that a token is about to expire before a push fails.

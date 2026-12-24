@@ -29,8 +29,7 @@ struct AccountsSettings: View {
             } else {
                 ForEach(model.accounts) { account in
                     HStack(spacing: Space.sm) {
-                        Image(systemName: Self.symbol(for: account.provider))
-                            .font(.scaled(.callout).weight(.semibold))
+                        RemoteProviderIcon(provider: account.provider, size: Layout.refBadgeIconSize)
                             .foregroundStyle(.white)
                             .frame(width: Layout.settingsIconBadgeSize, height: Layout.settingsIconBadgeSize)
                             .background(
@@ -156,23 +155,10 @@ struct AccountsSettings: View {
         }
     }
 
-    private static func symbol(for provider: GitHostingProvider) -> String {
-        switch provider {
-        case .azureDevOps: "cloud.fill"
-        case .github: "chevron.left.forwardslash.chevron.right"
-        case .gitlab: "flame.fill"
-        case .bitbucket: "shippingbox.fill"
-        case .codeberg: "mountain.2.fill"
-        case .gitea: "cup.and.saucer.fill"
-        case .gitee: "globe.asia.australia.fill"
-        case .sourcehut, .awsCodeCommit: "server.rack"
-        }
-    }
-
     private static func badgeColor(for provider: GitHostingProvider) -> Color {
         switch provider {
         case .azureDevOps: .blue
-        case .github: .primary
+        case .github: .gray
         case .gitlab: .orange
         case .bitbucket: .indigo
         case .codeberg: .teal
