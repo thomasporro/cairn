@@ -13,6 +13,8 @@ enum TestRun {
     /// Call before the app launches: a prohibited app has no Dock icon, and macOS does not activate it, not even for an alert.
     static func prepare() {
         guard isActive else { return }
+        // Into a file or pipe, print writes blocks that stderr cuts in half, and snap.sh looks for whole lines.
+        setvbuf(stdout, nil, _IOLBF, 0)
         NSApplication.shared.setActivationPolicy(.prohibited)
         userApp = NSWorkspace.shared.frontmostApplication
         NSWorkspace.shared.notificationCenter.addObserver(
