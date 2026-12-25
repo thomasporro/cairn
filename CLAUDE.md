@@ -2,11 +2,30 @@
 
 Native macOS Git client (based on SourceGit C#/Avalonia at `../sourcegit`).
 
-Before porting a feature, read @docs/PORTING.md: it maps C# folders to Swift ones, gives the reference version, build/test commands and what's ported.
+Before you port or change a feature, look it up in `docs/PORTING.md`: how it differs from C#, which files hold it, and the folder map. Keep SourceGit's git arguments and output formats. Backlog: `docs/STORIES.md`. How the code fits together: `ARCHITECTURE.md`. Terms: `docs/GLOSSARY.md`.
 
 Design rules: `design/DESIGN-SYSTEM.md`. Use its tokens; never raw colors, radii, or durations.
 
-Build & verify: `./build.sh` (builds and installs `~/Applications/Cairn.app`), `swift test`, `tools/grid-lint.sh`, `tools/snap.sh`, `swift tools/check-layout.swift /tmp/Cairn-shots/*-layout.json`.
+Code rules:
+
+- `Sources/GitCore` runs git and parses its output; `Sources/CairnMac` is the app. Only GitCore has unit tests, so put logic there. One test: `swift test --filter <name>`.
+- Run git through `Git`, never your own `Process`: it saves the Recover Lost Work copy and fills the Command Log. A new command that removes work also needs a case in `RecoveryPlan.parse`.
+- In the app, wrap git commands that change the repository in `RepoModel.withWatcherSuspended`, then call `reload()`.
+- A new repository sheet needs a `RepoSheet` case and its branch in `RepoSheetContent`. Its buttons take key and tooltip from `.sheetKey`.
+- A new shortcut needs a `Shortcut` case (`KeyboardShortcuts.swift`). Put `.onShortcut` on the list itself, not around a filter field.
+- A new setting needs a `SettingsItem` case, also in its `allCases`, and `.settingsItem(…)` on its row.
+- Views ask `RepoModel.page`, not `sidebarSelection`, what the main area shows. With several commits selected, `selectedCommit` is still the one the detail pane follows.
+- Put text in the commit editor through `CommitEditorLocator.replaceText`, so that it can be undone.
+
+Build & verify, from this checkout's top folder. Always load `tools/isolated-env.sh` first, in every shell: without it, `./build.sh` replaces the user's `~/Applications/Cairn.app` and the tests run on whatever checkout was built last.
+
+```sh
+swift test && tools/grid-lint.sh
+. tools/isolated-env.sh && ./build.sh && tools/e2e-test.sh
+. tools/isolated-env.sh && ./build.sh && tools/snap.sh && swift tools/check-layout.swift "$CAIRN_SHOTS"/*-layout.json
+```
+
+Snapshots: while you work, take only the pages you changed: `. tools/isolated-env.sh && ./build.sh && APP_SNAPSHOT_PAGES=history,settings tools/snap.sh` (names: `allPages` in `Snapshot.swift`, plus `settings`). Run all pages once, at the end and in the background: 10–15 minutes, more while another checkout takes snapshots.
 
 Branches: start from `origin/develop` and open pull requests into `develop`, never `main` (it is the latest release). When users notice a change, add a line under "Unreleased" in `CHANGELOG.md`; for something still unreleased, edit its line instead. Details: `CONTRIBUTING.md`, `docs/RELEASING.md`.
 

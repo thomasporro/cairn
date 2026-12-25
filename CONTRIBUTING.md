@@ -24,7 +24,7 @@ tools/grid-lint.sh
 tools/e2e-test.sh
 ```
 
-`./build.sh` replaces `~/Applications/Cairn.app`. To keep your own copy, or to work in two checkouts at once, set `CAIRN_APP_DIR`, `CAIRN_SCRATCH`, `CAIRN_SHOTS` and `CAIRN_APP_BIN` (see the top of `build.sh` and `tools/snap.sh`).
+`./build.sh` replaces `~/Applications/Cairn.app`. To keep your own copy, or to work in two checkouts at once, run `. tools/isolated-env.sh` first: the app, its build products and the snapshots then stay in this checkout.
 
 Builds are signed ad hoc. If macOS asks again and again for access to the keychain, name a certificate of yours: `git config cairn.signIdentity "Apple Development: …"`.
 

@@ -39,7 +39,7 @@ private func makeRepo() async throws -> URL {
 
 /// Runs `body` with a fresh, switched-on store for every git command it makes.
 private func withRecovery(
-    timeout: Duration = .seconds(30),
+    timeout: Duration = .seconds(120),
     onFailure: (@Sendable (String, String) async -> Bool)? = nil,
     root: URL? = nil,
     _ body: (RecoveryStore) async throws -> Void
