@@ -7,7 +7,7 @@
 #            another copy than the installed one
 #        CAIRN_SHOTS=/tmp/my-shots tools/snap.sh
 #            another folder than /tmp/Cairn-shots
-# Exits 1 when a check prints FAIL, a page does not exist or the app quits early. The output is in snap.log there.
+# Exits 1 when a check prints FAIL, sample data fails, a page does not exist or the app quits early. The output is in snap.log there.
 set -u
 # The seeded repositories have fixed paths in /tmp, so only one run at a time: others wait.
 if [[ -z "${CAIRN_SNAP_LOCKED:-}" ]]; then
@@ -25,7 +25,7 @@ mkdir -p "$shots"
 log=$shots/snap.log
 APP_STORE="$store" APP_SEED=1 APP_SNAPSHOT="$shots" "$app" -ApplePersistenceIgnoreState YES "$@" 2>&1 | tee "$log"
 # The app always exits 0.
-if grep -E "^SELF .*FAIL|^SNAPSHOT (refused|unknown page|no window)" "$log" >&2 || ! grep -q "^SNAPSHOT done" "$log"; then
+if grep -E "^SELF .*FAIL|^SEED .*failed|^SNAPSHOT (refused|unknown page|no window)" "$log" >&2 || ! grep -q "^SNAPSHOT done" "$log"; then
   echo "snap.sh: failed, see $log" >&2
   exit 1
 fi
