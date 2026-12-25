@@ -10,9 +10,8 @@ Build & verify, from this checkout's top folder. Always load `tools/isolated-env
 
 ```sh
 swift test && tools/grid-lint.sh
-. tools/isolated-env.sh && ./build.sh
-. tools/isolated-env.sh && tools/e2e-test.sh
-. tools/isolated-env.sh && tools/snap.sh && swift tools/check-layout.swift "$CAIRN_SHOTS"/*-layout.json
+. tools/isolated-env.sh && ./build.sh && tools/e2e-test.sh
+. tools/isolated-env.sh && ./build.sh && tools/snap.sh && swift tools/check-layout.swift "$CAIRN_SHOTS"/*-layout.json
 ```
 
 Branches: start from `origin/develop` and open pull requests into `develop`, never `main` (it is the latest release). When users notice a change, add a line under "Unreleased" in `CHANGELOG.md`; for something still unreleased, edit its line instead. Details: `CONTRIBUTING.md`, `docs/RELEASING.md`.
