@@ -288,5 +288,17 @@ private func forgetEverything(in repo: URL) async throws {
     #expect(FileManager.default.fileExists(atPath: storeDir.path))
 
     await store.prune()
+    #expect(FileManager.default.fileExists(atPath: storeDir.path), "written a moment ago")
+
+    // git lists no copy when the only ref is damaged, as after a full disk.
+    let later = Date().addingTimeInterval(2 * 3600)
+    let ref = storeDir.appendingPathComponent("refs/snapshots/damaged")
+    try FileManager.default.createDirectory(at: ref.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: ref)
+    await store.prune(now: later)
+    #expect(FileManager.default.fileExists(atPath: storeDir.path), "a damaged ref may still be saved")
+
+    try FileManager.default.removeItem(at: ref)
+    await store.prune(now: later)
     #expect(!FileManager.default.fileExists(atPath: storeDir.path))
 }
