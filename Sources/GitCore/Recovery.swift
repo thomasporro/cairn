@@ -763,6 +763,8 @@ public final class RecoveryStore: @unchecked Sendable {
         let refs = store.appendingPathComponent("refs/snapshots").path, packed = store.appendingPathComponent("packed-refs").path
         guard let changed = (try? fm.attributesOfItem(atPath: store.path))?[.modificationDate] as? Date,
               now.timeIntervalSince(changed) > 3600 else { return false }
+        // Copies in a `reftable` cannot be judged from here.
+        guard !fm.fileExists(atPath: store.appendingPathComponent("reftable").path) else { return false }
         return !fm.fileExists(atPath: packed) && (!fm.fileExists(atPath: refs) || (try? fm.contentsOfDirectory(atPath: refs))?.isEmpty == true)
     }
 
