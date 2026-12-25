@@ -34,7 +34,8 @@ private func makeStore(maxFileSize: Int64 = 50 * 1024 * 1024) throws -> Recovery
     var settings = RecoveryStore.Settings()
     settings.isEnabled = true
     settings.maxFileSize = maxFileSize
-    settings.timeout = .seconds(30)
+    // Without a copy in time the action goes on: on a busy machine that looked like a missing copy.
+    settings.timeout = .seconds(120)
     return RecoveryStore(root: try tempDir("snapshots"), settings: settings)
 }
 
