@@ -41,7 +41,8 @@ extension DebugBridge {
             )
         case let action where action.hasPrefix("press_key:"):
             // ⌘ with that key ("press_key:+"; `count` 1 adds ⇧) through the event queue, as when typed. Answers with the zoom.
-            let key = String(action.dropFirst(10))
+            // The key the menu has on this keyboard: ⌘= is ⌘+ on an Italian one.
+            let key = action.dropFirst(10).first.map { String(KeyLayout.resolve($0).0) } ?? ""
             let codes: [String: UInt16] = ["=": 24, "+": 24, "-": 27, "_": 27, "0": 29]
             let flags: NSEvent.ModifierFlags = count == 1 ? [.command, .shift] : .command
             guard let window = launcher.mainWindow, let event = NSEvent.keyEvent(
