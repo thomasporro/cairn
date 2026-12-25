@@ -8,13 +8,14 @@ set -euo pipefail
 
 APP_BIN="${CAIRN_APP_BIN:-$HOME/Applications/Cairn.app/Contents/MacOS/Cairn}"
 if [[ ! -x "$APP_BIN" ]]; then
-  if [[ -x "./build/Cairn.app/Contents/MacOS/Cairn" ]]; then
+  if [[ -z "${CAIRN_APP_BIN:-}" && -x "./build/Cairn.app/Contents/MacOS/Cairn" ]]; then
     APP_BIN="./build/Cairn.app/Contents/MacOS/Cairn"
   else
     echo "FAIL: Cairn binary not found at $APP_BIN (run ./build.sh first)" >&2
     exit 1
   fi
 fi
+echo "Testing $APP_BIN"
 
 TMP_ROOT=$(mktemp -d /tmp/cairn-e2e-XXXXXX)
 SOCK_PATH="/tmp/cairn-e2e-$$.sock"
