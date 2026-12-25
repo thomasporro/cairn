@@ -24,6 +24,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Fixed
 
+- Recover Lost Work could fill the disk when a repository has thousands of large untracked files. It now writes files ahead only when the changes are under 200 MB together, and deletes leftovers of repositories without copies
 - A damaged settings file no longer loses the list of repositories, the hosting accounts or the settings for good: Cairn keeps a copy next to it, ending in `.corrupt`
 - The main area stayed light when Cairn switched to dark while open
 - A custom action could stay on “running” after its program had finished
