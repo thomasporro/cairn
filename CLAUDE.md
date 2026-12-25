@@ -2,9 +2,20 @@
 
 Native macOS Git client (based on SourceGit C#/Avalonia at `../sourcegit`).
 
-Before porting a feature, read @docs/PORTING.md: it maps C# folders to Swift ones, gives the reference version, build/test commands and what's ported.
+Before you port or change a feature, look it up in `docs/PORTING.md`: how it differs from C#, which files hold it, and the folder map. Keep SourceGit's git arguments and output formats. Backlog: `docs/STORIES.md`. How the code fits together: `ARCHITECTURE.md`. Terms: `docs/GLOSSARY.md`.
 
 Design rules: `design/DESIGN-SYSTEM.md`. Use its tokens; never raw colors, radii, or durations.
+
+Code rules:
+
+- `Sources/GitCore` runs git and parses its output; `Sources/CairnMac` is the app. Only GitCore has unit tests, so put logic there. One test: `swift test --filter <name>`.
+- Run git through `Git`, never your own `Process`: it saves the Recover Lost Work copy and fills the Command Log. A new command that removes work also needs a case in `RecoveryPlan.parse`.
+- In the app, wrap git commands that change the repository in `RepoModel.withWatcherSuspended`, then call `reload()`.
+- A new repository sheet needs a `RepoSheet` case and its branch in `RepoSheetContent`. Its buttons take key and tooltip from `.sheetKey`.
+- A new shortcut needs a `Shortcut` case (`KeyboardShortcuts.swift`). Put `.onShortcut` on the list itself, not around a filter field.
+- A new setting needs a `SettingsItem` case, also in its `allCases`, and `.settingsItem(…)` on its row.
+- Views ask `RepoModel.page`, not `sidebarSelection`, what the main area shows. With several commits selected, `selectedCommit` is still the one the detail pane follows.
+- Put text in the commit editor through `CommitEditorLocator.replaceText`, so that it can be undone.
 
 Build & verify, from this checkout's top folder. Always load `tools/isolated-env.sh` first, in every shell: without it, `./build.sh` replaces the user's `~/Applications/Cairn.app` and the tests run on whatever checkout was built last.
 
