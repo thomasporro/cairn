@@ -24,6 +24,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Fixed
 
+- A damaged settings file no longer loses the list of repositories, the hosting accounts or the settings for good: Cairn keeps a copy of it, ending in `.corrupt`
 - The main area stayed light when Cairn switched to dark while open
 - A custom action could stay on “running” after its program had finished
 - While a repository was opening, History said “No Commits” and Local Changes said “No Local Changes”. They now say that they are loading, if it takes a moment

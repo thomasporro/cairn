@@ -238,8 +238,7 @@ public struct HostingAccountStore: Sendable {
     }
 
     public func loadAccounts() -> [HostingAccount] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return (try? JSONDecoder().decode([HostingAccount].self, from: data)) ?? []
+        loadJSONFile([HostingAccount].self, from: fileURL) ?? []
     }
 
     public func saveAccounts(_ accounts: [HostingAccount]) throws {
