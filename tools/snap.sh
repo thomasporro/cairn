@@ -11,20 +11,21 @@
 set -u
 # The seeded repositories have fixed paths in /tmp, so only one run at a time: others wait.
 if [[ -z "${CAIRN_SNAP_LOCKED:-}" ]]; then
+  lockf -ks -t 0 /tmp/Cairn-snap.lock true || echo "Waiting for another snapshot run to end (/tmp/Cairn-snap.lock)…" >&2
   exec env CAIRN_SNAP_LOCKED=1 lockf -k /tmp/Cairn-snap.lock "$0" "$@"
 fi
 app=${CAIRN_APP_BIN:-$HOME/Applications/Cairn.app/Contents/MacOS/Cairn}
 echo "Testing $app"
 store=/tmp/Cairn-test-recent.json
 shots=${CAIRN_SHOTS:-/tmp/Cairn-shots}
-# Only a leftover test run: the user's own Cairn keeps running.
-pkill -f "^$app -ApplePersistenceIgnoreState" 2>/dev/null || true
+# With the lock held, any snapshot run is a leftover. The user's own Cairn, e2e and benchmark runs keep running.
+pkill -f "^[^ ]*/Cairn -CairnSnapshot" 2>/dev/null || true
 sleep 0.3
 rm -f "$store" /tmp/Cairn-test-ui-states.json /tmp/Cairn-test-workspaces.json /tmp/Cairn-test-open-tabs.json
 rm -rf "$shots" /tmp/Cairn-seed-repo /tmp/Cairn-seed-remote.git /tmp/Cairn-seed-docs
 mkdir -p "$shots"
 log=$shots/snap.log
-APP_STORE="$store" APP_SEED=1 APP_SNAPSHOT="$shots" "$app" -ApplePersistenceIgnoreState YES "$@" 2>&1 | tee "$log"
+APP_STORE="$store" APP_SEED=1 APP_SNAPSHOT="$shots" "$app" -CairnSnapshot YES -ApplePersistenceIgnoreState YES "$@" 2>&1 | tee "$log"
 # The app always exits 0.
 if grep -E "^SELF .*FAIL|^SEED .*failed|^SNAPSHOT (refused|unknown page|no window)" "$log" >&2 || ! grep -q "^SNAPSHOT done" "$log"; then
   echo "snap.sh: failed, see $log" >&2
