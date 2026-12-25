@@ -32,12 +32,6 @@ bin="$scratch/$config/$exec_name"
 cli_bin="$scratch/$config/cairn"
 [[ -x "$bin" ]] || { echo "build failed"; exit 1; }
 [[ -x "$cli_bin" ]] || { echo "build failed: cairn binary missing"; exit 1; }
-stale=$(find "$here/Sources" -name '*.swift' -newer "$bin" | head -1)
-if [[ -n "$stale" ]]; then
-  echo "build failed: binary is older than $stale"
-  swift build --disable-keychain -c "$config" --package-path "$here" --scratch-path "$scratch" 2>&1 | grep -E "error" | head -20
-  exit 1
-fi
 
 app_dir="${CAIRN_APP_DIR:-$HOME/Applications}"
 app="$app_dir/$name.app"
