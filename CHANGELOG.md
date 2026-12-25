@@ -24,6 +24,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Fixed
 
+- Recover Lost Work could fill the disk when a repository has thousands of large untracked files. It now writes at most 200 MB ahead, and deletes what it wrote when no copy uses it
 - The main area stayed light when Cairn switched to dark while open
 - A custom action could stay on “running” after its program had finished
 - While a repository was opening, History said “No Commits” and Local Changes said “No Local Changes”. They now say that they are loading, if it takes a moment

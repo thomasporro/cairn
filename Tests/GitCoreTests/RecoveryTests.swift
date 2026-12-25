@@ -259,3 +259,34 @@ private func forgetEverything(in repo: URL) async throws {
         #expect(found.exitCode == 0, "\(path) not in the store")
     }
 }
+
+@Test func prepareSkipsChangesOverItsLimit() async throws {
+    let repo = try await makeRepo()
+    let store = try makeStore()
+    store.settings.maxPrepareSize = 100
+    try write("new.txt", String(repeating: "a", count: 60), in: repo)
+    try write("other.txt", String(repeating: "b", count: 60), in: repo)
+    store.prepare(in: repo)
+    _ = try await store.capture(RecoveryPlan(title: "wait"), in: repo)
+
+    let storeDir = store.storeURL(for: repo.appendingPathComponent(".git").resolvingSymlinksInPath())
+    let sha = try await Git.run(["hash-object", "new.txt"], in: repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    let found = try await Git.runCapture(["cat-file", "-e", sha], in: repo, extraEnv: ["GIT_DIR": storeDir.path, "GIT_ALTERNATE_OBJECT_DIRECTORIES": ""])
+    #expect(found.exitCode != 0)
+    // The limit is for writing ahead only: a real copy still saves both.
+    let copy = try #require(try await store.capture(RecoveryPlan(title: "copy", files: .all), in: repo))
+    #expect(await store.files(of: copy, forRepoAt: repo).count == 2)
+}
+
+@Test func pruneDeletesAStoreWithoutCopies() async throws {
+    let repo = try await makeRepo()
+    let store = try makeStore()
+    try write("new.txt", "fresh\n", in: repo)
+    store.prepare(in: repo)
+    _ = try await store.capture(RecoveryPlan(title: "wait"), in: repo)
+    let storeDir = store.storeURL(for: repo.appendingPathComponent(".git").resolvingSymlinksInPath())
+    #expect(FileManager.default.fileExists(atPath: storeDir.path))
+
+    await store.prune()
+    #expect(!FileManager.default.fileExists(atPath: storeDir.path))
+}
