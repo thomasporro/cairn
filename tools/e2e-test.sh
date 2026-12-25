@@ -395,7 +395,7 @@ check("opening menus ran none of their items", head_b == "main", head_b)
 for n in range(3):  # commits without a branch or tag yet
     subprocess.run(["git", "-C", repo_b, "-c", "user.name=E2E", "-c", "user.email=e2e@cairn.local", "-c", "commit.gpgsign=false",
                     "commit", "-q", "--allow-empty", "-m", f"m{n}"], check=True)
-for args in (["branch", "fa", "HEAD~1"], ["branch", "fb", "HEAD~1"], ["tag", "tm", "HEAD~1"], ["tag", "tm0", "HEAD~2"]):
+for args in (["branch", "fa", "HEAD~1"], ["branch", "fb", "HEAD~1"], ["tag", "tm", "HEAD~1"], ["tag", "v0-menu", "HEAD~2"]):
     subprocess.run(["git", "-C", repo_b, *args], check=True)
 send_cmd({"cmd": "switch_page", "page": "history"})
 def row_menu(x=None, contains="tm"):
@@ -426,9 +426,9 @@ def is_ref_menu(m):
 for name in ("fa", "fb"):
     check(f"the {name} badge opens its own menu", any(is_ref_menu(m) and f"onto {name}…" in m for m in badge_menus), "\n".join(badge_menus))
 # On a commit of its own: this window is too narrow for a third badge.
-tag_menus = [row_menu(x, contains="tm0") for x in range(90, 170, 20)]
+tag_menus = [row_menu(x, contains="v0-menu") for x in range(90, 170, 20)]
 check("a tag badge opens the tag's menu", any(is_ref_menu(m) and "Copy SHA" in m for m in tag_menus), "\n".join(tag_menus))
-check("one tag has Copy Tag Name", "Copy Tag Name" in row_menu(contains="tm0"), row_menu(contains="tm0"))
+check("one tag has Copy Tag Name", "Copy Tag Name" in row_menu(contains="v0-menu"), row_menu(contains="v0-menu"))
 check("beside the badges the commit menu opens again", row_menu() == commit_menu and "Cherry-Pick…" in commit_menu, row_menu())
 sidebar_menus = menus(lists=[sidebar_list], step=12, count=30)
 check("macOS shows the icons of the commit, branch and tag menus",

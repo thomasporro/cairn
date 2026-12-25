@@ -41,9 +41,13 @@ extension DebugBridge {
             )
         case let action where action.hasPrefix("press_key:"):
             // ⌘ with that key ("press_key:+"; `count` 1 adds ⇧) through the event queue, as when typed. Answers with the zoom.
-            // The key the menu has on this keyboard: ⌘= is ⌘+ on an Italian one.
-            let key = action.dropFirst(10).first.map { String(KeyLayout.resolve($0).0) } ?? ""
+            var key = String(action.dropFirst(10))
             let codes: [String: UInt16] = ["=": 24, "+": 24, "-": 27, "_": 27, "0": 29]
+            // A keyboard without that key, such as an Italian one for =, has another in the menu. Only then ask KeyLayout:
+            // on a US keyboard the check must not depend on what it tests.
+            let physical = CGEvent(keyboardEventSource: nil, virtualKey: codes[key] ?? 0, keyDown: true)
+                .flatMap(NSEvent.init(cgEvent:))?.charactersIgnoringModifiers
+            if physical != key, let first = key.first { key = String(KeyLayout.resolve(first).0) }
             let flags: NSEvent.ModifierFlags = count == 1 ? [.command, .shift] : .command
             guard let window = launcher.mainWindow, let event = NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
