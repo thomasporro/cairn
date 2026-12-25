@@ -22,7 +22,23 @@ struct CloneSheet: View {
     @State private var failure: (any Error)?
     @State private var runningTask: Task<Void, Never>?
 
-    private var trimmedURL: String { url.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The account whose repositories are listed, nil to type a URL.
+    @State private var accountID = CloneSheet.testAccount
+    @State private var picked: HostedRepository?
+    private let accounts = HostingAccountsModel.shared
+    /// The account a self-check opens the sheet with.
+    static var testAccount: UUID?
+
+    private var listed: [HostingAccount] { accounts.accounts.filter { AccountRepositories.canList($0.provider) } }
+    /// nil also when the account was removed meanwhile.
+    private var account: HostingAccount? { listed.first { $0.id == accountID } }
+    private var trimmedURL: String {
+        guard account != nil else { return url.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard let picked else { return "" }
+        return settings.value.clonesWithSSH ? picked.sshURL ?? picked.httpsURL : picked.httpsURL
+    }
+    /// Git would keep the `%20` of an address in the folder name.
+    private var defaultName: String { (account == nil ? nil : picked?.name) ?? CloneCommand.defaultFolderName(for: trimmedURL) }
     private var urlIsValid: Bool { RemoteCommand.isValidURL(trimmedURL) || FileManager.default.fileExists(atPath: trimmedURL) }
     private var parentExists: Bool {
         var isDir: ObjCBool = false
@@ -38,12 +54,48 @@ struct CloneSheet: View {
             onCancel: cancel
         ) {
             SheetSection("Repository") {
-                SheetRow("Repository URL") {
-                    TextField("Repository URL", text: $url, prompt: Text("https://github.com/owner/repo.git"))
+                if !listed.isEmpty {
+                    SheetRow("Clone From") {
+                        Picker("Clone From", selection: $accountID) {
+                            Text("URL").tag(UUID?.none)
+                            Divider()
+                            ForEach(listed) { Text($0.label).tag(UUID?.some($0.id)) }
+                        }
+                        .zoomedPopup()
                         .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .pickerStyle(.menu)
+                        .fixedSize()
                         .disabled(isRunning)
+                    }
+
+                    SheetRowDivider()
+                }
+
+                if let account {
+                    CloneRepositoryList(account: account, selection: $picked)
+                        .disabled(isRunning)
+
+                    SheetRowDivider()
+
+                    SheetRow("Address", caption: trimmedURL.isEmpty ? "Choose a repository." : trimmedURL) {
+                        Picker("Address", selection: $settings.value.clonesWithSSH) {
+                            Text("HTTPS").tag(false)
+                            Text("SSH").tag(true)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                        .help("HTTPS signs in with the account, SSH with your SSH key")
+                        .disabled(isRunning)
+                    }
+                } else {
+                    SheetRow("Repository URL") {
+                        TextField("Repository URL", text: $url, prompt: Text("https://github.com/owner/repo.git"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: Zoom.pt(248))
+                            .disabled(isRunning)
+                    }
                 }
 
                 SheetRowDivider()
@@ -69,8 +121,7 @@ struct CloneSheet: View {
                     TextField(
                         "Local Name",
                         text: $localName,
-                        prompt: Text(CloneCommand.defaultFolderName(for: trimmedURL).isEmpty
-                            ? "Optional" : CloneCommand.defaultFolderName(for: trimmedURL))
+                        prompt: Text(defaultName.isEmpty ? "Optional" : defaultName)
                     )
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
@@ -111,6 +162,12 @@ struct CloneSheet: View {
                 RemoteErrorBanner(error: failure, retry: start)
             }
         } footer: {
+            if listed.isEmpty {
+                Button("Add Account…") { launcher.editAccount(AccountEditor(existing: nil)) }
+                    .buttonStyle(.secondaryGlass)
+                    .help("Choose from your GitHub and Azure DevOps repositories")
+                    .disabled(isRunning)
+            }
             if isRunning {
                 ProgressView()
                     .controlSize(Zoom.controlSize(.small))
@@ -143,10 +200,12 @@ struct CloneSheet: View {
         failure = nil
         output = []
         let parent = URL(fileURLWithPath: parentFolder)
-        let (remote, name, extra) = (trimmedURL, localName.trimmingCharacters(in: .whitespaces), extraArgs)
+        let typedName = localName.trimmingCharacters(in: .whitespaces)
+        let (remote, extra, account) = (trimmedURL, extraArgs, account)
+        let name = typedName.isEmpty && account != nil ? defaultName : typedName
         runningTask = Task {
             do {
-                let folder = try await CloneCommand.clone(url: remote, into: parent, localName: name, extraArgs: extra) { line in
+                let folder = try await CloneCommand.clone(url: remote, into: parent, localName: name, extraArgs: extra, account: account) { line in
                     Task { @MainActor in output.append(line) }
                 }
                 isRunning = false

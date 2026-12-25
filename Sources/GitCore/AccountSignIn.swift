@@ -175,6 +175,12 @@ public struct AccountSignIn: Sendable {
         return session
     }
 
+    /// The token for something the user started in the app itself.
+    public func token(of account: HostingAccount) async throws -> String {
+        try await checkToken(of: account, host: account.host, allowsPrompts: true)
+        return try store.loadToken(for: account) ?? ""
+    }
+
     /// The helper runs without dialogs, so the Keychain has to be open to it before git starts.
     private func checkToken(of account: HostingAccount, host: String, allowsPrompts: Bool) async throws {
         do {

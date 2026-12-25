@@ -22,6 +22,12 @@ enum Snapshot {
         "submodules",
         "add-worktree-sheet",
         "clone-sheet",
+        "clone-sheet-github",
+        "clone-sheet-azure",
+        "clone-sheet-no-match",
+        "clone-sheet-loading",
+        "clone-sheet-rejected",
+        "clone-sheet-offline",
         "init-sheet",
         "trust-repo-sheet",
         "command-palette-sheet",
@@ -894,6 +900,7 @@ enum Snapshot {
             model.activeSheet = .blame(path: "Sources/AppConfig.swift", revision: "HEAD")
 
         case "init-sheet":
+            SnapshotChecks.clearCloneList()
             let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Cairn-init-demo")
             try? FileManager.default.removeItem(at: folder)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -907,11 +914,18 @@ enum Snapshot {
             launcherForSnapshot?.sheet = .trustRepo(untrusted, safeDirectory: untrusted.path, reason: reason)
 
         case "clone-sheet":
+            SnapshotChecks.clearCloneList()
             // Real clone so the sheet shows live git output.
             AppSettings.shared.value.defaultCloneDir = NSTemporaryDirectory()
             try? FileManager.default.removeItem(atPath: NSTemporaryDirectory() + "t3code")
             launcherForSnapshot?.sheet = .clone(url: "https://github.com/pingdotgg/t3code", start: true)
             try? await Task.sleep(for: .seconds(2))
+
+        case let page where page.hasPrefix("clone-sheet-"):
+            SnapshotChecks.prepareCloneList(page)
+            launcherForSnapshot?.sheet = .clone()
+            try? await Task.sleep(for: .seconds(1))
+            if page == "clone-sheet-github" { await SnapshotChecks.checkCloneListFollowsToken() }
 
         case "command-palette-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

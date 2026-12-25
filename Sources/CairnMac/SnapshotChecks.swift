@@ -1,5 +1,6 @@
 import AppKit
 import GitCore
+import Synchronization
 import SwiftUI
 
 /// Self-checks of milestone M9, run by `Snapshot` on throwaway repositories.
@@ -349,6 +350,57 @@ enum SnapshotChecks {
         let model = HostingAccountsModel.shared
         try? model.add(provider: .azureDevOps, host: "", organization: "Contoso", username: "alex@cairn.dev", token: "test-token", expires: day(5))
         try? model.add(provider: .github, host: "", organization: "", username: "alex", token: "test-token")
+    }
+
+    /// With the list open: a new token in Settings, and coming back to Cairn after a change on the host's page.
+    static func checkCloneListFollowsToken() async {
+        let model = HostingAccountsModel.shared
+        guard let send = CloneRepositoryList.testSend, let account = model.accounts.last else { return }
+        let seen = Mutex<[String]>([])
+        CloneRepositoryList.testSend = { request in
+            seen.withLock { $0.append(request.value(forHTTPHeaderField: "Authorization") ?? "") }
+            return try await send(request)
+        }
+        try? model.update(account, provider: .github, host: "", organization: "", username: "alex", newToken: "new-token")
+        try? await Task.sleep(for: .seconds(1))
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        try? await Task.sleep(for: .seconds(1))
+        let tokens = seen.withLock { $0 }
+        report("the repository list follows a changed token", tokens == ["Bearer new-token", "Bearer new-token"] ? nil : "\(tokens)")
+        CloneRepositoryList.testSend = send
+    }
+
+    static func clearCloneList() {
+        CloneSheet.testAccount = nil
+        CloneRepositoryList.testSend = nil
+        CloneRepositoryList.testFilter = ""
+        clearAccounts()
+    }
+
+    /// The Clone sheet on an account, with saved answers instead of a host.
+    static func prepareCloneList(_ page: String) {
+        seedAccounts()
+        let accounts = HostingAccountsModel.shared.accounts
+        CloneSheet.testAccount = (page == "clone-sheet-azure" ? accounts.first : accounts.last)?.id
+        CloneRepositoryList.testFilter = page == "clone-sheet-no-match" ? "nothing" : ""
+        let status = page == "clone-sheet-rejected" ? 401 : 200
+        let gitHub = [("alex", "dotfiles"), ("contoso", "app"), ("alex", "notes"), ("contoso", "website"), ("contoso", "design-system"), ("fabrikam", "tools")].map {
+            #"{"name": "\#($1)", "owner": {"login": "\#($0)"}, "clone_url": "https://github.com/\#($0)/\#($1).git", "ssh_url": "git@github.com:\#($0)/\#($1).git", "private": \#($0 == "contoso")}"#
+        }.joined(separator: ",")
+        let azure = [("Web Shop", "Storefront"), ("Web Shop", "Payment Service"), ("Backend", "api"), ("Backend", "jobs")].map {
+            #"{"name": "\#($1)", "project": {"name": "\#($0)"}, "remoteUrl": "https://dev.azure.com/Contoso/\#($0)/_git/\#($1)"}"#
+        }.joined(separator: ",")
+        CloneRepositoryList.testSend = switch page {
+        case "clone-sheet-offline": nil
+        case "clone-sheet-loading": { _ in try await Task.sleep(for: .seconds(60)); throw CancellationError() }
+        default: { request in
+            let isAzure = request.url?.host() == "dev.azure.com"
+            guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
+                throw URLError(.badURL)
+            }
+            return (Data((isAzure ? "{\"value\": [\(azure)]}" : "[\(gitHub)]").utf8), response)
+        }
+        }
     }
 
     /// Settings > Git with an account sheet, with tokens macOS asks about, and with a file that cannot be read.

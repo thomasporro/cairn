@@ -47,6 +47,7 @@ enum Layout {
     static var lfsDiffMaxWidth: CGFloat { Zoom.pt(640) }
     static var imageDiffSliderWidth: CGFloat { Zoom.pt(320) }
     static var cloneLogHeight: CGFloat { Zoom.pt(120) }
+    static var cloneListHeight: CGFloat { Zoom.pt(200) }
 
     // Split view columns
     /// Zoomed in, a sidebar kept at its 100 % width (most often the ideal) needs as much more room as its text.

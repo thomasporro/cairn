@@ -1888,13 +1888,15 @@ Acceptance:
 - [unit] A pasted URL is matched as in S-114 and asks when several accounts match.
 - [unit] With browser sign-in, the list has only repositories Cairn may use, and ends with "Choose Repositories…".
 - [unit] The clone uses the account it was picked from, and the new repository keeps that account when Automatic would find another.
+- [self] The list loads again with its reload button, when the token changes in Cairn, and when the user comes back to Cairn, as after changing the token on the host's page.
+- [snap] Private repositories have a "Private" badge.
 - [self] With no accounts the sheet looks as it does today, plus "Add Account…".
 - [snap] `clone-sheet` with a list, no match, loading and an error, light and dark.
 UX:
 - Flow: Clone Repository… -> account -> type to filter -> arrows and Return -> Clone
 - Surface: the existing Clone sheet
 - States: loading; no repositories; no match; rejected token with "Edit Account…"; offline with "Try Again"
-Status: todo
+Status: doing (left: the "Choose Repositories…" row comes with S-116)
 
 ### S-119 Clone an Azure DevOps repository from a list
 As the Azure DevOps user, I pick a repository of my organization in the Clone sheet.
@@ -1905,7 +1907,7 @@ Acceptance:
 - [unit] Disabled repositories are left out. Names with spaces give a working HTTPS and SSH URL.
 - [self] An account without an organization asks for it, with "Edit Account…".
 - [manual] List and clone with a real token that has only the permissions of S-113.
-Status: todo
+Status: doing (left: the [manual] check)
 
 ### S-120 Clone from a list on the other hosts
 As the user of GitLab, Bitbucket, Gitea, Forgejo, Codeberg or Gitee, I pick a repository in the Clone sheet.

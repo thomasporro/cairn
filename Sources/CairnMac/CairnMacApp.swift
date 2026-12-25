@@ -43,6 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         drainPendingURLs()
     }
 
+    /// The user may have changed a token on the host's page meanwhile.
+    func applicationDidBecomeActive(_ notification: Notification) { AccountSignIn.forgetRefusals() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Repositories open as in-window tabs (LauncherModel), not native window tabs.
         NSWindow.allowsAutomaticWindowTabbing = false

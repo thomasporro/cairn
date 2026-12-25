@@ -78,6 +78,12 @@ extension SnapshotChecks {
                env.contains(AccountCredentialHelper.flag) && !env.contains("good-token") && !log.contains("good-token") ? nil : "\(env.count)")
         report("git's saved credentials are not asked", FileManager.default.fileExists(atPath: other.path) ? "asked" : nil)
 
+        // The account picked in the Clone sheet: nobody is asked, and the clone keeps it as Automatic could not tell.
+        let picked = accounts.accounts[1], before = asked
+        let ownClone = try await CloneCommand.clone(url: "https://\(host)/contoso/app.git", into: root, localName: "picked", account: picked)
+        let kept = await AccountChoice.load(host: host, in: ownClone)
+        report("a clone keeps the account it was picked from", kept == .account(picked.id) && asked == before ? nil : "\(String(describing: kept)) \(asked)")
+
         // Clone, submodules and LFS. The first account has no user name: the one in the address is used.
         try accounts.delete(accounts.accounts[1])
         let clone = try await CloneCommand.clone(url: "https://\(host)/contoso/app.git", into: root, localName: "clone")
@@ -107,14 +113,14 @@ extension SnapshotChecks {
         let account = accounts.accounts[0]
         try accounts.update(account, provider: .gitea, host: host, organization: "", username: "", newToken: "expired-token")
         let rejected = await reason(push)
-        let kept = try accounts.store.loadToken(for: account) == "expired-token"
+        let isKept = try accounts.store.loadToken(for: account) == "expired-token"
         report("a rejected token stops the push, names the account and is kept",
-               rejected == "rejected" && kept && !FileManager.default.fileExists(atPath: other.path) ? nil : "\(rejected) \(kept)")
+               rejected == "rejected" && isKept && !FileManager.default.fileExists(atPath: other.path) ? nil : "\(rejected) \(isKept)")
 
         _ = await reason { try await FetchCommand.fetch(remote: "origin", allowsPrompts: false, in: url) }
-        let before = requests().count
+        let count = requests().count
         let paused = await reason { try await FetchCommand.fetch(remote: "origin", allowsPrompts: false, in: url) }
-        let silent = requests().count == before
+        let silent = requests().count == count
         try accounts.update(account, provider: .gitea, host: host, organization: "", username: "", newToken: "good-token", expires: day(5))
         let resumed = await reason { try await FetchCommand.fetch(remote: "origin", allowsPrompts: false, in: url) }
         report("background checks pause after a refusal until the token changes",

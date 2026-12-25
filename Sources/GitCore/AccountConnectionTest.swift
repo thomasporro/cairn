@@ -35,8 +35,7 @@ public enum AccountConnectionTest {
             return try await send(request)
         }
         @Sendable func verdict(_ status: Int) -> Answer {
-            // Azure DevOps answers a bad token with its sign-in page: a redirect or status 203.
-            if [203, 401, 403].contains(status) || (300..<400).contains(status) { return .refused }
+            if isRefusal(status) { return .refused }
             return (200..<300).contains(status) ? .accepted : .other(status)
         }
         @Sendable func ask(_ address: String, _ header: String, _ value: String) async throws -> Answer {
@@ -90,6 +89,9 @@ public enum AccountConnectionTest {
             return fail(error.localizedDescription)
         }
     }
+
+    /// Azure DevOps answers a bad token with its sign-in page: a redirect or status 203.
+    static func isRefusal(_ status: Int) -> Bool { [203, 401, 403].contains(status) || (300..<400).contains(status) }
 
     /// Follows no redirect: it could take the token to another server.
     public static let send: Send = { request in

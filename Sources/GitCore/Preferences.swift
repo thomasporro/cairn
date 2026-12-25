@@ -34,6 +34,8 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     /// Recover Lost Work: save a copy before an action that can lose work, kept `recoveryDays` days.
     public var recoveryEnabled = true
     public var recoveryDays = 7
+    /// The address the Clone sheet takes for a repository picked from an account.
+    public var clonesWithSSH = false
 
     public static let backgroundFetchIntervals = [5, 10, 15, 30, 60]
 
@@ -72,6 +74,7 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         let zoom = v(.uiZoom, d.uiZoom)
         uiZoom = Self.zoomSteps.contains(zoom) ? zoom : d.uiZoom
         recoveryEnabled = v(.recoveryEnabled, d.recoveryEnabled)
+        clonesWithSSH = v(.clonesWithSSH, d.clonesWithSSH)
         let days = v(.recoveryDays, d.recoveryDays)
         recoveryDays = RecoveryStore.retentionChoices.contains(days) ? days : d.recoveryDays
     }
