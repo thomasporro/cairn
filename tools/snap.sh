@@ -14,6 +14,7 @@ if [[ -z "${CAIRN_SNAP_LOCKED:-}" ]]; then
   exec env CAIRN_SNAP_LOCKED=1 lockf -k /tmp/Cairn-snap.lock "$0" "$@"
 fi
 app=${CAIRN_APP_BIN:-$HOME/Applications/Cairn.app/Contents/MacOS/Cairn}
+echo "Testing $app"
 store=/tmp/Cairn-test-recent.json
 shots=${CAIRN_SHOTS:-/tmp/Cairn-shots}
 # Only a leftover test run: the user's own Cairn keeps running.

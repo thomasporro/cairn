@@ -19,7 +19,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 ## Build & test
 
 - `swift build`, `swift test` (swift-testing)
-- `./build.sh` builds Cairn and installs it in `~/Applications` (`./bundle.sh` only writes `build/Cairn.app`)
+- `./build.sh` builds Cairn and installs it in `~/Applications` (`./bundle.sh` only writes `build/Cairn.app`). Agents: load `tools/isolated-env.sh` first, see `CLAUDE.md`
 - `tools/bench-ui.sh` times the UI on a large repository, `tools/bench-soak.sh` what makes it slower over a day; results in `docs/performance-runtime.md`
 
 ## Ported so far
