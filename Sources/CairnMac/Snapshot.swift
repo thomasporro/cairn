@@ -129,6 +129,7 @@ enum Snapshot {
         }
 
         let only = env["APP_SNAPSHOT_PAGES"].map { Set($0.split(separator: ",").map(String.init)) }
+        for page in (only ?? []).subtracting(allPages) { print("SNAPSHOT unknown page \(page)") }
 
         Task {
             var activity: IOPMAssertionID = 0
