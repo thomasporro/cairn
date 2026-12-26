@@ -250,6 +250,7 @@ enum Snapshot {
                 checkSettingsSearch(launcher: launcher)
                 await checkGitIdentity()
                 await SnapshotChecks.checkAccounts()
+                await SnapshotChecks.checkCommitIdentity()
                 await SnapshotChecks.checkAccountSignIn()
                 await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
                 await checkRepositorySettings(launcher: launcher, model: model)

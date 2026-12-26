@@ -183,6 +183,8 @@ final class RepoModel {
     var isLFSEnabled = false
     var gitFlow: GitFlowConfig = .empty
     var signingConfig: CommitSigningConfig = .disabled
+    /// Who commits here. nil until it is known.
+    var commitIdentity: CommitIdentity?
     var bisectState: BisectState?
     var bisectMessage: String = ""
     var isMergeInProgress: Bool { inProgressState?.operation == .merge }
@@ -502,6 +504,7 @@ final class RepoModel {
         isLFSEnabled = false
         gitFlow = .empty
         signingConfig = .disabled
+        commitIdentity = nil
         bisectState = nil
         bisectMessage = ""
         closeCommitSearch()
@@ -549,7 +552,14 @@ final class RepoModel {
         await changes
         guard loaded else { return }
         await loadUnpushedCommits()
+        await loadCommitIdentity()
         await refreshStashConflict()
+    }
+
+    func loadCommitIdentity() async {
+        guard let url else { return }
+        let identity = await CommitIdentity.load(in: url)
+        if self.url == url { commitIdentity = identity }
     }
 
     /// Everything but Local Changes. False when it failed or a newer load won.

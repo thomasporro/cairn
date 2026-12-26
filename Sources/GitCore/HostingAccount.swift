@@ -13,9 +13,14 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
     public var username: String
     /// The last day of the token, such as `2027-03-01`, or `neverExpires`. nil when nobody said.
     public var expires: String?
+    /// Who commits to its repositories. nil leaves it to git.
+    public var commitName: String?
+    public var commitEmail: String?
+
+    var hasIdentity: Bool { commitName != nil || commitEmail != nil }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, provider, host, organization, username, expires
+        case id, provider, host, organization, username, expires, commitName, commitEmail
     }
 
     public init(
@@ -24,7 +29,9 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         host: String? = nil,
         organization: String = "",
         username: String = "",
-        expires: String? = nil
+        expires: String? = nil,
+        commitName: String = "",
+        commitEmail: String = ""
     ) {
         self.id = id
         self.provider = provider
@@ -33,6 +40,9 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         self.organization = organization.trimmingCharacters(in: .whitespacesAndNewlines)
         self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         self.expires = expires
+        let name = commitName.trimmingCharacters(in: .whitespacesAndNewlines), email = commitEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.commitName = name.isEmpty ? nil : name
+        self.commitEmail = email.isEmpty ? nil : email
     }
 
     /// Providers configurable in Settings > Git.

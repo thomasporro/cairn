@@ -348,7 +348,8 @@ enum SnapshotChecks {
     private static func seedAccounts() {
         clearAccounts()
         let model = HostingAccountsModel.shared
-        try? model.add(provider: .azureDevOps, host: "", organization: "Contoso", username: "alex@cairn.dev", token: "test-token", expires: day(5))
+        try? model.add(provider: .azureDevOps, host: "", organization: "Contoso", username: "alex@cairn.dev", token: "test-token", expires: day(5),
+                       commitName: "Alex Rivera", commitEmail: "alex@contoso.example")
         try? model.add(provider: .github, host: "", organization: "", username: "alex", token: "test-token")
     }
 
@@ -495,6 +496,34 @@ enum SnapshotChecks {
 
         try? model.delete(account)
         report("a removed account stays removed", (try? model.store.loadAccounts().count) == 1 ? nil : "\(model.accounts.count)")
+    }
+
+    /// The commit box and the commit itself, before and after the account gets a name and email.
+    static func checkCommitIdentity() async {
+        let name = "a commit is from the account of the repository"
+        let accounts = HostingAccountsModel.shared
+        seedAccounts()
+        defer { clearAccounts() }
+        do {
+            let (model, url) = try await probe("commit-identity")
+            defer { model.closeRepository() }
+            for key in ["user.name", "user.email"] { try await GitConfig.set(key, "", scope: .local, in: url) }
+            _ = try await Git.run(["remote", "add", "origin", "git@github.com:contoso/app.git"], in: url)
+            guard let account = accounts.accounts.last else { return report(name, "no account") }
+            try accounts.update(account, provider: .github, host: "", organization: "", username: "alex", newToken: nil,
+                                commitName: "Alex at Work", commitEmail: "alex@contoso.example")
+            await model.loadCommitIdentity()
+            let shown = model.commitIdentity?.email.value
+            model.commitMessage = "Second"
+            try write("two\n", to: "a.txt", in: url)
+            await model.loadLocalChanges()
+            await model.stageAll()
+            await model.requestCommit()
+            let made = try await Git.run(["log", "-1", "--format=%s %an %ae"], in: url)
+            report(name, shown == "alex@contoso.example" && made == "Second Alex at Work alex@contoso.example\n" ? nil : "\(shown ?? "") \(made)")
+        } catch {
+            report(name, "\(error)")
+        }
     }
 
     static func checkMessagesAreKept() async {

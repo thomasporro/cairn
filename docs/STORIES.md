@@ -1874,7 +1874,8 @@ Acceptance:
 UX:
 - Flow: Settings > Git > Edit… -> Commit Name, Commit Email -> Save
 - Surface: two fields in the account sheet; one quiet line in the commit box
-Status: todo
+- Several accounts that match with different identities: none is used, and the line in the commit box says to choose one.
+Status: done
 
 ### S-118 Clone a GitHub repository from a list
 As the user, I pick one of my GitHub repositories in the Clone sheet instead of pasting its URL.

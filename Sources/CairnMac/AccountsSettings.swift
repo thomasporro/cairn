@@ -114,7 +114,7 @@ struct AccountsSettings: View {
             .settingsItem(.hostingAccounts)
             .onAppear { model.refresh() }
             .sheet(item: $model.editor) { editor in
-                AccountEditorSheet(existing: editor.existing, draft: editor.draft) { provider, host, org, username, token, expires in
+                AccountEditorSheet(existing: editor.existing, draft: editor.draft) { provider, host, org, username, token, expires, commitName, commitEmail in
                     attempt {
                         if let account = editor.existing {
                             try model.update(
@@ -124,7 +124,9 @@ struct AccountsSettings: View {
                                 organization: org,
                                 username: username,
                                 newToken: token.isEmpty ? nil : token,
-                                expires: expires
+                                expires: expires,
+                                commitName: commitName,
+                                commitEmail: commitEmail
                             )
                         } else {
                             try model.add(
@@ -133,7 +135,9 @@ struct AccountsSettings: View {
                                 organization: org,
                                 username: username,
                                 token: token,
-                                expires: expires
+                                expires: expires,
+                                commitName: commitName,
+                                commitEmail: commitEmail
                             )
                         }
                     }
@@ -181,7 +185,7 @@ struct AccountsSettings: View {
 
 private struct AccountEditorSheet: View {
     let existing: HostingAccount?
-    let onSave: (GitHostingProvider, String, String, String, String, String?) -> Void
+    let onSave: (GitHostingProvider, String, String, String, String, String?, String, String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -191,13 +195,15 @@ private struct AccountEditorSheet: View {
     @State private var username: String
     @State private var token: String = ""
     @State private var expires: String?
+    @State private var commitName: String
+    @State private var commitEmail: String
     @State private var isTesting = false
     @State private var testResult: Result<AccountConnectionTest.Report, Error>?
 
     init(
         existing: HostingAccount?,
         draft: HostingAccount?,
-        onSave: @escaping (GitHostingProvider, String, String, String, String, String?) -> Void
+        onSave: @escaping (GitHostingProvider, String, String, String, String, String?, String, String) -> Void
     ) {
         self.existing = existing
         self.onSave = onSave
@@ -208,6 +214,8 @@ private struct AccountEditorSheet: View {
         _organization = State(initialValue: initial?.organization ?? "")
         _username = State(initialValue: initial?.username ?? "")
         _expires = State(initialValue: existing?.expires)
+        _commitName = State(initialValue: initial?.commitName ?? "")
+        _commitEmail = State(initialValue: initial?.commitEmail ?? "")
     }
 
     private var canSave: Bool {
@@ -258,115 +266,141 @@ private struct AccountEditorSheet: View {
             gridArea: "accountEditorSheet",
             onCancel: { dismiss() }
         ) {
-            SheetSection("Account") {
-                SheetRow("Service") {
-                    Picker("Service", selection: $provider) {
-                        ForEach(HostingAccount.supportedProviders, id: \.self) { item in
-                            Text(HostingAccount.displayName(for: item)).tag(item)
-                        }
-                    }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
-                    .onChange(of: provider) { oldValue, newValue in
-                        if host.isEmpty || host == HostingAccount.defaultHost(for: oldValue) {
-                            host = HostingAccount.defaultHost(for: newValue)
-                        }
-                        testResult = nil
-                    }
-                }
-
-                SheetRowDivider()
-
-                SheetRow("Host") {
-                    TextField("Host", text: $host, prompt: Text(HostingAccount.defaultHost(for: provider)))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
-                }
-
-                SheetRowDivider()
-
-                SheetRow(ownerTitle, caption: "Only for repositories of this owner. Empty for all.") {
-                    TextField(ownerTitle, text: $organization, prompt: Text(provider == .azureDevOps ? "e.g. Contoso" : "Organization, group or user"))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(196))
-                }
-
-                SheetRowDivider()
-
-                SheetRow("Username") {
-                    TextField("Username", text: $username, prompt: Text("Optional (email or username)"))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
-                }
-
-                SheetRowDivider()
-
-                SheetRow("Personal Access Token", caption: HostingAccount.tokenNote(for: provider)) {
-                    SecureField(
-                        "Personal Access Token",
-                        text: $token,
-                        prompt: Text(tokenPrompt)
-                    )
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: Zoom.pt(196))
-                    .onChange(of: token) {
-                        // The saved date was of the token before.
-                        if !token.isEmpty, expires == existing?.expires { expires = nil }
-                    }
-                }
-
-                SheetRowDivider()
-
-                SheetRow("Expires", caption: expiryCaption) {
-                    VStack(alignment: .trailing, spacing: Space.xs) {
-                        HStack(spacing: Space.sm) {
-                            Toggle("On a date", isOn: hasExpiryDate)
-                            if hasExpiryDate.wrappedValue {
-                                DatePicker("Expires", selection: expiryDate, displayedComponents: .date)
-                                    .labelsHidden()
-                                    .datePickerStyle(.field)
+            // Scrolls where the screen is too low for the whole sheet, so that Save stays in reach.
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.md) {
+                    SheetSection("Account") {
+                        SheetRow("Service") {
+                            Picker("Service", selection: $provider) {
+                                ForEach(HostingAccount.supportedProviders, id: \.self) { item in
+                                    Text(HostingAccount.displayName(for: item)).tag(item)
+                                }
+                            }
+                            .zoomedPopup()
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .fixedSize()
+                            .onChange(of: provider) { oldValue, newValue in
+                                if host.isEmpty || host == HostingAccount.defaultHost(for: oldValue) {
+                                    host = HostingAccount.defaultHost(for: newValue)
+                                }
+                                testResult = nil
                             }
                         }
-                        Toggle("Never expires", isOn: Binding(
-                            get: { expires == HostingAccount.neverExpires },
-                            set: { expires = $0 ? HostingAccount.neverExpires : nil }
-                        ))
-                    }
-                    .toggleStyle(.checkbox)
-                }
-            }
 
-            SheetSection("Permissions to Enable") {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.md, verticalSpacing: Space.xs) {
-                    ForEach(HostingAccount.tokenPermissions(for: provider), id: \.self) { permission in
-                        GridRow {
-                            Text(permission.name)
-                                .textSelection(.enabled)
-                            Text(permission.purpose)
-                                .foregroundStyle(.secondary)
+                        SheetRowDivider()
+
+                        SheetRow("Host") {
+                            TextField("Host", text: $host, prompt: Text(HostingAccount.defaultHost(for: provider)))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: Zoom.pt(248))
+                        }
+
+                        SheetRowDivider()
+
+                        SheetRow(ownerTitle, caption: "Only for repositories of this owner. Empty for all.") {
+                            TextField(ownerTitle, text: $organization, prompt: Text(provider == .azureDevOps ? "e.g. Contoso" : "Organization, group or user"))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: Zoom.pt(196))
+                        }
+
+                        SheetRowDivider()
+
+                        SheetRow("Username") {
+                            TextField("Username", text: $username, prompt: Text("Optional (email or username)"))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: Zoom.pt(248))
+                        }
+
+                        SheetRowDivider()
+
+                        SheetRow("Personal Access Token", caption: HostingAccount.tokenNote(for: provider)) {
+                            SecureField(
+                                "Personal Access Token",
+                                text: $token,
+                                prompt: Text(tokenPrompt)
+                            )
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: Zoom.pt(196))
+                            .onChange(of: token) {
+                                // The saved date was of the token before.
+                                if !token.isEmpty, expires == existing?.expires { expires = nil }
+                            }
+                        }
+
+                        SheetRowDivider()
+
+                        SheetRow("Expires", caption: expiryCaption) {
+                            VStack(alignment: .trailing, spacing: Space.xs) {
+                                HStack(spacing: Space.sm) {
+                                    Toggle("On a date", isOn: hasExpiryDate)
+                                    if hasExpiryDate.wrappedValue {
+                                        DatePicker("Expires", selection: expiryDate, displayedComponents: .date)
+                                            .labelsHidden()
+                                            .datePickerStyle(.field)
+                                    }
+                                }
+                                Toggle("Never expires", isOn: Binding(
+                                    get: { expires == HostingAccount.neverExpires },
+                                    set: { expires = $0 ? HostingAccount.neverExpires : nil }
+                                ))
+                            }
+                            .toggleStyle(.checkbox)
+                        }
+                    }
+
+                    SheetSection("Permissions to Enable") {
+                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.md, verticalSpacing: Space.xs) {
+                            ForEach(HostingAccount.tokenPermissions(for: provider), id: \.self) { permission in
+                                GridRow {
+                                    Text(permission.name)
+                                        .textSelection(.enabled)
+                                    Text(permission.purpose)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .font(.scaled(.callout))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Space.md)
+                        .padding(.vertical, Space.sm)
+                    }
+
+                    SheetSection("Commits") {
+                        SheetRow("Commit Name", caption: "For repositories of this account. Empty for git’s own.") {
+                            TextField("Commit Name", text: $commitName, prompt: Text("Optional"))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: Zoom.pt(196))
+                        }
+
+                        SheetRowDivider()
+
+                        SheetRow("Commit Email", caption: "Only in Cairn: commits made in the terminal don’t use it.") {
+                            TextField("Commit Email", text: $commitEmail, prompt: Text("Optional"))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: Zoom.pt(196))
+                        }
+                    }
+
+                    if let testResult {
+                        switch testResult {
+                        case .success(let report):
+                            SheetBanner(kind: .info, message: report.message)
+                        case .failure(let error):
+                            SheetBanner(kind: .warning, message: error.localizedDescription)
                         }
                     }
                 }
-                .font(.scaled(.callout))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Space.md)
-                .padding(.vertical, Space.sm)
             }
-
-            if let testResult {
-                switch testResult {
-                case .success(let report):
-                    SheetBanner(kind: .info, message: report.message)
-                case .failure(let error):
-                    SheetBanner(kind: .warning, message: error.localizedDescription)
-                }
-            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: (NSScreen.main?.visibleFrame.height ?? Zoom.pt(800)) - Zoom.pt(200))
+            .fixedSize(horizontal: false, vertical: true)
         } footer: {
             if let page = tokenPage {
                 Button("Create Token…") { openURL(page) }
@@ -397,7 +431,7 @@ private struct AccountEditorSheet: View {
                 .keyboardShortcut(.cancelAction)
 
             Button(existing == nil ? "Add Account" : "Save") {
-                onSave(provider, host, organization, username, token, expires)
+                onSave(provider, host, organization, username, token, expires, commitName, commitEmail)
                 dismiss()
             }
             .zoomedButtonStyle(.glassProminent)

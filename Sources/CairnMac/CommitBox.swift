@@ -112,6 +112,17 @@ struct CommitBox: View {
                     .gridProbe("commitError", area: "commitBox")
             }
 
+            if let author {
+                Label(author.text, systemImage: author.isWarning ? "exclamationmark.triangle" : "person.crop.circle")
+                    .font(.scaled(.caption))
+                    .foregroundStyle(author.isWarning ? SemanticColor.warning : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(author.help)
+                    .accessibilityHint(author.help)
+                    .gridProbe("commitAuthor", area: "commitBox")
+            }
+
             if let summary = CommitCommand.optionsSummary(
                 signOff: model.uiState.signsOffCommits,
                 noVerify: model.uiState.skipsCommitHooks,
@@ -185,6 +196,36 @@ struct CommitBox: View {
         .padding(Space.md)
         .background(.bar)
         .gridArea("commitBox", inset: Space.md)
+        .task(id: HostingAccountsModel.shared.revision) { await model.loadCommitIdentity() }
+    }
+
+    /// Who the next commit is from, and where that is set.
+    private var author: (text: String, help: String, isWarning: Bool)? {
+        if model.useAmend, !model.amendOptions.resetAuthor {
+            guard let commit = model.headSHA.flatMap({ model.commitIndexByID[$0] }).map({ model.commits[$0] }) else { return nil }
+            return ("\(commit.author) <\(commit.email)>", "Amend keeps the author of the commit. Turn on Reset Author in Options to change it.", false)
+        }
+        // These keep the author of the commit they apply.
+        if let operation = model.inProgressState?.operation, operation != .merge, operation != .revert { return nil }
+        guard let identity = model.commitIdentity else { return nil }
+        guard !identity.name.value.isEmpty, !identity.email.value.isEmpty else {
+            return ("No name and email for commits", "Set them in Settings > Git, or in this repository’s settings.", true)
+        }
+        let text = "\(identity.name.value) <\(identity.email.value)>"
+        if identity.isAmbiguous {
+            return (text, "Several accounts match, so their name and email are not used. Choose an account in this repository’s settings.", true)
+        }
+        let name = Self.title(of: identity.name.source), email = Self.title(of: identity.email.source)
+        return (text, name == email ? "Name and email from \(name)" : "Name from \(name), email from \(email)", false)
+    }
+
+    private static func title(of source: CommitIdentity.Source) -> String {
+        switch source {
+        case .repository: "this repository’s git settings"
+        case .account(let account): "the account \(account.label)"
+        case .git: "git’s global settings"
+        case .missing: "nowhere"
+        }
     }
 }
 

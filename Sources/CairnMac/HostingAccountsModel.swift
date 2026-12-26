@@ -88,14 +88,18 @@ final class HostingAccountsModel {
         organization: String,
         username: String,
         token: String,
-        expires: String? = nil
+        expires: String? = nil,
+        commitName: String = "",
+        commitEmail: String = ""
     ) throws {
         let account = HostingAccount(
             provider: provider,
             host: host,
             organization: organization,
             username: username,
-            expires: expires
+            expires: expires,
+            commitName: commitName,
+            commitEmail: commitEmail
         )
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedToken.isEmpty {
@@ -119,7 +123,9 @@ final class HostingAccountsModel {
         organization: String,
         username: String,
         newToken: String?,
-        expires: String? = nil
+        expires: String? = nil,
+        commitName: String = "",
+        commitEmail: String = ""
     ) throws {
         guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
         let updated = HostingAccount(
@@ -128,7 +134,9 @@ final class HostingAccountsModel {
             host: host,
             organization: organization,
             username: username,
-            expires: expires
+            expires: expires,
+            commitName: commitName,
+            commitEmail: commitEmail
         )
         let token = newToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !token.isEmpty || account.keepsToken(provider: provider, host: host) else {
