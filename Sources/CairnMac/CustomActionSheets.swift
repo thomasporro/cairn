@@ -6,7 +6,6 @@ struct CustomActionsSheet: View {
     let onDismiss: () -> Void
 
     @State private var actions: [CustomAction] = []
-    @State private var selectedID: UUID?
     @State private var isAdding = false
     @State private var draftName = ""
     @State private var draftScope: CustomActionScope = .repository

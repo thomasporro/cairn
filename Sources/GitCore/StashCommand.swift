@@ -127,14 +127,6 @@ public enum StashAfterMode: String, CaseIterable, Identifiable, Sendable {
         case .keepAll: "Keep all"
         }
     }
-
-    public var subtitle: String {
-        switch self {
-        case .discard: "Clean working tree after stashing"
-        case .keepIndex: "Keep staged changes (--keep-index)"
-        case .keepAll: "Keep staged and unstaged changes"
-        }
-    }
 }
 
 /// Stash commands, mirrors src/Commands/Stash.cs and src/ViewModels/StashChanges.cs.

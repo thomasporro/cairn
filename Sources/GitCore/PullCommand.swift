@@ -6,14 +6,6 @@ public enum DealWithLocalChanges: String, CaseIterable, Identifiable, Sendable {
     case doNothing
 
     public var id: String { rawValue }
-
-    public var label: String {
-        switch self {
-        case .stashAndReapply: "Stash and Reapply"
-        case .discard: "Discard"
-        case .doNothing: "Do Nothing"
-        }
-    }
 }
 
 /// Pull command, mirrors src/Commands/Pull.cs, ViewModels/Pull.cs and Commands/Stash.cs.

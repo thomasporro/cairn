@@ -200,13 +200,6 @@ public enum DiffTarget: Hashable, Sendable {
         if case .recovery = self { return true }
         return false
     }
-
-    public var title: String {
-        if originalPath.isEmpty || originalPath == "/dev/null" {
-            return path
-        }
-        return "\(originalPath) → \(path)"
-    }
 }
 
 /// `git diff` command & parser, mirrors src/Commands/Diff.cs and src/Models/DiffOption.cs.
