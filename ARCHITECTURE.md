@@ -39,8 +39,7 @@ Tests/GitCoreTests    ──▶  Sources/GitCore
 ## Running Automated E2E Tests
 
 ```bash
-./build.sh
-tools/e2e-test.sh
+. tools/isolated-env.sh && ./build.sh && tools/e2e-test.sh
 ```
 
 `tools/e2e-test.sh` creates isolated temporary git repositories, an isolated `APP_STORE`, an isolated `GIT_CONFIG_GLOBAL`, and a per-run Unix socket under `/tmp/`, launches `~/Applications/Cairn.app/Contents/MacOS/Cairn` (override with `CAIRN_APP_BIN`), asserts live app state across tabs, `cairn://` URLs, staging/committing, history search, sheets, `NSApp.mainMenu` invocation, and the Settings-window guard, and cleans up all temporary files and processes on exit.

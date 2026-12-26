@@ -334,10 +334,6 @@ public struct RepoUIStateStore: Sendable {
     }
 
     private func loadAll() -> [String: RepoUIState] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [:] }
-        if let all = try? JSONDecoder().decode([String: RepoUIState].self, from: data) { return all }
-        // The next save would overwrite filters, templates and custom actions of every repository.
-        try? data.write(to: fileURL.appendingPathExtension("corrupt"))
-        return [:]
+        loadJSONFile([String: RepoUIState].self, from: fileURL) ?? [:]
     }
 }

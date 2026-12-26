@@ -53,8 +53,7 @@ public struct RecentRepositoryStore: Sendable {
 
     /// Loads saved repositories without removing entries whose paths no longer exist.
     public func load() -> [RepositoryEntry] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return (try? JSONDecoder().decode([RepositoryEntry].self, from: data)) ?? []
+        loadJSONFile([RepositoryEntry].self, from: fileURL) ?? []
     }
 
     public func save(_ entries: [RepositoryEntry]) throws {
@@ -85,8 +84,7 @@ public struct RecentRepositoryStore: Sendable {
 
     /// Group paths, including empty groups that no entry references yet.
     public func loadGroups() -> [String] {
-        guard let data = try? Data(contentsOf: groupsFileURL) else { return [] }
-        return (try? JSONDecoder().decode([String].self, from: data)) ?? []
+        loadJSONFile([String].self, from: groupsFileURL) ?? []
     }
 
     public func saveGroups(_ groups: [String]) throws {

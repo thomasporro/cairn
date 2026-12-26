@@ -91,8 +91,7 @@ public struct PreferencesStore: Sendable {
     public var exists: Bool { FileManager.default.fileExists(atPath: fileURL.path) }
 
     public func load() -> AppPreferences {
-        guard let data = try? Data(contentsOf: fileURL) else { return AppPreferences() }
-        return (try? JSONDecoder().decode(AppPreferences.self, from: data)) ?? AppPreferences()
+        loadJSONFile(AppPreferences.self, from: fileURL) ?? AppPreferences()
     }
 
     public func save(_ preferences: AppPreferences) throws {
