@@ -10,10 +10,12 @@
 | `hotfix/…` | An urgent fix for the released version, from `main`, when `develop` cannot be released |
 
 1. Branch from `develop`.
-2. Open a pull request into `develop`. CI builds and tests it. It is squashed into one commit, so the pull request title becomes the commit message: `feat: …`, `fix: …`, `chore: …`, `docs: …`.
+2. Open a pull request into `develop`. CI builds and tests it, on an Intel Mac. It is squashed into one commit, so the pull request title becomes the commit message: `feat: …`, `fix: …`, `chore: …`, `docs: …`.
 3. Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) when users notice the change, in words they would use. If it fixes or changes something that is still unreleased, edit that line instead of adding one.
 
 If a release came out while your pull request was open, merge `develop` into it and check that your line is still under "Unreleased": git can put it in the released section without a conflict.
+
+If CI cannot run because GitHub has no runner or a limit is reached, the owner may merge without it after `tools/grid-lint.sh`, `swift build` and `swift test` pass locally. `main`, releases and nightly builds still need a commit that passed CI, so run it again later.
 
 ## Before you push
 
