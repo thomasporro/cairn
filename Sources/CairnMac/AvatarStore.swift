@@ -49,7 +49,7 @@ final class AvatarStore {
     /// Synchronous in-memory lookup so already-loaded avatars render on the first frame without flicker.
     func cachedImage(for email: String) -> NSImage? {
         let key = AvatarResolver.normalizeEmail(email)
-        guard !key.isEmpty, case .image(let image) = cache[key] else { return nil }
+        guard AppSettings.shared.value.showsAvatars, !key.isEmpty, case .image(let image) = cache[key] else { return nil }
         promoteLRU(key)
         return image
     }
@@ -77,7 +77,7 @@ final class AvatarStore {
         repoDirectory: URL? = nil
     ) async -> NSImage? {
         let key = AvatarResolver.normalizeEmail(email)
-        guard !key.isEmpty else { return nil }
+        guard AppSettings.shared.value.showsAvatars, !key.isEmpty else { return nil }
 
         let contextKey = hostingContext?.cacheKey ?? ""
 

@@ -94,6 +94,18 @@ struct AppearanceSettings: View {
                 .font(.scaled(.caption))
                 .foregroundStyle(.secondary)
         }
+        Section {
+            Toggle(SettingsItem.avatars.title, isOn: $settings.value.showsAvatars)
+                .settingsItem(.avatars)
+                .zoomedFormSwitch(SettingsItem.avatars.title)
+        } header: {
+            Text("Authors")
+                .zoomedSectionHeader()
+        } footer: {
+            Text("Gravatar and Libravatar get a code made from the author's email address, and the repository's hosting service can get the address itself. When off, Cairn asks none of them and shows initials.")
+                .font(.scaled(.caption))
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
