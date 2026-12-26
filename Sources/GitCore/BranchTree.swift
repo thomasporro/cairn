@@ -34,11 +34,6 @@ public struct BranchTreeNode: Identifiable, Hashable, Sendable {
         return nil
     }
 
-    public var remote: Remote? {
-        if case .remote(let r, _) = kind { return r }
-        return nil
-    }
-
     public var isFolderLike: Bool {
         switch kind {
         case .folder, .remote: true
@@ -59,8 +54,6 @@ public enum BranchTree {
         public let locals: [BranchTreeNode]
         public let remotes: [BranchTreeNode]
         public let autoExpandedPaths: Set<String>
-
-        public static let empty = Result(locals: [], remotes: [], autoExpandedPaths: [])
 
         public init(locals: [BranchTreeNode], remotes: [BranchTreeNode], autoExpandedPaths: Set<String>) {
             self.locals = locals

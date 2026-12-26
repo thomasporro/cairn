@@ -64,7 +64,6 @@ Every page with a file list beside a diff or preview is built from these, so the
 
 ## Window Behavior (`UI/WindowBehavior.swift`)
 - Put `.noInitialFocus()` on windows and sheets so they open calm with no unasked-for focus ring or cursor (except typing-only panels like `AskpassRunner`).
-- Put `.fitsContent()` on grouped `Form`s inside sheets and Settings tabs so they size to content without unnecessary scroll bars.
 
 ## Appearance Settings (`UI/AppearanceSettings.swift`)
 - `AppearanceSettings` exposes the accent picker in Settings > Appearance (`Command-,`). Light and dark mode follow macOS.

@@ -117,30 +117,6 @@ public struct GitFlowConfig: Equatable, Sendable {
 
 /// Git-flow CLI command builder and runner, mirroring C# `Commands/GitFlow.cs`.
 public enum GitFlowCommand {
-    public static func initNextArgs(
-        production: String,
-        develop: String,
-        feature: String,
-        release: String,
-        hotfix: String,
-        tag: String
-    ) -> [String] {
-        var args = [
-            "flow", "init", "--preset=classic",
-            "--main=\(production)",
-            "--develop=\(develop)",
-            "--feature=\(feature)",
-            "--bugfix=bugfix/",
-            "--release=\(release)",
-            "--hotfix=\(hotfix)",
-            "--support=support/",
-        ]
-        if !tag.isEmpty {
-            args.append("--tag=\(tag)")
-        }
-        return args
-    }
-
     public static let initLegacyArgs: [String] = ["flow", "init", "-d"]
 
     public static func startArgs(type: GitFlowBranchType, name: String, baseBranch: String? = nil) -> [String] {

@@ -318,23 +318,6 @@ public enum Log {
     }
 }
 
-public enum Refs {
-    public static let args = ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"]
-
-    public static func parse(_ output: String) -> [Branch] {
-        output.split(separator: "\n").compactMap { line in
-            let ref = String(line)
-            if ref.hasPrefix("refs/heads/") {
-                return Branch(ref: ref, name: String(ref.dropFirst(11)), isRemote: false)
-            }
-            if ref.hasPrefix("refs/remotes/"), !ref.hasSuffix("/HEAD") {
-                return Branch(ref: ref, name: String(ref.dropFirst(13)), isRemote: true)
-            }
-            return nil
-        }
-    }
-}
-
 /// Branch query with current marker, upstream, and ahead/behind counts.
 public enum Branches {
     public static let args = [

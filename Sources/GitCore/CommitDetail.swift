@@ -14,7 +14,6 @@ public struct CommitDetails: Equatable, Sendable {
     public let subject: String
     public let fullMessage: String
 
-    public var shortSHA: String { String(sha.prefix(10)) }
     public var isCommitterVisible: Bool {
         authorName != committerName || authorEmail != committerEmail || authorDate != committerDate
     }

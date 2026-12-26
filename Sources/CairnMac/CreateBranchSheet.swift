@@ -33,15 +33,6 @@ enum BranchBase: Identifiable, Hashable {
         case .revision: "clock.arrow.circlepath"
         }
     }
-
-    var label: String {
-        switch self {
-        case .branch(let b): b.name
-        case .commit(let c): "\(c.shortSHA) \(c.subject)"
-        case .tag(let name, _): name
-        case .revision(let label, _): label
-        }
-    }
 }
 
 struct CreateBranchSheet: View {

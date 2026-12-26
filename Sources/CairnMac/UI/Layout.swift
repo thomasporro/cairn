@@ -134,7 +134,6 @@ enum Layout {
     static var diffLineNumberCharWidth: CGFloat { Zoom.pt(8) }
     static var diffLineNumberPadding: CGFloat { Zoom.pt(8) }
     static var statusBadgeSize: CGFloat { Zoom.pt(16) }
-    static var namePromptWidth: CGFloat { Zoom.pt(320) }
     static var commandLogWidth: CGFloat { Zoom.pt(760) }
     static var commandLogHeight: CGFloat { Zoom.pt(560) }
     static var commandLogOutputHeight: CGFloat { Zoom.pt(120) }

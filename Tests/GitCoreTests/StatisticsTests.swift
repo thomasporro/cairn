@@ -2,26 +2,18 @@ import Foundation
 import Testing
 @testable import GitCore
 
-@Test func statisticsArgsMatchCSharp() {
-    #expect(StatisticsCommand.args() == ["log", "--date-order", "-5000", "--format=%ct$%aN±%aE", "--branches", "--remotes"])
-    #expect(StatisticsCommand.args(max: 200, branchRef: "refs/heads/main")
-        == ["log", "--date-order", "-200", "--format=%ct$%aN±%aE", "refs/heads/main"])
-}
-
-@Test func statisticsParserAggregatesByPeriodAndAuthor() {
+@Test func statisticsAggregateByPeriodAndAuthor() {
     let now = Date(timeIntervalSince1970: 1_760_000_000)
-    let oneDayAgo = Int(now.addingTimeInterval(-86_400).timeIntervalSince1970)
-    let tenDaysAgo = Int(now.addingTimeInterval(-10 * 86_400).timeIntervalSince1970)
-    let sixtyDaysAgo = Int(now.addingTimeInterval(-60 * 86_400).timeIntervalSince1970)
-
-    let output = """
-    \(oneDayAgo)$Alex Rivera±alex@example.com
-    \(oneDayAgo)$Alex Rivera±alex@example.com
-    \(tenDaysAgo)$Sam Chen±sam@example.com
-    \(sixtyDaysAgo)$Alex Rivera±alex@example.com
-    """
-
-    let stats = StatisticsCommand.parse(output, now: now, calendar: Calendar(identifier: .gregorian))
+    func commit(daysAgo: Double, _ name: String, _ email: String) -> StatCommit {
+        StatCommit(date: now.addingTimeInterval(-daysAgo * 86_400), name: name, email: email)
+    }
+    let commits = [
+        commit(daysAgo: 1, "Alex Rivera", "alex@example.com"),
+        commit(daysAgo: 1, "Alex Rivera", "alex@example.com"),
+        commit(daysAgo: 10, "Sam Chen", "sam@example.com"),
+        commit(daysAgo: 60, "Alex Rivera", "alex@example.com"),
+    ]
+    let stats = StatisticsCommand.build(commits, now: now, calendar: Calendar(identifier: .gregorian))
     #expect(stats.week.total == 2)
     #expect(stats.week.authors.count == 1)
     #expect(stats.week.authors[0].name == "Alex Rivera")
@@ -38,8 +30,8 @@ import Testing
 
 @Test func allTimeStatisticsKeepRecentYears() throws {
     let now = Date(timeIntervalSince1970: 1_700_000_000)
-    let old = Int(now.timeIntervalSince1970) - 20 * 366 * 86_400
-    let stats = StatisticsCommand.parse("\(old)$A±a@x\n1700000000$A±a@x\n", now: now, calendar: Calendar(identifier: .gregorian))
+    let old = now.addingTimeInterval(-20 * 366 * 86_400)
+    let stats = StatisticsCommand.build([old, now].map { StatCommit(date: $0, name: "A", email: "a@x") }, now: now, calendar: Calendar(identifier: .gregorian))
     #expect(stats.all.total == 2)
     #expect(stats.all.buckets.count == 120)
     #expect(stats.all.buckets.last?.total == 1)

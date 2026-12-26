@@ -3,20 +3,6 @@ import Testing
 
 @Test func gitFlowArgsMatchCSharp() {
     #expect(GitFlowCommand.initLegacyArgs == ["flow", "init", "-d"])
-    #expect(GitFlowCommand.initNextArgs(
-        production: "main",
-        develop: "develop",
-        feature: "feature/",
-        release: "release/",
-        hotfix: "hotfix/",
-        tag: "v"
-    ) == [
-        "flow", "init", "--preset=classic",
-        "--main=main", "--develop=develop",
-        "--feature=feature/", "--bugfix=bugfix/",
-        "--release=release/", "--hotfix=hotfix/",
-        "--support=support/", "--tag=v",
-    ])
     #expect(GitFlowCommand.startArgs(type: .feature, name: "login") == ["flow", "feature", "start", "login"])
     #expect(GitFlowCommand.startArgs(type: .release, name: "1.2.0", baseBranch: "develop")
         == ["flow", "release", "start", "1.2.0", "develop"])

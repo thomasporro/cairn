@@ -200,13 +200,6 @@ struct PerformanceTests {
         print(String(format: "BENCH RevisionFiles.search('GitManager'): listPaths=%.1fms (%d files) filter=%.1fms hits=%d",
                      Self.ms(tAllPaths), allPaths.count, Self.ms(tFilter), filtered.count))
 
-        // 1c. Optimized full parseTree (for comparison)
-        let rawTree = try await Git.run(RevisionFiles.treeArgs(revision: "HEAD"), in: repo)
-        let tParseTree = clock.measure {
-            _ = RevisionFiles.parseTree(rawTree)
-        }
-        print(String(format: "BENCH RevisionFiles.parseTree(40k entries, optimized): %.1fms", Self.ms(tParseTree)))
-
         // 2. RepositorySnapshot.load (default 2k, includes off-main BranchTree)
         var snapshot = RepositorySnapshot()
         let tSnap = try await clock.measure {
