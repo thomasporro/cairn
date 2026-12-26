@@ -26,6 +26,8 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var keepCurrentBranchVisibleInCollapsedFolders = true
     /// Combines a local branch and its matching remote branches on the same commit into one badge.
     public var useCompactBranchNamesInGraph = true
+    /// Looks authors up at Gravatar, Libravatar and the hosting service; off shows initials and asks nobody.
+    public var showsAvatars = true
     /// C# `EnableAutoFetch` and `AutoFetchInterval`, which know only `off` and `fetch`.
     public var backgroundFetch: BackgroundFetch = .check
     public var backgroundFetchMinutes = 10
@@ -66,6 +68,7 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         showsAllDiffLines = v(.showsAllDiffLines, d.showsAllDiffLines)
         keepCurrentBranchVisibleInCollapsedFolders = v(.keepCurrentBranchVisibleInCollapsedFolders, d.keepCurrentBranchVisibleInCollapsedFolders)
         useCompactBranchNamesInGraph = v(.useCompactBranchNamesInGraph, d.useCompactBranchNamesInGraph)
+        showsAvatars = v(.showsAvatars, d.showsAvatars)
         backgroundFetch = v(.backgroundFetch, d.backgroundFetch)
         let minutes = v(.backgroundFetchMinutes, d.backgroundFetchMinutes)
         backgroundFetchMinutes = Self.backgroundFetchIntervals.contains(minutes) ? minutes : d.backgroundFetchMinutes

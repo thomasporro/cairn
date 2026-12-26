@@ -12,6 +12,7 @@ import Testing
     prefs.terminal = "Ghostty"
     prefs.editor = "Zed"
     prefs.mergeToolCommand = "opendiff"
+    prefs.showsAvatars = false
     try PreferencesStore(fileURL: file).save(prefs)
     #expect(PreferencesStore(fileURL: file).load() == prefs)
 }
@@ -22,6 +23,7 @@ import Testing
     try Data(#"{"theme":"light","editor":"Zed","unknown":1}"#.utf8).write(to: file)
     let prefs = PreferencesStore(fileURL: file).load()
     #expect(prefs.theme == .light && prefs.editor == "Zed" && prefs.terminal == "Terminal" && prefs.editorFontSize == 13)
+    #expect(prefs.showsAvatars)
 }
 
 @Test func globalGitConfigWritesToGivenFile() async throws {

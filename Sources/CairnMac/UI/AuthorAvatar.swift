@@ -85,13 +85,15 @@ private struct AvatarLoader: ViewModifier {
         let email: String
         let contextKey: String
         let accountsRevision: Int
+        let isOn: Bool
     }
 
     func body(content: Content) -> some View {
         content.task(id: LoadKey(
             email: email,
             contextKey: hostingContext?.cacheKey ?? "",
-            accountsRevision: accountsModel.revision
+            accountsRevision: accountsModel.revision,
+            isOn: AppSettings.shared.value.showsAvatars
         )) {
             if let cached = AvatarStore.shared.cachedImage(for: email) {
                 if image !== cached { image = cached }
