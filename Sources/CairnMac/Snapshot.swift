@@ -261,7 +261,7 @@ enum Snapshot {
                         let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
                         await capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
                     }
-                    for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("recover", .setting(.recoveryDays)), ("push", .setting(.shortcut(.push))), ("zzz", nil)] {
+                    for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("picture", .setting(.avatars)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("recover", .setting(.recoveryDays)), ("push", .setting(.shortcut(.push))), ("zzz", nil)] {
                         launcher.settingsSearch.query = query
                         try? await Task.sleep(for: .seconds(0.3))
                         if let row { launcher.selectSettingsRow(row) }

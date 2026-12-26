@@ -12,6 +12,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Tags and remotes can be selected in the sidebar
 - ⌘↩ presses the red button of a sheet, such as Discard Changes
 - A search field in Settings > Keyboard Shortcuts
+- Settings > Appearance > Show pictures of authors: when off, Cairn does not look authors up at Gravatar, Libravatar or the hosting service
 - Fetch and Prune in the menu of a remote show a spinner on its row, and Prune says how many branches it removed
 
 ### Changed

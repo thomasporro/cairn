@@ -162,6 +162,10 @@ Yes. Cairn clones, fetches, pulls and pushes over HTTPS or SSH with any Git host
 
 Yes. Before a command that throws work away, Cairn saves a copy you can restore for 7 days from **Recover Lost Work**.
 
+### Does Cairn send anything about my repositories?
+
+To show pictures of commit authors, Cairn asks Gravatar and Libravatar with a hash of the author's email address, and the repository's hosting service, which can get the address itself. Turn this off in **Settings › Appearance › Show pictures of authors**.
+
 ---
 
 ## Building
