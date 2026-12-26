@@ -21,6 +21,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Scrolling History is smoother: each commit takes about a quarter less work to draw
 - Switching between tabs is about twice as fast, and each tab keeps its own place in History: scrolling one used to scroll the next
 - Tabs you are not looking at no longer refresh on every file change: their number of changes updates within about 10 seconds, and the rest when you go back to them
+- While you work in another app, Cairn refreshes every 10 seconds at most, so a build no longer keeps it busy. It catches up as soon as you go back to it
 
 ### Fixed
 
