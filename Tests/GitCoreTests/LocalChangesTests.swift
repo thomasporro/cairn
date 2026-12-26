@@ -150,3 +150,16 @@ import Testing
     for await event in events where event.contains(.refs) { sawRefs = true; break }
     #expect(sawRefs)
 }
+
+@Test func changesWaitWhileNobodyLooks() {
+    let files: RepoWatchEvent = .workingCopy
+    let commit: RepoWatchEvent = [.refs, .workingCopy]
+    #expect(files.refreshDelay(isOnScreen: true, isAppActive: true) == .zero)
+    #expect(files.refreshDelay(isOnScreen: true, isAppActive: false) == .seconds(10))
+    #expect(files.refreshDelay(isOnScreen: false, isAppActive: true) == .seconds(10))
+    #expect(commit.refreshDelay(isOnScreen: false, isAppActive: false) == .seconds(10))
+    // The history of a tab in the background waits for the tab, but not behind another app.
+    #expect(RepoWatchEvent.refs.refreshDelay(isOnScreen: false, isAppActive: true) == nil)
+    #expect(RepoWatchEvent.refs.refreshDelay(isOnScreen: true, isAppActive: false) == .seconds(10))
+    #expect(RepoWatchEvent().refreshDelay(isOnScreen: true, isAppActive: true) == nil)
+}

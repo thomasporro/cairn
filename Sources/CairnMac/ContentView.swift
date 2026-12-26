@@ -98,6 +98,9 @@ struct ContentView: View {
             .task(id: model.historyKey) { await model.loadIfNeeded() }
             .task(id: model.selectedCommitKey) { await model.loadFilesIfNeeded() }
             .task(id: model.id) { await model.whileOnScreen() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                model.refreshAfterFileEvents()
+            }
     }
 
     @ViewBuilder

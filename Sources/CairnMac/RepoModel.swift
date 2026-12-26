@@ -1201,17 +1201,20 @@ final class RepoModel {
     }
 
     /// One refresh at a time: on a large repository `git status` takes longer than the watcher waits between
-    /// events, so they would pile up. Behind another tab only the number of changes shows, so it is refreshed
-    /// every 10 s at most, and the history waits until the tab is back.
+    /// events, so they would pile up. Behind another tab or app it is every 10 s at most (`refreshDelay`), and the
+    /// history of a tab in the background waits until the tab is back.
     func refreshAfterFileEvents() {
-        guard !isRefreshing, !pendingEvents.isEmpty else { return }
-        if screenCount > 0 {
+        // A test run is never the active app.
+        guard !isRefreshing, let delay = pendingEvents.refreshDelay(
+            isOnScreen: screenCount > 0, isAppActive: NSApp.isActive || TestRun.isActive
+        ) else { return }
+        if delay == .zero {
             backgroundRefresh?.cancel()
             backgroundRefresh = nil
             refresh(pendingEvents)
-        } else if pendingEvents.contains(.workingCopy), backgroundRefresh == nil {
+        } else if backgroundRefresh == nil {
             backgroundRefresh = Task {
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: delay)
                 guard !Task.isCancelled else { return }
                 backgroundRefresh = nil
                 refresh(screenCount > 0 ? pendingEvents : .workingCopy)
