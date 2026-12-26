@@ -5,8 +5,6 @@ public struct InlineChangeSpan: Hashable, Sendable {
     public let start: Int
     public let end: Int
 
-    public var length: Int { end - start }
-
     public init(start: Int, end: Int) {
         self.start = start
         self.end = end

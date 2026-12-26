@@ -24,10 +24,6 @@ public struct BoundedLRU<Key: Hashable, Value> {
     public var count: Int { indexByKey.count }
     public var isEmpty: Bool { indexByKey.isEmpty }
 
-    public func contains(_ key: Key) -> Bool {
-        indexByKey[key] != nil
-    }
-
     public mutating func get(_ key: Key) -> Value? {
         guard let idx = indexByKey[key], let node = nodes[idx] else { return nil }
         moveToHead(idx)
@@ -126,7 +122,6 @@ public actor AsyncLRUCache<Key: Hashable & Sendable, Value: Sendable> {
         self.storage = BoundedLRU(capacity: capacity)
     }
 
-    public var capacity: Int { storage.capacity }
     public var count: Int { storage.count }
 
     public func get(_ key: Key) -> Value? {

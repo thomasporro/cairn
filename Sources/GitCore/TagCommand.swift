@@ -10,7 +10,6 @@ public struct Tag: Identifiable, Hashable, Sendable {
     public let message: String?
 
     public var id: String { name }
-    public var ref: String { "refs/tags/\(name)" }
 
     public init(
         name: String,

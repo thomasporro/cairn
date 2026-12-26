@@ -75,24 +75,6 @@ public enum DiffSearch {
         return hits
     }
 
-    /// Returns all matching ranges within a single string.
-    public static func matchRanges(
-        in text: String,
-        query: String,
-        caseSensitive: Bool = false
-    ) -> [Range<String.Index>] {
-        guard !query.isEmpty, !text.isEmpty else { return [] }
-        let options: String.CompareOptions = caseSensitive ? [] : [.caseInsensitive]
-        var ranges: [Range<String.Index>] = []
-        var searchStart = text.startIndex
-        while searchStart < text.endIndex,
-              let range = text.range(of: query, options: options, range: searchStart..<text.endIndex) {
-            ranges.append(range)
-            searchStart = range.upperBound
-        }
-        return ranges
-    }
-
     /// Returns the side-by-side row indices that match `query` on either side.
     public static func matchingSideBySideRowIndices(
         in rows: [SideBySideRow],

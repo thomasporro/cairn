@@ -24,10 +24,6 @@ public struct RevisionTreeNode: Identifiable, Hashable, Sendable {
 
 /// Tree listing and file content at a revision (C# `QueryRevisionObjects`, `QueryFileContent`, `SaveRevisionFile`).
 public enum RevisionFiles {
-    public static func treeArgs(revision: String) -> [String] {
-        ["ls-tree", "-r", "-t", revision]
-    }
-
     /// Arguments for listing direct children of a single directory (`path == ""` lists the repository root).
     public static func directoryArgs(revision: String, path: String = "") -> [String] {
         let trimmed = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -117,44 +113,6 @@ public enum RevisionFiles {
         for p in nameMatches { combined.append(RevisionTreeNode(path: p, kind: .blob, children: nil)) }
         for p in pathMatches.prefix(remaining) { combined.append(RevisionTreeNode(path: p, kind: .blob, children: nil)) }
         return combined
-    }
-
-    /// Parses full `ls-tree -r -t` (`<mode> <type> <sha>\t<path>`) into a tree, folders first then by name.
-    /// Uses depth bucketing so building large trees is linear in entry count rather than O(n log n * pathLen).
-    public static func parseTree(_ output: String) -> [RevisionTreeNode] {
-        var entriesByDepth: [[(path: String, kind: RevisionTreeNode.Kind)]] = []
-        for line in output.gitLines() {
-            guard let tab = line.firstIndex(of: "\t") else { continue }
-            let meta = line[..<tab].split(separator: " ")
-            guard meta.count >= 2, let kind = RevisionTreeNode.Kind(rawValue: String(meta[1])) else { continue }
-            let path = line[line.index(after: tab)...].cUnquoted
-            var depth = 0
-            for b in path.utf8 where b == UInt8(ascii: "/") { depth += 1 }
-            while entriesByDepth.count <= depth { entriesByDepth.append([]) }
-            entriesByDepth[depth].append((path, kind))
-        }
-        guard !entriesByDepth.isEmpty else { return [] }
-
-        var childrenOf: [String: [RevisionTreeNode]] = [:]
-        // Build bottom-up so each folder's sorted children are ready before the folder node is constructed.
-        for depth in stride(from: entriesByDepth.count - 1, through: 0, by: -1) {
-            for (path, kind) in entriesByDepth[depth] {
-                let children: [RevisionTreeNode]? = kind == .tree ? sortNodes(childrenOf.removeValue(forKey: path) ?? []) : nil
-                let node = RevisionTreeNode(path: path, kind: kind, children: children)
-                let parent: String
-                if let slash = path.lastIndex(of: "/") {
-                    parent = String(path[..<slash])
-                } else {
-                    parent = ""
-                }
-                childrenOf[parent, default: []].append(node)
-            }
-        }
-        return sortNodes(childrenOf[""] ?? [])
-    }
-
-    public static func tree(revision: String, in repo: URL) async throws -> [RevisionTreeNode] {
-        parseTree(try await Git.run(treeArgs(revision: revision), in: repo))
     }
 
     /// Raw bytes of `path` at `revision`.

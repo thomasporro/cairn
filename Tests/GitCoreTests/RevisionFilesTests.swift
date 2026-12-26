@@ -2,23 +2,6 @@ import Foundation
 import Testing
 @testable import GitCore
 
-@Test func revisionTreeFoldersFirstThenNumericName() {
-    let out = """
-    100644 blob aaa\tREADME.md
-    040000 tree bbb\tsrc
-    100644 blob ccc\tsrc/file10.swift
-    100644 blob ddd\tsrc/file2.swift
-    040000 tree eee\tsrc/ui
-    100644 blob fff\tsrc/ui/view.swift
-    160000 commit 999\tvendor
-    """
-    let tree = RevisionFiles.parseTree(out)
-    #expect(tree.map(\.name) == ["src", "README.md", "vendor"])
-    #expect(tree[0].children?.map(\.name) == ["ui", "file2.swift", "file10.swift"])
-    #expect(tree[0].children?[0].children?.map(\.path) == ["src/ui/view.swift"])
-    #expect(tree[2].kind == .commit && tree[2].children == nil)
-}
-
 @Test func revisionDirectoryArgsAndOrdering() {
     #expect(RevisionFiles.directoryArgs(revision: "HEAD") == ["ls-tree", "HEAD"])
     #expect(RevisionFiles.directoryArgs(revision: "HEAD", path: "src") == ["ls-tree", "HEAD", "src/"])
@@ -30,13 +13,15 @@ import Testing
     100644 blob ccc\tsrc/file10.swift
     100644 blob ddd\tsrc/file2.swift
     040000 tree eee\tsrc/ui
+    160000 commit 999\tsrc/vendor
     """
     let parsed = RevisionFiles.parseDirectory(dirOut)
-    #expect(parsed.map(\.name) == ["ui", "file2.swift", "file10.swift"])
+    #expect(parsed.map(\.name) == ["ui", "file2.swift", "file10.swift", "vendor"])
     #expect(parsed[0].kind == .tree && parsed[0].children == nil)
+    #expect(parsed[3].kind == .commit && parsed[3].children == nil)
 }
 
-@Test func revisionDirectoryMatchesFullTreeOrdering() async throws {
+@Test func revisionDirectoryPutsFoldersFirstThenNumericName() async throws {
     let repo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-revdir-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: repo.appendingPathComponent("src/ui"), withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: repo) }
@@ -50,14 +35,12 @@ import Testing
     _ = try await Git.run(["add", "-A"], in: repo)
     _ = try await Git.run(["commit", "-m", "c1"], in: repo)
 
-    let full = try await RevisionFiles.tree(revision: "HEAD", in: repo)
     let root = try await RevisionFiles.directory(revision: "HEAD", in: repo)
-    #expect(root.map(\.path) == full.map(\.path))
-    #expect(root.map(\.kind) == full.map(\.kind))
+    #expect(root.map(\.path) == ["src", "README.md"])
+    #expect(root.map(\.kind) == [.tree, .blob])
 
-    let srcLazy = try await RevisionFiles.directory(revision: "HEAD", path: "src", in: repo)
-    let srcFull = full.first(where: { $0.path == "src" })?.children ?? []
-    #expect(srcLazy.map(\.path) == srcFull.map(\.path))
+    let src = try await RevisionFiles.directory(revision: "HEAD", path: "src", in: repo)
+    #expect(src.map(\.path) == ["src/ui", "src/file2.swift", "src/file10.swift"])
 
     let allPaths = try await RevisionFiles.allFilePaths(revision: "HEAD", in: repo)
     let filtered = RevisionFiles.filterPaths(allPaths, query: "file")
@@ -82,5 +65,5 @@ import Testing
     #expect(try Data(contentsOf: dest) == bytes)
     #expect(RevisionFiles.isBinary(bytes))
     #expect(!RevisionFiles.isBinary(Data("text".utf8)))
-    #expect(try await RevisionFiles.tree(revision: "HEAD", in: repo).map(\.path) == ["blob.bin"])
+    #expect(try await RevisionFiles.directory(revision: "HEAD", in: repo).map(\.path) == ["blob.bin"])
 }

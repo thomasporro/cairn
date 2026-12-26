@@ -76,9 +76,6 @@ import Testing
     let rows = diff.sideBySideRows()
     let sbsHits = DiffSearch.matchingSideBySideRowIndices(in: rows, query: "bar", caseSensitive: false)
     #expect(sbsHits.count == 2)
-
-    let ranges = DiffSearch.matchRanges(in: "foo Foo FOO", query: "foo", caseSensitive: false)
-    #expect(ranges.count == 3)
 }
 
 @Test func commitSearchSupportsCaseSensitiveAndRegexFlags() {

@@ -91,7 +91,6 @@ struct UnifiedDiffBody: View {
                                 isActiveSearchMatch: activeMatchLineIndex == index,
                                 isSelectable: isSelectable,
                                 showSelectionGutter: patchContext != nil,
-                                hunk: hunk,
                                 isStaged: patchContext?.isStaged ?? false,
                                 canPatchHunk: patchContext != nil && hunk != nil && !(hunk?.changedLineIndices.isEmpty ?? true),
                                 isApplying: isApplying,
@@ -171,7 +170,6 @@ private struct UnifiedDiffLineRow: View {
     let isActiveSearchMatch: Bool
     let isSelectable: Bool
     let showSelectionGutter: Bool
-    let hunk: DiffHunk?
     let isStaged: Bool
     let canPatchHunk: Bool
     let isApplying: Bool
