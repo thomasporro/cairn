@@ -230,6 +230,16 @@ extension RepoModel {
         }
     }
 
+    /// Offered in repositories that use LFS too: a clone can have the attributes without the hooks and filters.
+    func installLFSHooks() async {
+        await runLFSAction { url, _ in
+            try await LFSCommand.install(in: url)
+            self.showToast(AppToast(
+                kind: .info, title: "Git LFS Is Ready", message: "Its hooks and filters are installed in this repository."
+            ))
+        }
+    }
+
     func saveCommitAsPatch(_ commit: Commit) {
         guard let repo = url else { return }
         let panel = NSSavePanel()

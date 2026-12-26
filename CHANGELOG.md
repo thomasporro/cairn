@@ -9,6 +9,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Right-click a commit in History for a menu of actions for each of its branches and tags, and to copy their names. Right-click a branch or tag label for its own menu
 - Icons on the main actions of the commit, branch and tag menus
 - Keys for the selected row, such as ⌫ to drop a stash or delete a branch, tag or remote, ↩ to stage a file or check out a branch, and F2 to rename a branch. Settings > Keyboard Shortcuts lists them by page, and buttons show them while the mouse rests on them
+- Repository > Git LFS > Install Hooks sets up Git LFS in a repository, also when it was cloned without the hooks
 - Tags and remotes can be selected in the sidebar
 - ⌘↩ presses the red button of a sheet, such as Discard Changes
 - A search field in Settings > Keyboard Shortcuts

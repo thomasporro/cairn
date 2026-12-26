@@ -752,12 +752,12 @@ As the user, I track patterns, fetch, pull, push, prune and lock LFS files.
 Ref: Commands/LFS.cs, ViewModels/LFS*.cs
 Screens: lfs-locks
 Acceptance:
-- [self] LFS menu only shows when the repo uses LFS.
+- [self] Track, locks, fetch, pull, push and prune only show when the repo uses LFS; Install Hooks always does.
 UX:
-- Flow: when the Repository uses Git LFS, Repository > Git LFS submenu offers Track Pattern…, Locks…, Fetch, Pull, Push, and Prune; Local Changes file context menu also offers Git LFS > Track / Lock / Unlock
-- Surface: conditional Repository submenu + sheets (`LFSTrackSheet` 480 pt, `LFSLocksSheet` 640 pt) routed through `RepoSheet`
-- States: LFS menu hidden when repo does not use LFS; Locks sheet shows loading spinner, empty "No LFS Locks", or list with Unlock / Force Unlock; git errors shown inline
-- Words: "Git LFS", "Track Pattern…", "Locks…", "Git LFS Locks", "Unlock", "Force Unlock", "Track with Git LFS"
+- Flow: when the Repository uses Git LFS, Repository > Git LFS submenu offers Track Pattern…, Locks…, Fetch, Pull, Push, and Prune, and always Install Hooks; Local Changes file context menu also offers Git LFS > Track / Lock / Unlock
+- Surface: Repository submenu + sheets (`LFSTrackSheet` 480 pt, `LFSLocksSheet` 640 pt) routed through `RepoSheet`
+- States: LFS menu has only Install Hooks when repo does not use LFS; Locks sheet shows loading spinner, empty "No LFS Locks", or list with Unlock / Force Unlock; git errors shown inline
+- Words: "Git LFS", "Install Hooks", "Track Pattern…", "Locks…", "Git LFS Locks", "Unlock", "Force Unlock", "Track with Git LFS"
 - Access: lock icon paired with text (never color alone); Escape closes; Reload button has tooltip and VoiceOver label
 Status: done
 
