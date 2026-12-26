@@ -44,7 +44,7 @@ private struct BadgeMenuModifier: ViewModifier {
         content
             .overlay {
                 // Without a menu of its own (a stash), the badge keeps the commit's.
-                if isHovered, model.refTarget(name: badge.name, kind: badge.kind) != nil {
+                if isHovered || TestRun.showsAllBadgeMenus, model.refTarget(name: badge.name, kind: badge.kind) != nil {
                     BadgeMenuTarget(badge: badge, model: model).accessibilityHidden(true)
                 }
             }

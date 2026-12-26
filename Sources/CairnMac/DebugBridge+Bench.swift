@@ -330,25 +330,6 @@ extension DebugBridge {
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
             )
         }
-        // Mouse-down only: the menu opens on it, and a mouse-up in its tracking loop can choose the first item.
-        // Hover first, as a real pointer does: History asks what is under it.
-        // SwiftUI gets that from tracking areas, which only the real pointer triggers.
-        if let moved = event(.mouseMoved) {
-            func hover(_ view: NSView) {
-                for area in view.trackingAreas where area.options.contains(.mouseMoved) {
-                    guard let owner = area.owner as? NSResponder else { continue }
-                    if let entered = NSEvent.enterExitEvent(
-                        with: .mouseEntered, location: point, modifierFlags: [], timestamp: moved.timestamp,
-                        windowNumber: window.windowNumber, context: nil, eventNumber: 0,
-                        trackingNumber: Int(bitPattern: ObjectIdentifier(area)), userData: nil
-                    ) { owner.mouseEntered(with: entered) }
-                    owner.mouseMoved(with: moved)
-                }
-                view.subviews.forEach(hover)
-            }
-            hover(root)
-            try? await Task.sleep(for: .milliseconds(50))
-        }
         guard let down = event(.rightMouseDown) else { return .failure("No event.") }
         func titles(_ m: NSMenu) -> [String] {
             // A disabled item is "~Title", one whose icon macOS hides "○Title".
@@ -360,7 +341,7 @@ extension DebugBridge {
                 return item.submenu.map { "\(title)[\(titles($0).joined(separator: ","))]" } ?? title
             }
         }
-        // The menu opens in a modal loop: read it as it starts tracking, then close it.
+        // `TestRun` announces the menu instead of opening it. Should it open after all, close it.
         final class Found: @unchecked Sendable { var titles: [String]? }
         let found = Found()
         let observer = NotificationCenter.default.addObserver(
@@ -374,7 +355,7 @@ extension DebugBridge {
                 RunLoop.main.perform(inModes: [.common, .eventTracking]) { menu.cancelTrackingWithoutAnimation() }
             }
         }
-        // Through the queue, which makes it `NSApp.currentEvent`. The menu blocks until it is closed.
+        // Through the queue, which makes it `NSApp.currentEvent`.
         NSApp.postEvent(down, atStart: false)
         for _ in 0 ..< 20 where found.titles == nil { try? await Task.sleep(for: .milliseconds(25)) }
         NotificationCenter.default.removeObserver(observer)

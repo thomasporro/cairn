@@ -7,6 +7,9 @@ enum TestRun {
     static let isActive = ProcessInfo.processInfo.environment["APP_SNAPSHOT"]?.isEmpty == false
         || DebugBridgeConfig.socketPath() != nil
 
+    /// Badge menus that need no hover: SwiftUI only takes a made-up hover while the user's own mouse moves.
+    static let showsAllBadgeMenus = ProcessInfo.processInfo.environment["CAIRN_ALL_BADGE_MENUS"] != nil
+
     /// The user's app, to give the focus back to.
     private static var userApp: NSRunningApplication?
 
@@ -26,6 +29,7 @@ enum TestRun {
             MainActor.assumeIsolated { NSApp.windows.forEach(sendBehind) }
         }
         hideMenus()
+        keepMenusClosed()
     }
 
     /// macOS opens menus above every app's windows: in a test run they open as usual, but invisible.
@@ -43,6 +47,34 @@ enum TestRun {
             class_replaceMethod(menuWindow, setAlpha, imp_implementationWithBlock(hidden), method_getTypeEncoding(method))
         }
     }
+
+    /// An open menu takes the mouse and keyboard from the user's app, even an invisible one. So a context menu is only
+    /// filled and announced, for the tests that read it, and never opens.
+    private static func keepMenusClosed() {
+        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in
+            if !MainActor.assumeIsolated({ isAnnouncingMenu }) { print("SELF test run opens no menus: FAIL") }
+        }
+        let open = NSSelectorFromString("_popUpContextMenu:context:event:forView:withFont:async:completionBlock:")
+        guard let menuImpl = NSClassFromString("NSCocoaMenuImpl"), let method = class_getInstanceMethod(menuImpl, open) else {
+            print("SELF test run keeps menus closed: not on this macOS")
+            return
+        }
+        let announce: @convention(block) (AnyObject, NSMenu, AnyObject?, AnyObject?, AnyObject?, AnyObject?, Bool, AnyObject?) -> Void = { _, menu, _, _, _, _, _, _ in
+            MainActor.assumeIsolated {
+                menu.delegate?.menuNeedsUpdate?(menu)
+                menu.update()
+                menu.delegate?.menuWillOpen?(menu)
+                isAnnouncingMenu = true
+                NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+                isAnnouncingMenu = false
+                NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+                menu.delegate?.menuDidClose?(menu)
+            }
+        }
+        class_replaceMethod(menuImpl, open, imp_implementationWithBlock(announce), method_getTypeEncoding(method))
+    }
+
+    private static var isAnnouncingMenu = false
 
     /// Brings the app and `window` to the front; in a test run only shows `window`, behind everything.
     static func bringForward(_ window: NSWindow? = nil) {

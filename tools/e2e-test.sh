@@ -93,6 +93,7 @@ REPO_B_REAL=$(cd "$REPO_B" && pwd -P)
 APP_STORE="$APP_STORE_PATH" \
 GIT_CONFIG_GLOBAL="$GIT_CFG" \
 CAIRN_DEBUG_SOCKET="$SOCK_PATH" \
+CAIRN_ALL_BADGE_MENUS=1 \
 "$APP_BIN" -ApplePersistenceIgnoreState YES >"$APP_LOG" 2>&1 &
 APP_PID=$!
 
@@ -464,6 +465,10 @@ for _ in range(50):
         break
 
 check("app process exited cleanly", exited, f"PID {app_pid} still running")
+# Its output is complete only after the exit. An open menu would take the mouse from whoever works on this Mac.
+with open(app_log, encoding="utf-8", errors="replace") as f:
+    log = f.read()
+check("no menu opened and the focus stayed", "FAIL" not in log, log)
 check("debug socket removed on exit", not os.path.exists(sock_path), f"{sock_path} still exists")
 print(f"\nALL E2E CHECKS PASSED ({passed} assertions)")
 PY
