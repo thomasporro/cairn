@@ -462,8 +462,8 @@ private struct AppMenuCommands: Commands {
             }
             .disabled(!canActOnRepo)
 
-            if activeRepo.isLFSEnabled {
-                Menu("Git LFS") {
+            Menu("Git LFS") {
+                if activeRepo.isLFSEnabled {
                     Button("Track Pattern…") { launcher.activeRepoForMenuCommand?.requestLFSTrack() }
                         .disabled(!canActOnRepo)
                     Button("Locks…") { launcher.activeRepoForMenuCommand?.requestLFSLocks() }
@@ -494,7 +494,14 @@ private struct AppMenuCommands: Commands {
                         }
                     }
                     .disabled(!canActOnRepo)
+                    Divider()
                 }
+                Button("Install Hooks") {
+                    if let repo = launcher.activeRepoForMenuCommand {
+                        Task { await repo.installLFSHooks() }
+                    }
+                }
+                .disabled(!canActOnRepo)
             }
 
             Divider()
