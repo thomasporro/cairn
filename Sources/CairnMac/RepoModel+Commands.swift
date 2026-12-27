@@ -28,7 +28,7 @@ extension RepoModel {
             focusDiffFindToken += 1
             return
         }
-        switch sidebarSelection {
+        switch page {
         case .localChanges:
             focusLocalChangesFilterToken += 1
         case .stashes:

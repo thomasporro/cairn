@@ -50,13 +50,13 @@ struct LFSTrackSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
             Button("Track") {
                 Task { await submit() }
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(trimmedPattern.isEmpty || isRunning)
         }
         .onAppear { pattern = initialPattern }
@@ -184,7 +184,7 @@ struct LFSLocksSheet: View {
             Spacer()
             Button("Done") { onDismiss() }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
         }
         .task {
             selectedRemote = model.remotes.first?.name ?? "origin"

@@ -31,7 +31,7 @@ struct FileHistorySheet: View {
                 Button("Done", action: onDismiss)
                     .zoomedButtonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
-                    .keyboardShortcut(.cancelAction)
+                    .sheetKey(.cancelSheet)
             }
             .padding(Space.margin)
             .gridProbe("fileHistoryHeader", area: "fileHistorySheet")

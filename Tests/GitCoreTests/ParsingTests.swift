@@ -11,12 +11,6 @@ import Testing
     #expect(commits[0].date.timeIntervalSince1970 == 1700000000)
 }
 
-@Test func parsesRefs() {
-    let branches = Refs.parse("refs/heads/main\nrefs/remotes/origin/HEAD\nrefs/remotes/origin/main\n")
-    #expect(branches.map(\.name) == ["main", "origin/main"])
-    #expect(branches.map(\.isRemote) == [false, true])
-}
-
 @Test func parsesBranchesWithHeadSHA() {
     let out = "refs/heads/main\0*\0refs/remotes/origin/main\0[ahead 2]\0aaa1111\nrefs/remotes/origin/HEAD\0 \0\0\0aaa1111\nrefs/remotes/origin/feature\0 \0\0\0bbb2222\n"
     let branches = Branches.parse(out)

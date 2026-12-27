@@ -109,14 +109,14 @@ struct RebaseSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
             .disabled(isRunning)
 
             Button("Rebase") {
                 submit()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning)
         }
     }

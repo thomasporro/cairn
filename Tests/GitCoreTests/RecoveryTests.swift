@@ -34,7 +34,8 @@ private func makeStore(maxFileSize: Int64 = 50 * 1024 * 1024) throws -> Recovery
     var settings = RecoveryStore.Settings()
     settings.isEnabled = true
     settings.maxFileSize = maxFileSize
-    settings.timeout = .seconds(30)
+    // Without a copy in time the action goes on: on a busy machine that looked like a missing copy.
+    settings.timeout = .seconds(120)
     return RecoveryStore(root: try tempDir("snapshots"), settings: settings)
 }
 
@@ -258,4 +259,47 @@ private func forgetEverything(in repo: URL) async throws {
         let found = try await Git.runCapture(["cat-file", "-e", sha], in: repo, extraEnv: ["GIT_DIR": storeDir.path, "GIT_ALTERNATE_OBJECT_DIRECTORIES": ""])
         #expect(found.exitCode == 0, "\(path) not in the store")
     }
+}
+
+@Test func prepareSkipsChangesOverItsLimit() async throws {
+    let repo = try await makeRepo()
+    let store = try makeStore()
+    store.settings.maxPrepareSize = 100
+    try write("new.txt", String(repeating: "a", count: 60), in: repo)
+    try write("other.txt", String(repeating: "b", count: 60), in: repo)
+    store.prepare(in: repo)
+    _ = try await store.capture(RecoveryPlan(title: "wait"), in: repo)
+
+    let storeDir = store.storeURL(for: repo.appendingPathComponent(".git").resolvingSymlinksInPath())
+    let sha = try await Git.run(["hash-object", "new.txt"], in: repo).trimmingCharacters(in: .whitespacesAndNewlines)
+    let found = try await Git.runCapture(["cat-file", "-e", sha], in: repo, extraEnv: ["GIT_DIR": storeDir.path, "GIT_ALTERNATE_OBJECT_DIRECTORIES": ""])
+    #expect(found.exitCode != 0)
+    // The limit is for writing ahead only: a real copy still saves both.
+    let copy = try #require(try await store.capture(RecoveryPlan(title: "copy", files: .all), in: repo))
+    #expect(await store.files(of: copy, forRepoAt: repo).count == 2)
+}
+
+@Test func pruneDeletesAStoreWithoutCopies() async throws {
+    let repo = try await makeRepo()
+    let store = try makeStore()
+    try write("new.txt", "fresh\n", in: repo)
+    store.prepare(in: repo)
+    _ = try await store.capture(RecoveryPlan(title: "wait"), in: repo)
+    let storeDir = store.storeURL(for: repo.appendingPathComponent(".git").resolvingSymlinksInPath())
+    #expect(FileManager.default.fileExists(atPath: storeDir.path))
+
+    await store.prune()
+    #expect(FileManager.default.fileExists(atPath: storeDir.path), "written a moment ago")
+
+    // git lists no copy when the only ref is damaged, as after a full disk.
+    let later = Date().addingTimeInterval(2 * 3600)
+    let ref = storeDir.appendingPathComponent("refs/snapshots/damaged")
+    try FileManager.default.createDirectory(at: ref.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: ref)
+    await store.prune(now: later)
+    #expect(FileManager.default.fileExists(atPath: storeDir.path), "a damaged ref may still be saved")
+
+    try FileManager.default.removeItem(at: ref)
+    await store.prune(now: later)
+    #expect(!FileManager.default.fileExists(atPath: storeDir.path))
 }

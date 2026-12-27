@@ -7,17 +7,34 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 ### Added
 
 - Right-click a commit in History for a menu of actions for each of its branches and tags, and to copy their names. Right-click a branch or tag label for its own menu
+- Accounts in Settings > Git sign in to fetch, pull, push and clone over HTTPS, also with several accounts on one host. Repository settings choose another account
+- Clone Repository lists the repositories of a GitHub or Azure DevOps account, with a badge on private ones
+- An account can have a commit name and email for its repositories. The commit box shows who a commit will be from
+- The account sheet says which permissions a token needs, and Cairn warns 7 days before a token expires
 - Icons on the main actions of the commit, branch and tag menus
+- Keys for the selected row, such as ⌫ to drop a stash or delete a branch, tag or remote, ↩ to stage a file or check out a branch, and F2 to rename a branch. Settings > Keyboard Shortcuts lists them by page, and buttons show them while the mouse rests on them
+- Repository > Git LFS > Install Hooks sets up Git LFS in a repository, also when it was cloned without the hooks
+- Tags and remotes can be selected in the sidebar
+- ⌘↩ presses the red button of a sheet, such as Discard Changes
+- A search field in Settings > Keyboard Shortcuts
+- Settings > Appearance > Show pictures of authors: when off, Cairn does not look authors up at Gravatar, Libravatar or the hosting service
+- Fetch and Prune in the menu of a remote show a spinner on its row, and Prune says how many branches it removed
 
 ### Changed
 
+- Delete Remote is confirmed with ⌘↩, no longer with ↩ alone
 - Commits and files are selected as soon as you press the mouse button, not when you let it go
 - Scrolling History is smoother: each commit takes about a quarter less work to draw
 - Switching between tabs is about twice as fast, and each tab keeps its own place in History: scrolling one used to scroll the next
 - Tabs you are not looking at no longer refresh on every file change: their number of changes updates within about 10 seconds, and the rest when you go back to them
+- While you work in another app, Cairn refreshes every 10 seconds at most, so a build no longer keeps it busy. It catches up as soon as you go back to it
 
 ### Fixed
 
+- Recover Lost Work could fill the disk when a repository has thousands of large untracked files. It now writes files ahead only when the changes are under 200 MB together, and deletes leftovers of repositories without copies
+- A damaged settings file no longer loses the list of repositories or the settings for good: Cairn keeps a copy next to it, ending in `.corrupt`. A damaged list of hosting accounts is left as it is, and Settings says so
+- The main area stayed light when Cairn switched to dark while open
+- A custom action could stay on “running” after its program had finished
 - While a repository was opening, History said “No Commits” and Local Changes said “No Local Changes”. They now say that they are loading, if it takes a moment
 - A repository opened from the Welcome window was drawn and loaded twice, which made the app slower and use more memory
 - The app froze for over a second on each refresh after scrolling far down in History

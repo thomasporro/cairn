@@ -107,14 +107,14 @@ struct StashSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
             .disabled(isRunning)
 
             Button("Stash") {
                 submit()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(!canSubmit)
         }
     }
@@ -215,14 +215,14 @@ struct ApplyStashSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
             .disabled(isRunning)
 
             Button("Apply") {
                 submit()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning)
         }
     }
@@ -293,7 +293,7 @@ struct DropStashSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
             .disabled(isRunning)
 
             Button("Drop", role: .destructive) {
@@ -301,6 +301,7 @@ struct DropStashSheet: View {
             }
             .zoomedButtonStyle(.glassProminent)
             .tint(.red)
+            .sheetKey(.confirmDeletion)
             .disabled(isRunning)
         }
     }
@@ -351,7 +352,7 @@ struct ClearStashesSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
             .disabled(isRunning)
 
             Button("Clear All", role: .destructive) {
@@ -359,6 +360,7 @@ struct ClearStashesSheet: View {
             }
             .zoomedButtonStyle(.glassProminent)
             .tint(.red)
+            .sheetKey(.confirmDeletion)
             .disabled(isRunning)
         }
     }

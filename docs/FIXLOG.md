@@ -1,5 +1,17 @@
 # Fix log
 
+## 2026-12-23 A custom action could stay on "running" after its program ended
+Symptom: `swift test` hung in `CustomActionTests`; in the app the sheet would never finish.
+Cause: `Process.waitUntilExit` ran after an `await`, on another thread than the one that started the program, and missed its exit.
+Fix: `CustomActionRunner` waits for `terminationHandler`.
+Rule: After an `await`, never call `waitUntilExit`; use `terminationHandler`.
+
+## 2026-12-23 Sheet row labels wrapped vertically beside pop-up controls
+Symptom: “Remote Branch” in the Pull sheet wrapped one character per line.
+Cause: the pop-up’s intrinsic width compressed the flexible label column in `SheetRow`.
+Fix: keep row labels at their natural horizontal size.
+Rule: Keep a sheet row's short label readable beside fixed-size pop-up controls.
+
 ## 2026-12-14 Conflict card off the 4 pt grid
 Symptom: `working-copy-conflict` layout check failed: `conflictCard` started 99 pt into `conflictDetail`.
 Cause: a content-sized card centered horizontally in a column whose width is not a multiple of 8 lands on odd points; M4 layout changes moved the column width.
@@ -100,3 +112,9 @@ Compared the git arguments of every command, and the steps of checkout, branch, 
 - Discard All left the new folder of a moved submodule behind.
 Left as it is: SourceGit hides changes that are only line endings (`--ignore-cr-at-eol`) by default; Cairn shows them, because hunks are staged byte for byte.
 Rule: When a command has one entry point that loops and one that does not, they drift. Keep one.
+
+## 2026-12-23 Panes stayed light when the app turned dark
+Symptom: after a change from light to dark while Cairn is open, Local Changes, Stashes and the diff stayed white next to a dark sidebar.
+Cause: `RecentPanes` hands its hosting views a copy of the environment. SwiftUI updates a view only for the values it reads, and copying `context.environment` reads none.
+Fix: `RecentPanes` reads `colorScheme` itself. A dark snapshot of Local Changes is now checked.
+Rule: A pane that reads another environment value that can change while it is open needs that value read in `RecentPanes` too.

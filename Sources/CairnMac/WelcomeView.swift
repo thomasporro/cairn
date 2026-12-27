@@ -444,10 +444,10 @@ struct WelcomeView: View {
             Spacer()
             Button("Cancel", role: .cancel) { self.prompt = nil }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
             Button("Save") { commit(prompt) }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
                 .disabled(promptText.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }

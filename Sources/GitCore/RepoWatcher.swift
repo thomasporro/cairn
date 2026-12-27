@@ -7,6 +7,15 @@ public struct RepoWatchEvent: OptionSet, Sendable {
 
     public static let workingCopy = RepoWatchEvent(rawValue: 1 << 0)
     public static let refs = RepoWatchEvent(rawValue: 1 << 1)
+
+    /// How long to wait before showing these changes; nil waits until the repository is on screen.
+    /// Behind another tab or another app nobody works in it, and `git status` is slow on a large repository.
+    public func refreshDelay(isOnScreen: Bool, isAppActive: Bool) -> Duration? {
+        if isEmpty { return nil }
+        if isOnScreen && isAppActive { return .zero }
+        // Behind another tab only the number of changes shows.
+        return isOnScreen || contains(.workingCopy) ? .seconds(10) : nil
+    }
 }
 
 /// FSEvents-based repository file watcher, mirroring src/Models/Watcher.cs.

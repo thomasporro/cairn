@@ -86,7 +86,6 @@ public struct CommitSignature: Hashable, Sendable {
     public let trustLevel: String
     public let format: CommitSignatureFormat
 
-    public var isSigned: Bool { status.isSigned }
     public var hasSigner: Bool { !signer.isEmpty }
 
     public init(

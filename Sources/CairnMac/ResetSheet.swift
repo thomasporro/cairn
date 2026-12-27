@@ -76,7 +76,7 @@ struct ResetSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
             .disabled(isRunning)
 
             if mode == .hard {
@@ -85,13 +85,14 @@ struct ResetSheet: View {
                 }
                 .zoomedButtonStyle(.glassProminent)
                 .tint(.red)
+                .sheetKey(.confirmDeletion)
                 .disabled(isRunning)
             } else {
                 Button("Reset") {
                     submit()
                 }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
                 .disabled(isRunning)
             }
         }

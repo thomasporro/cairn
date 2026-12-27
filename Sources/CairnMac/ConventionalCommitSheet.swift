@@ -112,7 +112,7 @@ struct ConventionalCommitSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
 
             Button("Apply") {
                 model.commitMessage = ConventionalCommitMessage(
@@ -126,7 +126,7 @@ struct ConventionalCommitSheet: View {
                 onDismiss()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(trimmedDescription.isEmpty)
         }
     }

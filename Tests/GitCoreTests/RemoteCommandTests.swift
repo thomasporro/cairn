@@ -92,7 +92,8 @@ import Testing
 
     // Delete stale-branch on bare remote, then prune upstream
     _ = try await Git.run(["push", "origin", "--delete", "stale-branch"], in: seedURL)
-    try await RemoteCommand.prune(name: "upstream", in: localURL)
+    #expect(try await RemoteCommand.prune(name: "upstream", in: localURL) == 1)
+    #expect(try await RemoteCommand.prune(name: "upstream", in: localURL) == 0)
     let afterPrune = Branches.parse(try await Git.run(Branches.args, in: localURL))
     #expect(!afterPrune.contains(where: { $0.name == "upstream/stale-branch" }))
 

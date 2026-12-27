@@ -97,13 +97,13 @@ struct CheckoutSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Checkout") {
                 performCheckout()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning || (branch.isRemote && targetLocal.isEmpty) || (isNameTaken && !allowOverwrite))
         }
         .onAppear {
@@ -215,13 +215,13 @@ struct CheckoutAndFastForwardSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Checkout & Fast-Forward") {
                 performFastForward()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning)
         }
     }
@@ -321,13 +321,13 @@ struct CheckoutDetachedSheet: View {
                 onDismiss()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Checkout") {
                 performCheckout()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning)
         }
     }

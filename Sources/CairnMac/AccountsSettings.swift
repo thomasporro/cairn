@@ -428,14 +428,14 @@ private struct AccountEditorSheet: View {
 
             Button("Cancel", role: .cancel) { dismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
 
             Button(existing == nil ? "Add Account" : "Save") {
                 onSave(provider, host, organization, username, token, expires, commitName, commitEmail)
                 dismiss()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(!canSave)
         }
     }

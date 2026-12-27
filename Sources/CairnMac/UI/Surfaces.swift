@@ -49,13 +49,6 @@ enum Surface {
         alpha: 0.07, darkAlpha: 0.09, highContrastAlpha: 0.24
     )
 
-    /// Whisper-subtle wash anchoring the bottom action bar of modal sheets.
-    static let sheetFooterFill = Color(
-        light: 0x000000, dark: 0xFFFFFF,
-        highContrastLight: 0x000000, highContrastDark: 0xFFFFFF,
-        alpha: 0.025, darkAlpha: 0.03, highContrastAlpha: 0.06
-    )
-
     /// Neutral translucent capsule fill (counts in sidebar, badges).
     static let countFill = Color(
         light: 0x000000, dark: 0xFFFFFF,

@@ -131,12 +131,12 @@ struct MergeCommitsSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { onDismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
                 .disabled(isRunning)
 
             Button("Merge") { submit() }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
                 .disabled(isRunning)
         }
     }

@@ -191,6 +191,17 @@ struct HistoryView: View {
                             )
                             return .handled
                         }
+                        .onShortcut(.newBranchFromCommit) {
+                            guard let commit = model.singleSelectedCommit else { return false }
+                            model.activeSheet = .createBranch(.commit(commit))
+                            return true
+                        }
+                        .onShortcut(.newTagOnCommit) {
+                            guard let commit = model.singleSelectedCommit else { return false }
+                            model.activeSheet = .createTag(commit)
+                            return true
+                        }
+                        .copiesText { model.selectedBatch?.shasAndSubjects ?? model.singleSelectedCommit?.shaAndSubject }
                         .task(id: model.scrollToCommitToken) {
                             guard model.scrollToCommitToken > 0, let target = model.selectedCommit else { return }
                             await Task.yield()
@@ -334,9 +345,11 @@ private struct CommitRowMenu: View {
             Button(plain: "New Branch…") {
                 model.activeSheet = .createBranch(.commit(commit))
             }
+            .keyboardShortcut(.newBranchFromCommit)
             Button(plain: "New Tag…") {
                 model.activeSheet = .createTag(commit)
             }
+            .keyboardShortcut(.newTagOnCommit)
             if !commit.isCurrentHead {
                 Divider()
                 let checkoutTarget = CommitCheckoutResolver.resolve(
@@ -471,8 +484,9 @@ private struct CommitRowMenu: View {
                     Task { await model.copyCommitFullMessage(commit) }
                 }
                 Button("Copy SHA and Subject") {
-                    model.copyToPasteboard("\(commit.shortSHA) - \(commit.subject)")
+                    model.copyToPasteboard(commit.shaAndSubject)
                 }
+                .keyboardShortcut(.copySelected)
                 Button("Copy Author") {
                     model.copyToPasteboard(commit.email.isEmpty ? commit.author : "\(commit.author) <\(commit.email)>")
                 }

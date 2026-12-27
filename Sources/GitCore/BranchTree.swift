@@ -34,11 +34,6 @@ public struct BranchTreeNode: Identifiable, Hashable, Sendable {
         return nil
     }
 
-    public var remote: Remote? {
-        if case .remote(let r, _) = kind { return r }
-        return nil
-    }
-
     public var isFolderLike: Bool {
         switch kind {
         case .folder, .remote: true
@@ -59,8 +54,6 @@ public enum BranchTree {
         public let locals: [BranchTreeNode]
         public let remotes: [BranchTreeNode]
         public let autoExpandedPaths: Set<String>
-
-        public static let empty = Result(locals: [], remotes: [], autoExpandedPaths: [])
 
         public init(locals: [BranchTreeNode], remotes: [BranchTreeNode], autoExpandedPaths: Set<String>) {
             self.locals = locals
@@ -334,10 +327,6 @@ public struct RepoUIStateStore: Sendable {
     }
 
     private func loadAll() -> [String: RepoUIState] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [:] }
-        if let all = try? JSONDecoder().decode([String: RepoUIState].self, from: data) { return all }
-        // The next save would overwrite filters, templates and custom actions of every repository.
-        try? data.write(to: fileURL.appendingPathExtension("corrupt"))
-        return [:]
+        loadJSONFile([String: RepoUIState].self, from: fileURL) ?? [:]
     }
 }

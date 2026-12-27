@@ -93,43 +93,6 @@ public struct RepositoryStatistics: Sendable {
 
 /// Commit statistics query & aggregation, mirroring C# `Commands/Statistics.cs` and `Models/Statistics.cs`.
 public enum StatisticsCommand {
-    public static func args(max: Int = 5000, branchRef: String? = nil) -> [String] {
-        var result = ["log", "--date-order", "-\(max)", "--format=%ct$%aN±%aE"]
-        if let branchRef, !branchRef.isEmpty {
-            result.append(branchRef)
-        } else {
-            result.append(contentsOf: ["--branches", "--remotes"])
-        }
-        return result
-    }
-
-    public static func load(in repo: URL, max: Int = 5000, branchRef: String? = nil) async throws -> RepositoryStatistics {
-        let output = try await Git.run(args(max: max, branchRef: branchRef), in: repo)
-        return parse(output)
-    }
-
-    public static func parse(_ output: String, now: Date = Date(), calendar: Calendar = .current) -> RepositoryStatistics {
-        var commits: [StatCommit] = []
-        for rawLine in output.split(whereSeparator: \.isNewline) {
-            let line = String(rawLine)
-            guard let dollar = line.firstIndex(of: "$"),
-                  let ts = TimeInterval(line[..<dollar])
-            else { continue }
-            let authorPart = String(line[line.index(after: dollar)...])
-            let (name, email): (String, String)
-            if let sep = authorPart.firstIndex(of: "±") {
-                name = String(authorPart[..<sep])
-                email = String(authorPart[authorPart.index(after: sep)...])
-            } else {
-                name = authorPart
-                email = ""
-            }
-            commits.append(StatCommit(date: Date(timeIntervalSince1970: ts), name: name, email: email))
-        }
-        return build(commits, now: now, calendar: calendar)
-    }
-
-    /// The four period reports, from commits already read (`parse` or `StatisticsLog`).
     public static func build(_ commits: [StatCommit], now: Date = Date(), calendar: Calendar = .current) -> RepositoryStatistics {
         let entries = commits
         let today = calendar.startOfDay(for: now)

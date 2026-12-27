@@ -86,13 +86,13 @@ struct FetchSheet: View {
                 cancel()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Fetch") {
                 startFetch()
             }
             .zoomedButtonStyle(.glassProminent)
-            .keyboardShortcut(.defaultAction)
+            .sheetKey(.confirmSheet)
             .disabled(isRunning || (!fetchAllRemotes && selectedRemote.isEmpty))
         }
         .onAppear {

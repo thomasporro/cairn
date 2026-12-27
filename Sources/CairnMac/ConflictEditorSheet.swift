@@ -200,7 +200,7 @@ struct ConflictEditorSheet: View {
                 Spacer()
                 if isSaving { ProgressView().controlSize(Zoom.controlSize(.small)) }
                 Button("Cancel", role: .cancel, action: close)
-                    .keyboardShortcut(.cancelAction)
+                    .sheetKey(.cancelSheet)
                     .buttonStyle(.secondaryGlass)
                 Button("Save and Stage", action: save)
                     .keyboardShortcut(.defaultAction)

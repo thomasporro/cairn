@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<!-- GitHub social preview, 1280×640 at 2x. Render to docs/images/social-preview.png with:
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars --window-size=1280,640 --force-device-scale-factor=2 \
+  --allow-file-access-from-files --screenshot="$PWD/docs/images/social-preview.png" "file://$PWD/design/social-preview.html" -->
+<meta charset="utf-8">
+<title>Cairn social preview</title>
+<style>
+  /* Same green as Icon/AppIcon.icon. */
+  body { margin: 0; width: 1280px; height: 640px; overflow: hidden; position: relative;
+         background: rgb(31 112 89); color: #fff; font-family: -apple-system, system-ui; }
+  svg { position: absolute; left: 64px; top: 56px; height: 176px; }
+  h1 { position: absolute; left: 268px; top: 50px; margin: 0; font-size: 112px; line-height: 112px;
+       font-weight: 700; letter-spacing: -3px; }
+  p { position: absolute; left: 274px; top: 178px; margin: 0; font-size: 40px; line-height: 48px; font-weight: 500; }
+  /* A 1360 pt wide window captured at 2x, so it is drawn pixel for pixel. */
+  img { position: absolute; left: 64px; top: 284px; width: 1360px; border-radius: 20px;
+        box-shadow: 0 0 0 1px rgb(255 255 255 / .18), 0 20px 60px rgb(0 0 0 / .4); }
+</style>
+<svg viewBox="222 162 580 634" fill="#fff">
+  <image href="../Icon/AppIcon.icon/Assets/spine.svg" width="1024" height="1024" opacity=".55"/>
+  <image href="../Icon/AppIcon.icon/Assets/base.svg" width="1024" height="1024" opacity=".7"/>
+  <image href="../Icon/AppIcon.icon/Assets/mid.svg" width="1024" height="1024" opacity=".86"/>
+  <image href="../Icon/AppIcon.icon/Assets/beacon.svg" width="1024" height="1024"/>
+</svg>
+<h1>Cairn</h1>
+<p>A free, open-source Git client for Mac</p>
+<img src="social-preview-window.png" alt="">

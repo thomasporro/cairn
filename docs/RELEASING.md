@@ -17,14 +17,32 @@ Homebrew and the update inside the app both download from the GitHub releases of
 
 ## Every release
 
-1. On `develop`: set the version in `Info.plist.in`, and rename "Unreleased" in `CHANGELOG.md` to `## 0.5.0 - 2026-12-31`. That section becomes the release notes.
-2. Open a pull request from `develop` into `main` and merge it with a merge commit, not squashed, so the two branches stay in step.
-3. On an up-to-date `main`:
+`main` is only ever fast-forwarded to a commit that passed CI. Do not merge a pull request into it: the merge commit would be missing from `develop`.
+
+1. Publish a nightly build (below) and use it for a day or so.
+2. In a pull request into `develop`: set the version in `Info.plist.in`, rename "Unreleased" in `CHANGELOG.md` to `## 0.5.0 - 2026-12-31`, and add an empty "Unreleased" above it. The renamed section becomes the release notes. Update the README for what is new.
+3. When CI has passed on `develop`, move `main` to it:
+
+   ```sh
+   git fetch origin
+   git push origin origin/develop:main
+   ```
+
+4. On an up-to-date `main`:
 
    ```sh
    tools/release.sh             # look at build/release first
    tools/release.sh --publish   # GitHub release and Homebrew cask
    ```
+
+## Urgent fixes
+
+If `develop` can be released, fix it there and make a normal release. If not:
+
+1. Branch `hotfix/0.5.2` from `main`. Commit the fix, the version in `Info.plist.in`, and a `## 0.5.2 - <date>` section above the last release in `CHANGELOG.md`. Push it; CI runs on the branch.
+2. When CI has passed: `git push origin origin/hotfix/0.5.2:main`, then step 4 above.
+3. Open a pull request from `hotfix/0.5.2` into `develop` and merge it with a **merge commit, not squashed**. Otherwise `main` cannot be fast-forwarded at the next release. If it conflicts, merge `develop` into the hotfix branch; in `CHANGELOG.md` keep "Unreleased" on top and the hotfix section below it.
+4. Publish a nightly build, so that the people who get those have the fix too.
 
 The build number is the date and time, so a later build is always the newer one.
 
@@ -39,7 +57,7 @@ tools/release.sh --nightly --publish   # replaces the build in the "nightly" pre
 
 A nightly build has a night sky with stars in its icon and behind its toolbar (`tools/make_icon_nightly.py`, `NightSky.swift`).
 
-It does nothing if the latest commit is published already. The "Unreleased" section of `CHANGELOG.md` becomes the release notes. The build uses the same update key as releases, so it needs your keychain.
+It does nothing if the latest commit is published already, and refuses one that has not passed CI. The "Unreleased" section of `CHANGELOG.md` becomes the release notes. The build uses the same update key as releases, so it needs your keychain.
 
 Releases are never marked "nightly" and nightlies never "latest", so everyone else stays on releases. The `nightly` tag stays on the first commit it was made for; the release notes name the commit that was built.
 

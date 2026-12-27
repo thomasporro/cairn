@@ -291,14 +291,20 @@ struct BranchTreeNodeRow: View {
                     }
                     .help(remote.url)
                     Spacer()
-                    if count > 0 {
+                    if let activity = model.remoteActivity, activity.remote == remote.name {
+                        ProgressView()
+                            .controlSize(Zoom.controlSize(.small))
+                            .help(activity.title)
+                            .accessibilityLabel(activity.title)
+                    } else if count > 0 {
                         Text("\(count)")
                             .font(.scaled(.caption2).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { toggleExpansion() }
+                // Beside the click that selects the row, not instead of it.
+                .simultaneousGesture(TapGesture().onEnded { toggleExpansion() })
                 .contextMenu {
                     if let visitURL = remote.visitURL {
                         Button("Open in Browser") {
@@ -309,9 +315,11 @@ struct BranchTreeNodeRow: View {
                     Button("Fetch") {
                         Task { await model.fetchRemote(remote) }
                     }
+                    .disabled(model.isQuickFetching || model.remoteActivity != nil)
                     Button("Prune") {
                         Task { await model.pruneRemote(remote) }
                     }
+                    .disabled(model.isQuickFetching || model.remoteActivity != nil)
                     if AppSettings.shared.value.backgroundFetch != .off {
                         Toggle(
                             AppSettings.shared.value.backgroundFetch == .check ? "Check in Background" : "Fetch in Background",
@@ -334,11 +342,14 @@ struct BranchTreeNodeRow: View {
                     Button("Copy URL") {
                         model.copyToPasteboard(remote.url)
                     }
+                    .keyboardShortcut(.copySelected)
                     Divider()
                     Button("Delete…", role: .destructive) {
                         model.activeSheet = .deleteRemote(remote)
                     }
+                    .keyboardShortcut(.deleteSidebarItem)
                 }
+                .tag(SidebarSelection.remote(remote.name))
             }
 
         case .branch(let branch):
@@ -358,7 +369,7 @@ struct BranchTreeNodeRow: View {
             }
             Spacer()
             let folderType: HistoryFilterType = node.path.hasPrefix("refs/remotes/") ? .remoteBranchFolder : .localBranchFolder
-            folderFilterBadge(for: node.path, type: folderType)
+            HistoryFilterBadge(model: model, pattern: node.path, type: folderType)
             Text("\(count)")
                 .font(.scaled(.caption2).monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -392,7 +403,7 @@ struct BranchTreeNodeRow: View {
 
             Spacer()
 
-            folderFilterBadge(for: b.ref, type: b.isLocal ? .localBranch : .remoteBranch)
+            HistoryFilterBadge(model: model, pattern: b.ref, type: b.isLocal ? .localBranch : .remoteBranch)
 
             if b.isUpstreamGone {
                 Text("Gone")
@@ -427,7 +438,7 @@ struct BranchTreeNodeRow: View {
             model.navigateToBranch(b)
         })
         // Built when the menu opens, not with every row: it looks through every branch.
-        .contextMenu { BranchMenu(model: model, b: b).showsMenuIcons() }
+        .contextMenu { BranchMenu(model: model, b: b, showsKeys: true).showsMenuIcons() }
         .tag(SidebarSelection.branch(b.id))
     }
 
@@ -438,8 +449,19 @@ struct BranchTreeNodeRow: View {
         return parts.joined(separator: ", ") + " of upstream"
     }
 
-    @ViewBuilder
-    private func folderFilterBadge(for pattern: String, type: HistoryFilterType) -> some View {
+    private func branchFilterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
+        BranchFilterMenuItems(model: model, pattern: pattern, type: type)
+            .labelStyle(.titleOnly) // No item of a folder's menu has an icon.
+    }
+}
+
+/// Marks a branch, tag or folder that a History filter includes or excludes.
+private struct HistoryFilterBadge: View {
+    let model: RepoModel
+    let pattern: String
+    let type: HistoryFilterType
+
+    var body: some View {
         let mode = model.filterMode(for: pattern, type: type)
         if mode == .included {
             Image(systemName: "eye.fill")
@@ -455,10 +477,31 @@ struct BranchTreeNodeRow: View {
                 .accessibilityLabel("Excluded from History")
         }
     }
+}
 
-    private func branchFilterMenuItems(pattern: String, type: HistoryFilterType) -> some View {
-        BranchFilterMenuItems(model: model, pattern: pattern, type: type)
-            .labelStyle(.titleOnly) // No item of a folder's menu has an icon.
+/// A tag in the sidebar. Selecting it shows its commit in History.
+struct TagRow: View {
+    let tag: Tag
+    let model: RepoModel
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Label {
+                Text(tag.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } icon: {
+                Image(systemName: "tag")
+                    .foregroundStyle(.secondary)
+            }
+            .help(tag.message ?? tag.sha)
+            Spacer()
+            HistoryFilterBadge(model: model, pattern: tag.name, type: .tag)
+        }
+        .contentShape(Rectangle())
+        // A click on the selected tag goes back to its commit; the selection does not change then.
+        .simultaneousGesture(TapGesture().onEnded { model.navigateToTag(name: tag.name) })
+        .contextMenu { TagMenu(model: model, tag: tag, showsKeys: true).showsMenuIcons() }
     }
 }
 

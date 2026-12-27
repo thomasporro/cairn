@@ -132,10 +132,6 @@ public final class CommitRefResolver: Sendable {
         providerByRemoteName = providers
     }
 
-    public func provider(forRemote remoteName: String) -> GitHostingProvider? {
-        providerByRemoteName[remoteName]
-    }
-
     public func kind(for ref: String, isCommitHead: Bool) -> CommitRefKind {
         if ref == "HEAD" || (isCommitHead && ref == currentBranchName) {
             return .head

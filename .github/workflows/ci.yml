@@ -1,9 +1,11 @@
 name: CI
 
-# Pull requests only: macOS minutes count ten times on a private repository.
+# Pushes too: `main` only takes commits that passed here, and two pull requests can pass alone but break together.
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [develop]
+  push:
+    branches: [develop, 'hotfix/**']
   workflow_dispatch:
 
 concurrency:
@@ -15,7 +17,8 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-26
+    # Intel: free too, and the Apple silicon runners often have no machine for us within 15 minutes.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -31,4 +34,5 @@ jobs:
         run: |
           git config --global user.name CI
           git config --global user.email ci@example.com
-          swift test
+          # One at a time: together they are too slow here for the tests that check time limits.
+          swift test --no-parallel

@@ -249,6 +249,7 @@ struct SheetRow<Control: View>: View {
                 Text(label)
                     .font(.scaled(.body))
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: true, vertical: false)
                 if let caption, !caption.isEmpty {
                     Text(caption)
                         .font(.scaled(.caption))

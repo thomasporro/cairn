@@ -79,6 +79,8 @@ extension CommandPaletteView {
             }
         }
 
+        list.append(item("lfsInstall", "Git LFS: Install Hooks", "lfs large files enable set up", "externaldrive",
+                         task { await model.installLFSHooks() }))
         if model.isLFSEnabled {
             list.append(item("lfsTrack", "Git LFS: Track Pattern…", "lfs large files", "externaldrive") {
                 model.requestLFSTrack()

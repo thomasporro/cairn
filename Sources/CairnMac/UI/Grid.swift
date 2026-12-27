@@ -70,11 +70,6 @@ final class GridProbes {
         owners[key] = nil
     }
 
-    func reset() {
-        probes.removeAll()
-        owners.removeAll()
-    }
-
     /// Writes the probes next to a snapshot, for tools/check-layout.swift.
     func write(to path: String, window: CGSize) {
         struct File: Codable { var window: [String: Double]; var probes: [Probe] }

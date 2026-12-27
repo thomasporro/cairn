@@ -237,6 +237,8 @@ public final class RecoveryStore: @unchecked Sendable {
         public var retentionDays = 7
         public var maxFileSize: Int64 = 50 * 1024 * 1024
         public var maxStoreSize: Int64 = 1024 * 1024 * 1024
+        /// `prepare` writes nothing when the changed files are larger than this together.
+        public var maxPrepareSize: Int64 = 200 * 1024 * 1024
         public var timeout: Duration = .seconds(5)
 
         public init() {}
@@ -343,7 +345,8 @@ public final class RecoveryStore: @unchecked Sendable {
             try Task.checkCancellation()
             try await Self.$isInternal.withValue(true) {
                 guard let repo = await RepoInfo.load(dir) else { return }
-                _ = try await self.saveFiles(.all, repo: repo, store: try await self.openStore(for: repo))
+                _ = try await self.saveFiles(.all, repo: repo, store: try await self.openStore(for: repo),
+                                             maxTotalSize: self.settings.maxPrepareSize)
             }
         }
         lock.withLock {
@@ -403,7 +406,7 @@ public final class RecoveryStore: @unchecked Sendable {
     }
 
     /// The index as it was (`staged`) and the worktree's files on top of it (`tree`).
-    private func saveFiles(_ files: RecoveryPlan.Files, repo: RepoInfo, store: URL)
+    private func saveFiles(_ files: RecoveryPlan.Files, repo: RepoInfo, store: URL, maxTotalSize: Int64 = .max)
         async throws -> (tree: String, staged: String, paths: [String]?, skipped: [RecoverySnapshot.SkippedFile]) {
         let index = store.appendingPathComponent("cairn-\(UUID().uuidString).index")
         defer { try? FileManager.default.removeItem(at: index) }
@@ -439,15 +442,19 @@ public final class RecoveryStore: @unchecked Sendable {
         var known = Set<String>()
         var skipped: [RecoverySnapshot.SkippedFile] = []
         let limit = settings.maxFileSize
+        var totalSize: Int64 = 0
         for entry in listed.split(separator: 0) {
             let line = String(decoding: entry, as: UTF8.self)
             guard line.count > 2 else { continue }
             let tag = line.prefix(1), path = String(line.dropFirst(2))
-            known.insert(path)
+            let isFirst = known.insert(path).inserted
             guard tag == "C" || tag == "?" else { continue }
             let attrs = try? FileManager.default.attributesOfItem(atPath: repo.top.appendingPathComponent(path).path)
-            if (attrs?[.type] as? FileAttributeType) == .typeRegular, let size = (attrs?[.size] as? NSNumber)?.int64Value, size > limit,
-               !skipped.contains(where: { $0.path == path }) {
+            guard (attrs?[.type] as? FileAttributeType) == .typeRegular, let size = (attrs?[.size] as? NSNumber)?.int64Value else { continue }
+            if size <= limit {
+                if isFirst { totalSize += size }
+                if totalSize > maxTotalSize { throw CancellationError() }
+            } else if !skipped.contains(where: { $0.path == path }) {
                 skipped.append(.init(path: path, size: size))
             }
         }
@@ -727,7 +734,7 @@ public final class RecoveryStore: @unchecked Sendable {
             _ = try await run(["update-ref", "--stdin"], store: storeEnv, input: names.map { "delete \($0)\n" }.joined())
         }
         try await delete(deleted)
-        if refs.isEmpty, !deleted.isEmpty || !repoExists {
+        if refs.isEmpty, !deleted.isEmpty || !repoExists || holdsOnlyPreparedFiles(store, now: now) {
             try? FileManager.default.removeItem(at: store)
             return
         }
@@ -747,6 +754,18 @@ public final class RecoveryStore: @unchecked Sendable {
         if !deleted.isEmpty, rounds == 0 {
             try await consolidate(store, keeping: refs.map(\.name), repo: URL(fileURLWithPath: repoPath))
         }
+    }
+
+    /// No copy was ever saved, and `prepare` last wrote more than an hour ago: another Cairn may be saving its first copy.
+    /// Looks at the files, because `for-each-ref` leaves out a damaged ref and still succeeds.
+    private func holdsOnlyPreparedFiles(_ store: URL, now: Date) -> Bool {
+        let fm = FileManager.default
+        let refs = store.appendingPathComponent("refs/snapshots").path, packed = store.appendingPathComponent("packed-refs").path
+        guard let changed = (try? fm.attributesOfItem(atPath: store.path))?[.modificationDate] as? Date,
+              now.timeIntervalSince(changed) > 3600 else { return false }
+        // Copies in a `reftable` cannot be judged from here.
+        guard !fm.fileExists(atPath: store.appendingPathComponent("reftable").path) else { return false }
+        return !fm.fileExists(atPath: packed) && (!fm.fileExists(atPath: refs) || (try? fm.contentsOfDirectory(atPath: refs))?.isEmpty == true)
     }
 
     /// One pack with what the kept copies need and the repository does not keep; the rest is deleted.

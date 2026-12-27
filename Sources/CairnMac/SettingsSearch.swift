@@ -4,7 +4,7 @@ import SwiftUI
 /// Every setting the search in the Settings window can find. `title` is also the label on the page,
 /// so a result always reads like the row it leads to.
 enum SettingsItem: Hashable, CaseIterable {
-    case theme, accentColor, appIcon, editorFont, editorFontSize, collapsedFolders, compactBranchNames
+    case theme, accentColor, appIcon, editorFont, editorFontSize, collapsedFolders, compactBranchNames, avatars
     case userName, email, hostingAccounts, backgroundFetch, fetchInterval, recoverLostWork, recoveryDays, cloneFolder
     case mergeTool, mergeCommand, terminal, editor, commandLineTool
     case repositoryAccount, repositoryUserName, repositoryEmail, signCommits, signTags, signingKey
@@ -13,7 +13,7 @@ enum SettingsItem: Hashable, CaseIterable {
     case shortcut(Shortcut)
 
     static let allCases: [SettingsItem] = [
-        .theme, .accentColor, .appIcon, .editorFont, .editorFontSize, .collapsedFolders, .compactBranchNames,
+        .theme, .accentColor, .appIcon, .editorFont, .editorFontSize, .collapsedFolders, .compactBranchNames, .avatars,
         .userName, .email, .hostingAccounts, .backgroundFetch, .fetchInterval, .recoverLostWork, .recoveryDays, .cloneFolder,
         .mergeTool, .mergeCommand, .terminal, .editor, .commandLineTool,
         .repositoryAccount, .repositoryUserName, .repositoryEmail, .signCommits, .signTags, .signingKey,
@@ -35,6 +35,7 @@ enum SettingsItem: Hashable, CaseIterable {
         case .editorFontSize: (.appearance, "Editor Font", "Editor Font Size", "text zoom code diff")
         case .collapsedFolders: (.appearance, "Sidebar", "Keep checked-out branch visible when collapsing folders", "current")
         case .compactBranchNames: (.appearance, "Commit Graph", "Use compact branch names in commit graph", "history badge remote")
+        case .avatars: (.appearance, "Authors", "Show pictures of authors", "avatar gravatar libravatar photo privacy email")
         case .userName: (.git, "Identity", "User Name", "author user.name global")
         case .email: (.git, "Identity", "Email", "author user.email global mail")
         case .hostingAccounts: (.git, "Git Hosting Accounts", "Git Hosting Accounts",
@@ -93,6 +94,8 @@ final class SettingsSearch {
     }
 
     var query = ""
+    /// The search on the Keyboard Shortcuts page.
+    var shortcutQuery = ""
     fileprivate(set) var selected: SettingsRow?
     /// The repository whose settings are in the results.
     fileprivate(set) var repository: RepositorySettingsModel?
@@ -107,6 +110,7 @@ final class SettingsSearch {
     }
 
     fileprivate func point(at item: SettingsItem) {
+        shortcutQuery = ""
         let new = Highlight(item: item)
         highlight = new
         Task {

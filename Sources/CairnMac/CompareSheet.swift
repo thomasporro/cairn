@@ -44,7 +44,7 @@ struct CompareSheet: View {
                 Button("Done", action: onDismiss)
                     .zoomedButtonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
-                    .keyboardShortcut(.cancelAction)
+                    .sheetKey(.cancelSheet)
             }
             .padding(Space.margin)
             .gridProbe("compareHeader", area: "compareSheet")

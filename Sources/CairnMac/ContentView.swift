@@ -100,6 +100,9 @@ struct ContentView: View {
             .task(id: model.historyKey) { await model.loadIfNeeded() }
             .task(id: model.selectedCommitKey) { await model.loadFilesIfNeeded() }
             .task(id: model.id) { await model.whileOnScreen() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                model.refreshAfterFileEvents()
+            }
     }
 
     @ViewBuilder
@@ -308,7 +311,7 @@ private struct RepositoryPane: View {
 
     var body: some View {
         Group {
-            if model.sidebarSelection == .localChanges {
+            if model.page == .localChanges {
             HSplitView {
                 LocalChangesView(model: model)
                     .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)
@@ -332,10 +335,10 @@ private struct RepositoryPane: View {
                 }
                 .frame(minWidth: Layout.detailMin, maxWidth: .infinity, maxHeight: .infinity)
             }
-        } else if model.sidebarSelection == .statistics {
+        } else if model.page == .statistics {
             StatisticsView(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.sidebarSelection == .stashes {
+        } else if model.page == .stashes {
             HSplitView {
                 StashesView(model: model)
                     .frame(minWidth: Layout.localChangesMin, idealWidth: Layout.localChangesIdeal)

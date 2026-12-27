@@ -9,6 +9,8 @@ enum SidebarSelection: Hashable {
     case stashes
     case statistics
     case branch(String)
+    case tag(String)
+    case remote(String)
 }
 
 struct SelectedChangeTarget: Equatable {
@@ -39,7 +41,17 @@ final class RepoModel {
     /// Set by LauncherModel so a submodule opens as its own tab.
     var openInTab: ((URL) -> Void)?
     var url: URL?
-    var sidebarSelection: SidebarSelection? = .allBranches
+    var sidebarSelection: SidebarSelection? = .allBranches {
+        didSet {
+            switch sidebarSelection {
+            case .remote: break
+            case .localChanges, .stashes, .statistics: page = sidebarSelection!
+            case .allBranches, .branch, .tag, nil: page = .allBranches
+            }
+        }
+    }
+    /// What the main area shows. A remote has no page of its own: selecting one keeps the page that is open.
+    private(set) var page: SidebarSelection = .allBranches
     /// Statistics page choices, kept while switching pages. A nil branch counts all branches and remotes.
     var statisticsPeriod: StatisticsPeriod = .year
     var statisticsBranch: String?
@@ -109,7 +121,7 @@ final class RepoModel {
     var commitGraph: CommitGraph = .empty
     @ObservationIgnored private var lastActiveGraphHighlighting: CommitGraphHighlighting = .currentBranchAndSelectedCommits
     var isShowingHistory: Bool {
-        url != nil && sidebarSelection != .localChanges && sidebarSelection != .stashes && sidebarSelection != .statistics
+        url != nil && page == .allBranches
     }
     var isGraphHighlightingActive: Bool {
         graphHighlighting != .all
@@ -248,6 +260,8 @@ final class RepoModel {
     var previousCommitFileToken = 0
 
     var isQuickFetching = false
+    /// The remote being fetched or pruned from its sidebar menu; its row shows a spinner named `title`.
+    var remoteActivity: (remote: String, title: String)?
     var showsFetchCheckmark = false
     @ObservationIgnored var fetchCheckmarkTask: Task<Void, Never>?
     @ObservationIgnored var autoFetchTask: Task<Void, any Error>?
@@ -552,8 +566,8 @@ final class RepoModel {
         await changes
         guard loaded else { return }
         await loadUnpushedCommits()
-        await loadCommitIdentity()
         await refreshStashConflict()
+        await loadCommitIdentity()
     }
 
     func loadCommitIdentity() async {
@@ -746,9 +760,13 @@ final class RepoModel {
     }
 
     func fetchRemote(_ remote: Remote) async {
-        guard let url, !isQuickFetching else { return }
+        guard let url, !isQuickFetching, remoteActivity == nil else { return }
         isQuickFetching = true
-        defer { isQuickFetching = false }
+        remoteActivity = (remote.name, "Fetching \(remote.name)")
+        defer {
+            isQuickFetching = false
+            remoteActivity = nil
+        }
         do {
             try await withWatcherSuspended {
                 try await FetchCommand.fetch(remote: remote.name, in: url)
@@ -761,14 +779,27 @@ final class RepoModel {
     }
 
     func pruneRemote(_ remote: Remote) async {
-        guard let url else { return }
+        guard let url, !isQuickFetching, remoteActivity == nil else { return }
+        remoteActivity = (remote.name, "Pruning \(remote.name)")
+        defer { remoteActivity = nil }
         do {
-            try await withWatcherSuspended {
+            let count = try await withWatcherSuspended {
                 try await RemoteCommand.prune(name: remote.name, in: url)
             }
             await reload()
+            showPruneResult(count, remote: remote)
         } catch {
             showFailure("Couldn’t Prune the Remote", error)
+        }
+    }
+
+    func showPruneResult(_ count: Int, remote: Remote) {
+        if count == 0 {
+            showToast(AppToast(kind: .info, title: "Nothing to Prune",
+                               message: "All branches of \(remote.name) listed here still exist on the remote."))
+        } else {
+            showToast(AppToast(kind: .info, title: count == 1 ? "1 Branch Pruned" : "\(count) Branches Pruned",
+                               message: "No longer on \(remote.name), so removed from the sidebar."))
         }
     }
 
@@ -1185,17 +1216,20 @@ final class RepoModel {
     }
 
     /// One refresh at a time: on a large repository `git status` takes longer than the watcher waits between
-    /// events, so they would pile up. Behind another tab only the number of changes shows, so it is refreshed
-    /// every 10 s at most, and the history waits until the tab is back.
+    /// events, so they would pile up. Behind another tab or app it is every 10 s at most (`refreshDelay`), and the
+    /// history of a tab in the background waits until the tab is back.
     func refreshAfterFileEvents() {
-        guard !isRefreshing, !pendingEvents.isEmpty else { return }
-        if screenCount > 0 {
+        // A test run is never the active app.
+        guard !isRefreshing, let delay = pendingEvents.refreshDelay(
+            isOnScreen: screenCount > 0, isAppActive: NSApp.isActive || TestRun.isActive
+        ) else { return }
+        if delay == .zero {
             backgroundRefresh?.cancel()
             backgroundRefresh = nil
             refresh(pendingEvents)
-        } else if pendingEvents.contains(.workingCopy), backgroundRefresh == nil {
+        } else if backgroundRefresh == nil {
             backgroundRefresh = Task {
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: delay)
                 guard !Task.isCancelled else { return }
                 backgroundRefresh = nil
                 refresh(screenCount > 0 ? pendingEvents : .workingCopy)

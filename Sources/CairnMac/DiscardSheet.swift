@@ -58,13 +58,14 @@ struct DiscardSheet: View {
                 onCancel()
             }
             .buttonStyle(.secondaryGlass)
-            .keyboardShortcut(.cancelAction)
+            .sheetKey(.cancelSheet)
 
             Button("Discard Changes", role: .destructive) {
                 onDiscard()
             }
             .zoomedButtonStyle(.glassProminent)
             .tint(.red)
+            .sheetKey(.confirmDeletion)
         }
     }
 

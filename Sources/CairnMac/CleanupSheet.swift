@@ -50,19 +50,19 @@ struct CleanupSheet: View {
                     onDismiss()
                 }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
             } else {
                 Button("Cancel", role: .cancel) {
                     cancel()
                 }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
 
                 Button("Clean Up") {
                     startCleanup()
                 }
                 .zoomedButtonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
                 .disabled(isRunning || model.url == nil)
             }
         }

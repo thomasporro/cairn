@@ -70,11 +70,11 @@ struct TrustRepositorySheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
                 .buttonStyle(.secondaryGlass)
-                .keyboardShortcut(.cancelAction)
+                .sheetKey(.cancelSheet)
             Button("Trust Repository") { Task { await trustAndOpen() } }
                 .zoomedButtonStyle(.glassProminent)
                 .tint(SemanticColor.warning)
-                .keyboardShortcut(.defaultAction)
+                .sheetKey(.confirmSheet)
                 .disabled(isRunning)
         }
     }
