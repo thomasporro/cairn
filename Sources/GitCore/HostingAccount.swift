@@ -226,6 +226,17 @@ public struct HostingAccountStore: Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
 
+    /// Changes the list as it is in the file now: another copy of Cairn may have saved an account meanwhile.
+    /// `change` must not save tokens, which take the same lock.
+    public func changeAccounts(_ change: (inout [HostingAccount]) -> Void) throws -> [HostingAccount] {
+        try vault.withLock {
+            var accounts = try loadAccounts()
+            change(&accounts)
+            try saveAccounts(accounts)
+            return accounts
+        }
+    }
+
     private func readEntries() throws -> [(object: [String: Any], account: HostingAccount?)] {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
         do {

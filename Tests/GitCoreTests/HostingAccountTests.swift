@@ -146,6 +146,20 @@ struct HostingAccountTests {
         }
     }
 
+    @Test("A change keeps what another copy of Cairn saved meanwhile")
+    func changesAtOnce() throws {
+        try withStore { store, _ in
+            let accounts = (0..<40).map { HostingAccount(provider: .github, username: "\($0)") }
+            DispatchQueue.concurrentPerform(iterations: accounts.count) { index in
+                _ = try? store.changeAccounts { $0.append(accounts[index]) }
+            }
+            let saved = try store.loadAccounts().map(\.username)
+            #expect(Set(saved) == Set(accounts.map(\.username)))
+            let left = try store.changeAccounts { $0.removeAll { $0.id == accounts[0].id } }
+            #expect(left.count == 39)
+        }
+    }
+
     @Test("A token is only given for the host it was saved for")
     func tokenIsBoundToHost() throws {
         try withStore { store, _ in

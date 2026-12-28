@@ -1791,7 +1791,7 @@ Acceptance:
 - [unit] The helper ignores git's `store` and `erase`, so a failed push never deletes a token. With no token it answers `quit=1`, so no password dialog follows.
 - [unit] `GIT_CONFIG_COUNT` settings the user already has in the environment are kept.
 - [unit] Git's other helpers are off for that host in that command, so they neither win nor save a copy of the token. With no matching account the command is the same as today.
-- [unit] It covers fetch, pull, push, `ls-remote` checks, deleting remote branches and tags, clone, submodules on the same host (with the account of the parent repository), and Git LFS.
+- [unit] It covers fetch, pull, push, `ls-remote` checks, deleting remote branches and tags, clone, submodules (each with the account of its owner; without one, git signs in for it), and Git LFS.
 - [unit] It works with an empty Username, and with a user name in the remote URL (`https://org@dev.azure.com/…`).
 - [unit] An `http://` remote never gets the token.
 - [self] After an update, a fetch, pull or push the user starts explains the macOS dialog first (S-121), then goes on. Deny stops the command with "Try Again".

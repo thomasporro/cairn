@@ -48,4 +48,14 @@ struct AvatarResolverTests {
         #expect(AvatarResolver.avatarURL(for: "not-an-email") == nil)
         #expect(AvatarResolver.cacheFilename(for: "  ") == nil)
     }
+
+    @Test("A lookup goes to the port of the remote, where the account's token belongs", arguments: ["gitlab.company.com", "github.company.com"])
+    func lookupKeepsThePort(host: String) throws {
+        let context = try #require(GitHostingService.hostingContext(for: "https://\(host):8443/team/app.git"))
+        let url = try #require(AvatarResolver.providerLookupURL(for: "a@company.com", context: context))
+        #expect(url.host() == host && url.port == 8443)
+        let standard = try #require(GitHostingService.hostingContext(for: "https://\(host)/team/app.git"))
+        #expect(AvatarResolver.providerLookupURL(for: "a@company.com", context: standard)?.port == nil)
+        #expect(context.cacheKey != standard.cacheKey)
+    }
 }

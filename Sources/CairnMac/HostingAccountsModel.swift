@@ -62,14 +62,15 @@ final class HostingAccountsModel {
     }
 
     private func refreshTokenStatus() {
-        tokenStatus = Dictionary(uniqueKeysWithValues: accounts.map { account in
+        tokenStatus = Dictionary(accounts.map { account in
             do {
                 let token = try store.loadToken(for: account)
                 return (account.id, token?.isEmpty == false ? .saved : .missing)
             } catch {
                 return (account.id, .locked)
             }
-        })
+        // A file edited by hand can have an id twice.
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Reads the locked tokens again and lets macOS ask the user. Stops at the first Deny.
@@ -106,12 +107,12 @@ final class HostingAccountsModel {
             try store.saveToken(trimmedToken, for: account)
         }
         do {
-            try store.saveAccounts(accounts + [account])
+            accounts = try store.changeAccounts { $0.append(account) }
         } catch {
             try? store.deleteToken(for: account)
             throw error
         }
-        accounts.append(account)
+        fileError = nil
         notifyChanged()
         readExpiry(of: account, token: trimmedToken)
     }
@@ -127,7 +128,6 @@ final class HostingAccountsModel {
         commitName: String = "",
         commitEmail: String = ""
     ) throws {
-        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
         let updated = HostingAccount(
             id: account.id,
             provider: provider,
@@ -142,14 +142,23 @@ final class HostingAccountsModel {
         guard !token.isEmpty || account.keepsToken(provider: provider, host: host) else {
             throw AccountError("Enter the access token for \(updated.host).")
         }
-        var changed = accounts
-        changed[index] = updated
-        try store.saveAccounts(changed)
-        accounts = changed
+        try replace(account, with: updated)
         defer { notifyChanged() }
         if !token.isEmpty {
-            try store.saveToken(token, for: updated)
+            do {
+                try store.saveToken(token, for: updated)
+            } catch {
+                // The saved token still belongs to the old host.
+                try? replace(updated, with: account)
+                throw error
+            }
             readExpiry(of: updated, token: token)
+        }
+    }
+
+    private func replace(_ old: HostingAccount, with new: HostingAccount) throws {
+        accounts = try store.changeAccounts { list in
+            if let index = list.firstIndex(where: { $0.id == old.id }) { list[index] = new } else { list.append(new) }
         }
     }
 
@@ -162,10 +171,9 @@ final class HostingAccountsModel {
                 username: account.username, token: token
             )
             // Unless the account changed meanwhile.
-            guard let day = try? result.get().expires, let index = accounts.firstIndex(of: account) else { return }
-            var changed = accounts
-            changed[index].expires = day
-            guard (try? store.saveAccounts(changed)) != nil else { return }
+            guard let day = try? result.get().expires, let changed = try? store.changeAccounts({ list in
+                if let index = list.firstIndex(of: account) { list[index].expires = day }
+            }) else { return }
             accounts = changed
         }
     }
@@ -173,8 +181,7 @@ final class HostingAccountsModel {
     /// Whether to warn about the token now: once a day for each account.
     func shouldWarnExpiry(of account: HostingAccount, now: Date = .now) -> Bool {
         let id = account.id.uuidString, today = HostingAccount.day(of: now)
-        // A command just worked, so a date in the past is wrong.
-        guard account.expiresSoon(now: now), account.daysToExpiry(now: now) ?? 0 >= 0, expiryWarnings[id] != today else { return false }
+        guard account.shouldWarnExpiry(lastWarned: expiryWarnings[id], now: now) else { return false }
         expiryWarnings[id] = today
         if Self.testFolder == nil { UserDefaults.standard.set(expiryWarnings, forKey: Self.expiryWarningsKey) }
         return true
@@ -184,9 +191,7 @@ final class HostingAccountsModel {
     func delete(_ account: HostingAccount) throws {
         try store.deleteToken(for: account)
         defer { notifyChanged() }
-        let remaining = accounts.filter { $0.id != account.id }
-        try store.saveAccounts(remaining)
-        accounts = remaining
+        accounts = try store.changeAccounts { $0.removeAll { $0.id == account.id } }
     }
 
     private func notifyChanged() {

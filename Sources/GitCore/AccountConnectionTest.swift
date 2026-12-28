@@ -23,6 +23,11 @@ public enum AccountConnectionTest {
         func fail(_ message: String) -> Result<Report, GitError> { .failure(GitError(message: message)) }
 
         guard !token.isEmpty else { return fail("Enter an access token to test.") }
+        // These are tested on the public service, which must not get the token of a company's own server.
+        let isPublic = host == HostingAccount.defaultHost(for: provider) || (provider == .azureDevOps && host.hasSuffix(".visualstudio.com"))
+        guard isPublic || (provider != .azureDevOps && provider != .bitbucket) else {
+            return fail("Cairn can’t test \(service) on your own server.")
+        }
         let basic = GitCredentialValue(
             username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: token
         ).basicAuthHeader

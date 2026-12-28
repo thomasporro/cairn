@@ -325,7 +325,11 @@ private struct AccountEditorSheet: View {
                             .frame(width: Layout.sheetFieldWidth)
                             .onChange(of: token) {
                                 // The saved date was of the token before.
-                                if !token.isEmpty, expires == existing?.expires { expires = nil }
+                                if !token.isEmpty, expires == existing?.expires {
+                                    expires = nil
+                                } else if token.isEmpty, expires == nil {
+                                    expires = existing?.expires
+                                }
                             }
                         }
 

@@ -53,7 +53,14 @@ extension HostingAccount {
         return own == host || (provider == .azureDevOps && own == "dev.azure.com" && host.hasSuffix(".visualstudio.com"))
     }
 
-    private func owns(_ address: String) -> Bool {
+    /// The part of an address the account may sign in to when accounts share a host: `github.com/Contoso`.
+    func scope(of address: String, host: String) -> String {
+        let count = owns(address) && !host.hasSuffix(".visualstudio.com") ? organization.split(separator: "/").count : 1
+        let path = URLComponents(string: address)?.percentEncodedPath.split(separator: "/").prefix(max(count, 1)) ?? []
+        return ([host] + path.map(String.init)).joined(separator: "/")
+    }
+
+    fileprivate func owns(_ address: String) -> Bool {
         let wanted = organization.lowercased().split(separator: "/")
         guard !wanted.isEmpty, let parts = URLComponents(string: address), let host = parts.host?.lowercased() else { return false }
         if host.hasSuffix(".visualstudio.com") { return host == "\(organization.lowercased()).visualstudio.com" }
@@ -139,6 +146,7 @@ public struct AccountSignIn: Sendable {
     /// What one command signs in with.
     struct Session {
         var environment: [String: String] = [:]
+        /// By host, or by host and owner (`github.com/Contoso`) when the addresses need several sign-ins on one host.
         var accounts: [String: HostingAccount] = [:]
         /// Answers the user gave just now, by host.
         var answers: [String: AccountChoice] = [:]
@@ -147,33 +155,52 @@ public struct AccountSignIn: Sendable {
     }
 
     /// Finds the accounts for `addresses`, and asks the user where Cairn cannot tell.
-    /// shortcut: one account per host in one command; push URLs of two owners on one host need `useHttpPath`.
+    /// `submodules` are addresses of other repositories: the choice for this one counts there only for its owner,
+    /// and nobody is asked.
     func session(
-        for addresses: [String], repository: String, allowsPrompts: Bool, choice: (String) async -> AccountChoice?
+        for addresses: [String], submodules: [String] = [], repository: String, allowsPrompts: Bool, choice: (String) async -> AccountChoice?
     ) async throws -> Session {
         var session = Session()
         let accounts = try store.loadAccounts()
-        for address in addresses {
+        var found: [String: [(address: String, account: HostingAccount?)]] = [:]
+        for (address, isSubmodule) in addresses.map({ ($0, false) }) + submodules.map({ ($0, true) }) {
             // Git uses a password in the address itself and never asks a helper.
-            guard let host = HostingAccount.httpsHost(of: address), URLComponents(string: address)?.password == nil,
-                  session.accounts[host] == nil else { continue }
-            let chosen = await choice(host)
+            guard let host = HostingAccount.httpsHost(of: address), URLComponents(string: address)?.password == nil else { continue }
+            var chosen = session.answers[host]
+            if chosen == nil { chosen = await choice(host) }
+            if isSubmodule, case .account(let id) = chosen, let account = accounts.first(where: { $0.id == id }),
+               !account.organization.isEmpty, !account.owns(address) {
+                chosen = nil
+            }
+            var account: HostingAccount?
             switch HostingAccount.match(accounts, address: address, choice: chosen) {
             case .none:
-                if chosen != .savedCredentials { session.unmatched[host] = address }
-            case .account(let account):
-                session.accounts[host] = account
+                if chosen != .savedCredentials, session.unmatched[host] == nil { session.unmatched[host] = address }
+            case .account(let match):
+                account = match
+            case .several where isSubmodule: break
             case .several(let matches):
                 guard allowsPrompts, let prompts else { throw AccountSignInError(reason: .severalAccounts, account: nil, host: host) }
                 guard let answer = await prompts.chooseAccount(repository, host, matches) else { throw CancellationError() }
-                session.accounts[host] = answer
+                account = answer
                 session.answers[host] = .account(answer.id)
             }
+            found[host, default: []].append((address, account))
         }
-        for (host, account) in session.accounts { try await checkToken(of: account, host: host, allowsPrompts: allowsPrompts) }
+        for (host, sites) in found {
+            // The whole host where one account does it all, because Git LFS asks without the path.
+            let isShared = sites.contains { $0.account != sites[0].account }
+            for case (let address, let account?) in sites {
+                session.accounts[isShared ? account.scope(of: address, host: host) : host] = account
+            }
+        }
+        for (scope, account) in session.accounts { try await checkToken(of: account, host: Self.host(of: scope), allowsPrompts: allowsPrompts) }
         session.environment = Self.environment(for: session.accounts, helperPath: helperPath)
         return session
     }
+
+    /// The host of a key in `Session.accounts`.
+    static func host(of scope: String) -> String { String(scope.prefix { $0 != "/" }) }
 
     /// The token for something the user started in the app itself.
     public func token(of account: HostingAccount) async throws -> String {
@@ -229,11 +256,12 @@ public struct AccountSignIn: Sendable {
     /// Git's words for a failed sign-in, with the account it was for.
     static func explain(_ error: any Error, in session: Session) -> any Error {
         guard let error = error as? GitError, isSignInFailure(error.message) else { return error }
-        let hosts = session.accounts.keys.sorted() + session.unmatched.keys.sorted()
+        // `github.com/Contoso` before `github.com`.
+        let hosts = session.accounts.keys.sorted { ($1.count, $0) < ($0.count, $1) } + session.unmatched.keys.sorted()
         guard let host = hosts.first(where: { error.message.contains($0) }) ?? hosts.first else { return error }
         if let account = session.accounts[host] {
             let gone = error.message.contains("told us to quit")
-            return AccountSignInError(reason: gone ? .noToken : .rejected, account: account, host: host, detail: error.message)
+            return AccountSignInError(reason: gone ? .noToken : .rejected, account: account, host: Self.host(of: host), detail: error.message)
         }
         guard let address = session.unmatched[host] else { return error }
         let context = GitHostingService.hostingContext(for: address)
@@ -336,20 +364,21 @@ public enum AccountCredentialHelper {
 
 extension RemoteCommand {
     /// Runs `body` with the environment git needs to reach `remote`: its SSH key and the account for its address.
-    /// nil stands for every remote, for commands that take none, such as `submodule update`.
+    /// nil stands for every remote, for commands that take none, such as `submodule update`. `submodules` are the
+    /// addresses of other repositories it reaches.
     static func signedIn<T>(
-        to remote: String?, push: Bool = false, allowsPrompts: Bool = true, in repo: URL,
+        to remote: String?, submodules: [String] = [], push: Bool = false, allowsPrompts: Bool = true, in repo: URL,
         signIn: AccountSignIn? = .current, _ body: ([String: String]) async throws -> T
     ) async throws -> T {
         var env = await sshEnvironment(for: remote, in: repo)
         if !allowsPrompts { env.merge(Git.noPrompts) { $1 } }
         let addresses = await addresses(of: remote, push: push, in: repo)
-        guard let signIn, let session = try await session(for: addresses, allowsPrompts: allowsPrompts, in: repo, signIn: signIn) else {
+        guard let signIn, let session = try await session(for: addresses, submodules: submodules, allowsPrompts: allowsPrompts, in: repo, signIn: signIn) else {
             return try await body(env)
         }
         let accounts = session.accounts.values
         if !allowsPrompts, let refused = session.accounts.first(where: { AccountSignIn.isRefused($0.value, at: addresses) }) {
-            throw AccountSignInError(reason: .rejected, account: refused.value, host: refused.key)
+            throw AccountSignInError(reason: .rejected, account: refused.value, host: AccountSignIn.host(of: refused.key))
         }
         do {
             let result = try await body(env.merging(session.environment) { $1 })
@@ -370,11 +399,11 @@ extension RemoteCommand {
 
     /// nil without an HTTPS address.
     private static func session(
-        for addresses: [String], allowsPrompts: Bool, in repo: URL, signIn: AccountSignIn
+        for addresses: [String], submodules: [String] = [], allowsPrompts: Bool, in repo: URL, signIn: AccountSignIn
     ) async throws -> AccountSignIn.Session? {
-        guard addresses.contains(where: { HostingAccount.httpsHost(of: $0) != nil }) else { return nil }
+        guard (addresses + submodules).contains(where: { HostingAccount.httpsHost(of: $0) != nil }) else { return nil }
         let session = try await signIn.session(
-            for: addresses, repository: repo.lastPathComponent, allowsPrompts: allowsPrompts,
+            for: addresses, submodules: submodules, repository: repo.lastPathComponent, allowsPrompts: allowsPrompts,
             choice: { await AccountChoice.load(host: $0, in: repo) }
         )
         for (host, answer) in session.answers { try await AccountChoice.save(answer, host: host, in: repo) }
@@ -395,6 +424,21 @@ extension RemoteCommand {
         let names = if let remote { [remote] } else { await lines(["remote"]) }
         var all: [String] = []
         for name in names { all += await lines(["remote", "get-url"] + (push ? ["--push"] : []) + ["--all", name]) }
+        return all
+    }
+
+    /// The addresses of the submodules, after `insteadOf`. A relative one is on the host of the remote, with its account.
+    static func submoduleAddresses(adding url: String? = nil, in repo: URL) async -> [String] {
+        var urls = url.map { [$0.trimmingCharacters(in: .whitespacesAndNewlines)] } ?? []
+        for source in [[], ["-f", ".gitmodules"]] {
+            let out = try? await Git.run(["config"] + source + ["-z", "--get-regexp", #"^submodule\..*\.url$"#], in: repo)
+            // A name can have spaces; the value starts after the line break.
+            urls += (out ?? "").split(separator: "\0").compactMap { $0.split(separator: "\n", maxSplits: 1).last.map(String.init) }
+        }
+        var all: [String] = []
+        for url in Set(urls).sorted() where !url.isEmpty && !url.hasPrefix(".") && !url.hasPrefix("-") {
+            all.append((try? await Git.run(["ls-remote", "--get-url", url], in: repo))?.gitLines().first.map(String.init) ?? url)
+        }
         return all
     }
 }

@@ -135,6 +135,59 @@ struct AccountSignInTests {
         #expect(AccountSignIn.environment(for: [:], helperPath: "/Cairn").isEmpty)
     }
 
+    @Test func submodulesOfAnotherOwnerKeepTheirOwnSignIn() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try save(contoso, fabrikam)
+        // Stands for Cairn: answers with the id of the account it was started for.
+        let helper = folder.appendingPathComponent("helper")
+        try "#!/bin/sh\necho username=$2\necho password=x\n".write(to: helper, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
+        _ = try await Git.run(["init"], in: folder)
+        // Empty first: the login saved on this Mac must not answer.
+        _ = try await Git.run(["config", "credential.helper", ""], in: folder)
+        _ = try await Git.run(["config", "--add", "credential.helper", "!f() { echo username=git; echo password=x; }; f"], in: folder)
+        let signIn = AccountSignIn(store: store, helperPath: helper.path, prompts: nil)
+        func session(_ submodules: String..., choice: AccountChoice? = nil) async throws -> AccountSignIn.Session {
+            try await signIn.session(
+                for: ["https://github.com/contoso/app"], submodules: submodules.map { "https://github.com/\($0)" },
+                repository: "app", allowsPrompts: false, choice: { _ in choice }
+            )
+        }
+        func user(_ session: AccountSignIn.Session, _ path: String) async throws -> String? {
+            let input = "protocol=https\nhost=github.com\npath=\(path)\n\n"
+            return try await Git.run(["credential", "fill"], in: folder, extraEnv: session.environment, input: input)
+                .gitLines().first { $0.hasPrefix("username=") }.map { String($0.dropFirst("username=".count)) }
+        }
+        let same = try await session("contoso/lib")
+        #expect(same.accounts == ["github.com": contoso], "the whole host, for Git LFS")
+        for choice in [nil, AccountChoice.account(contoso.id)] {
+            let mixed = try await session("Fabrikam/lib", "stranger/lib", choice: choice)
+            #expect(mixed.accounts == ["github.com/contoso": contoso, "github.com/Fabrikam": fabrikam])
+            #expect(try await user(mixed, "contoso/app") == contoso.id.uuidString)
+            #expect(try await user(mixed, "Fabrikam/lib.git") == fabrikam.id.uuidString)
+            #expect(try await user(mixed, "stranger/lib") == "git")
+            func explain(_ path: String) -> AccountSignInError? {
+                AccountSignIn.explain(GitError(message: "fatal: repository 'https://github.com/\(path)/' not found: Authentication failed"), in: mixed) as? AccountSignInError
+            }
+            #expect(explain("Fabrikam/lib")?.account == fabrikam && explain("Fabrikam/lib")?.host == "github.com")
+            #expect(explain("stranger/lib")?.reason == .noAccount && explain("stranger/lib")?.account?.organization == "stranger")
+        }
+        // Several accounts for a submodule: nobody is asked.
+        try save(contoso, fabrikam, HostingAccount(provider: .github, organization: "fabrikam", username: "more"))
+        #expect(try await session("Fabrikam/lib").accounts == ["github.com/contoso": contoso])
+    }
+
+    @Test func submoduleAddressesComeFromTheirFilesAndTheTypedOne() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try await Git.run(["init"], in: folder)
+        _ = try await Git.run(["config", "url.https://github.com/.insteadOf", "gh:"], in: folder)
+        _ = try await Git.run(["config", "submodule.my lib.url", "gh:fabrikam/lib"], in: folder)
+        try "[submodule \"my lib\"]\n\tpath = lib\n\turl = gh:fabrikam/lib\n[submodule \"near\"]\n\tpath = near\n\turl = ../near\n"
+            .write(to: folder.appendingPathComponent(".gitmodules"), atomically: true, encoding: .utf8)
+        #expect(await RemoteCommand.submoduleAddresses(adding: " https://gitlab.com/me/new ", in: folder)
+            == ["https://github.com/fabrikam/lib", "https://gitlab.com/me/new"])
+    }
+
     @Test func aPasswordInTheAddressAndSavedCredentialsAreLeftToGit() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try save(contoso)
@@ -263,6 +316,15 @@ struct AccountSignInTests {
         }
     }
 
+    @Test(arguments: [(GitHostingProvider.bitbucket, "bitbucket.company.com"), (.azureDevOps, "tfs.company.com")])
+    func theTokenOfAnOwnServerIsNotSentToThePublicService(provider: GitHostingProvider, host: String) async {
+        let result = await AccountConnectionTest.run(provider: provider, host: host, organization: "Contoso", username: "", token: "t") { request in
+            Issue.record("sent to \(request.url?.host() ?? "")")
+            throw URLError(.badURL)
+        }
+        #expect(throws: GitError.self) { try result.get() }
+    }
+
     // MARK: Expiry
 
     private func expiring(inDays days: Int, from now: Date = .now) -> HostingAccount {
@@ -277,6 +339,17 @@ struct AccountSignInTests {
             #expect(expiring(inDays: days, from: now).expiryText(now: now) == text)
             #expect(expiring(inDays: days, from: now).expiresSoon(now: now) == (days <= 7))
         }
+    }
+
+    @Test func warnsOnceADayUntilTheDate() {
+        let now = Date.now, today = HostingAccount.day(of: now)
+        for (days, warns) in [(-1, false), (0, true), (7, true), (8, false)] {
+            #expect(expiring(inDays: days, from: now).shouldWarnExpiry(lastWarned: nil, now: now) == warns, "\(days)")
+        }
+        let soon = expiring(inDays: 3, from: now)
+        #expect(!soon.shouldWarnExpiry(lastWarned: today, now: now))
+        #expect(soon.shouldWarnExpiry(lastWarned: "2020-01-01", now: now))
+        #expect(!HostingAccount(provider: .github, expires: HostingAccount.neverExpires).shouldWarnExpiry(lastWarned: nil, now: now))
     }
 
     @Test func noDateAndNeverExpiresDoNotWarn() {

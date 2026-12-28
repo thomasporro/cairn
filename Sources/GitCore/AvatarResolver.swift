@@ -66,11 +66,11 @@ public enum AvatarResolver: Sendable {
             }
             return URL(string: "https://vssps.dev.azure.com/\(org)/_apis/identities?searchFilter=General&filterValue=\(encodedEmail)&queryMembership=None&api-version=7.1")
         case .gitlab:
-            return URL(string: "https://\(context.webHost)/api/v4/avatar?email=\(encodedEmail)&size=\(clampedSize)")
+            return URL(string: "https://\(context.webServer)/api/v4/avatar?email=\(encodedEmail)&size=\(clampedSize)")
         case .github:
             return URL(string: "\(gitHubAPIBase(context))/search/users?q=\(encodedEmail)+in:email&per_page=1")
         case .codeberg, .gitea:
-            return URL(string: "https://\(context.webHost)/api/v1/users/search?q=\(encodedEmail)&limit=1")
+            return URL(string: "https://\(context.webServer)/api/v1/users/search?q=\(encodedEmail)&limit=1")
         case .gitee:
             return URL(string: "https://gitee.com/api/v5/search/users?q=\(encodedEmail)&per_page=1")
         case .bitbucket, .sourcehut, .awsCodeCommit:
@@ -143,7 +143,7 @@ public enum AvatarResolver: Sendable {
     }
 
     private static func gitHubAPIBase(_ context: GitHostingContext) -> String {
-        context.webHost == "github.com" ? "https://api.github.com" : "https://\(context.webHost)/api/v3"
+        context.webHost == "github.com" ? "https://api.github.com" : "https://\(context.webServer)/api/v3"
     }
 
     private static func encodeQueryValue(_ value: String) -> String {
