@@ -48,10 +48,7 @@ struct ConventionalCommitSheet: View {
                             Text("\(item.type) — \(item.name)").tag(item.type)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                 }
 
                 SheetRowDivider()
@@ -60,7 +57,7 @@ struct ConventionalCommitSheet: View {
                     TextField("Scope", text: $scope, prompt: Text("Optional (e.g. ui, parser)"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                 }
 
                 SheetRowDivider()
@@ -69,7 +66,7 @@ struct ConventionalCommitSheet: View {
                     TextField("Description", text: $descriptionText, prompt: Text("Short summary of the change"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                 }
 
                 SheetRowDivider()
@@ -79,7 +76,7 @@ struct ConventionalCommitSheet: View {
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(2...4)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                 }
 
                 SheetRowDivider()
@@ -88,7 +85,7 @@ struct ConventionalCommitSheet: View {
                     TextField("Breaking Changes", text: $breakingChanges, prompt: Text("Optional (adds ! and footer)"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                 }
 
                 SheetRowDivider()
@@ -97,7 +94,7 @@ struct ConventionalCommitSheet: View {
                     TextField("Closed Issue", text: $closedIssue, prompt: Text("Optional (e.g. #42)"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                 }
             }
 

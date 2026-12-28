@@ -50,7 +50,7 @@ struct CheckoutSheet: View {
                         TextField("Local Branch", text: $localBranchName)
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(224))
+                            .frame(width: Layout.sheetFieldWidth)
                             .disabled(isRunning)
                             // The choice was about the old name.
                             .onChange(of: targetLocal) { _, _ in allowOverwrite = false }
@@ -79,10 +79,7 @@ struct CheckoutSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                         .disabled(isRunning)
                     }
                 }
@@ -197,10 +194,7 @@ struct CheckoutAndFastForwardSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                         .disabled(isRunning)
                     }
                 }
@@ -298,10 +292,7 @@ struct CheckoutDetachedSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                         .disabled(isRunning)
                     }
                 }

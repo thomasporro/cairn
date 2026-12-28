@@ -21,11 +21,7 @@ struct CompareSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Space.md) {
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: Zoom.pt(16), weight: .semibold))
-                    .foregroundStyle(SheetTone.neutral.tint)
-                    .frame(width: Layout.sheetIconBadgeSize, height: Layout.sheetIconBadgeSize)
-                    .glassEffect(.regular.tint(SheetTone.neutral.glassTint), in: .circle)
+                SheetIconBadge(symbol: "arrow.left.arrow.right")
 
                 revisionLabel(start)
                 Button("Swap", systemImage: "arrow.left.arrow.right") { swap(&start, &end) }

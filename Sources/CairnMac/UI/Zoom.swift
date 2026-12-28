@@ -283,10 +283,10 @@ private struct ZoomedHost<Content: View>: NSViewRepresentable {
         view.needsLayout = true
     }
 
-    /// Always its ideal size: a pop-up neither grows nor shrinks.
+    /// Its ideal size, or less where the row is narrower: a pop-up does not grow.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: ZoomedHostView, context: Context) -> CGSize? {
         let inner = view.controller.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
-        return CGSize(width: (inner.width * scale).rounded(.up), height: (inner.height * scale).rounded(.up))
+        return CGSize(width: min((inner.width * scale).rounded(.up), proposal.width ?? .infinity), height: (inner.height * scale).rounded(.up))
     }
 }
 

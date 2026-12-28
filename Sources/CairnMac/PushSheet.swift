@@ -38,7 +38,7 @@ struct PushSheet: View {
         SheetShell(
             title: "Push",
             subtitle: "Upload local commits to a remote repository",
-            symbol: "arrow.up.circle.fill",
+            symbol: "arrow.up",
             tone: forceWithLease ? .warning : .neutral,
             gridArea: "pushSheet",
             onCancel: cancel
@@ -50,10 +50,7 @@ struct PushSheet: View {
                             Text(branch.name).tag(branch.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning || localBranches.isEmpty)
                     .onChange(of: selectedLocalBranch) { _, _ in
                         applyDefaultsForLocalBranch()
@@ -68,10 +65,7 @@ struct PushSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning || model.remotes.isEmpty)
                 }
 
@@ -80,7 +74,7 @@ struct PushSheet: View {
                 SheetRow("Remote Branch") {
                     TextField("Branch name", text: $remoteBranch)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(224))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }

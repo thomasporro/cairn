@@ -47,7 +47,7 @@ struct CustomActionsSheet: View {
                         TextField("Name", text: $draftName, prompt: Text("Run Tests"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(280))
+                            .frame(width: Layout.sheetFieldWidth)
                     }
 
                     SheetRowDivider()
@@ -58,10 +58,7 @@ struct CustomActionsSheet: View {
                                 Text(scope.title).tag(scope)
                             }
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                     }
 
                     SheetRowDivider()
@@ -71,7 +68,7 @@ struct CustomActionsSheet: View {
                             .labelsHidden()
                             .font(.scaled(.body, design: .monospaced))
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(280))
+                            .frame(width: Layout.sheetFieldWidth)
                     }
 
                     SheetRowDivider()
@@ -81,7 +78,7 @@ struct CustomActionsSheet: View {
                             .labelsHidden()
                             .font(.scaled(.body, design: .monospaced))
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(280))
+                            .frame(width: Layout.sheetFieldWidth)
                     }
 
                     SheetRowDivider()

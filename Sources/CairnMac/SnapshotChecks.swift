@@ -390,6 +390,12 @@ enum SnapshotChecks {
     /// The Clone sheet on an account, with saved answers instead of a host.
     static func prepareCloneList(_ page: String) {
         seedAccounts()
+        if page == "clone-sheet-azure" {
+            // A name wider than the sheet: the layout check fails when the pop-up does not give way.
+            try? HostingAccountsModel.shared.add(
+                provider: .azureDevOps, host: "", organization: "Fabrikam-International-Engineering-Services", username: "alexandra.rivera@fabrikam.example", token: "test-token"
+            )
+        }
         let accounts = HostingAccountsModel.shared.accounts
         CloneSheet.testAccount = (page == "clone-sheet-azure" ? accounts.first : accounts.last)?.id
         CloneRepositoryList.testFilter = page == "clone-sheet-no-match" ? "nothing" : ""

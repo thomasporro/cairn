@@ -22,6 +22,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Changed
 
+- Sheets look the same everywhere: fields, menus and rows have one size, and the icon at the top is easier to read
 - Delete Remote is confirmed with ⌘↩, no longer with ↩ alone
 - Commits and files are selected as soon as you press the mouse button, not when you let it go
 - Scrolling History is smoother: each commit takes about a quarter less work to draw
@@ -31,6 +32,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Fixed
 
+- A long branch, remote or account name no longer pushes a sheet out of its margins
 - Recover Lost Work could fill the disk when a repository has thousands of large untracked files. It now writes files ahead only when the changes are under 200 MB together, and deletes leftovers of repositories without copies
 - A damaged settings file no longer loses the list of repositories or the settings for good: Cairn keeps a copy next to it, ending in `.corrupt`. A damaged list of hosting accounts is left as it is, and Settings says so
 - The main area stayed light when Cairn switched to dark while open

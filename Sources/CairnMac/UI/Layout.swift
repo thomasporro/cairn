@@ -96,6 +96,8 @@ enum Layout {
     static var toastIconBadgeSize: CGFloat { Zoom.pt(28) }
     static var toastCloseButtonSize: CGFloat { Zoom.pt(24) }
     static var sheetIconBadgeSize: CGFloat { Zoom.pt(36) }
+    /// Text fields and pop-ups at the end of a `SheetRow`.
+    static var sheetFieldWidth: CGFloat { Zoom.pt(240) }
     static var sheetWidth: CGFloat { Zoom.pt(480) }
     static var wideSheetWidth: CGFloat { Zoom.pt(640) }
     static var settingsWindowWidth: CGFloat { Zoom.pt(720) }

@@ -40,10 +40,7 @@ struct MergeSheet: View {
                             Text(m.title).tag(m)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning)
                 }
             }

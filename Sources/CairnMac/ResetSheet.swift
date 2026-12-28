@@ -15,7 +15,7 @@ struct ResetSheet: View {
         SheetShell(
             title: "Reset Current Branch",
             subtitle: "Move the current branch pointer to a different commit",
-            symbol: "arrow.counterclockwise.circle.fill",
+            symbol: "arrow.counterclockwise",
             tone: mode == .hard ? .destructive : .warning,
             gridArea: "resetSheet",
             onCancel: { if !isRunning { onDismiss() } }
@@ -48,10 +48,7 @@ struct ResetSheet: View {
                             Text(item.title).tag(item)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning)
                 }
             }

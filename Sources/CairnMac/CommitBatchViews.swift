@@ -103,10 +103,7 @@ struct MergeCommitsSheet: View {
                     Picker("Strategy", selection: $strategy) {
                         ForEach(MergeStrategy.allCases) { Text($0.title).tag($0) }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning)
                 }
 

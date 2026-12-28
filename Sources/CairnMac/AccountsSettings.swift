@@ -276,10 +276,7 @@ private struct AccountEditorSheet: View {
                                     Text(HostingAccount.displayName(for: item)).tag(item)
                                 }
                             }
-                            .zoomedPopup()
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .fixedSize()
+                            .sheetPopup()
                             .onChange(of: provider) { oldValue, newValue in
                                 if host.isEmpty || host == HostingAccount.defaultHost(for: oldValue) {
                                     host = HostingAccount.defaultHost(for: newValue)
@@ -294,7 +291,7 @@ private struct AccountEditorSheet: View {
                             TextField("Host", text: $host, prompt: Text(HostingAccount.defaultHost(for: provider)))
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
-                                .frame(width: Zoom.pt(248))
+                                .frame(width: Layout.sheetFieldWidth)
                         }
 
                         SheetRowDivider()
@@ -303,7 +300,7 @@ private struct AccountEditorSheet: View {
                             TextField(ownerTitle, text: $organization, prompt: Text(provider == .azureDevOps ? "e.g. Contoso" : "Organization, group or user"))
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
-                                .frame(width: Zoom.pt(196))
+                                .frame(width: Layout.sheetFieldWidth)
                         }
 
                         SheetRowDivider()
@@ -312,7 +309,7 @@ private struct AccountEditorSheet: View {
                             TextField("Username", text: $username, prompt: Text("Optional (email or username)"))
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
-                                .frame(width: Zoom.pt(248))
+                                .frame(width: Layout.sheetFieldWidth)
                         }
 
                         SheetRowDivider()
@@ -325,7 +322,7 @@ private struct AccountEditorSheet: View {
                             )
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(196))
+                            .frame(width: Layout.sheetFieldWidth)
                             .onChange(of: token) {
                                 // The saved date was of the token before.
                                 if !token.isEmpty, expires == existing?.expires { expires = nil }
@@ -375,7 +372,7 @@ private struct AccountEditorSheet: View {
                             TextField("Commit Name", text: $commitName, prompt: Text("Optional"))
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
-                                .frame(width: Zoom.pt(196))
+                                .frame(width: Layout.sheetFieldWidth)
                         }
 
                         SheetRowDivider()
@@ -384,7 +381,7 @@ private struct AccountEditorSheet: View {
                             TextField("Commit Email", text: $commitEmail, prompt: Text("Optional"))
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
-                                .frame(width: Zoom.pt(196))
+                                .frame(width: Layout.sheetFieldWidth)
                         }
                     }
 

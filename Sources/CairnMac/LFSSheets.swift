@@ -29,7 +29,7 @@ struct LFSTrackSheet: View {
                         .labelsHidden()
                         .font(.scaled(.body, design: .monospaced))
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -105,10 +105,7 @@ struct LFSLocksSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .onChange(of: selectedRemote) { _, _ in
                         Task { await loadLocks() }
                     }

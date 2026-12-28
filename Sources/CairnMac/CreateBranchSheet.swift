@@ -83,7 +83,7 @@ struct CreateBranchSheet: View {
                     TextField("Name", text: $name, prompt: Text("feature/my-branch"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(240))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }
@@ -112,10 +112,7 @@ struct CreateBranchSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                         .disabled(isRunning)
                     }
                 }

@@ -34,7 +34,7 @@ struct PullSheet: View {
         SheetShell(
             title: "Pull",
             subtitle: "Fetch and integrate remote commits into your current branch",
-            symbol: "arrow.down.to.line.circle.fill",
+            symbol: "arrow.down.to.line",
             gridArea: "pullSheet",
             onCancel: cancel
         ) {
@@ -55,10 +55,7 @@ struct PullSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning || model.remotes.isEmpty)
                     .onChange(of: selectedRemote) { _, _ in
                         syncSelectedRemoteBranch()
@@ -73,10 +70,7 @@ struct PullSheet: View {
                             Text(name).tag(name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning || remoteBranchesForSelectedRemote.isEmpty)
                 }
             }
@@ -97,10 +91,7 @@ struct PullSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                         .disabled(isRunning)
                     }
                 }

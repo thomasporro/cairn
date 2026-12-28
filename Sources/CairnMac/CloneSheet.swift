@@ -49,7 +49,7 @@ struct CloneSheet: View {
         SheetShell(
             title: "Clone Repository",
             subtitle: "Download a remote repository and open it in Cairn",
-            symbol: "square.and.arrow.down.on.square.fill",
+            symbol: "square.and.arrow.down",
             gridArea: "cloneSheet",
             onCancel: cancel
         ) {
@@ -61,10 +61,7 @@ struct CloneSheet: View {
                             Divider()
                             ForEach(listed) { Text($0.label).tag(UUID?.some($0.id)) }
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                         .disabled(isRunning)
                     }
 
@@ -93,7 +90,7 @@ struct CloneSheet: View {
                         TextField("Repository URL", text: $url, prompt: Text("https://github.com/owner/repo.git"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(248))
+                            .frame(width: Layout.sheetFieldWidth)
                             .disabled(isRunning)
                     }
                 }
@@ -125,7 +122,7 @@ struct CloneSheet: View {
                     )
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: Zoom.pt(248))
+                    .frame(width: Layout.sheetFieldWidth)
                     .disabled(isRunning)
                 }
 
@@ -135,7 +132,7 @@ struct CloneSheet: View {
                     TextField("Extra Arguments", text: $extraArgs, prompt: Text("Optional, e.g. --depth 1"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }

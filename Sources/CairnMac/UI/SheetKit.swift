@@ -16,13 +16,43 @@ enum SheetTone {
         }
     }
 
+    /// Symbol on a badge filled with `tint`.
     @MainActor
-    var glassTint: Color {
-        switch self {
-        case .neutral: Palette.accent.opacity(0.18)
-        case .warning: SemanticColor.warning.opacity(0.22)
-        case .destructive: SemanticColor.error.opacity(0.22)
-        }
+    var onFill: Color {
+        self == .neutral ? Palette.onAccent : SemanticColor.onStatus
+    }
+
+    @MainActor
+    var fill: Color {
+        self == .neutral ? Palette.accent : tint
+    }
+}
+
+/// Icon at the start of a sheet's header. A solid fill, because a tinted symbol on tinted glass is hard to read.
+struct SheetIconBadge: View {
+    let symbol: String
+    var tone: SheetTone = .neutral
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: Zoom.pt(16), weight: .semibold))
+            .foregroundStyle(tone.onFill)
+            .frame(width: Layout.sheetIconBadgeSize, height: Layout.sheetIconBadgeSize)
+            .background(tone.fill, in: .circle)
+    }
+}
+
+extension View {
+    /// The pop-up picker of a `SheetRow`. As wide as its longest item up to the field width: with
+    /// `.fixedSize()` one long branch or account name pushes the whole sheet out of its margins.
+    func sheetPopup() -> some View {
+        zoomedPopup()
+            .labelsHidden()
+            .pickerStyle(.menu)
+            // Gray in every sheet, not the workspace color.
+            .tint(nil)
+            // minWidth: a squeezed pop-up rounds its width up, which the row must not pass on.
+            .frame(minWidth: 0, maxWidth: Layout.sheetFieldWidth, alignment: .trailing)
     }
 }
 
@@ -50,11 +80,7 @@ struct SheetHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: Space.md) {
-            Image(systemName: symbol)
-                .font(.system(size: Zoom.pt(16), weight: .semibold))
-                .foregroundStyle(tone.tint)
-                .frame(width: Layout.sheetIconBadgeSize, height: Layout.sheetIconBadgeSize)
-                .glassEffect(.regular.tint(tone.glassTint), in: .circle)
+            SheetIconBadge(symbol: symbol, tone: tone)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -203,7 +229,7 @@ struct SheetSection<Content: View>: View {
                 Text(title)
                     .font(.scaled(.caption).weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .padding(.leading, Space.xs)
+                    .padding(.leading, Space.md)
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -260,6 +286,7 @@ struct SheetRow<Control: View>: View {
             Spacer(minLength: Space.sm)
             control
         }
+        .frame(minHeight: Space.xxl)
         .padding(.horizontal, Space.md)
         .padding(.vertical, Space.sm)
     }
@@ -309,6 +336,7 @@ struct SheetToggleRow: View {
                     .controlSize(.small)
                     .disabled(disabled)
             }
+            .frame(minHeight: Space.xxl)
 
             if isOn, let warning, !warning.isEmpty {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")

@@ -42,12 +42,13 @@ struct AddWorktreeSheet: View {
                         TextField("Folder", text: $path)
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(184))
                             .disabled(isRunning)
                         Button("Choose…", action: choose)
+                            .tint(nil)
                             .controlSize(.small)
                             .disabled(isRunning)
                     }
+                    .frame(width: Layout.sheetFieldWidth)
                 }
 
                 SheetRowDivider()
@@ -60,7 +61,7 @@ struct AddWorktreeSheet: View {
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .zoomDrawn()
-                    .frame(width: Zoom.pt(224))
+                    .frame(width: Layout.sheetFieldWidth)
                     .disabled(isRunning)
                 }
 
@@ -71,7 +72,7 @@ struct AddWorktreeSheet: View {
                         TextField("Name", text: $newBranch, prompt: Text("feature/name"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(248))
+                            .frame(width: Layout.sheetFieldWidth)
                             .disabled(isRunning)
                             .onChange(of: newBranch) { old, new in
                                 // Keep the folder name following the branch until the user edits it.
@@ -83,10 +84,7 @@ struct AddWorktreeSheet: View {
                         Picker("Name", selection: $existingBranch) {
                             ForEach(freeBranches, id: \.self) { Text($0).tag($0) }
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                         .disabled(isRunning || freeBranches.isEmpty)
                     }
                 }

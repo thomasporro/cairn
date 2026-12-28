@@ -304,6 +304,9 @@ enum SemanticColor {
         highContrastLight: 0x99121D, highContrastDark: 0xFCA5A5
     )
 
+    /// Symbols on a `warning` or `error` fill.
+    static let onStatus = Color(light: 0xFFFFFF, dark: 0x16161C)
+
     static func badgeFill(for color: Color) -> Color {
         color.opacity(0.16)
     }

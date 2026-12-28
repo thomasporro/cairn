@@ -36,7 +36,7 @@ struct GitFlowInitSheet: View {
                     TextField("Production Branch", text: $production)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(224))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -46,7 +46,7 @@ struct GitFlowInitSheet: View {
                     TextField("Development Branch", text: $develop)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(224))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }
@@ -56,7 +56,7 @@ struct GitFlowInitSheet: View {
                     TextField("Feature Prefix", text: $feature)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(224))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -66,7 +66,7 @@ struct GitFlowInitSheet: View {
                     TextField("Release Prefix", text: $release)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(224))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -76,7 +76,7 @@ struct GitFlowInitSheet: View {
                     TextField("Hotfix Prefix", text: $hotfix)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(224))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -86,7 +86,7 @@ struct GitFlowInitSheet: View {
                     TextField("Version Tag Prefix", text: $versionTag, prompt: Text("Optional (e.g. v)"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(224))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }
@@ -161,7 +161,7 @@ struct GitFlowStartSheet: View {
         SheetShell(
             title: "Start \(type.title)",
             subtitle: "Create and switch to a new Git Flow \(type.title.lowercased()) branch",
-            symbol: "play.circle.fill",
+            symbol: "play.fill",
             gridArea: "gitFlowStartSheet",
             onCancel: { if !isRunning { onDismiss() } }
         ) {
@@ -178,7 +178,7 @@ struct GitFlowStartSheet: View {
                     TextField("Name", text: $name, prompt: Text(type == .feature ? "new-feature" : "1.0.0"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(240))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }
@@ -235,7 +235,7 @@ struct GitFlowFinishSheet: View {
         SheetShell(
             title: "Finish \(type.title)",
             subtitle: "Merge and clean up this Git Flow branch",
-            symbol: "checkmark.circle.fill",
+            symbol: "checkmark",
             gridArea: "gitFlowFinishSheet",
             onCancel: { if !isRunning { onDismiss() } }
         ) {

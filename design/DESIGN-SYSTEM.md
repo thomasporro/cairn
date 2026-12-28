@@ -62,6 +62,12 @@ Every page with a file list beside a diff or preview is built from these, so the
 - `.background(SplitPaneWidth(name:ideal:))` on the list in an `HSplitView`, so it starts at its ideal width. Put the other pane in one container: a split lays itself out again when its child is replaced.
 - Empty panes use `ContentUnavailableView`; list rows have no separators.
 
+## Sheets (`UI/SheetKit.swift`)
+- Every form sheet is a `SheetShell` with `SheetSection` cards of `SheetRow` and `SheetToggleRow`. They set the margins, the row height and the edges: add no padding of your own around them.
+- Text fields are `Layout.sheetFieldWidth` (`240`) wide. A field with a Choose… button shares that width.
+- Pop-ups use `.sheetPopup()`, never `.fixedSize()`: a pop-up is as wide as its longest item, so one long branch or account name would push the sheet out of its margins.
+- `SheetHeader` draws the icon with `SheetIconBadge`, a solid fill. Pick a plain symbol, not a `.circle` one, which puts a circle in the circle.
+
 ## Window Behavior (`UI/WindowBehavior.swift`)
 - Put `.noInitialFocus()` on windows and sheets so they open calm with no unasked-for focus ring or cursor (except typing-only panels like `AskpassRunner`).
 

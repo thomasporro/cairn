@@ -55,10 +55,7 @@ struct StashSheet: View {
                             Text(mode.title).tag(mode)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning)
                 }
 
@@ -68,7 +65,7 @@ struct StashSheet: View {
                     TextField("Message", text: $message, prompt: Text("Optional stash description"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(240))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }

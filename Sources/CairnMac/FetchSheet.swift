@@ -19,7 +19,7 @@ struct FetchSheet: View {
         SheetShell(
             title: "Fetch Remote Changes",
             subtitle: "Download updates from remote repositories without merging",
-            symbol: "arrow.down.circle.fill",
+            symbol: "arrow.down",
             gridArea: "fetchSheet",
             onCancel: cancel
         ) {
@@ -30,10 +30,7 @@ struct FetchSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(fetchAllRemotes || isRunning || model.remotes.isEmpty)
                 }
 
