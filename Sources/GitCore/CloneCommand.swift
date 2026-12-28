@@ -24,16 +24,38 @@ public enum CloneCommand {
     }
 
     /// Clones into `parent/<localName or default>` and returns that folder.
+    /// The new repository keeps `account` when Cairn would not find it on its own.
     @discardableResult
     public static func clone(
         url: String,
         into parent: URL,
         localName: String = "",
         extraArgs: String = "",
+        account: HostingAccount? = nil,
+        signIn: AccountSignIn? = .current,
         onOutput: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> URL {
-        try await Git.runStreaming(args(url: url, localName: localName, extraArgs: extraArgs), in: parent, onOutput: onOutput)
         let folder = localName.isEmpty ? defaultFolderName(for: url) : localName
-        return parent.appendingPathComponent(folder, isDirectory: true).standardizedFileURL
+        let args = args(url: url, localName: localName, extraArgs: extraArgs)
+        let target = parent.appendingPathComponent(folder, isDirectory: true).standardizedFileURL
+        // The address after `insteadOf`; asks nobody.
+        let address = (try? await Git.run(["ls-remote", "--get-url", url], in: parent))?.gitLines().first.map(String.init) ?? url
+        guard let signIn, let host = HostingAccount.httpsHost(of: address) else {
+            try await Git.runStreaming(args, in: parent, onOutput: onOutput)
+            return target
+        }
+        let session = try await signIn.session(for: [address], repository: folder, allowsPrompts: true, choice: { _ in account.map { .account($0.id) } })
+        do {
+            try await Git.runStreaming(args, in: parent, extraEnv: session.environment, onOutput: onOutput)
+        } catch {
+            throw AccountSignIn.explain(error, in: session)
+        }
+        // The clone is there: at worst the question comes once more.
+        for (host, answer) in session.answers { try? await AccountChoice.save(answer, host: host, in: target) }
+        if let account, session.accounts[host] == account,
+           HostingAccount.match((try? signIn.store.loadAccounts()) ?? [], address: address) != .account(account) {
+            try? await AccountChoice.save(.account(account.id), host: host, in: target)
+        }
+        return target
     }
 }

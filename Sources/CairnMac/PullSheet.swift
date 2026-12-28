@@ -11,7 +11,7 @@ struct PullSheet: View {
     @State private var localChangesAction: DealWithLocalChanges = .stashAndReapply
     @State private var isRunning = false
     @State private var lastOutput = ""
-    @State private var errorMessage: String?
+    @State private var failure: (any Error)?
     @State private var runningTask: Task<Void, Never>?
 
     private var currentBranch: Branch? {
@@ -34,7 +34,7 @@ struct PullSheet: View {
         SheetShell(
             title: "Pull",
             subtitle: "Fetch and integrate remote commits into your current branch",
-            symbol: "arrow.down.to.line.circle.fill",
+            symbol: "arrow.down.to.line",
             gridArea: "pullSheet",
             onCancel: cancel
         ) {
@@ -55,10 +55,7 @@ struct PullSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning || model.remotes.isEmpty)
                     .onChange(of: selectedRemote) { _, _ in
                         syncSelectedRemoteBranch()
@@ -73,10 +70,7 @@ struct PullSheet: View {
                             Text(name).tag(name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning || remoteBranchesForSelectedRemote.isEmpty)
                 }
             }
@@ -97,10 +91,7 @@ struct PullSheet: View {
                             Text("Stash and Reapply").tag(DealWithLocalChanges.stashAndReapply)
                             Text("Discard").tag(DealWithLocalChanges.discard)
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                         .disabled(isRunning)
                     }
                 }
@@ -110,8 +101,8 @@ struct PullSheet: View {
                 SheetProgressStrip(text: lastOutput.isEmpty ? "Pulling…" : lastOutput)
             }
 
-            if let errorMessage {
-                SheetBanner(kind: .error, message: errorMessage)
+            if let failure {
+                RemoteErrorBanner(error: failure, retry: startPull)
             }
         } footer: {
             Spacer()
@@ -164,7 +155,7 @@ struct PullSheet: View {
     private func startPull() {
         guard let url = model.url, !isRunning else { return }
         isRunning = true
-        errorMessage = nil
+        failure = nil
         lastOutput = ""
 
         let remote = selectedRemote
@@ -204,7 +195,7 @@ struct PullSheet: View {
                     model.sidebarSelection = .localChanges
                     onDismiss()
                 } else {
-                    errorMessage = "\(error)"
+                    failure = error
                 }
             }
         }

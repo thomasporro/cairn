@@ -12,14 +12,15 @@ private struct SSHKeyRow: View {
                 TextField("SSH Key", text: $path, prompt: Text("Use default key"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: Zoom.pt(184))
                     .help(path)
                     .disabled(disabled)
                 Button("Choose…", action: choose)
+                    .tint(nil)
                     .controlSize(.small)
                     .disabled(disabled)
                     .help("Choose a private key file")
             }
+            .frame(width: Layout.sheetFieldWidth)
         }
     }
 
@@ -92,7 +93,7 @@ struct AddRemoteSheet: View {
                     TextField("Name", text: $name, prompt: Text("upstream"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -102,7 +103,7 @@ struct AddRemoteSheet: View {
                     TextField("URL", text: $remoteURL, prompt: Text("https://github.com/org/repo.git"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -253,7 +254,7 @@ struct EditRemoteSheet: View {
         SheetShell(
             title: "Edit Remote",
             subtitle: "Update the name, URL, or SSH key for “\(remote.name)”",
-            symbol: "pencil.circle.fill",
+            symbol: "pencil",
             gridArea: "editRemoteSheet",
             onCancel: { if !isRunning { onDismiss() } }
         ) {
@@ -262,7 +263,7 @@ struct EditRemoteSheet: View {
                     TextField("Name", text: $name)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -272,7 +273,7 @@ struct EditRemoteSheet: View {
                     TextField("URL", text: $remoteURL)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 

@@ -16,7 +16,9 @@ struct PushSheet: View {
 
     @State private var isRunning = false
     @State private var lastOutput = ""
-    @State private var errorMessage: String?
+    @State private var failure: (any Error)? = testFailure
+    /// The error the sheet opens with in a snapshot.
+    static var testFailure: (any Error)?
     @State private var isRejected = false
     @State private var rejectedForce = false
     @State private var runningTask: Task<Void, Never>?
@@ -36,7 +38,7 @@ struct PushSheet: View {
         SheetShell(
             title: "Push",
             subtitle: "Upload local commits to a remote repository",
-            symbol: "arrow.up.circle.fill",
+            symbol: "arrow.up",
             tone: forceWithLease ? .warning : .neutral,
             gridArea: "pushSheet",
             onCancel: cancel
@@ -48,10 +50,7 @@ struct PushSheet: View {
                             Text(branch.name).tag(branch.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning || localBranches.isEmpty)
                     .onChange(of: selectedLocalBranch) { _, _ in
                         applyDefaultsForLocalBranch()
@@ -66,10 +65,7 @@ struct PushSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning || model.remotes.isEmpty)
                 }
 
@@ -78,7 +74,7 @@ struct PushSheet: View {
                 SheetRow("Remote Branch") {
                     TextField("Branch name", text: $remoteBranch)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(224))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }
@@ -127,8 +123,8 @@ struct PushSheet: View {
                 }
             }
 
-            if let errorMessage, !isRejected {
-                SheetBanner(kind: .error, message: errorMessage)
+            if let failure, !isRejected {
+                RemoteErrorBanner(error: failure, retry: startPush)
             }
         } footer: {
             Spacer()
@@ -172,7 +168,7 @@ struct PushSheet: View {
         guard !trimmedRemoteBranch.isEmpty else { return }
 
         isRunning = true
-        errorMessage = nil
+        failure = nil
         isRejected = false
         lastOutput = ""
 
@@ -212,7 +208,7 @@ struct PushSheet: View {
                 let msg = "\(error)"
                 isRejected = PushCommand.isNonFastForwardRejection(msg)
                 rejectedForce = force
-                errorMessage = msg
+                failure = error
             }
         }
     }

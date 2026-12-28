@@ -95,6 +95,8 @@ public enum BranchCommand {
         deleteUpstream: Bool,
         in repo: URL
     ) async throws {
+        let remotes = branches.compactMap { $0.isLocal ? (deleteUpstream ? $0.upstreamRemoteAndBranch?.remote : nil) : $0.remoteAndBranch?.remote }
+        try await RemoteCommand.prepareSignIn(to: Set(remotes).sorted(), push: true, in: repo)
         for branch in branches {
             if branch.isLocal {
                 try await deleteLocal(name: branch.name, force: force, in: repo)
@@ -151,11 +153,9 @@ public enum BranchCommand {
     }
 
     public static func deleteRemote(remote: String, branchName: String, in repo: URL) async throws {
-        _ = try await Git.run(
-            deleteRemotePushArgs(remote: remote, branchName: branchName),
-            in: repo,
-            extraEnv: await RemoteCommand.sshEnvironment(for: remote, in: repo)
-        )
+        _ = try await RemoteCommand.signedIn(to: remote, push: true, in: repo) { env in
+            try await Git.run(deleteRemotePushArgs(remote: remote, branchName: branchName), in: repo, extraEnv: env)
+        }
     }
 
     public static func setUpstream(branch: String, tracking: String?, in repo: URL) async throws {

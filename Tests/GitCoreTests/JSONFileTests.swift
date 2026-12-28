@@ -3,6 +3,7 @@ import Testing
 @testable import GitCore
 
 /// A damaged file counts as empty, and the next save overwrites it: the damaged one must survive as `.corrupt`.
+/// Not `accounts.json`: a damaged one is an error and never overwritten (`HostingAccountTests`).
 @Test func damagedFilesAreKept() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-damaged-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -21,10 +22,6 @@ import Testing
     try check("recent.groups.json") { _ in
         let store = RecentRepositoryStore(fileURL: dir.appendingPathComponent("recent.json"))
         try store.saveGroups(store.loadGroups() + ["Work"])
-    }
-    try check("accounts.json") {
-        let store = HostingAccountStore(fileURL: $0)
-        try store.saveAccounts(store.loadAccounts())
     }
     try check("preferences.json") {
         let store = PreferencesStore(fileURL: $0)

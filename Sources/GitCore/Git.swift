@@ -155,6 +155,7 @@ public enum Git {
         _ args: [String], in repo: URL, extraEnv: [String: String] = [:], input: String? = nil
     ) async throws -> GitOutput {
         try await RecoveryStore.beforeRunning(args, in: repo)
+        let identity = await CommitIdentity.options(for: args, in: repo, extraEnv: extraEnv)
         let isInternal = RecoveryStore.isInternal
         let procBox = ProcessBox()
         return try await withTaskCancellationHandler {
@@ -167,7 +168,7 @@ public enum Git {
                     let start = Date()
                     let proc = Process()
                     proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-                    proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
+                    proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + identity + args
                     proc.currentDirectoryURL = repo
                     proc.environment = environment().merging(extraEnv) { $1 }
                     let out = Pipe(), err = Pipe()
@@ -238,6 +239,7 @@ public enum Git {
         onOutput: @escaping @Sendable (String) -> Void
     ) async throws {
         try await RecoveryStore.beforeRunning(args, in: repo)
+        let identity = await CommitIdentity.options(for: args, in: repo, extraEnv: extraEnv)
         let isInternal = RecoveryStore.isInternal
         let procBox = ProcessBox()
         try await withTaskCancellationHandler {
@@ -246,7 +248,7 @@ public enum Git {
                     let start = Date()
                     let proc = Process()
                     proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-                    proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + args
+                    proc.arguments = ["git", "--no-pager", "-c", "core.quotepath=off"] + identity + args
                     proc.currentDirectoryURL = repo
                     proc.environment = environment().merging(extraEnv) { $1 }
                     let out = Pipe(), err = Pipe()

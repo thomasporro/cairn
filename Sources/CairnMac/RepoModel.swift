@@ -195,6 +195,8 @@ final class RepoModel {
     var isLFSEnabled = false
     var gitFlow: GitFlowConfig = .empty
     var signingConfig: CommitSigningConfig = .disabled
+    /// Who commits here. nil until it is known.
+    var commitIdentity: CommitIdentity?
     var bisectState: BisectState?
     var bisectMessage: String = ""
     var isMergeInProgress: Bool { inProgressState?.operation == .merge }
@@ -310,7 +312,12 @@ final class RepoModel {
         guard !(error is CancellationError) else { return }
         let text = "\(error)".trimmingCharacters(in: .whitespacesAndNewlines)
         let firstLine = CheckoutErrorFormatter.firstMeaningfulLine(in: text) ?? "Git did not say why."
-        showToast(AppToast(title: title, message: firstLine, details: text.contains(where: \.isNewline) ? text : nil))
+        let action = AccountFix(error).flatMap { fix in
+            (fix.editor.existing ?? fix.editor.draft).map {
+                ToastAction.editAccount($0, isNew: fix.editor.existing == nil, title: fix.title)
+            }
+        }
+        showToast(AppToast(title: title, message: firstLine, details: text.contains(where: \.isNewline) ? text : nil, action: action))
     }
 
     func dismissToast(_ id: UUID) {
@@ -511,6 +518,7 @@ final class RepoModel {
         isLFSEnabled = false
         gitFlow = .empty
         signingConfig = .disabled
+        commitIdentity = nil
         bisectState = nil
         bisectMessage = ""
         closeCommitSearch()
@@ -559,6 +567,13 @@ final class RepoModel {
         guard loaded else { return }
         await loadUnpushedCommits()
         await refreshStashConflict()
+        await loadCommitIdentity()
+    }
+
+    func loadCommitIdentity() async {
+        guard let url else { return }
+        let identity = await CommitIdentity.load(in: url)
+        if self.url == url { commitIdentity = identity }
     }
 
     /// Everything but Local Changes. False when it failed or a newer load won.

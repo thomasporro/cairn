@@ -30,7 +30,12 @@ public struct GitHostingContext: Hashable, Sendable {
 
     /// Stable key used to scope provider-assisted avatar lookups.
     public var cacheKey: String {
-        "\(provider.rawValue):\(webHost):\(organization ?? "")"
+        "\(provider.rawValue):\(webServer):\(organization ?? "")"
+    }
+
+    /// `webHost` with the port of `webURL`: another port is another server, which must not get the token.
+    var webServer: String {
+        webURL.port.map { HostingAccount.normalizeHost("\(webHost):\($0)") } ?? webHost
     }
 
     public init(

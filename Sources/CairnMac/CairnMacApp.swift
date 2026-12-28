@@ -7,11 +7,25 @@ import SwiftUI
 enum CairnLauncher {
     @MainActor
     static func main() {
+        // Before askpass: git passes that flag in the environment to both.
+        if let call = AccountCredentialHelper.invocation(in: CommandLine.arguments) {
+            let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+            let answer = AccountCredentialHelper.respond(
+                to: call.operation, account: call.account, input: input, store: HostingAccountsModel.defaultStore()
+            )
+            FileHandle.standardOutput.write(Data(answer.utf8))
+            exit(0)
+        }
         if Askpass.isAskpassInvocation() {
             let code = AskpassRunner.run(arguments: CommandLine.arguments)
             exit(code)
         }
         Git.askpassExecutablePath = Bundle.main.executablePath ?? CommandLine.arguments.first
+        if let helper = Git.askpassExecutablePath {
+            AccountSignIn.current = AccountSignIn(
+                store: HostingAccountsModel.shared.store, helperPath: helper, prompts: AccountPrompts.prompts
+            )
+        }
         TestRun.prepare()
         CairnMacApp.main()
     }
@@ -25,8 +39,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func attach(launcher: LauncherModel) {
         self.launcher = launcher
+        AccountPrompts.launcher = launcher
         drainPendingURLs()
     }
+
+    /// The user may have changed a token on the host's page meanwhile.
+    func applicationDidBecomeActive(_ notification: Notification) { AccountSignIn.forgetRefusals() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Repositories open as in-window tabs (LauncherModel), not native window tabs.

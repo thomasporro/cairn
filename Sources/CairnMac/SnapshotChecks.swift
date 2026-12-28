@@ -1,5 +1,6 @@
 import AppKit
 import GitCore
+import Synchronization
 import SwiftUI
 
 /// Self-checks of milestone M9, run by `Snapshot` on throwaway repositories.
@@ -339,6 +340,205 @@ enum SnapshotChecks {
         let ok = replaced && used == "Recent\n\nBody" && steps == ["Recent\n\nBody", "Typed first"]
         report(name, ok ? nil : "\(replaced) \(used) \(steps)")
         model.commitMessage = ""
+    }
+
+    // MARK: - Hosting accounts
+
+    static func clearAccounts() {
+        let model = HostingAccountsModel.shared
+        try? FileManager.default.removeItem(at: model.store.fileURL)
+        model.refresh()
+    }
+
+    static func day(_ days: Int) -> String {
+        HostingAccount.day(of: Calendar.current.date(byAdding: .day, value: days, to: .now) ?? .now)
+    }
+
+    private static func seedAccounts() {
+        clearAccounts()
+        let model = HostingAccountsModel.shared
+        try? model.add(provider: .azureDevOps, host: "", organization: "Contoso", username: "alex@cairn.dev", token: "test-token", expires: day(5),
+                       commitName: "Alex Rivera", commitEmail: "alex@contoso.example")
+        try? model.add(provider: .github, host: "", organization: "", username: "alex", token: "test-token")
+    }
+
+    /// With the list open: a new token in Settings, and coming back to Cairn after a change on the host's page.
+    static func checkCloneListFollowsToken() async {
+        let model = HostingAccountsModel.shared
+        guard let send = CloneRepositoryList.testSend, let account = model.accounts.last else { return }
+        let seen = Mutex<[String]>([])
+        CloneRepositoryList.testSend = { request in
+            seen.withLock { $0.append(request.value(forHTTPHeaderField: "Authorization") ?? "") }
+            return try await send(request)
+        }
+        try? model.update(account, provider: .github, host: "", organization: "", username: "alex", newToken: "new-token")
+        try? await Task.sleep(for: .seconds(1))
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        try? await Task.sleep(for: .seconds(1))
+        let tokens = seen.withLock { $0 }
+        report("the repository list follows a changed token", tokens == ["Bearer new-token", "Bearer new-token"] ? nil : "\(tokens)")
+        CloneRepositoryList.testSend = send
+    }
+
+    static func clearCloneList() {
+        CloneSheet.testAccount = nil
+        CloneRepositoryList.testSend = nil
+        CloneRepositoryList.testFilter = ""
+        clearAccounts()
+    }
+
+    /// The Clone sheet on an account, with saved answers instead of a host.
+    static func prepareCloneList(_ page: String) {
+        seedAccounts()
+        if page == "clone-sheet-azure" {
+            // A name wider than the sheet: the layout check fails when the pop-up does not give way.
+            try? HostingAccountsModel.shared.add(
+                provider: .azureDevOps, host: "", organization: "Fabrikam-International-Engineering-Services", username: "alexandra.rivera@fabrikam.example", token: "test-token"
+            )
+        }
+        let accounts = HostingAccountsModel.shared.accounts
+        CloneSheet.testAccount = (page == "clone-sheet-azure" ? accounts.first : accounts.last)?.id
+        CloneRepositoryList.testFilter = page == "clone-sheet-no-match" ? "nothing" : ""
+        let status = page == "clone-sheet-rejected" ? 401 : 200
+        let gitHub = [("alex", "dotfiles"), ("contoso", "app"), ("alex", "notes"), ("contoso", "website"), ("contoso", "design-system"), ("fabrikam", "tools")].map {
+            #"{"name": "\#($1)", "owner": {"login": "\#($0)"}, "clone_url": "https://github.com/\#($0)/\#($1).git", "ssh_url": "git@github.com:\#($0)/\#($1).git", "private": \#($0 == "contoso")}"#
+        }.joined(separator: ",")
+        let azure = [("Web Shop", "Storefront"), ("Web Shop", "Payment Service"), ("Backend", "api"), ("Backend", "jobs")].map {
+            #"{"name": "\#($1)", "project": {"name": "\#($0)"}, "remoteUrl": "https://dev.azure.com/Contoso/\#($0)/_git/\#($1)"}"#
+        }.joined(separator: ",")
+        CloneRepositoryList.testSend = switch page {
+        case "clone-sheet-offline": nil
+        case "clone-sheet-loading": { _ in try await Task.sleep(for: .seconds(60)); throw CancellationError() }
+        default: { request in
+            let isAzure = request.url?.host() == "dev.azure.com"
+            guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
+                throw URLError(.badURL)
+            }
+            return (Data((isAzure ? "{\"value\": [\(azure)]}" : "[\(gitHub)]").utf8), response)
+        }
+        }
+    }
+
+    /// Settings > Git with an account sheet, with tokens macOS asks about, and with a file that cannot be read.
+    static let accountStates: [(String, @MainActor () -> Void)] = [
+        ("account-sheet", {
+            seedAccounts()
+            HostingAccountsModel.shared.editor = AccountEditor(existing: HostingAccountsModel.shared.accounts.first)
+        }),
+        ("account-sheet-github", {
+            clearAccounts()
+            HostingAccountsModel.shared.editor = AccountEditor(
+                existing: nil, draft: HostingAccount(provider: .github, organization: "contoso")
+            )
+        }),
+        ("accounts-expiring", {
+            seedAccounts()
+            let model = HostingAccountsModel.shared
+            try? model.add(provider: .gitlab, host: "", organization: "", username: "alex", token: "test-token", expires: day(-2))
+            try? model.add(provider: .codeberg, host: "", organization: "", username: "alex", token: "test-token", expires: HostingAccount.neverExpires)
+        }),
+        ("accounts-locked", {
+            seedAccounts()
+            HostingAccountsModel.testTokens?.lockItems()
+            HostingAccountsModel.shared.refresh()
+        }),
+        ("accounts-unreadable", {
+            try? Data("broken".utf8).write(to: HostingAccountsModel.shared.store.fileURL)
+            HostingAccountsModel.shared.refresh()
+        }),
+    ]
+
+    /// The Account menu of a repository's settings: found, chosen, several matches, and none on the second host.
+    static func accountPages(launcher: LauncherModel) async -> [(String, RepositorySettingsModel)] {
+        clearAccounts()
+        let accounts = HostingAccountsModel.shared
+        try? accounts.add(provider: .github, host: "", organization: "Contoso", username: "alex", token: "test-token")
+        try? accounts.add(provider: .gitlab, host: "", organization: "", username: "alex", token: "test-token")
+        try? accounts.add(provider: .gitlab, host: "", organization: "", username: "work", token: "test-token")
+        var pages: [(String, RepositorySettingsModel)] = []
+        for (name, urls) in [
+            ("automatic", ["https://github.com/contoso/app.git"]), ("chosen", ["git@github.com:contoso/app.git"]),
+            ("several", ["https://gitlab.com/acme/app.git", "https://codeberg.org/acme/app.git"]),
+        ] {
+            guard let (tab, url) = try? await probe("account-\(name)") else { continue }
+            tab.closeRepository()
+            for (index, address) in urls.enumerated() { _ = try? await Git.run(["remote", "add", "remote\(index)", address], in: url) }
+            if name == "chosen" { try? await AccountChoice.save(.savedCredentials, host: "github.com", in: url) }
+            let page = RepositorySettingsModel(url: url, launcher: launcher)
+            await page.load()
+            pages.append((name, page))
+        }
+        // A choice survives a new model, as after a restart.
+        if let page = pages.first?.1, let id = accounts.accounts.first?.id {
+            page.setAccount(.account(id), host: "github.com")
+            await page.load()
+            let again = RepositorySettingsModel(url: page.url, launcher: launcher)
+            await again.load()
+            report("the account of a repository is kept", again.accountChoices == ["github.com": .account(id)] ? nil : "\(again.accountChoices)")
+            page.setAccount(nil, host: "github.com")
+            await page.load()
+            report("Automatic removes the choice", page.accountChoices.isEmpty ? nil : "\(page.accountChoices)")
+        }
+        return pages
+    }
+
+    static func checkAccounts() async {
+        let model = HostingAccountsModel.shared
+        seedAccounts()
+        defer { clearAccounts() }
+        guard let account = model.accounts.last, model.accounts.count == 2 else {
+            report("hosting accounts", "not added")
+            return
+        }
+        func edit(host: String, token: String?) -> Bool {
+            (try? model.update(account, provider: .github, host: host, organization: "", username: "alex", newToken: token)) != nil
+        }
+        let refused = !edit(host: "github.example.com", token: nil) && model.accounts.last?.host == "github.com"
+        let changed = edit(host: "github.example.com", token: "new-token") && model.tokenStatus[account.id] == .saved
+        report("a new host asks for the token again", refused && changed ? nil : "\(refused) \(changed)")
+
+        if let soon = model.accounts.first {
+            let tomorrow = Date.now.addingTimeInterval(86_400)
+            let warnings = [model.shouldWarnExpiry(of: soon), model.shouldWarnExpiry(of: soon), model.shouldWarnExpiry(of: soon, now: tomorrow)]
+            report("a token that expires soon warns once a day", warnings == [true, false, true] ? nil : "\(warnings)")
+        }
+
+        HostingAccountsModel.testTokens?.lockItems()
+        model.refresh()
+        let asked = model.needsKeychainAccess
+        try? await model.allowKeychainAccess()
+        report("locked tokens wait for Allow Access", asked && !model.needsKeychainAccess ? nil : "\(asked)")
+
+        try? model.delete(account)
+        report("a removed account stays removed", (try? model.store.loadAccounts().count) == 1 ? nil : "\(model.accounts.count)")
+    }
+
+    /// The commit box and the commit itself, before and after the account gets a name and email.
+    static func checkCommitIdentity() async {
+        let name = "a commit is from the account of the repository"
+        let accounts = HostingAccountsModel.shared
+        seedAccounts()
+        defer { clearAccounts() }
+        do {
+            let (model, url) = try await probe("commit-identity")
+            defer { model.closeRepository() }
+            for key in ["user.name", "user.email"] { try await GitConfig.set(key, "", scope: .local, in: url) }
+            _ = try await Git.run(["remote", "add", "origin", "git@github.com:contoso/app.git"], in: url)
+            guard let account = accounts.accounts.last else { return report(name, "no account") }
+            try accounts.update(account, provider: .github, host: "", organization: "", username: "alex", newToken: nil,
+                                commitName: "Alex at Work", commitEmail: "alex@contoso.example")
+            await model.loadCommitIdentity()
+            let shown = model.commitIdentity?.email.value
+            model.commitMessage = "Second"
+            try write("two\n", to: "a.txt", in: url)
+            await model.loadLocalChanges()
+            await model.stageAll()
+            await model.requestCommit()
+            let made = try await Git.run(["log", "-1", "--format=%s %an %ae"], in: url)
+            report(name, shown == "alex@contoso.example" && made == "Second Alex at Work alex@contoso.example\n" ? nil : "\(shown ?? "") \(made)")
+        } catch {
+            report(name, "\(error)")
+        }
     }
 
     static func checkMessagesAreKept() async {

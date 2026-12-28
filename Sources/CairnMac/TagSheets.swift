@@ -58,7 +58,7 @@ struct CreateTagSheet: View {
                     TextField("Name", text: $name, prompt: Text("v1.0.0"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(240))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -157,7 +157,7 @@ struct PushTagSheet: View {
         SheetShell(
             title: "Push Tag",
             subtitle: "Publish this tag to a remote repository",
-            symbol: "arrow.up.circle.fill",
+            symbol: "arrow.up",
             gridArea: "pushTagSheet",
             onCancel: onDismiss
         ) {
@@ -174,10 +174,7 @@ struct PushTagSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(isRunning || model.remotes.isEmpty)
                 }
             }

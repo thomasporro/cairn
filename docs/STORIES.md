@@ -1707,6 +1707,220 @@ UX:
 Differences from SourceGit: C# has a dialog with the commit chart and author list; the page, heatmaps, author detail and hotspots are not in C#.
 Status: done
 
+## M14 Accounts
+Goal: an account added once in Settings signs in to fetch, pull, push and clone, and sets who commits. Work and personal accounts on one host never mix.
+Builds on Settings > Git > Hosting Accounts (`HostingAccount`, tokens in the Keychain), which today only loads avatars. Pull requests stay in M12 and use the matching from S-114.
+Order: S-121, S-123, S-114, S-115 first; they are useful on their own. Then S-122, S-117, S-118 to S-120. S-116 waits for the client ID of a GitHub App.
+Rules for every story:
+- A token is never in command arguments, the command log, `accounts.json`, git config, or the environment that hooks see. A program that runs as the user, such as a hook, can still ask Cairn's credential helper for it, as it can with git's own Keychain helper. Few permissions on the token are the protection.
+- A token is only sent over HTTPS, to the host it was saved for.
+- Tests use their own token storage, never the user's Keychain.
+- SSH remotes keep using SSH keys. The account still counts for commit identity, clone lists and pull requests.
+- Everything here works only inside Cairn. Git in the terminal, other apps and custom actions are unchanged.
+Words: "Account", "Access Token", "Automatic", "Git's Saved Credentials" (no account; git's own credential helper signs in).
+
+### S-121 Keep accounts and tokens safe
+As the user, I never lose my accounts, and an edited account never sends my token to another server.
+Swift: `Sources/GitCore/HostingAccount.swift`, `Sources/CairnMac/HostingAccountsModel.swift`, `Sources/CairnMac/AccountsSettings.swift`
+Screens: account-sheet
+Acceptance:
+- [unit] `accounts.json` holds no secret: service, host, organization, user name, and later the commit identity. Only the user can read and write it (0600), also after every save.
+- [unit] An `accounts.json` that cannot be read is kept and never overwritten. Settings says so and offers "Show in Finder".
+- [unit] New fields are optional, and an unknown service is kept, so stable and nightly builds can share the file.
+- [unit] The host is saved in the Keychain with the token. A token is only used for that host, whatever `accounts.json` says.
+- [self] Changing the service or host of an account asks for the token again. Test Connection never sends the saved token to a host that was just typed.
+- [unit] All tokens are in one Keychain item, so an update asks once and not once per account. Tokens saved by earlier versions move there; the old items are deleted only after the new one was read back.
+- [unit] Two Cairn processes that save at once do not lose a token (file lock, then read again before writing).
+- [unit] Background work reads the Keychain without a dialog and fails quietly. Only something the user started may show one.
+- [self] After an update, Settings > Git explains the macOS dialog before it appears: "macOS asks because Cairn was updated. Choose Always Allow.", with "Allow Access…". The same explanation before a fetch, pull or push comes with S-115.
+- [unit] Deny keeps the account and its token and says "Cairn can't read the access token."; "Allow Access…" stays to try again.
+- [manual] Update from one ad hoc signed build to the next: one dialog, and none after Always Allow, also for the credential helper.
+Notes: releases are signed ad hoc, without a paid Developer ID, so macOS sees each update as another app. Tested 2026-12-23: a second ad hoc build, and one with the same self-signed certificate, both fail to read the login Keychain without a dialog (-25293).
+UX:
+- Flow: update Cairn -> Settings > Git -> Allow Access… -> macOS dialog -> Always Allow
+- Surface: a banner in Settings > Git, also for a file that cannot be read
+Status: doing (left: the [manual] check of an update)
+
+### S-123 Know which permissions a token needs
+As the user, I see which permissions to enable when I create a token, and Test Connection tells me if it can read my code.
+Swift: `Sources/GitCore/HostingAccount.swift`, `Sources/CairnMac/AccountsSettings.swift`, `Sources/CairnMac/HostingAccountsModel.swift`
+Screens: account-sheet
+Acceptance:
+- [unit] `HostingAccount.tokenHelp` for Azure DevOps lists Code (Read & Write), Graph (Read) and Identity (Read), and for pull requests Build (Read) and Work Items (Read & Write).
+- [unit] The help for every other host names the permissions for fetch and push.
+- [self] "Create Token…" opens the token page of the host in the browser; it is hidden for hosts without a known page.
+- [unit] Test Connection on Azure DevOps checks Code and Graph separately and names the one that is missing. An Azure token without Graph can still be saved.
+- Test Connection does not claim that push works: only a push can prove write access.
+- [manual] A real Azure DevOps token with only the listed permissions passes.
+- [snap] `account-sheet` for Azure DevOps and GitHub, light and dark.
+UX:
+- Flow: Settings > Git > Add Account… -> choose service -> Create Token… -> paste -> Test Connection -> Add Account
+- Surface: the existing account sheet
+- States: testing; connected; "This token can't read code. Enable Code (Read & Write)."; expired or wrong token; no network
+Status: done
+
+### S-114 The right account for each repository
+As the user with several accounts on one host, I get the right account for each repository, and can choose another one.
+Swift: `Sources/GitCore/AccountSignIn.swift`, `Sources/CairnMac/RepositorySettingsView.swift`, `Sources/CairnMac/AccountPrompts.swift`
+Screens: repository-settings
+Acceptance:
+- [unit] Order: the account chosen for the repository; then one whose owner (organization, group or user) matches the remote; then the only account for that host, if it has no owner set.
+- [self] When several accounts are left, Cairn does not guess, and does not fall back to Git's Saved Credentials, which could be the wrong person too. Fetch, Pull, Push or Clone asks "Which account should Cairn use for <repository>?", goes on with the answer and remembers it. Cancel stops the command.
+- [unit] Until the user chose, background checks skip the repository, avatars load without an account, and commits use git's own identity.
+- [unit] Matching uses the address git really uses, after `insteadOf`; a push uses the push URL, which can differ from the fetch URL.
+- [unit] Worktrees share the choice of their repository. A choice for a host that no remote uses any more is ignored.
+- [unit] Host and port must both match; `dev.azure.com` still covers `<org>.visualstudio.com`.
+- [unit] Two remotes on different hosts each get their own account. The chosen account only applies to remotes on its host.
+- [self] Repository settings has an Account menu: Automatic (with the account it found), each account for the hosts of the remotes, and Git's Saved Credentials. The choice survives a restart.
+- [unit] Deleting an account sets repositories that chose it back to Automatic.
+- [unit] Existing accounts load unchanged; avatars use the same matching.
+- [snap] `repository-settings` with Automatic, a chosen account, and several matches, light and dark.
+UX:
+- Flow: Repository settings -> Account -> choose. Applies at once
+- Surface: one menu row in the existing page (one value)
+- States: no account for this host shows "Add Account…"; several matches "Several accounts match. Choose one."; the question before a command is a sheet, as the command waits for it
+Notes: the choice is kept in the repository's `.git/config` as `cairn.<host>.account`, one per host, so worktrees share it. The question before a command is an alert over the open sheet.
+Status: done
+
+### S-115 Fetch, pull and push with an account
+As the user, I fetch, pull and push over HTTPS with my account, without typing a password.
+Swift: `Sources/GitCore/AccountSignIn.swift`, `Sources/CairnMac/AccountPrompts.swift`, `Sources/CairnMac/CairnMacApp.swift`
+Depends: S-114
+Acceptance:
+- [unit] For a remote with a matching account, git asks Cairn for the login through a credential helper limited to that host. The helper gets the account's id, never the token, and reads the Keychain itself. It checks HTTPS, host and port again before it answers.
+- [unit] The helper ignores git's `store` and `erase`, so a failed push never deletes a token. With no token it answers `quit=1`, so no password dialog follows.
+- [unit] `GIT_CONFIG_COUNT` settings the user already has in the environment are kept.
+- [unit] Git's other helpers are off for that host in that command, so they neither win nor save a copy of the token. With no matching account the command is the same as today.
+- [unit] It covers fetch, pull, push, `ls-remote` checks, deleting remote branches and tags, clone, submodules (each with the account of its owner; without one, git signs in for it), and Git LFS.
+- [unit] It works with an empty Username, and with a user name in the remote URL (`https://org@dev.azure.com/…`).
+- [unit] An `http://` remote never gets the token.
+- [self] After an update, a fetch, pull or push the user starts explains the macOS dialog first (S-121), then goes on. Deny stops the command with "Try Again".
+- [unit] No token appears in the command log or in the environment of a `pre-push` hook.
+- [self] A rejected token stops the command and names the account. Cairn does not try another login.
+- [unit] Background checks never open a dialog or a Keychain prompt; they fail quietly as in S-071.
+- [self] With no account and no saved credentials, the password dialog works as today, and the error after a failed sign-in offers "Add Account…" with service, host and owner filled in.
+- [unit] Removing an account during a push lets the push finish or fail; it does not switch to another login.
+- [manual] An expired Azure DevOps token gives the rejected state, also when Azure answers with its sign-in page.
+- [manual] Push to a private Azure DevOps and a private GitHub repository, each with git's saved login removed.
+UX:
+- Flow: Push -> done. Nothing new to click
+- Surface: the existing Fetch, Pull and Push sheets and their error area
+- States: rejected "GitHub didn't accept the token of <account>. It may have expired or lack permission." with "Edit Account…"; a missing Keychain token says the same with "Add Token…"
+Notes: `tools/snap.sh` tests it with real git against `tools/git-https-server.py`, with Cairn as the helper. Files that Git LFS downloads during a checkout, reset or merge still use git's own login: those commands have no remote.
+Status: done (tried with real Azure DevOps and GitHub accounts and a revoked Azure token, 2026-12-24; the check with git's saved login removed was skipped with a real host and only runs in `tools/snap.sh`)
+
+### S-122 Know before a token expires
+As the user, I hear that a token is about to expire before a push fails.
+Swift: `Sources/GitCore/HostingAccount.swift`, `Sources/CairnMac/AccountsSettings.swift`
+Depends: S-121
+Screens: account-sheet
+Acceptance:
+- [unit] Cairn reads the date where the host tells it: GitHub from the `github-authentication-token-expiration` response header, GitLab from `personal_access_tokens/self`. It is read by Test Connection and when a new token is saved.
+- [self] For hosts that do not tell the date, such as Azure DevOps, the account sheet has an optional "Expires" date and a "Never expires" checkbox, which turns the date off. Both can stay empty. A new token clears them.
+- [unit] "Never expires" and an empty date both show no warning; the account row says "Never expires" only for the first.
+- [unit] From 7 days before, the account row in Settings says "Expires in 5 days", and the first fetch, pull or push of the day shows one message with "Replace Token…". After the date it says "Expired".
+- [unit] The date is only advice: Cairn still tries the token, as the date can be wrong.
+- [self] When the host refuses the token, with or without a date, the command stops as in S-115 and offers "Replace Token…". After saving, "Try Again" runs the same command. Local commits and changes are untouched, and no other login is tried.
+- [unit] If the date has passed the message says "The token of <account> expired on <date>."; otherwise it says the token may have expired or lack permission.
+- [unit] After a refusal, background checks of that repository pause without a message until its token changes or a command the user starts succeeds.
+- [unit] No date, no message. Accounts with browser sign-in never show it, as they renew themselves.
+- [unit] The date is saved in `accounts.json`; checking it needs no request in the background.
+- [snap] `account-sheet` with a date, and the account list with a token that expires soon and an expired one, light and dark.
+UX:
+- Flow: message -> Replace Token… -> Create Token… -> paste in the account sheet -> Save; or refused push -> Replace Token… -> Save -> Try Again
+- Surface: toast (nothing is blocked) and the account row
+Status: doing (left: the date of a real GitHub and GitLab token)
+Notes: after a refused toast fetch there is no "Try Again"; it is in the Fetch, Pull, Push and Clone sheets.
+
+### S-116 Sign in to GitHub in the browser
+As the user, I sign in to GitHub in my browser and choose which repositories Cairn may use, instead of creating a token.
+Swift: `Sources/GitCore/GitHubDeviceFlow.swift`, `Sources/GitCore/HostingAccount.swift`, `Sources/CairnMac/AccountsSettings.swift`
+Depends: S-121, S-115
+Blocked: needs the client ID of a **GitHub App** (not an OAuth app, which cannot be limited to chosen repositories), with Device Flow on. Permissions: Contents, Pull requests and Workflows read and write; Checks and Commit statuses read. No client secret is needed or shipped.
+Screens: github-sign-in-sheet
+Acceptance:
+- [self] "Sign In with GitHub…" shows a one-time code with Copy, and opens GitHub's page only when the user clicks.
+- [unit] It polls no faster than GitHub allows, and slows down when told to. Approved, denied, expired code, no network and cancel each end in their own state. Cancel saves nothing.
+- [self] After sign-in, "Choose Repositories…" opens GitHub, where the user installs Cairn for all or selected repositories. The account shows which owners have Cairn installed, and says so when there are none.
+- [unit] The access token lasts 8 hours and is renewed when needed, also by the credential helper during a push. Each renewal replaces the refresh token, so only one process renews at a time and the new pair is saved before it is used.
+- [unit] No network during a renewal keeps the sign-in. Only a refresh token that GitHub refuses (unused for 6 months, or revoked) asks to sign in again.
+- [unit] The user name comes from GitHub. Signing in again to the same user replaces the sign-in and adds no second account.
+- [self] A repository Cairn may not use says "Cairn has no access to <owner>/<repository>." with "Choose Repositories…". An organization may have to approve first.
+- [self] Pasting a token stays available for GitHub: it is the way for repositories of others where Cairn is not installed, and the only way for GitHub Enterprise and other hosts.
+- [self] Removing the account links to the GitHub page where access is revoked, as removing it in Cairn does not do that.
+- [manual] Sign in, choose one repository, push a change to `.github/workflows`; a second repository is refused.
+- [snap] `github-sign-in-sheet` waiting, expired, denied and no repositories, light and dark.
+UX:
+- Flow: Add Account… -> GitHub -> Sign In with GitHub… -> Copy Code and Open GitHub -> approve -> Choose Repositories… -> the account appears. Escape cancels
+- Surface: a step in the account sheet
+- States: waiting; expired "This code has expired." with "Get New Code"; denied; waiting for an organization's approval
+Status: todo
+
+### S-117 Commit as the account
+As the user, I give each account a name and email, so work commits never carry my personal address.
+Swift: `Sources/GitCore/HostingAccount.swift`, `Sources/GitCore/RepositoryConfig.swift`, `Sources/CairnMac/CommitBox.swift`
+Depends: S-114
+Screens: account-sheet, local-changes
+Acceptance:
+- [unit] Order: the repository's own `user.name` and `user.email`, or ones set through `includeIf`; then the account's; then the global ones. Name and email are looked up separately.
+- [unit] It applies to every command that creates a commit or an annotated tag: commit, amend, merge, pull, rebase, cherry-pick, revert and stash. Amend and rebase keep the original author.
+- [unit] `includeIf` values count as global for git, so Cairn tells them apart by the file they come from.
+- [unit] With several remotes, the account is that of the current branch's upstream, else of `origin`, else of the only remote.
+- [unit] Nothing is written to git config.
+- [unit] Both fields are optional; an account without them changes nothing. It works for SSH remotes too.
+- [self] The commit box shows the name and email the commit will have, and where they come from on hover.
+- The account sheet says that commits made in the terminal do not use this identity.
+- [snap] `account-sheet` with an identity and `local-changes` with the author, light and dark.
+UX:
+- Flow: Settings > Git > Edit… -> Commit Name, Commit Email -> Save
+- Surface: two fields in the account sheet; one quiet line in the commit box
+- Several accounts that match with different identities: none is used, and the line in the commit box says to choose one.
+Status: done
+
+### S-118 Clone a GitHub repository from a list
+As the user, I pick one of my GitHub repositories in the Clone sheet instead of pasting its URL.
+Swift: `Sources/GitCore/AccountRepositories.swift`, `Sources/CairnMac/CloneSheet.swift`
+Depends: S-115
+Screens: clone-sheet
+Acceptance:
+- [self] The Clone sheet offers URL and each account. An account lists its own, shared and organization repositories, filtered as the user types.
+- [unit] All pages are loaded; results show as they arrive, and closing the sheet stops the loading.
+- [self] Choosing a repository fills in the URL and folder name. The user can switch between HTTPS and SSH, and the last choice is remembered.
+- [unit] A pasted URL is matched as in S-114 and asks when several accounts match.
+- [unit] With browser sign-in, the list has only repositories Cairn may use, and ends with "Choose Repositories…".
+- [unit] The clone uses the account it was picked from, and the new repository keeps that account when Automatic would find another.
+- [self] The list loads again with its reload button, when the token changes in Cairn, and when the user comes back to Cairn, as after changing the token on the host's page.
+- [snap] Private repositories have a "Private" badge.
+- [self] With no accounts the sheet looks as it does today, plus "Add Account…".
+- [snap] `clone-sheet` with a list, no match, loading and an error, light and dark.
+UX:
+- Flow: Clone Repository… -> account -> type to filter -> arrows and Return -> Clone
+- Surface: the existing Clone sheet
+- States: loading; no repositories; no match; rejected token with "Edit Account…"; offline with "Try Again"
+Status: doing (left: the "Choose Repositories…" row comes with S-116)
+
+### S-119 Clone an Azure DevOps repository from a list
+As the Azure DevOps user, I pick a repository of my organization in the Clone sheet.
+Swift: `Sources/GitCore/AccountRepositories.swift`
+Depends: S-118
+Acceptance:
+- [unit] Repositories of every project the token can read are listed under their project; the filter matches project and repository names.
+- [unit] Disabled repositories are left out. Names with spaces give a working HTTPS and SSH URL.
+- [self] An account without an organization asks for it, with "Edit Account…".
+- [manual] List and clone with a real token that has only the permissions of S-123.
+Status: doing (left: the [manual] check)
+
+### S-120 Clone from a list on the other hosts
+As the user of GitLab, Bitbucket, Gitea, Forgejo, Codeberg or Gitee, I pick a repository in the Clone sheet.
+Swift: `Sources/GitCore/AccountRepositories.swift`
+Depends: S-118
+Acceptance:
+- [unit] One adapter per host, tested with saved responses, including paging and self-hosted servers.
+- [self] A host without an adapter offers only the URL field.
+Status: todo
+
+Not in M14: Microsoft sign-in for Azure DevOps (needed only where tokens are forbidden), browser sign-in for other hosts, importing `gh` or `glab` logins, sharing an account with git in the terminal.
+
 ## Settings
 
 ### S-111 Keyboard Shortcuts page in Settings

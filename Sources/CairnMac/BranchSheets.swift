@@ -33,7 +33,7 @@ struct RenameBranchSheet: View {
         SheetShell(
             title: "Rename Branch",
             subtitle: "Update the local name for this branch",
-            symbol: "pencil.circle.fill",
+            symbol: "pencil",
             gridArea: "renameBranchSheet",
             onCancel: onDismiss
         ) {
@@ -48,7 +48,7 @@ struct RenameBranchSheet: View {
                     TextField("New Name", text: $newName)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(240))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }

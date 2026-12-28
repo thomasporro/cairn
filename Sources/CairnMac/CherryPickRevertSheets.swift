@@ -60,10 +60,7 @@ struct CherryPickSheet: View {
                                 Text(parentLabel(for: parentSHA, index: idx + 1)).tag(idx + 1)
                             }
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .frame(maxWidth: Zoom.pt(224))
+                        .sheetPopup()
                         .disabled(isRunning)
                     }
                 }
@@ -177,7 +174,7 @@ struct RevertSheet: View {
         SheetShell(
             title: "Revert Commit",
             subtitle: "Create a new commit that undoes the selected commit",
-            symbol: "arrow.uturn.backward.circle.fill",
+            symbol: "arrow.uturn.backward",
             gridArea: "revertSheet",
             onCancel: { if !isRunning { onDismiss() } }
         ) {
@@ -202,10 +199,7 @@ struct RevertSheet: View {
                                 Text(parentLabel(for: parentSHA, index: idx + 1)).tag(idx + 1)
                             }
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .frame(maxWidth: Zoom.pt(224))
+                        .sheetPopup()
                         .disabled(isRunning)
                     }
                 }

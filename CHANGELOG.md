@@ -7,6 +7,10 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 ### Added
 
 - Right-click a commit in History for a menu of actions for each of its branches and tags, and to copy their names. Right-click a branch or tag label for its own menu
+- Accounts in Settings > Git sign in to fetch, pull, push and clone over HTTPS, also with several accounts on one host. Repository settings choose another account. An account you added earlier, only for avatars, signs in too: give its token the permissions the account sheet lists, or choose Git's Saved Credentials for the repository
+- Clone Repository lists the repositories of a GitHub or Azure DevOps account, with a badge on private ones
+- An account can have a commit name and email for its repositories. The commit box shows who a commit will be from
+- The account sheet says which permissions a token needs, and Cairn warns 7 days before a token expires
 - Icons on the main actions of the commit, branch and tag menus
 - Keys for the selected row, such as ⌫ to drop a stash or delete a branch, tag or remote, ↩ to stage a file or check out a branch, and F2 to rename a branch. Settings > Keyboard Shortcuts lists them by page, and buttons show them while the mouse rests on them
 - Repository > Git LFS > Install Hooks sets up Git LFS in a repository, also when it was cloned without the hooks
@@ -18,6 +22,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Changed
 
+- Sheets look the same everywhere: fields, menus and rows have one size, and the icon at the top is easier to read
 - Delete Remote is confirmed with ⌘↩, no longer with ↩ alone
 - Commits and files are selected as soon as you press the mouse button, not when you let it go
 - Scrolling History is smoother: each commit takes about a quarter less work to draw
@@ -27,8 +32,10 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Fixed
 
+- Showing more, fewer or all lines of a diff no longer jumps to another change when the pointer is over the diff
+- A long branch, remote or account name no longer pushes a sheet out of its margins
 - Recover Lost Work could fill the disk when a repository has thousands of large untracked files. It now writes files ahead only when the changes are under 200 MB together, and deletes leftovers of repositories without copies
-- A damaged settings file no longer loses the list of repositories, the hosting accounts or the settings for good: Cairn keeps a copy next to it, ending in `.corrupt`
+- A damaged settings file no longer loses the list of repositories or the settings for good: Cairn keeps a copy next to it, ending in `.corrupt`. A damaged list of hosting accounts is left as it is, and Settings says so
 - The main area stayed light when Cairn switched to dark while open
 - A custom action could stay on “running” after its program had finished
 - While a repository was opening, History said “No Commits” and Local Changes said “No Local Changes”. They now say that they are loading, if it takes a moment

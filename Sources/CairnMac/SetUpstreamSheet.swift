@@ -35,7 +35,7 @@ struct SetUpstreamSheet: View {
         SheetShell(
             title: "Set Upstream",
             subtitle: "Choose the remote branch tracked by this local branch",
-            symbol: "link.circle.fill",
+            symbol: "link",
             gridArea: "setUpstreamSheet",
             onCancel: { if !isRunning { onDismiss() } }
         ) {
@@ -58,10 +58,7 @@ struct SetUpstreamSheet: View {
                                 Text(branch.name).tag(branch.ref)
                             }
                         }
-                        .zoomedPopup()
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                        .sheetPopup()
                         .disabled(isRunning || unsetUpstream)
                     }
                 }

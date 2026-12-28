@@ -15,6 +15,7 @@ final class RepositorySettingsModel {
     private(set) var inherited = RepositoryConfig()
     private(set) var rules: [IssueTrackerRule] = []
     private(set) var remotes: [Remote] = []
+    private(set) var accountChoices: [String: AccountChoice] = [:]
     private var storedState = RepoUIState()
     private(set) var isLoaded = false
     var errorMessage: String?
@@ -35,17 +36,28 @@ final class RepositorySettingsModel {
         storedState = RepoModel.loadUIState(from: launcher.active.uiStateStore, path: url.path)
         let globalFile = AppSettings.shared.globalGitConfig
         var inherited = RepositoryConfig()
-        inherited.userName = await GitConfig.get("user.name", globalFile: globalFile)
-        inherited.userEmail = await GitConfig.get("user.email", globalFile: globalFile)
         inherited.gpgSignCommits = await GitConfig.inheritedBool("commit.gpgsign", in: url, globalFile: globalFile)
         inherited.gpgSignTags = await GitConfig.inheritedBool("tag.gpgsign", in: url, globalFile: globalFile)
         inherited.pruneOnFetch = await GitConfig.inheritedBool("fetch.prune", in: url, globalFile: globalFile)
         self.inherited = inherited
+        await loadInheritedIdentity()
         remotes = Remotes.parse((try? await Git.run(Remotes.args, in: url)) ?? "")
+        await loadAccountChoices()
         rules = await IssueTracker.loadRules(in: url)
         // Someone may already be typing when the page comes back.
         if config == saved { config = await RepositoryConfig.load(in: url); saved = config }
         isLoaded = true
+    }
+
+    /// Who commits when the repository's own fields are empty: its account, else git's global settings.
+    private func loadInheritedIdentity() async {
+        let globalFile = AppSettings.shared.globalGitConfig
+        let identity = await CommitIdentity.load(in: url, extraEnv: globalFile.map { ["GIT_CONFIG_GLOBAL": $0.path] } ?? [:])
+        func value(_ part: CommitIdentity.Part, _ key: String) async -> String {
+            part.source == .repository ? await GitConfig.get(key, globalFile: globalFile) : part.value
+        }
+        inherited.userName = await value(identity.name, "user.name")
+        inherited.userEmail = await value(identity.email, "user.email")
     }
 
     // MARK: - Kept in .git/config
@@ -72,6 +84,36 @@ final class RepositorySettingsModel {
 
     func removeRule(_ rule: IssueTrackerRule) {
         write { [self] in try await IssueTracker.remove(name: rule.name, in: url) }
+    }
+
+    // MARK: - Accounts
+
+    /// The hosts of the remotes, each with the web address of one repository on it. SSH remotes count too:
+    /// their account loads avatars.
+    var accountHosts: [(host: String, address: String)] {
+        var seen = Set<String>()
+        return remotes.flatMap { [$0.url, $0.pushURL].compactMap(\.self) }.compactMap { url in
+            guard let address = GitHostingService.visitURL(for: url)?.absoluteString,
+                  let host = HostingAccount.httpsHost(of: address), seen.insert(host).inserted else { return nil }
+            return (host, address)
+        }
+    }
+
+    private func loadAccountChoices() async {
+        var choices: [String: AccountChoice] = [:]
+        for (host, _) in accountHosts { choices[host] = await AccountChoice.load(host: host, in: url) }
+        accountChoices = choices
+    }
+
+    func setAccount(_ choice: AccountChoice?, host: String) {
+        accountChoices[host] = choice
+        write { [self] in
+            defer { Task { await loadAccountChoices() } }
+            try await AccountChoice.save(choice, host: host, in: url)
+            await loadInheritedIdentity()
+            await tab?.loadCommitIdentity()
+            await AvatarStore.shared.invalidateCredentialsAndMissingCache()
+        }
     }
 
     /// One write at a time: git refuses a second one while the config file is locked.

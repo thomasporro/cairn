@@ -12,14 +12,14 @@ struct FetchSheet: View {
     @State private var skipsSheet = false
     @State private var isRunning = false
     @State private var lastOutput = ""
-    @State private var errorMessage: String?
+    @State private var failure: (any Error)?
     @State private var runningTask: Task<Void, Never>?
 
     var body: some View {
         SheetShell(
             title: "Fetch Remote Changes",
             subtitle: "Download updates from remote repositories without merging",
-            symbol: "arrow.down.circle.fill",
+            symbol: "arrow.down",
             gridArea: "fetchSheet",
             onCancel: cancel
         ) {
@@ -30,10 +30,7 @@ struct FetchSheet: View {
                             Text(remote.name).tag(remote.name)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(fetchAllRemotes || isRunning || model.remotes.isEmpty)
                 }
 
@@ -76,8 +73,8 @@ struct FetchSheet: View {
                 SheetProgressStrip(text: lastOutput.isEmpty ? "Fetching…" : lastOutput)
             }
 
-            if let errorMessage {
-                SheetBanner(kind: .error, message: errorMessage)
+            if let failure {
+                RemoteErrorBanner(error: failure, retry: startFetch)
             }
         } footer: {
             Spacer()
@@ -114,7 +111,7 @@ struct FetchSheet: View {
     private func startFetch() {
         guard let url = model.url, !isRunning else { return }
         isRunning = true
-        errorMessage = nil
+        failure = nil
         lastOutput = ""
 
         let remote = fetchAllRemotes ? nil : selectedRemote
@@ -149,7 +146,7 @@ struct FetchSheet: View {
             } catch {
                 isRunning = false
                 runningTask = nil
-                errorMessage = "\(error)"
+                failure = error
             }
         }
     }

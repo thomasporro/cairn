@@ -22,6 +22,12 @@ enum Snapshot {
         "submodules",
         "add-worktree-sheet",
         "clone-sheet",
+        "clone-sheet-github",
+        "clone-sheet-azure",
+        "clone-sheet-no-match",
+        "clone-sheet-loading",
+        "clone-sheet-rejected",
+        "clone-sheet-offline",
         "init-sheet",
         "trust-repo-sheet",
         "command-palette-sheet",
@@ -100,6 +106,7 @@ enum Snapshot {
         "fetch-sheet",
         "pull-sheet",
         "push-sheet",
+        "push-sheet-rejected",
         "add-to-ignore-sheet",
         "apply-sheet",
         "lfs-locks-sheet",
@@ -246,6 +253,9 @@ enum Snapshot {
             if only == nil || only?.contains("settings") == true {
                 checkSettingsSearch(launcher: launcher)
                 await checkGitIdentity()
+                await SnapshotChecks.checkAccounts()
+                await SnapshotChecks.checkCommitIdentity()
+                await SnapshotChecks.checkAccountSignIn()
                 await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
                 await checkRepositorySettings(launcher: launcher, model: model)
                 let main = launcher.mainWindow
@@ -262,6 +272,22 @@ enum Snapshot {
                         let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
                         await capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
                     }
+                    for (name, prepare) in SnapshotChecks.accountStates {
+                        launcher.showSettings(.git)
+                        prepare()
+                        try? await Task.sleep(for: .seconds(0.9))
+                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                        await capture(to: "\(dir)/settings-\(name)-\(mode).png", window: settings?.attachedSheet ?? settings)
+                        HostingAccountsModel.shared.editor = nil
+                        try? await Task.sleep(for: .seconds(0.5))
+                    }
+                    for (name, page) in await SnapshotChecks.accountPages(launcher: launcher) {
+                        launcher.showSettings(.repositories, path: [.repository(page)])
+                        try? await Task.sleep(for: .seconds(0.9))
+                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
+                        await capture(to: "\(dir)/settings-repositories-account-\(name)-\(mode).png", window: settings)
+                    }
+                    SnapshotChecks.clearAccounts()
                     for (query, row) in [("tool", SettingsRow.setting(.commandLineTool)), ("fetch", .setting(.pruneOnFetch)), ("theme", .setting(.theme)), ("picture", .setting(.avatars)), ("proxy", .setting(.httpProxy)), ("skip", .setting(.skipFetchSheet)), ("recover", .setting(.recoveryDays)), ("push", .setting(.shortcut(.push))), ("zzz", nil)] {
                         launcher.settingsSearch.query = query
                         try? await Task.sleep(for: .seconds(0.3))
@@ -894,6 +920,7 @@ enum Snapshot {
             model.activeSheet = .blame(path: "Sources/AppConfig.swift", revision: "HEAD")
 
         case "init-sheet":
+            SnapshotChecks.clearCloneList()
             let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Cairn-init-demo")
             try? FileManager.default.removeItem(at: folder)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -907,11 +934,18 @@ enum Snapshot {
             launcherForSnapshot?.sheet = .trustRepo(untrusted, safeDirectory: untrusted.path, reason: reason)
 
         case "clone-sheet":
+            SnapshotChecks.clearCloneList()
             // Real clone so the sheet shows live git output.
             AppSettings.shared.value.defaultCloneDir = NSTemporaryDirectory()
             try? FileManager.default.removeItem(atPath: NSTemporaryDirectory() + "t3code")
             launcherForSnapshot?.sheet = .clone(url: "https://github.com/pingdotgg/t3code", start: true)
             try? await Task.sleep(for: .seconds(2))
+
+        case let page where page.hasPrefix("clone-sheet-"):
+            SnapshotChecks.prepareCloneList(page)
+            launcherForSnapshot?.sheet = .clone()
+            try? await Task.sleep(for: .seconds(1))
+            if page == "clone-sheet-github" { await SnapshotChecks.checkCloneListFollowsToken() }
 
         case "command-palette-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
@@ -1409,6 +1443,17 @@ enum Snapshot {
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             model.activeSheet = .push
+
+        case "push-sheet-rejected":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            PushSheet.testFailure = AccountSignInError(
+                reason: .rejected, account: HostingAccount(provider: .github, organization: "Contoso", username: "alex"),
+                host: "github.com", detail: "fatal: Authentication failed for 'https://github.com/contoso/app/'"
+            )
+            model.activeSheet = .push
+            try? await Task.sleep(for: .seconds(0.3))
+            PushSheet.testFailure = nil
 
         case "add-to-ignore-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

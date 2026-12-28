@@ -31,12 +31,13 @@ struct ApplyPatchSheet: View {
                         TextField("", text: $patchPath, prompt: Text("/path/to/changes.patch"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(184))
                             .disabled(isRunning)
                         Button("Choose…") { choosePatchFile() }
+                            .tint(nil)
                             .controlSize(.small)
                             .disabled(isRunning)
                     }
+                    .frame(width: Layout.sheetFieldWidth)
                 }
 
                 SheetRowDivider()
@@ -55,10 +56,7 @@ struct ApplyPatchSheet: View {
                             Text(mode.title).tag(mode)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .disabled(ignoreWhitespace || isRunning)
                 }
             }
@@ -156,12 +154,13 @@ struct ArchiveSheet: View {
                         TextField("", text: $outputPath, prompt: Text("archive.zip"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: Zoom.pt(184))
                             .disabled(isRunning)
                         Button("Choose…") { chooseDestination() }
+                            .tint(nil)
                             .controlSize(.small)
                             .disabled(isRunning)
                     }
+                    .frame(width: Layout.sheetFieldWidth)
                 }
             }
 

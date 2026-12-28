@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 /// A configured Git hosting account whose metadata lives in `accounts.json`
 /// and whose secret token lives in the macOS Keychain.
@@ -8,17 +7,31 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
     public var provider: GitHostingProvider
     /// Hostname without scheme (e.g. `dev.azure.com`, `github.com`, `gitlab.company.com`).
     public var host: String
-    /// Optional organization/workspace filter (primarily for Azure DevOps, e.g. `Contoso`).
+    /// Optional owner of the repositories it is for: an organization, group or user, e.g. `Contoso`.
     public var organization: String
     /// Optional username or email address.
     public var username: String
+    /// The last day of the token, such as `2027-03-01`, or `neverExpires`. nil when nobody said.
+    public var expires: String?
+    /// Who commits to its repositories. nil leaves it to git.
+    public var commitName: String?
+    public var commitEmail: String?
+
+    var hasIdentity: Bool { commitName != nil || commitEmail != nil }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, provider, host, organization, username, expires, commitName, commitEmail
+    }
 
     public init(
         id: UUID = UUID(),
         provider: GitHostingProvider,
         host: String? = nil,
         organization: String = "",
-        username: String = ""
+        username: String = "",
+        expires: String? = nil,
+        commitName: String = "",
+        commitEmail: String = ""
     ) {
         self.id = id
         self.provider = provider
@@ -26,6 +39,10 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         self.host = rawHost.isEmpty ? Self.defaultHost(for: provider) : Self.normalizeHost(rawHost)
         self.organization = organization.trimmingCharacters(in: .whitespacesAndNewlines)
         self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.expires = expires
+        let name = commitName.trimmingCharacters(in: .whitespacesAndNewlines), email = commitEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.commitName = name.isEmpty ? nil : name
+        self.commitEmail = email.isEmpty ? nil : email
     }
 
     /// Providers configurable in Settings > Git.
@@ -67,31 +84,78 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         }
     }
 
-    public static func tokenHelp(for provider: GitHostingProvider) -> String {
-        switch provider {
+    /// One permission of a token, spelled as on the host's page, and what Cairn needs it for.
+    public struct TokenPermission: Hashable, Sendable {
+        public let name: String
+        public let purpose: String
+    }
+
+    /// Which permissions to enable. A token with more than these also works, but is worth more to a thief.
+    public static func tokenPermissions(for provider: GitHostingProvider) -> [TokenPermission] {
+        let list: [(String, String)] = switch provider {
         case .azureDevOps:
-            "Create a Personal Access Token in Azure DevOps with Graph (Read) and Identity (Read) scopes to load team avatars."
+            [("Code (Read & Write)", "Fetch and push"), ("Graph (Read)", "Avatars"), ("Identity (Read)", "Avatars")]
         case .github:
-            "Personal Access Token (classic or fine-grained) for GitHub API user/avatar lookups."
+            [("Contents (Read and write)", "Fetch and push"), ("Workflows (Read and write)", "Push GitHub Actions files")]
         case .gitlab:
-            "Personal Access Token with read_user or read_api scope for self-hosted GitLab instances."
+            [("write_repository", "Fetch and push"), ("read_user", "Test Connection and avatars")]
         case .bitbucket:
-            "App Password or API token for Bitbucket."
+            [("read:repository:bitbucket", "Fetch"), ("write:repository:bitbucket", "Push"), ("read:user:bitbucket", "Test Connection")]
         case .codeberg, .gitea:
-            "Access Token for private or self-hosted Gitea / Forgejo / Codeberg servers."
+            [("repository (Read and Write)", "Fetch and push"), ("user (Read)", "Test Connection and avatars")]
         case .gitee:
-            "Private token for Gitee API requests."
-        case .sourcehut, .awsCodeCommit:
-            "Personal Access Token."
+            [("projects", "Fetch and push"), ("user_info", "Test Connection and avatars")]
+        case .sourcehut, .awsCodeCommit: []
+        }
+        return list.map { TokenPermission(name: $0.0, purpose: $0.1) }
+    }
+
+    /// What else to know when creating the token.
+    public static func tokenNote(for provider: GitHostingProvider) -> String? {
+        switch provider {
+        case .github: "Choose which repositories it may use. For a classic token: repo and workflow."
+        case .bitbucket: "Create an API token. Username is your Atlassian email."
+        default: nil
         }
     }
 
-    public static func normalizeHost(_ raw: String) -> String {
-        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if let url = URL(string: value), let host = url.host, !host.isEmpty {
-            value = host.lowercased()
+    /// Where the host creates tokens. nil without a known page, or while the Azure DevOps organization is missing.
+    public static func tokenPage(for provider: GitHostingProvider, host: String, organization: String) -> URL? {
+        let host = normalizeHost(host.isEmpty ? defaultHost(for: provider) : host)
+        var page = URLComponents(string: "https://\(host)")
+        switch provider {
+        case .azureDevOps:
+            let organization = organization.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isOwnHost = host.hasSuffix(".visualstudio.com")
+            guard isOwnHost || !organization.isEmpty else { return nil }
+            page?.path = (isOwnHost ? "" : "/\(organization)") + "/_usersSettings/tokens"
+        case .github: page?.path = "/settings/personal-access-tokens/new"
+        case .gitlab:
+            page?.path = "/-/user_settings/personal_access_tokens"
+            page?.queryItems = [.init(name: "name", value: "Cairn"), .init(name: "scopes", value: "read_user,write_repository")]
+        case .bitbucket:
+            guard host == defaultHost(for: .bitbucket) else { return nil }
+            return URL(string: "https://id.atlassian.com/manage-profile/security/api-tokens")
+        case .codeberg, .gitea: page?.path = "/user/settings/applications"
+        case .gitee: page?.path = "/profile/personal_access_tokens"
+        case .sourcehut, .awsCodeCommit: return nil
         }
-        return value.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return page?.url
+    }
+
+    /// `host`, or `host:port` for a port other than 443, from whatever the user typed or git reports.
+    public static func normalizeHost(_ raw: String) -> String {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let parts = URLComponents(string: value.contains("://") ? value : "https://\(value)"),
+              let host = parts.host, !host.isEmpty else { return value }
+        guard let port = parts.port, port != 443 else { return host }
+        return "\(host):\(port)"
+    }
+
+    /// Whether the saved token may still be used after an edit: only on the server it was saved for.
+    public func keepsToken(provider: GitHostingProvider, host: String) -> Bool {
+        let edited = HostingAccount(provider: provider, host: host)
+        return edited.provider == self.provider && edited.host == Self.normalizeHost(self.host)
     }
 
     public var displayTitle: String {
@@ -113,115 +177,14 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         return parts.joined(separator: " · ")
     }
 
-    /// Match score against a repository's `GitHostingContext`:
-    /// `2` = exact provider + host + organization match, `1` = provider + host match (org-agnostic), `0` = no match.
-    public func matchScore(for context: GitHostingContext) -> Int {
-        guard provider == context.provider else { return 0 }
-        let accountHost = Self.normalizeHost(host)
-        let contextHost = Self.normalizeHost(context.webHost)
-
-        // Azure DevOps accepts dev.azure.com accounts for {org}.visualstudio.com when org matches or is empty.
-        let hostMatches: Bool = {
-            if accountHost == contextHost { return true }
-            if provider == .azureDevOps,
-               accountHost == "dev.azure.com",
-               contextHost.hasSuffix(".visualstudio.com") {
-                return true
-            }
-            return false
-        }()
-        guard hostMatches else { return 0 }
-
-        if organization.isEmpty {
-            return 1
-        }
-        if let contextOrg = context.organization,
-           organization.caseInsensitiveCompare(contextOrg) == .orderedSame {
-            return 2
-        }
-        return 0
-    }
+    /// Tells accounts of one service apart.
+    public var label: String { username.isEmpty ? displayTitle : "\(displayTitle) (\(username))" }
 }
 
-/// Abstract secret storage so production uses macOS Keychain while unit tests use an in-memory store.
-public protocol HostingTokenStorage: Sendable {
-    func loadToken(for accountID: UUID) -> String?
-    func saveToken(_ token: String, for accountID: UUID) throws
-    func deleteToken(for accountID: UUID)
-}
-
-/// macOS Keychain storage for `HostingAccount` tokens.
-public struct KeychainTokenStorage: HostingTokenStorage {
-    public let service: String
-
-    public init(service: String = "it.thomasporro.cairn.hosting-accounts") {
-        self.service = service
-    }
-
-    public func loadToken(for accountID: UUID) -> String? {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: accountID.uuidString,
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne,
-        ]
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    public func saveToken(_ token: String, for accountID: UUID) throws {
-        let data = Data(token.utf8)
-        let baseQuery: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: accountID.uuidString,
-        ]
-        let attributes: [CFString: Any] = [
-            kSecValueData: data,
-            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock,
-        ]
-
-        let updateStatus = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
-        if updateStatus == errSecItemNotFound {
-            var addQuery = baseQuery
-            for (k, v) in attributes { addQuery[k] = v }
-            let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-            guard addStatus == errSecSuccess else {
-                throw KeychainError(status: addStatus)
-            }
-        } else if updateStatus != errSecSuccess {
-            throw KeychainError(status: updateStatus)
-        }
-    }
-
-    public func deleteToken(for accountID: UUID) {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: accountID.uuidString,
-        ]
-        SecItemDelete(query as CFDictionary)
-    }
-}
-
-public struct KeychainError: Error, LocalizedError, Sendable {
-    public let status: OSStatus
-
-    public var errorDescription: String? {
-        if let message = SecCopyErrorMessageString(status, nil) as String? {
-            return "Keychain error: \(message) (\(status))"
-        }
-        return "Keychain error (\(status))"
-    }
-}
-
-/// Persists `HostingAccount` metadata to `accounts.json` and tokens to `HostingTokenStorage`.
+/// Persists `HostingAccount` metadata to `accounts.json` and tokens to `HostingTokenVault`.
 public struct HostingAccountStore: Sendable {
     public let fileURL: URL
-    public let tokenStorage: any HostingTokenStorage
+    private let vault: HostingTokenVault
 
     public static var defaultFileURL: URL {
         RecentRepositoryStore.defaultFileURL
@@ -234,43 +197,90 @@ public struct HostingAccountStore: Sendable {
         tokenStorage: any HostingTokenStorage = KeychainTokenStorage()
     ) {
         self.fileURL = fileURL
-        self.tokenStorage = tokenStorage
+        self.vault = HostingTokenVault(
+            storage: tokenStorage,
+            lockURL: fileURL.deletingLastPathComponent().appendingPathComponent("accounts.lock")
+        )
     }
 
-    public func loadAccounts() -> [HostingAccount] {
-        loadJSONFile([HostingAccount].self, from: fileURL) ?? []
+    /// Accounts of services this version does not know are left out, and kept by `saveAccounts`.
+    /// Throws when the file is there but cannot be read, so that nobody takes it for an empty list.
+    public func loadAccounts() throws -> [HostingAccount] {
+        try readEntries().compactMap(\.account)
     }
 
     public func saveAccounts(_ accounts: [HostingAccount]) throws {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(accounts).write(to: fileURL, options: .atomic)
-    }
-
-    public func loadToken(for accountID: UUID) -> String? {
-        tokenStorage.loadToken(for: accountID)
-    }
-
-    public func saveToken(_ token: String, for accountID: UUID) throws {
-        try tokenStorage.saveToken(token, for: accountID)
-    }
-
-    public func deleteToken(for accountID: UUID) {
-        tokenStorage.deleteToken(for: accountID)
-    }
-
-    /// Resolves the best-matching stored credential for `context` (org-specific match beats host-wide).
-    public func credential(for context: GitHostingContext) -> GitCredentialValue? {
-        let accounts = loadAccounts()
-        let best = accounts
-            .map { ($0, $0.matchScore(for: context)) }
-            .filter { $0.1 > 0 }
-            .sorted { $0.1 > $1.1 }
-            .first?.0
-        guard let best, let token = loadToken(for: best.id), !token.isEmpty else {
-            return nil
+        // Another version of Cairn may have written services and fields this one does not know.
+        let entries = try readEntries()
+        let knownFields = Set(HostingAccount.CodingKeys.allCases.map(\.rawValue))
+        var objects: [[String: Any]] = try accounts.map { account in
+            let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(account)) as? [String: Any] ?? [:]
+            let old = entries.first { $0.account?.id == account.id }?.object ?? [:]
+            return encoded.merging(old.filter { !knownFields.contains($0.key) }) { new, _ in new }
         }
-        return GitCredentialValue(username: best.username, password: token)
+        objects += entries.filter { $0.account == nil }.map(\.object)
+
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys])
+            .write(to: fileURL, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
+
+    /// Changes the list as it is in the file now: another copy of Cairn may have saved an account meanwhile.
+    /// `change` must not save tokens, which take the same lock.
+    public func changeAccounts(_ change: (inout [HostingAccount]) -> Void) throws -> [HostingAccount] {
+        try vault.withLock {
+            var accounts = try loadAccounts()
+            change(&accounts)
+            try saveAccounts(accounts)
+            return accounts
+        }
+    }
+
+    private func readEntries() throws -> [(object: [String: Any], account: HostingAccount?)] {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
+        do {
+            guard let objects = try JSONSerialization.jsonObject(with: Data(contentsOf: fileURL)) as? [[String: Any]] else {
+                throw HostingAccountsFileError()
+            }
+            return try objects.map { object in
+                if let provider = object["provider"] as? String, GitHostingProvider(rawValue: provider) == nil {
+                    return (object, nil)
+                }
+                let data = try JSONSerialization.data(withJSONObject: object)
+                return (object, try JSONDecoder().decode(HostingAccount.self, from: data))
+            }
+        } catch {
+            throw HostingAccountsFileError()
+        }
+    }
+
+    /// `interactive` allows the macOS Keychain dialog: only for something the user started.
+    /// Returns nil when there is no token for the account on its present host.
+    public func loadToken(for account: HostingAccount, interactive: Bool = false) throws -> String? {
+        try vault.token(for: account, interactive: interactive)
+    }
+
+    public func saveToken(_ token: String, for account: HostingAccount) throws {
+        try vault.save(token, for: account)
+    }
+
+    public func deleteToken(for account: HostingAccount) throws {
+        try vault.delete(for: account)
+    }
+
+    /// The account for the web address of a repository; `.none` when the accounts cannot be read.
+    public func match(for context: GitHostingContext, choice: AccountChoice? = nil) -> AccountMatch {
+        HostingAccount.match((try? loadAccounts()) ?? [], address: context.webURL.absoluteString, choice: choice)
+    }
+
+    public func credential(for account: HostingAccount) -> GitCredentialValue? {
+        guard let token = try? loadToken(for: account), !token.isEmpty else { return nil }
+        return GitCredentialValue(username: account.username, password: token)
+    }
+}
+
+/// `accounts.json` is there but is not a list of accounts. It is never overwritten.
+public struct HostingAccountsFileError: Error, LocalizedError, Sendable {
+    public var errorDescription: String? { "Cairn can't read the file with your accounts." }
 }

@@ -34,10 +34,7 @@ struct AddToIgnoreSheet: View {
                             Text(target.displayName).tag(target.id)
                         }
                     }
-                    .zoomedPopup()
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .fixedSize()
+                    .sheetPopup()
                     .onChange(of: selectedTargetID) { _, newID in
                         if let target = targets.first(where: { $0.id == newID }) {
                             pattern = target.pattern
@@ -52,7 +49,7 @@ struct AddToIgnoreSheet: View {
                         .labelsHidden()
                         .font(.scaled(.body, design: .monospaced))
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                 }
             }
 
@@ -111,7 +108,7 @@ struct AssumeUnchangedSheet: View {
         SheetShell(
             title: "Assume-Unchanged Files",
             subtitle: "Tracked files temporarily ignored by Git status",
-            symbol: "eye.slash.circle.fill",
+            symbol: "eye.slash.fill",
             gridArea: "assumeUnchangedSheet",
             onCancel: onDismiss
         ) {

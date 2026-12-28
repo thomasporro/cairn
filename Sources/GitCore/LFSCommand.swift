@@ -100,15 +100,15 @@ public enum LFSCommand {
     }
 
     public static func fetch(remote: String, in repo: URL) async throws {
-        _ = try await Git.run(fetchArgs(remote: remote), in: repo)
+        _ = try await RemoteCommand.signedIn(to: remote, in: repo) { try await Git.run(fetchArgs(remote: remote), in: repo, extraEnv: $0) }
     }
 
     public static func pull(remote: String, in repo: URL) async throws {
-        _ = try await Git.run(pullArgs(remote: remote), in: repo)
+        _ = try await RemoteCommand.signedIn(to: remote, in: repo) { try await Git.run(pullArgs(remote: remote), in: repo, extraEnv: $0) }
     }
 
     public static func push(remote: String, in repo: URL) async throws {
-        _ = try await Git.run(pushArgs(remote: remote), in: repo)
+        _ = try await RemoteCommand.signedIn(to: remote, push: true, in: repo) { try await Git.run(pushArgs(remote: remote), in: repo, extraEnv: $0) }
     }
 
     public static func prune(in repo: URL) async throws {
@@ -116,15 +116,15 @@ public enum LFSCommand {
     }
 
     public static func locks(remote: String, in repo: URL) async throws -> [LFSLock] {
-        let out = try await Git.run(locksArgs(remote: remote), in: repo)
+        let out = try await RemoteCommand.signedIn(to: remote, in: repo) { try await Git.run(locksArgs(remote: remote), in: repo, extraEnv: $0) }
         return parseLocks(out)
     }
 
     public static func lock(remote: String, path: String, in repo: URL) async throws {
-        _ = try await Git.run(lockArgs(remote: remote, path: path), in: repo)
+        _ = try await RemoteCommand.signedIn(to: remote, push: true, in: repo) { try await Git.run(lockArgs(remote: remote, path: path), in: repo, extraEnv: $0) }
     }
 
     public static func unlock(remote: String, path: String, force: Bool, in repo: URL) async throws {
-        _ = try await Git.run(unlockArgs(remote: remote, path: path, force: force), in: repo)
+        _ = try await RemoteCommand.signedIn(to: remote, push: true, in: repo) { try await Git.run(unlockArgs(remote: remote, path: path, force: force), in: repo, extraEnv: $0) }
     }
 }

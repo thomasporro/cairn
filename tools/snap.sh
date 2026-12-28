@@ -25,6 +25,7 @@ rm -f "$store" /tmp/Cairn-test-ui-states.json /tmp/Cairn-test-workspaces.json /t
 rm -rf "$shots" /tmp/Cairn-seed-repo /tmp/Cairn-seed-remote.git /tmp/Cairn-seed-docs
 mkdir -p "$shots"
 log=$shots/snap.log
+CAIRN_GIT_SERVER="${0:A:h}/git-https-server.py" \
 APP_STORE="$store" APP_SEED=1 APP_SNAPSHOT="$shots" "$app" -CairnSnapshot YES -ApplePersistenceIgnoreState YES "$@" 2>&1 | tee "$log"
 # The app always exits 0.
 if grep -E "^SELF .*FAIL|^SEED .*failed|^SNAPSHOT (refused|unknown page|no window)" "$log" >&2 || ! grep -q "^SNAPSHOT done" "$log"; then

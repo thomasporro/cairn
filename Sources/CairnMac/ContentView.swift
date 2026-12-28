@@ -84,6 +84,8 @@ struct LauncherView: View {
                 TrustRepositorySheet(launcher: launcher, folder: url, safeDirectory: safeDirectory, reason: reason)
             }
         }
+        // Last, so the sheets have it too.
+        .environment(launcher)
     }
 }
 
@@ -286,12 +288,19 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if !model.toasts.isEmpty {
-                ToastOverlayView(toasts: model.toasts, onAction: model.performToastAction) { id in
+                ToastOverlayView(toasts: model.toasts, onAction: performToastAction) { id in
                     model.dismissToast(id)
                 }
                 .gridArea("toastOverlay", inset: Space.lg)
             }
         }
+    }
+}
+
+extension ContentView {
+    private func performToastAction(_ action: ToastAction) {
+        guard case .editAccount(let account, let isNew, _) = action else { return model.performToastAction(action) }
+        launcher.editAccount(isNew ? AccountEditor(existing: nil, draft: account) : AccountEditor(existing: account))
     }
 }
 

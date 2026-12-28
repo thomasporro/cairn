@@ -76,19 +76,11 @@ struct RecoverySheet: View {
     // MARK: - Header and footer
 
     private var header: some View {
-        HStack(spacing: Space.md) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: Zoom.pt(16), weight: .semibold))
-                .foregroundStyle(SheetTone.neutral.tint)
-                .frame(width: Layout.sheetIconBadgeSize, height: Layout.sheetIconBadgeSize)
-                .glassEffect(.regular.tint(SheetTone.neutral.glassTint), in: .circle)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Recover Lost Work").font(.scaled(.headline))
-                Text("Copies Cairn saved before actions that remove work, kept \(settings.value.recoveryDays) \(settings.value.recoveryDays == 1 ? "day" : "days").")
-                    .font(.scaled(.caption))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
+        SheetHeader(
+            title: "Recover Lost Work",
+            subtitle: "Copies Cairn saved before actions that remove work, kept \(settings.value.recoveryDays) \(settings.value.recoveryDays == 1 ? "day" : "days").",
+            symbol: "clock.arrow.circlepath"
+        ) {
             if hasOtherWorktrees {
                 Picker("Show", selection: $allWorktrees) {
                     Text("This Worktree").tag(false)

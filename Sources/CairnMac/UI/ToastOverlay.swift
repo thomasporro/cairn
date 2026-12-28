@@ -48,11 +48,14 @@ enum ToastAction: Equatable, Sendable {
     case undo(snapshotID: String)
     /// Open Recover Lost Work on a copy.
     case recover(snapshotID: String)
+    /// Open the account that could not sign in, or a new one with these details.
+    case editAccount(HostingAccount, isNew: Bool, title: String)
 
     var title: String {
         switch self {
         case .undo: "Undo"
         case .recover: "Recover…"
+        case .editAccount(_, _, let title): title
         }
     }
 
@@ -60,6 +63,7 @@ enum ToastAction: Equatable, Sendable {
         switch self {
         case .undo: "Put back the files this action removed"
         case .recover: "Open Recover Lost Work on this copy"
+        case .editAccount: "Open the account in Settings"
         }
     }
 
@@ -67,6 +71,7 @@ enum ToastAction: Equatable, Sendable {
         switch self {
         case .undo: "arrow.uturn.backward"
         case .recover: "clock.arrow.circlepath"
+        case .editAccount: "person.badge.key"
         }
     }
 }

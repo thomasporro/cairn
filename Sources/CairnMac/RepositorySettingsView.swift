@@ -114,6 +114,7 @@ private struct RepositorySettingsView: View {
     var body: some View {
         SettingsForm(isReady: model.isLoaded) {
             SettingsErrorSection(message: model.errorMessage)
+            RepositoryAccountSection(model: model)
             Section {
                 TextField(SettingsItem.repositoryUserName.title, text: $model.config.userName, prompt: prompt(model.inherited.userName))
                     .focused($focus, equals: .name)
@@ -221,6 +222,82 @@ private struct RepositorySettingsView: View {
         }
         .settingsItem(item)
         .zoomedFormPicker(item.title)
+    }
+}
+
+/// Which account signs in, one menu for each host the remotes are on.
+private struct RepositoryAccountSection: View {
+    let model: RepositorySettingsModel
+    @Environment(LauncherModel.self) private var launcher
+    private var accounts: [HostingAccount] { HostingAccountsModel.shared.accounts }
+
+    var body: some View {
+        let hosts = model.accountHosts
+        if !hosts.isEmpty {
+            Section {
+                ForEach(hosts, id: \.host) { row(host: $0.host, address: $0.address, isFirst: $0.host == hosts[0].host, isOnly: hosts.count == 1) }
+            } header: {
+                Text("Account")
+                    .zoomedSectionHeader()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(host: String, address: String, isFirst: Bool, isOnly: Bool) -> some View {
+        let onHost = accounts.filter { $0.covers(host: host) }
+        let automatic = HostingAccount.match(accounts, address: address)
+        let title = isOnly ? SettingsItem.repositoryAccount.title : host
+        let choice = validChoice(host: host, onHost: onHost)
+        Picker(title, selection: Binding(get: { choice }, set: { model.setAccount($0, host: host) })) {
+            Text(automaticTitle(automatic)).tag(AccountChoice?.none)
+            Divider()
+            ForEach(onHost) { Text($0.label).tag(AccountChoice?.some(.account($0.id))) }
+            Text("Git’s Saved Credentials").tag(AccountChoice?.some(.savedCredentials))
+        }
+        .zoomedFormPicker(title)
+        .modifier(FirstSettingsItem(isFirst: isFirst))
+        if choice == nil, case .several = automatic {
+            Label("Several accounts match. Choose one.", systemImage: "exclamationmark.triangle.fill")
+                .font(.scaled(.caption))
+                .foregroundStyle(SemanticColor.warning)
+        } else if onHost.isEmpty {
+            LabeledContent("No account for \(host)") {
+                Button("Add Account…") { launcher.editAccount(AccountEditor(existing: nil, draft: draft(host: host, address: address))) }
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    /// A choice of an account that is gone counts as Automatic, as it does for git.
+    private func validChoice(host: String, onHost: [HostingAccount]) -> AccountChoice? {
+        guard let choice = model.accountChoices[host] else { return nil }
+        if case .account(let id) = choice, !onHost.contains(where: { $0.id == id }) { return nil }
+        return choice
+    }
+
+    private func automaticTitle(_ match: AccountMatch) -> String {
+        switch match {
+        case .account(let account): "Automatic: \(account.label)"
+        case .several: "Automatic: ask"
+        case .none: "Automatic: Git’s Saved Credentials"
+        }
+    }
+
+    private func draft(host: String, address: String) -> HostingAccount {
+        let context = GitHostingService.hostingContext(for: address)
+        return HostingAccount(
+            provider: context?.provider ?? .gitea, host: context?.provider == .azureDevOps ? nil : host, organization: context?.organization ?? ""
+        )
+    }
+}
+
+/// The search in Settings points at one row, the first.
+private struct FirstSettingsItem: ViewModifier {
+    let isFirst: Bool
+
+    func body(content: Content) -> some View {
+        if isFirst { content.settingsItem(.repositoryAccount) } else { content }
     }
 }
 

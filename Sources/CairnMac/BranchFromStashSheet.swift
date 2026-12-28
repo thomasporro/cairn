@@ -48,7 +48,7 @@ struct BranchFromStashSheet: View {
                     TextField("Name", text: $name, prompt: Text("feature/my-branch"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(240))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                         .onChange(of: name) { errorMessage = nil }
                 }

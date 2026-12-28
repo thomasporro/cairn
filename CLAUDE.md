@@ -10,6 +10,7 @@ Code rules:
 
 - `Sources/GitCore` runs git and parses its output; `Sources/CairnMac` is the app. Only GitCore has unit tests, so put logic there. One test: `swift test --filter <name>`.
 - Run git through `Git`, never your own `Process`: it saves the Recover Lost Work copy and fills the Command Log. A new command that removes work also needs a case in `RecoveryPlan.parse`.
+- Run a git command that talks to a remote in `RemoteCommand.signedIn`, so that accounts sign in. One that creates commits or annotated tags must be in `CommitIdentity.isNeeded`.
 - In the app, wrap git commands that change the repository in `RepoModel.withWatcherSuspended`, then call `reload()`.
 - A new repository sheet needs a `RepoSheet` case and its branch in `RepoSheetContent`. Its buttons take key and tooltip from `.sheetKey`.
 - A new shortcut needs a `Shortcut` case (`KeyboardShortcuts.swift`). Put `.onShortcut` on the list itself, not around a filter field.

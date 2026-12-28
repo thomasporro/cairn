@@ -30,7 +30,7 @@ struct AddSubmoduleSheet: View {
                     TextField("URL", text: $remoteURL, prompt: Text("https://github.com/org/repo.git"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
 
@@ -40,7 +40,7 @@ struct AddSubmoduleSheet: View {
                     TextField("Path", text: $path, prompt: Text(defaultPath.isEmpty ? "vendor/repo" : defaultPath))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: Zoom.pt(248))
+                        .frame(width: Layout.sheetFieldWidth)
                         .disabled(isRunning)
                 }
             }
