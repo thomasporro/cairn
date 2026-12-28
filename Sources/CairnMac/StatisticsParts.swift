@@ -165,7 +165,8 @@ struct ActivityHeatmap: View {
                     Text(" ")
                     ForEach(0..<7, id: \.self) { row in
                         Text(row % 2 == 1 ? weekdayName(of: weeks[0][row]) : " ")
-                            .frame(maxHeight: .infinity)
+                            // Ideal 0: the cells set the row height, not the text.
+                            .frame(minHeight: 0, idealHeight: 0, maxHeight: .infinity)
                     }
                 }
                 .font(.scaled(.caption2))
@@ -177,7 +178,8 @@ struct ActivityHeatmap: View {
                                 .font(.scaled(.caption2))
                                 .foregroundStyle(.secondary)
                                 .fixedSize()
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                // Minimum 0: a month name wider than its week must not widen the column.
+                                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                             ForEach(0..<7, id: \.self) { row in
                                 if row < weeks[index].count {
                                     let day = weeks[index][row]
