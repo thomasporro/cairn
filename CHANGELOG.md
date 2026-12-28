@@ -36,6 +36,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - The app froze for over a second on each refresh after scrolling far down in History
 - Dropping or popping a stash could pick another one when a stash was made or dropped outside Cairn in the meantime
 - ⌘+ did not zoom in on keyboards where + is typed with Shift
+- In the Activity graph of Statistics, weeks with a month name above them had bigger squares than the others
 
 ## 0.5.1 - 2026-12-23
 
