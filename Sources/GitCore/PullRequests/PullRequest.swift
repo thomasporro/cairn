@@ -1,0 +1,204 @@
+import Foundation
+
+/// A pull request (merge request on GitLab), the same on every host.
+public struct PullRequest: Identifiable, Hashable, Sendable {
+    public enum State: Sendable { case open, draft, merged, closed }
+    public enum ReviewDecision: Sendable { case approved, changesRequested, reviewRequired, notRequired }
+    public enum MergeState: Sendable { case clean, conflicts, blocked, behind, unknown }
+
+    public struct User: Hashable, Sendable {
+        public let login: String
+        public var name: String?
+        public var avatarURL: URL?
+    }
+
+    public struct Label: Hashable, Sendable {
+        public let name: String
+        /// Six hex digits, without `#`.
+        public let color: String
+    }
+
+    public struct Branch: Hashable, Sendable {
+        public let name: String
+        public let sha: String
+        /// `owner/name`. nil when the fork was deleted.
+        public let repository: String?
+    }
+
+    public let number: Int
+    /// The host's own id, for calls that do not take the number.
+    let hostID: String
+    public let title: String
+    /// Markdown.
+    public let body: String
+    public let author: User
+    public let state: State
+    /// In a fork, `source.repository` differs from `target.repository`.
+    public let source: Branch
+    public let target: Branch
+    public let created: Date
+    public let updated: Date
+    public let labels: [Label]
+    public let assignees: [User]
+    public let requestedReviewers: [User]
+    public let requestedTeams: [String]
+    /// nil when the host did not tell, as without an account.
+    public internal(set) var reviewDecision: ReviewDecision?
+    public internal(set) var mergeState: MergeState
+    public let webURL: URL
+
+    public var id: Int { number }
+    public var isFromFork: Bool { source.repository != target.repository }
+}
+
+/// Which pull requests a list has.
+public enum PullRequestFilter: Sendable { case all, mine, reviewRequested, assigned, draft }
+
+public struct NewPullRequest: Sendable {
+    public var title: String
+    public var body: String
+    public var source: String
+    public var target: String
+    public var isDraft: Bool
+
+    public init(title: String, body: String, source: String, target: String, isDraft: Bool = false) {
+        self.title = title
+        self.body = body
+        self.source = source
+        self.target = target
+        self.isDraft = isDraft
+    }
+}
+
+/// What to change in a pull request. nil leaves a field as it is.
+public struct PullRequestChange: Sendable {
+    public var title: String?
+    public var body: String?
+    public var isDraft: Bool?
+    /// Logins. Teams stay as they are.
+    public var reviewers: [String]?
+    public var labels: [String]?
+
+    public init(title: String? = nil, body: String? = nil, isDraft: Bool? = nil, reviewers: [String]? = nil, labels: [String]? = nil) {
+        self.title = title
+        self.body = body
+        self.isDraft = isDraft
+        self.reviewers = reviewers
+        self.labels = labels
+    }
+}
+
+public struct PullRequestCheck: Hashable, Sendable {
+    /// `neutral` neither passes nor fails, such as a skipped check.
+    public enum State: Sendable { case pending, passing, failing, neutral }
+    public let name: String
+    public let state: State
+    public let url: URL?
+    public let started: Date?
+    public let completed: Date?
+}
+
+public struct PullRequestChecks: Hashable, Sendable {
+    public let checks: [PullRequestCheck]
+    /// False when the token may not read all of them, so that nobody takes the rest for all.
+    public let isComplete: Bool
+}
+
+public struct PullRequestEvent: Identifiable, Hashable, Sendable {
+    public enum Review: Sendable { case approved, changesRequested, commented, dismissed }
+    public enum Kind: Hashable, Sendable {
+        case comment(body: String)
+        case review(Review, body: String)
+        case commit(sha: String, message: String)
+        case forcePush(sha: String?)
+    }
+    public let id: String
+    public let kind: Kind
+    /// A commit has the author's name only.
+    public let author: PullRequest.User
+    public let date: Date
+    public let webURL: URL?
+}
+
+/// A conversation on a line of the diff.
+public struct PullRequestThread: Identifiable, Hashable, Sendable {
+    public enum Side: String, Sendable { case left = "LEFT", right = "RIGHT" }
+    public struct Comment: Identifiable, Hashable, Sendable {
+        public let id: String
+        public let body: String
+        public let author: PullRequest.User
+        public let created: Date
+        public let webURL: URL?
+    }
+    public let id: String
+    public let path: String
+    public let side: Side
+    /// The last line, in the file on `side`. nil when it is outdated or on the whole file.
+    public let line: Int?
+    public let startLine: Int?
+    /// The line when the thread was made, with the diff around it.
+    public let originalLine: Int?
+    public let diffHunk: String
+    public let isResolved: Bool
+    public let isOutdated: Bool
+    public let comments: [Comment]
+}
+
+public struct PullRequestReview: Sendable {
+    public enum Verdict: Sendable { case comment, approve, requestChanges }
+    public struct LineComment: Sendable {
+        public var path: String
+        public var body: String
+        public var side: PullRequestThread.Side
+        public var line: Int
+        public var startLine: Int?
+
+        public init(path: String, body: String, side: PullRequestThread.Side, line: Int, startLine: Int? = nil) {
+            self.path = path
+            self.body = body
+            self.side = side
+            self.line = line
+            self.startLine = startLine
+        }
+    }
+    public var verdict: Verdict
+    public var body: String
+    /// The commit the reviewer saw.
+    public var sha: String
+    public var comments: [LineComment]
+
+    public init(verdict: Verdict, body: String, sha: String, comments: [LineComment] = []) {
+        self.verdict = verdict
+        self.body = body
+        self.sha = sha
+        self.comments = comments
+    }
+}
+
+public enum PullRequestMergeMethod: String, Sendable { case merge, squash, rebase }
+
+public struct PullRequestMergeOptions: Hashable, Sendable {
+    /// What the repository allows.
+    public let methods: [PullRequestMergeMethod]
+    public let preferred: PullRequestMergeMethod?
+    /// The repository deletes the source branch after a merge.
+    public let deletesBranch: Bool
+    public let state: PullRequest.MergeState
+    public let canBypass: Bool
+}
+
+public struct PullRequestMerge: Sendable {
+    public var method: PullRequestMergeMethod
+    /// The commit the user saw: a newer one stops the merge with `.conflict`.
+    public var sha: String
+    /// nil for the host's own words.
+    public var title: String?
+    public var message: String?
+
+    public init(method: PullRequestMergeMethod, sha: String, title: String? = nil, message: String? = nil) {
+        self.method = method
+        self.sha = sha
+        self.title = title
+        self.message = message
+    }
+}

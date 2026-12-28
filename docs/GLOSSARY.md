@@ -22,6 +22,8 @@ One name per idea. Use these words in buttons, menus, titles, tooltips and error
 | Pull | Fetch, then merge or rebase into the current branch | update, sync |
 | Push | Upload local commits to a remote branch | publish, upload |
 | Ahead / Behind | Commits the branch has that its upstream lacks / lacks that upstream has | outgoing, incoming |
+| Pull Request | A request on a Git host to merge a branch, shown as #123 | PR (in UI text) |
+| Merge Request | The same on GitLab, shown as !123 | pull request (on GitLab) |
 | Credentials | Password, token or SSH passphrase git asks for | login, auth |
 | Account | A user on a Git host, added in Settings, with its access token in the Keychain | profile, login |
 | Access Token | The secret an account signs in with, pasted or received from browser sign-in | PAT, API key |

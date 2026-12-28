@@ -305,9 +305,9 @@ struct BranchMenu: View {
                     model.activeSheet = .compare(start: b.upstream, end: b.ref)
                 }
             }
-            if let prURL = model.pullRequestURL(for: b) {
-                Button(plain: "Create Pull Request…") {
-                    NSWorkspace.shared.open(prURL)
+            if let title = model.createPullRequestTitle(for: b) {
+                Button(plain: title) {
+                    model.createPullRequest(from: b)
                 }
             }
             branchFilterMenuItems(pattern: b.ref, type: .localBranch)
@@ -370,9 +370,9 @@ struct BranchMenu: View {
             Button(plain: "Compare with HEAD") {
                 model.activeSheet = .compare(start: b.ref, end: "HEAD")
             }
-            if let prURL = model.pullRequestURL(for: b) {
-                Button(plain: "Create Pull Request…") {
-                    NSWorkspace.shared.open(prURL)
+            if let title = model.createPullRequestTitle(for: b) {
+                Button(plain: title) {
+                    model.createPullRequest(from: b)
                 }
             }
             branchFilterMenuItems(pattern: b.ref, type: .remoteBranch)

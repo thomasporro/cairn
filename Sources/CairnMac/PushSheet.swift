@@ -180,7 +180,7 @@ struct PushSheet: View {
 
         runningTask = Task {
             do {
-                try await model.withWatcherSuspended {
+                let isNewBranch = try await model.withWatcherSuspended {
                     try await PushCommand.push(
                         localBranch: local,
                         remote: remote,
@@ -199,6 +199,7 @@ struct PushSheet: View {
                 isRunning = false
                 runningTask = nil
                 onDismiss()
+                if isNewBranch { await model.offerPullRequest(for: trimmedRemoteBranch, on: remote) }
             } catch is CancellationError {
                 isRunning = false
                 runningTask = nil

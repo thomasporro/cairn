@@ -183,7 +183,7 @@ struct AccountsSettings: View {
     }
 }
 
-private struct AccountEditorSheet: View {
+struct AccountEditorSheet: View {
     let existing: HostingAccount?
     let onSave: (GitHostingProvider, String, String, String, String, String?, String, String) -> Void
 
@@ -198,7 +198,10 @@ private struct AccountEditorSheet: View {
     @State private var commitName: String
     @State private var commitEmail: String
     @State private var isTesting = false
-    @State private var testResult: Result<AccountConnectionTest.Report, Error>?
+    @State private var testResult: Result<AccountConnectionTest.Report, Error>? = testReport.map { .success($0) }
+    /// What the sheet opens with in a snapshot.
+    static var testReport: AccountConnectionTest.Report?
+    @State private var testTask: Task<Void, Never>?
 
     init(
         existing: HostingAccount?,
@@ -292,12 +295,14 @@ private struct AccountEditorSheet: View {
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: Layout.sheetFieldWidth)
+                                .onChange(of: host) { testResult = nil }
                         }
 
                         SheetRowDivider()
 
                         SheetRow(ownerTitle, caption: "Only for repositories of this owner. Empty for all.") {
                             TextField(ownerTitle, text: $organization, prompt: Text(provider == .azureDevOps ? "e.g. Contoso" : "Organization, group or user"))
+                                .onChange(of: organization) { testResult = nil }
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: Layout.sheetFieldWidth)
@@ -307,6 +312,7 @@ private struct AccountEditorSheet: View {
 
                         SheetRow("Username") {
                             TextField("Username", text: $username, prompt: Text("Optional (email or username)"))
+                                .onChange(of: username) { testResult = nil }
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: Layout.sheetFieldWidth)
@@ -324,6 +330,7 @@ private struct AccountEditorSheet: View {
                             .textFieldStyle(.roundedBorder)
                             .frame(width: Layout.sheetFieldWidth)
                             .onChange(of: token) {
+                                testResult = nil
                                 // The saved date was of the token before.
                                 if !token.isEmpty, expires == existing?.expires {
                                     expires = nil
@@ -362,6 +369,7 @@ private struct AccountEditorSheet: View {
                                         .textSelection(.enabled)
                                     Text(permission.purpose)
                                         .foregroundStyle(.secondary)
+                                    if let report { grantLabel(report.grants[permission.name]) }
                                 }
                             }
                         }
@@ -392,7 +400,7 @@ private struct AccountEditorSheet: View {
                     if let testResult {
                         switch testResult {
                         case .success(let report):
-                            SheetBanner(kind: .info, message: report.message)
+                            SheetBanner(kind: report.grants.values.contains(.missing) ? .warning : .info, message: report.message)
                         case .failure(let error):
                             SheetBanner(kind: .warning, message: error.localizedDescription)
                         }
@@ -415,7 +423,7 @@ private struct AccountEditorSheet: View {
             }
 
             Button("Test Connection") {
-                runConnectionTest()
+                runConnectionTest(savesWhenFine: false)
             }
             .buttonStyle(.secondaryGlass)
             .disabled(isTesting || (token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !keepsToken))
@@ -431,18 +439,48 @@ private struct AccountEditorSheet: View {
                 .buttonStyle(.secondaryGlass)
                 .sheetKey(.cancelSheet)
 
-            Button(existing == nil ? "Add Account" : "Save") {
-                onSave(provider, host, organization, username, token, expires, commitName, commitEmail)
-                dismiss()
+            Button(saveTitle) {
+                if saveStep == .check { runConnectionTest(savesWhenFine: true) } else { save() }
             }
             .zoomedButtonStyle(.glassProminent)
             .sheetKey(.confirmSheet)
-            .disabled(!canSave)
+            .disabled(!canSave || isTesting)
+        }
+        .onDisappear { testTask?.cancel() }
+    }
+
+    private var typedToken: String { token.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var report: AccountConnectionTest.Report? { try? testResult?.get() }
+
+    private var saveStep: AccountConnectionTest.SaveStep {
+        AccountConnectionTest.saveStep(hasNewToken: !typedToken.isEmpty, result: testResult)
+    }
+
+    private var saveTitle: String {
+        if existing == nil { return saveStep == .saveAnyway ? "Add Anyway" : "Add Account" }
+        return saveStep == .saveAnyway ? "Save Anyway" : "Save"
+    }
+
+    private func save() {
+        onSave(provider, host, organization, username, token, expires, commitName, commitEmail)
+        dismiss()
+    }
+
+    @ViewBuilder
+    private func grantLabel(_ grant: AccountConnectionTest.Grant?) -> some View {
+        switch grant {
+        case .enabled: Label("Enabled", systemImage: "checkmark.circle.fill").foregroundStyle(SemanticColor.added)
+        case .missing: Label("Missing", systemImage: "xmark.circle.fill").foregroundStyle(SemanticColor.error)
+        case .readable: Label("Can read", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            .help("Only a push can show that it may write")
+        case nil: Label("Not known", systemImage: "questionmark.circle").foregroundStyle(.secondary)
+            .help("\(HostingAccount.displayName(for: provider)) does not tell")
         }
     }
 
-    private func runConnectionTest() {
-        let typed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func runConnectionTest(savesWhenFine: Bool) {
+        let typed = typedToken
         let saved = keepsToken ? existing : nil
         guard !typed.isEmpty || saved != nil else { return }
 
@@ -453,7 +491,7 @@ private struct AccountEditorSheet: View {
         let h = host
         let o = organization
         let u = username
-        Task {
+        testTask = Task {
             var effectiveToken = typed
             if typed.isEmpty, let saved {
                 do {
@@ -473,8 +511,11 @@ private struct AccountEditorSheet: View {
                 token: effectiveToken
             )
             isTesting = false
+            // The answer is about what was in the fields then.
+            guard !Task.isCancelled, p == provider, h == host, o == organization, u == username, typed == typedToken else { return }
             testResult = result.mapError { $0 }
             if case .success(let report) = result, let day = report.expires { expires = day }
+            if savesWhenFine, saveStep == .save { save() }
         }
     }
 }

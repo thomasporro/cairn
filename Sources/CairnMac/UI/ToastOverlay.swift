@@ -50,12 +50,15 @@ enum ToastAction: Equatable, Sendable {
     case recover(snapshotID: String)
     /// Open the account that could not sign in, or a new one with these details.
     case editAccount(HostingAccount, isNew: Bool, title: String)
+    /// Open the host's page for a new pull request.
+    case createPullRequest(URL, noun: String)
 
     var title: String {
         switch self {
         case .undo: "Undo"
         case .recover: "Recover…"
         case .editAccount(_, _, let title): title
+        case .createPullRequest(_, let noun): "Create \(noun)…"
         }
     }
 
@@ -64,6 +67,7 @@ enum ToastAction: Equatable, Sendable {
         case .undo: "Put back the files this action removed"
         case .recover: "Open Recover Lost Work on this copy"
         case .editAccount: "Open the account in Settings"
+        case .createPullRequest: "Open the page for it in the browser"
         }
     }
 
@@ -72,6 +76,7 @@ enum ToastAction: Equatable, Sendable {
         case .undo: "arrow.uturn.backward"
         case .recover: "clock.arrow.circlepath"
         case .editAccount: "person.badge.key"
+        case .createPullRequest: "arrow.triangle.pull"
         }
     }
 }
@@ -157,12 +162,14 @@ private struct ToastCardView: View {
     let onDismiss: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @State private var isHovered = false
     @State private var isExpanded = false
     @State private var didCopy = false
 
     private var shouldAutoDismiss: Bool {
-        !isHovered && !isExpanded
+        // VoiceOver needs time to get to the button.
+        !isHovered && !isExpanded && !(isVoiceOverOn && toast.action != nil)
     }
 
     private var hasDetails: Bool {

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Push command, mirrors src/Commands/Push.cs and ViewModels/Push.cs.
 public enum PushCommand {
@@ -89,6 +90,11 @@ public enum PushCommand {
         return (try? await Git.run(args, in: repo))?.isEmpty == false
     }
 
+    /// A line of git's report on a push, not one the server sent ("remote: …"). Tags are "[new tag]".
+    static func reportsNewBranch(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespaces).hasPrefix("* [new branch]") }
+
+    /// Returns whether the push created the branch on the remote.
+    @discardableResult
     public static func push(
         localBranch: String,
         remote: String,
@@ -100,7 +106,7 @@ public enum PushCommand {
         noVerify: Bool = false,
         in repo: URL,
         onOutput: @escaping @Sendable (String) -> Void = { _ in }
-    ) async throws {
+    ) async throws -> Bool {
         var forceIfIncludes = false
         if forceWithLease {
             forceIfIncludes = await canForceIfIncludes(
@@ -118,8 +124,13 @@ public enum PushCommand {
             forceIfIncludes: forceIfIncludes,
             noVerify: noVerify
         )
+        let isNew = OSAllocatedUnfairLock(initialState: false)
         try await RemoteCommand.signedIn(to: remote, push: true, in: repo) { env in
-            try await Git.runStreaming(args, in: repo, extraEnv: env, onOutput: onOutput)
+            try await Git.runStreaming(args, in: repo, extraEnv: env) { line in
+                if reportsNewBranch(line) { isNew.withLock { $0 = true } }
+                onOutput(line)
+            }
         }
+        return isNew.withLock { $0 }
     }
 }

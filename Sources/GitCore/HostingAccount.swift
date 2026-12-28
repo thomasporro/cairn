@@ -96,7 +96,8 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         case .azureDevOps:
             [("Code (Read & Write)", "Fetch and push"), ("Graph (Read)", "Avatars"), ("Identity (Read)", "Avatars")]
         case .github:
-            [("Contents (Read and write)", "Fetch and push"), ("Workflows (Read and write)", "Push GitHub Actions files")]
+            [("Contents (Read and write)", "Fetch, push and merge"), ("Workflows (Read and write)", "Push GitHub Actions files"),
+             ("Pull requests (Read and write)", "Pull requests"), ("Commit statuses (Read)", "Checks of a pull request")]
         case .gitlab:
             [("write_repository", "Fetch and push"), ("read_user", "Test Connection and avatars")]
         case .bitbucket:
@@ -142,6 +143,9 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
         }
         return page?.url
     }
+
+    /// Where GitHub answers the REST API: github.com, or a GitHub Enterprise server.
+    static func gitHubAPI(host: String) -> String { host == "github.com" ? "https://api.github.com" : "https://\(host)/api/v3" }
 
     /// `host`, or `host:port` for a port other than 443, from whatever the user typed or git reports.
     public static func normalizeHost(_ raw: String) -> String {

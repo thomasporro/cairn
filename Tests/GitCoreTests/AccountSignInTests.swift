@@ -316,6 +316,68 @@ struct AccountSignInTests {
         }
     }
 
+    /// `answers` is the status for the end of a path; everything else is accepted.
+    private func test(
+        _ provider: GitHostingProvider, token: String, scopes: String? = nil, body: String = "{}", repositories: String = "[]", refused: [String: String] = [:]
+    ) async throws -> (report: AccountConnectionTest.Report, methods: Set<String>) {
+        let methods = OSAllocatedUnfairLock(initialState: Set<String>())
+        let report = try await AccountConnectionTest.run(provider: provider, host: "", organization: "", username: "", token: token) { request in
+            _ = methods.withLock { $0.insert(request.httpMethod ?? "") }
+            let path = request.url!.path
+            let refusal = refused.first { path.hasSuffix($0.key) }?.value
+            let answer = refusal ?? (path.hasSuffix("/user/repos") ? repositories : body)
+            let response = HTTPURLResponse(url: request.url!, statusCode: refusal == nil ? 200 : 403, httpVersion: nil, headerFields: scopes.map { ["X-OAuth-Scopes": $0] })
+            return (Data(answer.utf8), try #require(response))
+        }.get()
+        return (report, methods.withLock { $0 })
+    }
+
+    @Test func theScopesOfAClassicTokenTellEveryPermission() async throws {
+        let names = HostingAccount.tokenPermissions(for: .github).map(\.name)
+        let all = try await test(.github, token: "ghp_x", scopes: "repo, workflow, gist").report
+        #expect(names.allSatisfy { all.grants[$0] == .enabled } && all.message.contains("every permission"))
+        let some = try await test(.github, token: "ghp_x", scopes: "repo").report
+        #expect(names.filter { some.grants[$0] == .missing } == ["Workflows (Read and write)"])
+        #expect(some.message == "GitHub accepts this token, but it lacks Workflows (Read and write).")
+        let none = try await test(.github, token: "ghp_x", scopes: "").report
+        #expect(names.allSatisfy { none.grants[$0] == .missing })
+        #expect(try await test(.github, token: "ghp_x", scopes: "public_repo, workflow").report.grants == ["Workflows (Read and write)": .enabled])
+        #expect(try await test(.github, token: "ghp_x").report.grants.isEmpty)
+    }
+
+    @Test func aFineGrainedTokenIsTriedOnAPrivateRepositoryWithoutWriting() async throws {
+        let repositories = #"[{"full_name": "contoso/app", "default_branch": "team/main"}]"#
+        let lacks = #"{"message": "Resource not accessible by personal access token"}"#
+        let (report, methods) = try await test(
+            .github, token: "github_pat_x", repositories: repositories, refused: ["/pulls": lacks, "/commits/team/main/status": #"{"message": "API rate limit exceeded"}"#]
+        )
+        #expect(report.grants == ["Contents (Read and write)": .readable, "Pull requests (Read and write)": .missing])
+        #expect(methods == ["GET"])
+        let fine = try await test(.github, token: "github_pat_x", repositories: repositories).report
+        #expect(fine.grants["Commit statuses (Read)"] == .enabled && fine.message.contains("Only a push"))
+        // Everyone can read a public repository, so it proves nothing.
+        #expect(try await test(.github, token: "github_pat_x").report.grants.isEmpty)
+        #expect(Set(fine.grants.keys).isSubset(of: HostingAccount.tokenPermissions(for: .github).map(\.name)))
+    }
+
+    @Test func aNewTokenIsCheckedBeforeItIsSaved() {
+        func step(_ hasNewToken: Bool, _ result: Result<AccountConnectionTest.Report, any Error>?) -> AccountConnectionTest.SaveStep {
+            AccountConnectionTest.saveStep(hasNewToken: hasNewToken, result: result)
+        }
+        #expect(step(true, nil) == .check)
+        #expect(step(false, nil) == .save)
+        #expect(step(true, .success(.init(message: "", grants: ["a": .enabled, "b": .readable]))) == .save)
+        #expect(step(true, .success(.init(message: "", grants: ["a": .enabled, "b": .missing]))) == .saveAnyway)
+        #expect(step(true, .failure(GitError(message: "offline"))) == .saveAnyway)
+        #expect(step(false, .failure(GitError(message: "offline"))) == .save)
+    }
+
+    @Test func gitLabTellsTheScopes() async throws {
+        #expect(try await test(.gitlab, token: "x", body: #"{"scopes": ["read_user"]}"#).report.grants == ["write_repository": .missing, "read_user": .enabled])
+        #expect(try await test(.gitlab, token: "x", body: #"{"scopes": ["api"]}"#).report.message.contains("every permission"))
+        #expect(try await test(.gitlab, token: "x").report.grants.isEmpty)
+    }
+
     @Test(arguments: [(GitHostingProvider.bitbucket, "bitbucket.company.com"), (.azureDevOps, "tfs.company.com")])
     func theTokenOfAnOwnServerIsNotSentToThePublicService(provider: GitHostingProvider, host: String) async {
         let result = await AccountConnectionTest.run(provider: provider, host: host, organization: "Contoso", username: "", token: "t") { request in

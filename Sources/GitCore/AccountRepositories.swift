@@ -46,7 +46,7 @@ public enum AccountRepositories {
                 struct Owner: Decodable { let login: String }
                 let name: String, owner: Owner, clone_url: String, ssh_url: String?, `private`: Bool?
             }
-            let api = account.host == "github.com" ? "https://api.github.com" : "https://\(account.host)/api/v3"
+            let api = HostingAccount.gitHubAPI(host: account.host)
             var page = 1, hasMore = true
             while hasMore {
                 let (list, response): ([Repository], _) = try await get(
