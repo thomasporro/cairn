@@ -126,10 +126,9 @@ struct UnifiedDiffBody: View {
                     }
                 }
                 .onChange(of: place, initial: true) { _, place in
-                    if let place {
-                        proxy.scrollTo(place.row, anchor: .topLeading)
-                    }
+                    if let place { proxy.scrollTo(place.row, anchor: .topLeading) }
                 }
+                .task(id: place) { if let place { await proxy.keepPlace(place, in: viewport) } }
                 .onChange(of: hunkJump) { _, jump in
                     if let jump {
                         proxy.scrollTo(jump.row, anchor: .topLeading)
@@ -158,6 +157,19 @@ struct UnifiedDiffBody: View {
             selectedLineIndices.insert(index)
         }
         lastClickedIndex = index
+    }
+}
+
+private extension ScrollViewProxy {
+    /// Again until the row is at the top. With the pointer over the diff, a scroll in the update that changes the
+    /// number of lines is lost, and one into rows that were never drawn lands a few rows off, by their guessed height.
+    @MainActor func keepPlace(_ place: HunkJump, in viewport: DiffViewport) async {
+        for attempt in 0..<4 {
+            if attempt > 0, viewport.visibleRows?.lowerBound == place.row { return }
+            scrollTo(place.row, anchor: .topLeading)
+            // Two frames, for the layout to report the rows on screen. Cancelled by a newer place.
+            guard (try? await Task.sleep(for: .milliseconds(32))) != nil else { return }
+        }
     }
 }
 
@@ -347,10 +359,9 @@ struct SideBySideDiffBody: View {
                 }
             }
             .onChange(of: place, initial: true) { _, place in
-                if let place {
-                    proxy.scrollTo(place.row, anchor: .topLeading)
-                }
+                if let place { proxy.scrollTo(place.row, anchor: .topLeading) }
             }
+            .task(id: place) { if let place { await proxy.keepPlace(place, in: viewport) } }
             .onChange(of: hunkJump) { _, jump in
                 if let jump {
                     proxy.scrollTo(jump.row, anchor: .topLeading)

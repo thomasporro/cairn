@@ -32,6 +32,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 
 ### Fixed
 
+- Showing more, fewer or all lines of a diff no longer jumps to another change when the pointer is over the diff
 - A long branch, remote or account name no longer pushes a sheet out of its margins
 - Recover Lost Work could fill the disk when a repository has thousands of large untracked files. It now writes files ahead only when the changes are under 200 MB together, and deletes leftovers of repositories without copies
 - A damaged settings file no longer loses the list of repositories or the settings for good: Cairn keeps a copy next to it, ending in `.corrupt`. A damaged list of hosting accounts is left as it is, and Settings says so
