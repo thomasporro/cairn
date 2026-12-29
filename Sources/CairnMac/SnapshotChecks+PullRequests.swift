@@ -259,8 +259,11 @@ extension SnapshotChecks {
         ## Why
         The sidebar and History used **different** spacing. This puts the tokens in one file, see a1b2c3d.
 
+        ### How it works
+        Every view reads `Space` and `Radius`, never a number of its own. The check `tools/grid-lint.sh` finds the ones that are left, and `swift test` runs with it.
+
         - [x] Spacing
-        - [ ] Radius
+        - [ ] Radius: cards, badges and `NSBezierPath` shapes, which take it as a number and so need the value at the zoom that is set now
           1. Cards
           2. Badges
 
@@ -284,7 +287,7 @@ extension SnapshotChecks {
     }
 
     /// Reads, comments and edits on the page that is open.
-    static func checkPullRequestPage(model: RepoModel) async {
+    static func checkPullRequestPage(model: RepoModel, window: NSWindow) async {
         guard let page = model.openPullRequestPage, let item = page.pullRequest else { return report("pull request page", "not open") }
         var failures: [String] = []
         func expect(_ what: String, _ seen: String, _ wanted: String) { if seen != wanted { failures.append("\(what): \(seen), not \(wanted)") } }
@@ -319,6 +322,29 @@ extension SnapshotChecks {
         expect("a comment that failed", "\(page.comment) \(page.failure != nil)", "Lost? true")
         RepoModel.pullRequestSend = send
         (page.comment, page.failure) = ("", nil)
+
+        // The pointer and a click on a link in the description.
+        func texts(in view: NSView) -> [LinkedTextView] { (view as? LinkedTextView).map { [$0] } ?? view.subviews.flatMap(texts) }
+        var clicked: [String] = []
+        RepoModel.testOpenPullRequest = { clicked.append($0.absoluteString) }
+        if let content = window.contentView, let text = texts(in: content).first(where: { $0.string.contains("#45") }),
+           let storage = text.textStorage, let layout = text.layoutManager, let container = text.textContainer {
+            let range = (storage.string as NSString).range(of: "#45")
+            func isHand(at index: Int) -> Bool {
+                NSCursor.arrow.set()
+                let place = layout.boundingRect(forGlyphRange: NSRange(location: index, length: 1), in: container)
+                if let event = NSEvent.mouseEvent(
+                    with: .mouseMoved, location: text.convert(NSPoint(x: place.midX, y: place.midY), to: nil), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+                ) { text.mouseMoved(with: event) }
+                return NSCursor.current == .pointingHand
+            }
+            expect("the pointer over a link and over text", "\(isHand(at: range.location)) \(isHand(at: 0))", "true false")
+            if let link = storage.attribute(.link, at: range.location, effectiveRange: nil) {
+                text.clicked(onLink: link, at: range.location)
+                expect("a click on a link", clicked.joined(), "\(link)")
+            }
+        } else { failures.append("no text with a link") }
 
         // The branch's own commit is in the repository, the other one only on the host.
         var opened2: [String] = []

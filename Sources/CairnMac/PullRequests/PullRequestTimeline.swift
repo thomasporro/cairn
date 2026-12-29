@@ -10,10 +10,10 @@ struct PullRequestTimeline: View {
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: Space.md) {
+                LazyVStack(alignment: .leading, spacing: Space.lg) {
                     PullRequestChecksView(detail: detail)
                     let item = detail.pullRequest
-                    PullRequestCard(login: item.author.login, sentence: "opened this pull request", date: item.created, webURL: item.webURL, context: page.context) {
+                    PullRequestCard(login: item.author.login, sentence: "opened this pull request", date: item.created, webURL: item.webURL, context: page.context, hasContent: true) {
                         if item.body.allSatisfy(\.isWhitespace) {
                             Text("No description").foregroundStyle(.secondary)
                         } else {
@@ -49,9 +49,10 @@ struct PullRequestTimeline: View {
         switch item {
         case .event(let event) where event.isWritten:
             PullRequestCard(
-                login: event.author.login, sentence: event.sentence, date: event.date, webURL: event.webURL, context: page.context, icon: icon(event)
+                login: event.author.login, sentence: event.sentence, date: event.date, webURL: event.webURL, context: page.context,
+                hasContent: !event.body.isEmpty, icon: icon(event)
             ) {
-                if !event.body.isEmpty { MarkdownText(text: event.body, context: page.context, rules: model.issueTrackerRules) }
+                MarkdownText(text: event.body, context: page.context, rules: model.issueTrackerRules)
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(event.spokenDescription)
@@ -100,9 +101,14 @@ struct PullRequestTimeline: View {
     private var comment: some View {
         if detail.hasAccount {
             VStack(alignment: .trailing, spacing: Space.sm) {
+                Text("Add a Comment")
+                    .font(.scaled(.title3).weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 MarkdownEditor(text: $page.comment, prompt: "Write a comment", context: page.context, rules: model.issueTrackerRules, submit: send)
                     .disabled(page.isSending)
                 Button("Comment", action: send)
+                    .zoomedButtonStyle(.borderedProminent)
                     .disabled(page.isSending || page.comment.allSatisfy(\.isWhitespace))
                     .help(Shortcut.sendComment.help("Send the comment"))
             }
@@ -124,11 +130,12 @@ private struct PullRequestCard<Content: View>: View {
     let date: Date
     let webURL: URL?
     let context: GitHostingContext
+    let hasContent: Bool
     var icon: (name: String, color: Color, word: String)?
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.xs) {
                 AuthorAvatarView(name: login, email: PullRequest.avatarEmail(login, context.webURL))
                 Text(login).fontWeight(.semibold)
@@ -139,15 +146,28 @@ private struct PullRequestCard<Content: View>: View {
             }
             .font(.scaled(.callout))
             .lineLimit(1)
-            content
+            .cardHeader()
+            if hasContent {
+                Divider()
+                content.padding(Space.lg).frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
-        .padding(Space.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).strokeBorder(Surface.hairline, lineWidth: 1))
+        .card()
         .contextMenu {
             if let webURL { Link("Open in Browser", destination: webURL) }
         }
+    }
+}
+
+private extension View {
+    func card() -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+        return background(Surface.editor).clipShape(shape).overlay(shape.strokeBorder(Surface.hairline, lineWidth: 1))
+    }
+
+    /// The bar at the top of a card: who or where, apart from what they wrote.
+    func cardHeader() -> some View {
+        padding(.horizontal, Space.lg).padding(.vertical, Space.sm).background(Surface.sheetSectionFill)
     }
 }
 
@@ -182,13 +202,13 @@ private struct PullRequestLine: View {
                 Button(String(sha.prefix(7))) { openURL(url) }
                     .buttonStyle(.plain)
                     .font(.scaled(.callout, design: .monospaced))
-                    .foregroundStyle(Palette.accentText)
+                    .linkLook()
                     .help("Show the commit")
                     .accessibilityLabel("Show commit \(sha.prefix(7))")
             }
         }
         .font(.scaled(.callout))
-        .padding(.horizontal, Space.md)
+        .padding(.horizontal, Space.lg)
     }
 }
 
@@ -212,7 +232,7 @@ private struct PullRequestThreadView: View {
                     Text("\(thread.comments.count) \(thread.comments.count == 1 ? "comment" : "comments")").foregroundStyle(.secondary)
                 }
                 .font(.scaled(.callout))
-                .padding(Space.sm)
+                .cardHeader()
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -225,7 +245,7 @@ private struct PullRequestThreadView: View {
                         Text("\(line.gutterSymbol) \(line.content)")
                             .font(.scaled(.callout, design: .monospaced))
                             .lineLimit(1)
-                            .padding(.horizontal, Space.sm)
+                            .padding(.horizontal, Space.lg)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(line.type == .added ? Surface.diffAddedFill : line.type == .deleted ? Surface.diffDeletedFill : .clear)
                     }
@@ -244,12 +264,10 @@ private struct PullRequestThreadView: View {
                         }
                     }
                 }
-                .padding(Space.md)
+                .padding(Space.lg)
             }
         }
-        .background(Surface.editor)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).strokeBorder(Surface.hairline, lineWidth: 1))
+        .card()
     }
 
     private var isShown: Bool { isOpen ?? !thread.isResolved }
@@ -285,9 +303,9 @@ private struct PullRequestChecksView: View {
                 if let notice = detail.checksNotice { Text(notice).foregroundStyle(.secondary) }
             }
             .font(.scaled(.callout))
-            .padding(Space.md)
-            .background(Surface.editor, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).strokeBorder(Surface.hairline, lineWidth: 1))
+            .padding(.horizontal, Space.lg)
+            .padding(.vertical, Space.md)
+            .card()
         } else if let notice = detail.checksNotice {
             Label(notice, systemImage: "info.circle").font(.scaled(.callout)).foregroundStyle(.secondary)
         }
@@ -303,7 +321,7 @@ private struct PullRequestChecksView: View {
             if let url = check.url {
                 Link("Details", destination: url)
                     .buttonStyle(.link)
-                    .foregroundStyle(Palette.accentText)
+                    .linkLook()
                     .help("Open the log in the browser")
                     .accessibilityLabel("Details of \(check.name)")
             }

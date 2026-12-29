@@ -82,20 +82,21 @@ struct PullRequestHeader: View {
             .gridProbe("pullRequestBack", area: "pullRequest", edge: nil)
 
             if let item = page.pullRequest {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    Text("\(item.title) \(Text(item.reference).fontWeight(.regular).foregroundStyle(.secondary))")
+                        .font(.scaled(.title2).weight(.semibold))
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                    HStack(spacing: Space.sm) {
                         PullRequestStateBadge(item: item)
-                        (Text(item.reference).foregroundStyle(.secondary) + Text(" \(item.title)"))
-                            .font(.scaled(.title3).weight(.semibold))
-                            .lineLimit(2)
-                            .textSelection(.enabled)
+                        let summary = summary(item)
+                        Text(summary)
+                            .font(.scaled(.callout))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(String(summary.characters))
                     }
-                    Text(summary(item))
-                        .font(.scaled(.callout))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(summary(item))
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -113,13 +114,13 @@ struct PullRequestHeader: View {
         }
         .controlSize(.small)
         .padding(.horizontal, Space.lg)
-        .padding(.vertical, Space.sm)
+        .padding(.vertical, Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
     }
 
-    private func summary(_ item: PullRequest) -> String {
+    private func summary(_ item: PullRequest) -> AttributedString {
         // A branch of a fork can have the same name as the target.
         let source = item.isFromFork ? "\(item.source.repository.map { "\($0):" } ?? "")\(item.source.name)" : item.source.name
         let commits = item.commitCount.map { "\($0) \($0 == 1 ? "commit" : "commits")" } ?? "commits"
@@ -129,8 +130,15 @@ struct PullRequestHeader: View {
         case .open, .draft: "wants to merge"
         }
         // The one who merged it can be someone else.
-        return item.state == .merged ? "\(commits) \(verb) into \(item.target.name) from \(source), by \(item.author.login)"
-            : "\(item.author.login) \(verb) \(commits) into \(item.target.name) from \(source)"
+        let (start, end) = item.state == .merged ? ("\(commits) \(verb) into ", ", by \(item.author.login)")
+            : ("\(item.author.login) \(verb) \(commits) into ", "")
+        func branch(_ name: String) -> AttributedString {
+            var name = AttributedString(name)
+            name.foregroundColor = .primary
+            name.inlinePresentationIntent = .stronglyEmphasized
+            return name
+        }
+        return AttributedString(start) + branch(item.target.name) + AttributedString(" from ") + branch(source) + AttributedString(end)
     }
 }
 
@@ -213,9 +221,11 @@ private struct PullRequestSide: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
+                Divider()
                 section("Assignees", isEmpty: detail.pullRequest.assignees.isEmpty) {
                     ForEach(detail.pullRequest.assignees, id: \.self) { person($0.login) }
                 }
+                Divider()
                 section("Labels", isEmpty: detail.pullRequest.labels.isEmpty) {
                     ForEach(detail.pullRequest.labels, id: \.self) { label in
                         HStack(spacing: Space.xs) {
@@ -227,30 +237,32 @@ private struct PullRequestSide: View {
                         }
                     }
                 }
+                Divider()
                 section("Linked Issues", isEmpty: detail.issues.isEmpty) {
                     ForEach(detail.issues) { issue in
                         Link(destination: issue.webURL) {
                             Text("\(issue.reference) \(issue.title)").lineLimit(2).multilineTextAlignment(.leading)
                         }
                         .buttonStyle(.link)
-                        .foregroundStyle(Palette.accentText)
+                        .linkLook()
                         .help("Closed by the merge")
                     }
                 }
             }
             .font(.scaled(.callout))
-            .padding(Space.md)
+            .padding(Space.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func section(_ title: String, isEmpty: Bool, @ViewBuilder rows: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            Text(title)
-                .font(.scaled(.caption).weight(.semibold))
-                .foregroundStyle(.secondary)
-                .accessibilityAddTraits(.isHeader)
-            if isEmpty { Text("None").foregroundStyle(.secondary) } else { rows() }
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack {
+                Text(title).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if isEmpty { Text("None").foregroundStyle(.secondary) }
+            }
+            if !isEmpty { rows() }
         }
     }
 

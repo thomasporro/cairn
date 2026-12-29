@@ -120,7 +120,7 @@ enum Layout {
     // Pull request page
     static var pullRequestSideWidth: CGFloat { Zoom.pt(220) }
     /// Longer lines are hard to read.
-    static var pullRequestTextWidth: CGFloat { Zoom.pt(880) }
+    static var pullRequestTextWidth: CGFloat { Zoom.pt(800) }
 
     // History table columns
     static var historyRowHeight: CGFloat { Zoom.pt(28) }

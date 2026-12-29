@@ -26,7 +26,8 @@ struct MarkdownText: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
+        let blocks = blocks
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(blocks) { block in
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                     if block.depth > 0 { marker(block) }
@@ -40,11 +41,19 @@ struct MarkdownText: View {
                     }
                 }
                 .foregroundStyle(block.quotes > 0 ? .secondary : .primary)
+                .padding(.top, block.id == 0 ? 0 : gap(above: block, after: blocks[block.id - 1]))
             }
         }
         .font(.scaled(.body))
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A heading is closer to its own text than to the one before, and a list holds together.
+    private func gap(above block: MarkdownBlock, after last: MarkdownBlock) -> CGFloat {
+        if case .heading(let level) = block.kind { return level <= 2 ? Space.xxl : Space.xl }
+        if case .heading = last.kind { return Space.sm }
+        return block.depth > 0 && last.depth > 0 ? Space.sm : Space.md
     }
 
     @ViewBuilder
@@ -67,18 +76,19 @@ struct MarkdownText: View {
     @ViewBuilder
     private func content(_ block: MarkdownBlock) -> some View {
         switch block.kind {
-        case .paragraph: styled(block.text)
+        case .paragraph: linked(block.text, isSecondary: block.quotes > 0)
         case .heading(let level):
-            styled(block.text)
-                .font(.scaled(level == 1 ? .title2 : level == 2 ? .title3 : .headline).weight(.semibold))
-                .padding(.top, Space.xs)
-                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: Space.sm) {
+                linked(block.text, style: level == 1 ? .title1 : level == 2 ? .title2 : level == 3 ? .title3 : .body, isSemibold: true)
+                    .accessibilityAddTraits(.isHeader)
+                if level <= 2 { Divider() }
+            }
         case .code(let language):
             ScrollView(.horizontal) {
                 Text(SyntaxHighlighter.highlight(block.plainText, language: .detect(fence: language)))
                     .font(.scaled(.callout, design: .monospaced))
                     .fixedSize()
-                    .padding(Space.sm)
+                    .padding(Space.md)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Surface.countFill, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
@@ -88,22 +98,21 @@ struct MarkdownText: View {
         }
     }
 
-    private func styled(_ text: AttributedString) -> some View {
-        var text = text
-        for run in text.runs {
-            if run.inlinePresentationIntent?.contains(.code) == true { text[run.range].backgroundColor = Surface.countFill }
-            if run.link != nil { text[run.range].foregroundColor = Palette.accentText }
-        }
-        return Text(text).fixedSize(horizontal: false, vertical: true)
+    private func linked(_ text: AttributedString, style: NSFont.TextStyle = .body, isSemibold: Bool = false, isSecondary: Bool = false) -> some View {
+        let view = LinkedText(text, style: style, isSemibold: isSemibold, isSecondary: isSecondary)
+        let baseline = view.look.baseline
+        return view
+            .alignmentGuide(.firstTextBaseline) { _ in baseline }
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func table(_ rows: [[AttributedString]]) -> some View {
         ScrollView(.horizontal) {
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.lg, verticalSpacing: Space.xs) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.lg, verticalSpacing: Space.sm) {
                 ForEach(rows.indices, id: \.self) { row in
                     GridRow {
                         ForEach(rows[row].indices, id: \.self) { column in
-                            styled(rows[row][column]).fontWeight(row == 0 ? .semibold : nil)
+                            linked(rows[row][column], isSemibold: row == 0)
                         }
                     }
                     if row < rows.count - 1 { Divider() }
@@ -143,7 +152,7 @@ private struct MarkdownImage: View {
         if ["https", "http"].contains(url.scheme?.lowercased()) {
             Link(destination: url) { Label(title, systemImage: "photo") }
                 .buttonStyle(.link)
-                .foregroundStyle(Palette.accentText)
+                .linkLook()
                 .help(url.absoluteString)
         } else {
             Label(title, systemImage: "photo")

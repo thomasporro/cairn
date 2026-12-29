@@ -555,10 +555,19 @@ struct PullRequestRow: View {
     }
 
     private func icon(_ icon: (name: String, color: Color, help: String)) -> some View {
-        Image(systemName: icon.name)
-            // The system draws this one white on the accent color, and dark on the gray of a list without the keyboard.
-            .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(icon.color))
-            .help(icon.help)
+        PullRequestRowIcon(name: icon.name, color: icon.color).help(icon.help)
+    }
+}
+
+/// A view of its own: the list tells only the views inside a row that the row has the accent color behind it.
+private struct PullRequestRowIcon: View {
+    let name: String
+    let color: Color
+    @Environment(\.backgroundProminence) private var backgroundProminence
+
+    var body: some View {
+        // White on the accent color. On the gray of a list without the keyboard, `primary` would be the accent.
+        Image(systemName: name).foregroundStyle(backgroundProminence == .increased ? Palette.onAccent : color)
     }
 }
 
