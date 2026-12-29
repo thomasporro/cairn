@@ -89,6 +89,7 @@ struct HistoryView: View {
             let matchIDs = model.searchMatchIDs
             let highlight = activeSearchHighlight
             let batch = model.selectedBatch
+            let pullRequests = model.pullRequestsByHead
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
@@ -113,6 +114,7 @@ struct HistoryView: View {
                                 isSearchActive: searchActive,
                                 isSearchMatch: searchActive && matchIDs.contains(commit.id),
                                 searchHighlight: highlight,
+                                pullRequest: pullRequests[commit.id],
                                 badgeActionHint: { badge in
                                     badgeHint(for: badge, on: commit)
                                 },

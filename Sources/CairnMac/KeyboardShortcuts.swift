@@ -77,7 +77,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
         case .applyStash: (.stashesActions, "Apply Stash…", .return, [])
         case .popStash: (.stashesActions, "Pop Stash", .return, .shift)
         case .dropStash: (.stashesActions, "Drop Stash…", .delete, [])
-        case .checkoutBranch: (.sidebarActions, "Checkout Branch", .return, [])
+        case .checkoutBranch: (.sidebarActions, "Checkout Branch or Open Pull Request", .return, [])
         case .renameBranch: (.sidebarActions, "Rename Branch…", KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), [])
         case .deleteSidebarItem: (.sidebarActions, "Delete Branch, Tag or Remote…", .delete, [])
         case .stageOrUnstage: (.localChangesActions, "Stage or Unstage File", .return, [])

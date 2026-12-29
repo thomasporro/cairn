@@ -9,6 +9,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Right-click a commit in History for a menu of actions for each of its branches and tags, and to copy their names. Right-click a branch or tag label for its own menu
 - Accounts in Settings > Git sign in to fetch, pull, push and clone over HTTPS, also with several accounts on one host. Repository settings choose another account. An account you added earlier, only for avatars, signs in too: give its token the permissions the account sheet lists, or choose Git's Saved Credentials for the repository
 - After you push a new branch, Cairn offers to create a pull request in the browser
+- The sidebar lists the pull requests of a GitHub repository with their checks and reviews, and branches and commits show the number of their open pull request. Private repositories need an account in Settings > Git
 - Create Pull Request… also fills in the target branch on GitLab, Azure DevOps, Bitbucket, Gitea, Forgejo and AWS CodeCommit, goes to the original repository when you work in a fork with a remote named `upstream`, and is called Create Merge Request… on GitLab
 - Clone Repository lists the repositories of a GitHub or Azure DevOps account, with a badge on private ones
 - An account can have a commit name and email for its repositories. The commit box shows who a commit will be from

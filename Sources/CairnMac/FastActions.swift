@@ -70,6 +70,12 @@ extension RepoModel {
         return branches.contains { isShownInSidebar($0.name, section: "remote") } ? remote : nil
     }
 
+    var selectedSidebarPullRequest: PullRequest? {
+        guard case .pullRequest(let number) = sidebarSelection, pullRequestContext != nil,
+              !sidebarFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !collapsedSections.contains("pullRequests") else { return nil }
+        return SearchFilters.filterPullRequests(shownPullRequests, query: sidebarFilter).first { $0.number == number }
+    }
+
     /// The filter opens every section.
     private func isShownInSidebar(_ name: String, section: String) -> Bool {
         let query = sidebarFilter.trimmingCharacters(in: .whitespacesAndNewlines)

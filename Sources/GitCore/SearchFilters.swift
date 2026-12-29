@@ -32,6 +32,15 @@ public enum SearchFilters {
         }
     }
 
+    /// Filters pull requests by number, title, author, or source branch.
+    public static func filterPullRequests(_ list: [PullRequest], query: String) -> [PullRequest] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return list }
+        return list.filter { item in
+            [item.reference, item.title, item.author.login, item.source.name].contains { $0.localizedCaseInsensitiveContains(trimmed) }
+        }
+    }
+
     /// Filters worktrees by name, branch, or full path.
     public static func filterWorktrees(_ worktrees: [Worktree], query: String) -> [Worktree] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)

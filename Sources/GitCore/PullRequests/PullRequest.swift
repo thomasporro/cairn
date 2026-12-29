@@ -38,6 +38,8 @@ public struct PullRequest: Identifiable, Hashable, Sendable {
     public let target: Branch
     public let created: Date
     public let updated: Date
+    /// When it was closed or merged.
+    public let closed: Date?
     public let labels: [Label]
     public let assignees: [User]
     public let requestedReviewers: [User]
@@ -45,14 +47,35 @@ public struct PullRequest: Identifiable, Hashable, Sendable {
     /// nil when the host did not tell, as without an account.
     public internal(set) var reviewDecision: ReviewDecision?
     public internal(set) var mergeState: MergeState
+    /// All checks of the last commit together. nil when it has none, or when the host did not tell.
+    public internal(set) var checks: PullRequestCheck.State?
     public let webURL: URL
 
     public var id: Int { number }
+    /// As people write it.
+    public var reference: String { "#\(number)" }
     public var isFromFork: Bool { source.repository != target.repository }
 }
 
 /// Which pull requests a list has.
-public enum PullRequestFilter: Sendable { case all, mine, reviewRequested, assigned, draft }
+public enum PullRequestFilter: Sendable {
+    case all, mine, reviewRequested, assigned, draft
+
+    /// The filter is about the user, so it needs an account.
+    var needsLogin: Bool { [.mine, .reviewRequested, .assigned].contains(self) }
+
+    /// `login` is the user's own.
+    func includes(_ item: PullRequest, login: String?) -> Bool {
+        switch self {
+        case .all: true
+        case .mine: item.author.login == login
+        // shortcut: a request to one of my teams is not found, that needs GitHub's search.
+        case .reviewRequested: item.requestedReviewers.contains { $0.login == login }
+        case .assigned: item.assignees.contains { $0.login == login }
+        case .draft: item.state == .draft
+        }
+    }
+}
 
 public struct NewPullRequest: Sendable {
     public var title: String

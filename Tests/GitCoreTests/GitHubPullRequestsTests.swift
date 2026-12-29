@@ -41,7 +41,7 @@ private final class Host: Sendable {
 /// The answers have the shape of the real ones, with invented names.
 @Suite("GitHub pull requests")
 struct GitHubPullRequestsTests {
-    private static func pull(_ number: Int, author: String = "alice", head: String = "contoso/app") -> String {
+    fileprivate static func pull(_ number: Int, author: String = "alice", head: String = "contoso/app") -> String {
         """
         {"number": \(number), "node_id": "PR_\(number)", "title": "Fix login", "body": null, "state": "open", "draft": false, "merged_at": null,
         "user": {"login": "\(author)", "avatar_url": "https://example.com/a.png"}, "html_url": "https://github.com/contoso/app/pull/\(number)",
@@ -452,5 +452,212 @@ struct GitHubPullRequestsTests {
         #expect(try await provider(prompts: true)?.hasAccount == false)
         let gitLab = [Remote(name: "origin", url: "git@gitlab.com:me/app.git")]
         #expect(try await PullRequests.provider(for: nil, remotes: gitLab, allowsPrompts: true, in: folder, signIn: signIn, send: host.send) == nil)
+    }
+}
+
+/// What the sidebar shows, and when it asks.
+@Suite("Pull request list")
+struct PullRequestListTests {
+    private static let now = try! Date("2026-02-10T00:00:00Z", strategy: .iso8601)
+    private static func page(_ state: String, _ number: Int = 1) -> String {
+        "GET /repos/contoso/app/pulls?direction=desc&page=\(number)&per_page=100&sort=updated&state=\(state)"
+    }
+    private static let origin = [Remote(name: "origin", url: "https://github.com/contoso/app.git")]
+    private let context = GitHostingService.hostingContext(for: "https://github.com/contoso/app")!
+
+    /// A repository with these accounts.
+    private func refresh(
+        _ filter: PullRequestListFilter, _ host: Host, from list: PullRequestList = PullRequestList(), accounts: Int = 1
+    ) async throws -> PullRequestList {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-pr-list-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try await Git.run(["init"], in: folder)
+        let store = HostingAccountStore(fileURL: folder.appendingPathComponent("accounts.json"), tokenStorage: Tokens())
+        let all = (0..<accounts).map { HostingAccount(provider: .github, username: "user\($0)") }
+        try store.saveAccounts(all)
+        for account in all { try store.saveToken("secret", for: account) }
+        let signIn = AccountSignIn(store: store, helperPath: "/x", prompts: .init(
+            chooseAccount: { _, _, _ in Issue.record("asked in the background"); return nil }, explainKeychain: { _ in Issue.record("asked"); return false }
+        ))
+        return try await list.refreshed(filter, for: nil, remotes: Self.origin, in: folder, signIn: signIn, now: Self.now, send: host.send)
+    }
+
+    @Test func showsChecksAndReviewsAndFiltersForMe() async throws {
+        let host = Host([
+            Self.page("open"): .init(body: "[\(GitHubPullRequestsTests.pull(1)), \(GitHubPullRequestsTests.pull(2, author: "carol"))]"),
+            "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{id review": .init(body: #"{"data": {"nodes": [{"id": "PR_1", "reviewDecision": "APPROVED"}]}}"#),
+            "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{id commits": .init(body: """
+            {"data": {"nodes": [{"id": "PR_1", "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}},
+            {"id": "PR_2", "commits": {"nodes": [{"commit": {"statusCheckRollup": null}}]}}]}}
+            """),
+            "GET /user": .init(body: #"{"login": "carol"}"#),
+        ])
+        var list = try await refresh(.open, host)
+        #expect(list.items(for: .open).map(\.checks) == [.failing, nil] && list.open.map(\.reviewDecision) == [.approved, nil])
+        #expect(list.notice(for: .open, on: context) == nil && !host.log.contains("GET /user"))
+        // The login is not known yet, so this filter asks although the list is new.
+        #expect(list.step(for: .open, changed: nil, now: Self.now + 29) == .skip && list.step(for: .open, changed: nil, now: Self.now + 30) == .ask)
+        #expect(list.step(for: .draft, changed: nil, now: Self.now) == .skip && list.step(for: .mine, changed: nil, now: Self.now) == .ask && list.step(for: .recentlyClosed, changed: nil, now: Self.now) == .ask)
+        list = try await refresh(.mine, host, from: list)
+        #expect(list.items(for: .mine).map(\.number) == [2] && list.items(for: .reviewRequested).count == 2 && list.items(for: .draft).isEmpty)
+        #expect(list.step(for: .assigned, changed: nil, now: Self.now) == .skip && list.open.count == 2)
+    }
+
+    @Test func aChangeWaitsForTheHostAndTheLastAnswer() async throws {
+        let host = Host([Self.page("open"): .init(body: "[]")])
+        let list = try await refresh(.open, host), now = Self.now
+        #expect(PullRequestList().step(for: .open, changed: now, now: now) == .ask)
+        #expect(list.step(for: .open, changed: now + 1, now: now + 1) == .wait(until: now + 30))
+        #expect(list.step(for: .open, changed: now + 29, now: now + 29) == .wait(until: now + 32))
+        #expect(list.step(for: .open, changed: now + 40, now: now + 40) == .wait(until: now + 43))
+        #expect(list.step(for: .open, changed: now + 40, now: now + 43) == .ask)
+        #expect(list.isLoaded(for: .open) && !list.isLoaded(for: .mine) && !list.isLoaded(for: .recentlyClosed))
+        // By this clock the host's time is over.
+        host.answers.withLock { $0[Self.page("open")] = .init(status: 403, headers: ["x-ratelimit-remaining": "0", "x-ratelimit-reset": "1000"]) }
+        let limited = try await refresh(.open, host, from: list)
+        #expect(limited.step(for: .open, changed: nil, now: now) == .wait(until: now + 60))
+    }
+
+    @Test func keepsChecksAndReviewsWhenOnlyTheirRequestFails() async throws {
+        let reviews = "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{id review", checks = "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{id commits"
+        let host = Host([
+            Self.page("open"): .init(body: "[\(GitHubPullRequestsTests.pull(1))]"),
+            reviews: .init(body: #"{"data": {"nodes": [{"id": "PR_1", "reviewDecision": "APPROVED"}]}}"#),
+            checks: .init(body: #"{"data": {"nodes": [{"id": "PR_1", "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}}]}}"#),
+        ])
+        let first = try await refresh(.open, host)
+        host.answers.withLock { ($0[reviews], $0[checks]) = (.init(status: 502), .init(status: 502)) }
+        let second = try await refresh(.open, host, from: first)
+        #expect(second.open.first?.checks == .failing && second.open.first?.reviewDecision == .approved)
+        // The checks of another commit say nothing about this one.
+        host.answers.withLock { $0[Self.page("open")] = .init(body: "[\(GitHubPullRequestsTests.pull(1).replacingOccurrences(of: "aaa", with: "ccc"))]") }
+        let pushed = try await refresh(.open, host, from: second)
+        #expect(pushed.open.first?.checks == nil && pushed.open.first?.reviewDecision == .approved)
+    }
+
+    /// GitHub refuses a whole GraphQL answer when the token may not read the checks.
+    @Test func hiddenChecksDoNotHideTheReviews() async throws {
+        let list = try await refresh(.open, Host([
+            Self.page("open"): .init(body: "[\(GitHubPullRequestsTests.pull(1))]"),
+            "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{id review": .init(body: #"{"data": {"nodes": [{"id": "PR_1", "reviewDecision": "CHANGES_REQUESTED"}]}}"#),
+            "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{id commits": .init(body: #"{"data": null, "errors": [{"type": "FORBIDDEN", "message": "no"}]}"#),
+        ]))
+        #expect(list.open.first?.checks == nil && list.open.first?.reviewDecision == .changesRequested && list.notice(for: .open, on: context) == nil)
+    }
+
+    @Test func recentlyClosedStopsAtTwoWeeks() async throws {
+        func closed(_ number: Int, _ closed: String, updated: String) -> String {
+            GitHubPullRequestsTests.pull(number).replacingOccurrences(of: #""state": "open""#, with: #""state": "closed", "closed_at": "\#(closed)""#)
+                .replacingOccurrences(of: "2026-02-02T03:04:05Z", with: updated)
+        }
+        let host = Host([
+            Self.page("open"): .init(body: "[]"),
+            // The second was only commented on, the third is older, so the next page is not asked for.
+            Self.page("closed"): .init(body: "[\(closed(1, "2026-02-08T00:00:00Z", updated: "2026-02-09T00:00:00Z")), \(closed(2, "2026-01-02T00:00:00Z", updated: "2026-02-08T00:00:00Z")), \(closed(3, "2026-01-01T00:00:00Z", updated: "2026-01-02T00:00:00Z"))]", headers: ["Link": "<x>; rel=\"next\""]),
+        ])
+        let list = try await refresh(.recentlyClosed, host)
+        #expect(list.items(for: .recentlyClosed).map(\.number) == [1] && list.notice(for: .recentlyClosed, on: context) == nil && host.log.count == 2)
+    }
+
+    @Test func aFailureKeepsTheListAndSaysWhy() async throws {
+        let host = Host([Self.page("open"): .init(body: "[\(GitHubPullRequestsTests.pull(1))]")])
+        let first = try await refresh(.open, host)
+        func answer(_ answer: Host.Answer) async throws -> PullRequestList {
+            host.answers.withLock { $0[Self.page("open")] = answer }
+            return try await refresh(.open, host, from: first)
+        }
+        func text(_ list: PullRequestList) -> String { list.notice(for: .open, on: context)?.text ?? "" }
+
+        let limited = try await answer(.init(status: 403, headers: ["x-ratelimit-remaining": "0", "x-ratelimit-reset": "4000000000"]))
+        #expect(limited.open.count == 1 && text(limited).hasPrefix("GitHub limit reached, retrying at "))
+        #expect(limited.retry == Date(timeIntervalSince1970: 4_000_000_000) && limited.step(for: .mine, changed: nil, now: Self.now) == .wait(until: limited.retry!))
+        #expect(limited.step(for: .open, changed: nil, now: Date(timeIntervalSince1970: 4_000_000_001)) == .ask)
+
+        let scope = try await answer(.init(status: 403, body: #"{"message": "Resource not accessible by personal access token"}"#, headers: ["x-accepted-github-permissions": "pull_requests=read"]))
+        #expect(text(scope) == "This token cannot read pull requests. Add the Pull requests permission.")
+        // An error is worth another try at once.
+        #expect(scope.open.count == 1 && scope.step(for: .open, changed: nil, now: Self.now) == .ask)
+        #expect(text(try await answer(.init(status: 500))).contains("HTTP 500"))
+        let rejected = try await answer(.init(status: 401))
+        guard case .signIn(let error) = rejected.notice(for: .open, on: context) else { Issue.record("no sign-in"); return }
+        #expect(error.reason == .rejected)
+        let hidden = try await answer(.init(status: 404))
+        #expect(text(hidden) == "The repository was not found, or this account can’t see it.")
+
+        func offline(_ list: PullRequestList) async throws -> String {
+            text(try await list.refreshed(.open, for: nil, remotes: Self.origin, in: FileManager.default.temporaryDirectory, signIn: nil, send: { _ in throw URLError(.notConnectedToInternet) }))
+        }
+        #expect(try await offline(first) == "Offline, showing the last list")
+        #expect(try await offline(PullRequestList()) == "Offline")
+    }
+
+    @Test func withoutAnAccountOnlyPublicRepositoriesHaveAList() async throws {
+        let open = Host([Self.page("open"): .init(body: "[\(GitHubPullRequestsTests.pull(1))]")])
+        let list = try await refresh(.open, open, accounts: 0)
+        #expect(list.open.count == 1 && list.notice(for: .open, on: context) == nil && open.log.count == 1)
+        let mine = try await refresh(.mine, open, from: list, accounts: 0)
+        #expect(mine.notice(for: .mine, on: context)?.text == "Connect your GitHub account to see pull requests." && mine.open.count == 1)
+        #expect(mine.step(for: .mine, changed: nil, now: Self.now) == .skip)
+        let hidden = try await refresh(.open, Host([:]), accounts: 0)
+        guard case .connect(let account) = hidden.notice(for: .open, on: context) else { Issue.record("no account asked for"); return }
+        #expect(account.provider == .github && account.host == "github.com")
+    }
+
+    @Test func severalAccountsAreNotAskedAbout() async throws {
+        let host = Host([:])
+        let list = try await refresh(.open, host, accounts: 2)
+        guard case .signIn(let error) = list.notice(for: .open, on: context) else { Issue.record("no notice"); return }
+        #expect(error.reason == .severalAccounts && host.log.isEmpty)
+    }
+
+    @Test func badgesFollowTheRepositoryNotOnlyTheName() async throws {
+        let list = try await refresh(.open, Host([Self.page("open"): .init(body: "[\(GitHubPullRequestsTests.pull(1)), \(GitHubPullRequestsTests.pull(2, head: "Alice/App"))]")]))
+        func local(_ name: String, _ upstream: String = "") -> Branch { Branch(ref: "refs/heads/\(name)", name: name, isRemote: false, upstream: upstream) }
+        func remote(_ name: String) -> Branch { Branch(ref: "refs/remotes/\(name)", name: name, isRemote: true) }
+        func numbers(_ branches: [Branch], _ remotes: [Remote]) -> [String: Int] { list.byBranch(branches, remotes: remotes, on: context).mapValues(\.number) }
+        let alice = Remote(name: "alice", url: "git@github.com:alice/app.git"), other = Remote(name: "other", url: "https://gitlab.com/contoso/app.git")
+        #expect(numbers([
+            remote("origin/feature/login"), remote("alice/feature/login"), remote("other/feature/login"), remote("origin/main"),
+            local("mine", "refs/remotes/alice/feature/login"), local("feature/login", "refs/remotes/other/feature/login"), local("main", "refs/remotes/origin/main"),
+        ], Self.origin + [alice, other]) == ["refs/remotes/origin/feature/login": 1, "refs/remotes/alice/feature/login": 2, "refs/heads/mine": 2])
+        // Pushed without an upstream.
+        #expect(numbers([local("feature/login")], Self.origin + [other]) == ["refs/heads/feature/login": 1])
+        #expect(numbers([local("feature/login")], [other]).isEmpty)
+        // A remote that pushes to a fork.
+        let fork = Remote(name: "fork", url: "https://gitlab.com/x/y.git", pushURL: "https://github.com/alice/app.git")
+        #expect(numbers([local("a", "refs/remotes/fork/feature/login")], [fork]) == ["refs/heads/a": 2])
+        // The remote still has the name from before the repository was renamed.
+        let old = [Remote(name: "origin", url: "https://github.com/contoso/old.git")], renamed = GitHostingService.hostingContext(for: old[0].url)!
+        #expect(list.byBranch([remote("origin/feature/login")], remotes: old, on: renamed).values.map(\.number) == [1])
+        #expect(list.byHead.mapValues(\.number) == ["aaa": 1])
+    }
+
+    @Test func onlyHostsWithAnAdapterHaveASection() {
+        func context(_ url: String) -> GitHostingContext? { PullRequests.context(for: nil, remotes: [Remote(name: "origin", url: url)]) }
+        #expect(context("git@github.com:contoso/app.git")?.fullName == "contoso/app")
+        for url in ["/tmp/app.git", "https://git.example.com/app.git", "https://gitlab.com/contoso/app.git", "https://dev.azure.com/contoso/a/_git/b"] {
+            #expect(context(url) == nil)
+        }
+        let fork = [Remote(name: "origin", url: "https://github.com/me/app"), Remote(name: "upstream", url: "https://github.com/contoso/app")]
+        #expect(PullRequests.context(for: nil, remotes: fork)?.organization == "contoso")
+    }
+
+    @Test func aRowIsReadWithItsStates() async throws {
+        let host = Host([Self.page("open"): .init(body: "[\(GitHubPullRequestsTests.pull(1).replacingOccurrences(of: #""draft": false"#, with: #""draft": true"#))]")])
+        var item = try #require(try await refresh(.open, host, accounts: 0).open.first)
+        item.checks = .failing
+        item.reviewDecision = .changesRequested
+        #expect(item.spokenDescription.hasPrefix("Pull request 1, Fix login, by alice, draft, checks failing, changes requested, updated "))
+        #expect(SearchFilters.filterPullRequests([item], query: " #1 ").count == 1 && SearchFilters.filterPullRequests([item], query: "ALICE").count == 1)
+        #expect(SearchFilters.filterPullRequests([item], query: "feature/log").count == 1 && SearchFilters.filterPullRequests([item], query: "bob").isEmpty)
+    }
+
+    @Test func theFilterIsKeptAndAnUnknownOneIsOpen() throws {
+        var state = RepoUIState()
+        state.pullRequestFilter = .mine
+        #expect(try JSONDecoder().decode(RepoUIState.self, from: JSONEncoder().encode(state)).pullRequestFilter == .mine)
+        #expect(try JSONDecoder().decode(RepoUIState.self, from: Data(#"{"pullRequestFilter": "later"}"#.utf8)).pullRequestFilter == .open)
+        #expect(try JSONDecoder().decode(RepoUIState.self, from: Data("{}".utf8)).pullRequestFilter == .open)
     }
 }

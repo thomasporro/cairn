@@ -16,24 +16,18 @@ struct GitHubPullRequests: PullRequestProvider {
 
     // MARK: Read
 
-    func list(state: PullRequestListState?, filter: PullRequestFilter) async throws -> [PullRequest] {
-        var me = ""
-        if [.mine, .reviewRequested, .assigned].contains(filter) {
-            try client.requireAccount()
-            me = (try await client.get("/user") as User).login
-        }
+    func list(state: PullRequestListState?, filter: PullRequestFilter, since: Date? = nil) async throws -> [PullRequest] {
+        let me = filter.needsLogin ? try await login() : nil
         let query = ["state": state?.rawValue ?? "all", "sort": "updated", "direction": "desc"]
-        let all = try await client.list("\(root)/pulls", query) { (page: [Pull]) in page.map(\.model) }
-        return await withDecisions(all.filter { item in
-            switch filter {
-            case .all: true
-            case .mine: item.author.login == me
-            // shortcut: a request to one of my teams is not found, that needs GitHub's search.
-            case .reviewRequested: item.requestedReviewers.contains { $0.login == me }
-            case .assigned: item.assignees.contains { $0.login == me }
-            case .draft: item.state == .draft
-            }
-        })
+        let all = try await client.list(
+            "\(root)/pulls", query, until: { since != nil && $0.last.map { $0.updated < since! } == true }
+        ) { (page: [Pull]) in page.map(\.model) }
+        return await withChecks(withDecisions(all.filter { filter.includes($0, login: me) && $0.updated >= since ?? .distantPast }))
+    }
+
+    func login() async throws -> String {
+        try client.requireAccount()
+        return (try await client.get("/user") as User).login
     }
 
     func get(_ number: Int) async throws -> PullRequest {
@@ -54,21 +48,8 @@ struct GitHubPullRequests: PullRequestProvider {
 
     /// Adds what the REST list lacks. Left unknown without an account, or when the token may not ask.
     private func withDecisions(_ list: [PullRequest]) async -> [PullRequest] {
-        guard hasAccount else { return list }
-        struct Answer: Decodable {
-            struct Node: Decodable { let id: String?, reviewDecision: String?, mergeStateStatus: String? }
-            let nodes: [Node?]
-        }
-        let ids = list.filter { $0.state == .open || $0.state == .draft }.map(\.hostID)
-        var nodes: [String: Answer.Node] = [:]
-        for start in stride(from: 0, to: ids.count, by: 100) {
-            let answer: Answer? = try? await client.query(
-                "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{id reviewDecision mergeStateStatus}}}",
-                ["ids": Array(ids[start..<min(start + 100, ids.count)])]
-            )
-            guard let answer else { break }
-            for case let node? in answer.nodes { if let id = node.id { nodes[id] = node } }
-        }
+        struct Node: Decodable { let id: String?, reviewDecision: String?, mergeStateStatus: String? }
+        let nodes: [String: Node] = await openNodes(of: list, "id reviewDecision mergeStateStatus", id: \.id)
         return list.map { item in
             guard let node = nodes[item.hostID] else { return item }
             var item = item
@@ -81,6 +62,42 @@ struct GitHubPullRequests: PullRequestProvider {
             item.mergeState = Self.mergeState(node.mergeStateStatus)
             return item
         }
+    }
+
+    /// Asked apart from the decisions: a fine-grained token may not read the checks of a private repository,
+    /// and GitHub then refuses the whole answer.
+    private func withChecks(_ list: [PullRequest]) async -> [PullRequest] {
+        struct Node: Decodable {
+            struct Commits: Decodable {
+                struct Item: Decodable { let commit: Commit }
+                struct Commit: Decodable { let statusCheckRollup: Rollup? }
+                struct Rollup: Decodable { let state: String }
+                let nodes: [Item]
+            }
+            let id: String?, commits: Commits?
+        }
+        let nodes: [String: Node] = await openNodes(of: list, "id commits(last:1){nodes{commit{statusCheckRollup{state}}}}", id: \.id)
+        return list.map { item in
+            guard let state = nodes[item.hostID]?.commits?.nodes.first?.commit.statusCheckRollup?.state else { return item }
+            var item = item
+            item.checks = Self.checkState(state == "EXPECTED" ? "pending" : state.lowercased())
+            return item
+        }
+    }
+
+    /// `fields` of the open pull requests in `list`, by id. Empty when it is refused.
+    private func openNodes<Node: Decodable>(of list: [PullRequest], _ fields: String, id: (Node) -> String?) async -> [String: Node] {
+        let ids = list.filter { $0.state == .open || $0.state == .draft }.map(\.hostID)
+        var nodes: [String: Node] = [:]
+        guard hasAccount else { return nodes }
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let answer: Nodes<Node>? = try? await client.query(
+                "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{\(fields)}}}", ["ids": Array(ids[start..<min(start + 100, ids.count)])]
+            )
+            guard let answer else { break }
+            for case let node? in answer.nodes { if let id = id(node) { nodes[id] = node } }
+        }
+        return nodes
     }
 
     /// REST and GraphQL use the same words. A failing check that is not required does not stop a merge ("unstable").
@@ -308,6 +325,8 @@ struct GitHubPullRequests: PullRequestProvider {
 
 // MARK: - Answers
 
+private struct Nodes<Node: Decodable>: Decodable { let nodes: [Node?] }
+
 private struct User: Decodable {
     /// What GitHub shows for a deleted user.
     static let ghost = "ghost"
@@ -323,7 +342,7 @@ private struct Pull: Decodable {
         let ref: String, sha: String, repo: Repository?
         var model: PullRequest.Branch { .init(name: ref, sha: sha, repository: repo?.full_name) }
     }
-    let number: Int, node_id: String, title: String, body: String?, user: User?, state: String, draft: Bool?, merged_at: Date?
+    let number: Int, node_id: String, title: String, body: String?, user: User?, state: String, draft: Bool?, merged_at: Date?, closed_at: Date?
     let head: Branch, base: Branch, created_at: Date, updated_at: Date, html_url: URL, mergeable_state: String?
     let labels: [Label], assignees: [User]?, requested_reviewers: [User]?, requested_teams: [Team]?
 
@@ -331,7 +350,7 @@ private struct Pull: Decodable {
         PullRequest(
             number: number, hostID: node_id, title: title, body: body ?? "", author: (user ?? User(login: User.ghost, avatar_url: nil)).model,
             state: merged_at != nil ? .merged : state == "closed" ? .closed : draft == true ? .draft : .open,
-            source: head.model, target: base.model, created: created_at, updated: updated_at,
+            source: head.model, target: base.model, created: created_at, updated: updated_at, closed: closed_at,
             labels: labels.map { .init(name: $0.name, color: $0.color) }, assignees: (assignees ?? []).map(\.model),
             requestedReviewers: (requested_reviewers ?? []).map(\.model), requestedTeams: (requested_teams ?? []).map(\.name),
             reviewDecision: nil, mergeState: GitHubPullRequests.mergeState(mergeable_state), webURL: html_url

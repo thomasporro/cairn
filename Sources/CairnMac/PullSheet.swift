@@ -181,6 +181,7 @@ struct PullSheet: View {
                     }
                 }
                 await model.reload()
+                model.pullRequestsChanged()
                 isRunning = false
                 runningTask = nil
                 onDismiss()

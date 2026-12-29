@@ -96,6 +96,7 @@ Read it before porting a feature; keep the same git CLI arguments and output for
 - S-118, S-119: the Clone sheet lists the repositories of a GitHub or Azure DevOps account (`GitCore/AccountRepositories.swift`, `CloneRepositoryList.swift`). Not in C#.
 - S-117: a commit gets the name and email of the repository's account when the repository has none of its own. `Git` adds them with `-c` to every command that commits; a new such command must be in `CommitIdentity.isNeeded` (`GitCore/CommitIdentity.swift`). Not in C#.
 - S-096: Create Pull Request… fills in the target branch, and a push that creates a branch offers it (`GitCore/PullRequests/PullRequestPage.swift`, `GitHostingService.createPullRequestURL`). C# has the source branch only.
-- S-095: the pull requests of a repository, GitHub first and without screens yet: `PullRequests.provider` finds the repository and its account, `GitHubPullRequests` talks to the API (`GitCore/PullRequests/`). Not in C#.
+- S-097: the sidebar lists the pull requests of a GitHub repository, with badges on branches and in History. `PullRequestList` decides what to show and when to ask again; `RepoModel+PullRequests.swift` runs it from a task of the window, never on a timer and not while Background Fetch is off. A command that changes a remote calls `pullRequestsChanged()`. Not in C#.
+- S-095: the pull requests of a repository, GitHub first: `PullRequests.provider` finds the repository and its account, `GitHubPullRequests` talks to the API (`GitCore/PullRequests/`). Not in C#.
 
 Backlog of what is left: `docs/STORIES.md` (M1–M9 + SourceGit Parity Follow-ups S-059 and S-063). Terms: `docs/GLOSSARY.md`.

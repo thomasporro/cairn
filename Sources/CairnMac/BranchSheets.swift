@@ -261,6 +261,8 @@ struct DeleteBranchesSheet: View {
         let removeUpstream = deleteUpstream
 
         Task {
+            // Without its branch a pull request is closed. Also after an error, which can come after the first ones are gone.
+            defer { if removeUpstream || list.contains(where: \.isRemote) { model.pullRequestsChanged() } }
             do {
                 try await model.withWatcherSuspended {
                     try await BranchCommand.delete(

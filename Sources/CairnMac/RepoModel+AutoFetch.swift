@@ -32,8 +32,10 @@ extension RepoModel {
     }
 
     /// Shows the checkmark for two seconds and restarts the background interval.
-    func fetchFinished() {
+    func fetchFinished(inBackground: Bool = false) {
         lastFetchDate = .now
+        // Pull requests are never asked for on a timer.
+        if !inBackground { pullRequestsChanged() }
         fetchCheckmarkTask?.cancel()
         showsFetchCheckmark = true
         fetchCheckmarkTask = Task {
@@ -113,7 +115,7 @@ extension RepoModel {
         guard self.url == url, finished || activeSheet == nil else { return }
         lastFetchDate = .now
         await reload()
-        if finished { fetchFinished() }
+        if finished { fetchFinished(inBackground: true) }
     }
 
     /// False when it failed, took too long, or a sheet stopped it.

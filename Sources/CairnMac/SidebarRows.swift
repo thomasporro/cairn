@@ -102,6 +102,8 @@ struct SidebarSectionHeader<Actions: View>: View {
     let title: String
     let systemImage: String
     let countText: String
+    /// Shows the actions also without the pointer on the header.
+    let keepsActions: Bool
     let onToggle: () -> Void
     @ViewBuilder let actions: () -> Actions
 
@@ -113,12 +115,14 @@ struct SidebarSectionHeader<Actions: View>: View {
         title: String,
         systemImage: String,
         countText: String,
+        keepsActions: Bool = false,
         onToggle: @escaping () -> Void,
         @ViewBuilder actions: @escaping () -> Actions = { EmptyView() }
     ) {
         self.title = title
         self.systemImage = systemImage
         self.countText = countText
+        self.keepsActions = keepsActions
         self.onToggle = onToggle
         self.actions = actions
     }
@@ -136,8 +140,8 @@ struct SidebarSectionHeader<Actions: View>: View {
             HStack(spacing: Space.xs) {
                 actions()
             }
-            .opacity(isHovering ? 1 : 0)
-            .allowsHitTesting(isHovering)
+            .opacity(isHovering || keepsActions ? 1 : 0)
+            .allowsHitTesting(isHovering || keepsActions)
             .animation(reduceMotion ? nil : SidebarMotion.hover, value: isHovering)
 
             Text(countText)
@@ -403,6 +407,10 @@ struct BranchTreeNodeRow: View {
 
             Spacer()
 
+            if let item = model.pullRequestsByBranch[b.ref] {
+                PullRequestBadge(item: item, isOnAccent: isSelected && appearsActive)
+            }
+
             HistoryFilterBadge(model: model, pattern: b.ref, type: b.isLocal ? .localBranch : .remoteBranch)
 
             if b.isUpstreamGone {
@@ -502,6 +510,153 @@ struct TagRow: View {
         // A click on the selected tag goes back to its commit; the selection does not change then.
         .simultaneousGesture(TapGesture().onEnded { model.navigateToTag(name: tag.name) })
         .contextMenu { TagMenu(model: model, tag: tag, showsKeys: true).showsMenuIcons() }
+    }
+}
+
+/// An open pull request, or one that was closed lately. Selecting it keeps the page that is open.
+struct PullRequestRow: View {
+    let item: PullRequest
+    let model: RepoModel
+    @Environment(\.appearsActive) private var appearsActive
+
+    private var isOnAccent: Bool { appearsActive && model.sidebarSelection == .pullRequest(item.number) }
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Label {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.title)
+                        .lineLimit(1)
+                    Text("\(item.reference) · \(item.updated, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))")
+                        .font(.scaled(.caption).monospacedDigit())
+                        .foregroundStyle(isOnAccent ? Palette.onAccent : .secondary)
+                        .lineLimit(1)
+                }
+            } icon: {
+                icon(item.stateIcon)
+            }
+            .help("\(item.title)\n\(item.source.name) → \(item.target.name)")
+            Spacer()
+            Group {
+                if let checks = item.checksIcon { icon(checks) }
+                if let review = item.reviewIcon { icon(review) }
+            }
+            .font(.scaled(.caption))
+            AuthorAvatarView(name: item.author.login, email: item.avatarEmail, isSelected: isOnAccent)
+                .help(item.author.login)
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.openPullRequest(item) })
+        .contextMenu { PullRequestMenu(item: item, model: model) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.spokenDescription)
+        .accessibilityAction(named: "Open in Browser") { model.openPullRequest(item) }
+    }
+
+    private func icon(_ icon: (name: String, color: Color, help: String)) -> some View {
+        Image(systemName: icon.name)
+            .foregroundStyle(isOnAccent ? Palette.onAccent : icon.color)
+            .help(icon.help)
+    }
+}
+
+private struct PullRequestMenu: View {
+    let item: PullRequest
+    let model: RepoModel
+
+    var body: some View {
+        Button("Open in Browser") { model.openPullRequest(item) }
+            .keyboardShortcut(.checkoutBranch)
+        Divider()
+        Button("Copy Link") { model.copyToPasteboard(item.webURL.absoluteString) }
+            .keyboardShortcut(.copySelected)
+        Button("Copy Number") { model.copyToPasteboard(item.reference) }
+        Button("Copy Source Branch") { model.copyToPasteboard(item.source.name) }
+    }
+}
+
+/// The filter and Refresh, in the menu of the button and of the header.
+struct PullRequestListMenu: View {
+    let model: RepoModel
+
+    var body: some View {
+        Picker("Show", selection: Binding(get: { model.uiState.pullRequestFilter }, set: { model.setPullRequestFilter($0) })) {
+            ForEach(PullRequestListFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+        Divider()
+        Button("Refresh") { model.requestPullRequestRefresh() }
+            .disabled(!model.asksForPullRequests)
+    }
+}
+
+struct PullRequestListControls: View {
+    let model: RepoModel
+
+    var body: some View {
+        let filter = model.uiState.pullRequestFilter
+        if model.isLoadingPullRequests {
+            ProgressView()
+                .controlSize(Zoom.controlSize(.small))
+                .accessibilityLabel("Loading Pull Requests")
+        }
+        Menu {
+            PullRequestListMenu(model: model)
+        } label: {
+            Image(systemName: filter == .open ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                .foregroundStyle(filter == .open ? .secondary : Palette.accentText)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Showing: \(filter.title)")
+        .accessibilityLabel("Filter Pull Requests")
+        .accessibilityValue(filter.title)
+    }
+}
+
+/// Above the list: why it is missing, old or empty, with the button that helps.
+struct PullRequestNoticeRow: View {
+    let model: RepoModel
+    @Environment(LauncherModel.self) private var launcher
+
+    var body: some View {
+        if !model.asksForPullRequests {
+            row("Turn on Background Fetch in Settings to see pull requests.") {
+                Button("Open Settings…") { launcher.requestSettings(.git) }
+            }
+        } else if let notice = model.pullRequestNotice {
+            row(notice.text) {
+                switch notice {
+                case .connect(let account):
+                    Button("Connect Account…") { launcher.editAccount(AccountEditor(existing: nil, draft: account)) }
+                case .signIn(let error):
+                    if let fix = AccountFix(error) {
+                        Button(fix.title) { launcher.editAccount(fix.editor) }
+                    } else {
+                        Button(error.reason == .severalAccounts ? "Choose Account…" : "Try Again") { Task { await model.signInForPullRequests() } }
+                    }
+                case .message: EmptyView()
+                }
+            }
+        } else if model.shownPullRequests.isEmpty, model.pullRequests.isLoaded(for: model.uiState.pullRequestFilter) {
+            row(model.uiState.pullRequestFilter == .open ? "No Open Pull Requests" : "No Matching Pull Requests") {}
+        }
+    }
+
+    private func row(_ text: String, @ViewBuilder button: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(text)
+                .font(.scaled(.callout))
+                .foregroundStyle(.secondary)
+                // A sidebar list cuts its rows to one line.
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+            button()
+                .controlSize(.small)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

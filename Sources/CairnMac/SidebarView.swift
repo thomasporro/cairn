@@ -19,16 +19,17 @@ private struct SidebarFilteredData {
     let tags: [Tag]
     let submodules: [Submodule]
     let worktrees: [Worktree]
+    let pullRequests: [PullRequest]
     let totalLocal: Int
     let totalRemote: Int
     let filteredLocal: Int
     let filteredRemote: Int
 
     var isFiltering: Bool { !query.isEmpty }
-    var matchedTotal: Int { filteredLocal + filteredRemote + tags.count + submodules.count + worktrees.count }
+    var matchedTotal: Int { filteredLocal + filteredRemote + tags.count + submodules.count + worktrees.count + pullRequests.count }
 
     func totalAll(model: RepoModel) -> Int {
-        totalLocal + totalRemote + model.tags.count + model.submodules.count + model.worktrees.count
+        totalLocal + totalRemote + model.tags.count + model.submodules.count + model.worktrees.count + model.shownPullRequests.count
     }
 
     func countText(filtered: Int, total: Int) -> String {
@@ -50,6 +51,7 @@ private struct SidebarFilteredData {
                 tags: model.tags,
                 submodules: model.submodules,
                 worktrees: model.worktrees,
+                pullRequests: model.shownPullRequests,
                 totalLocal: totalLocal,
                 totalRemote: totalRemote,
                 filteredLocal: totalLocal,
@@ -68,6 +70,7 @@ private struct SidebarFilteredData {
             tags: tags,
             submodules: submodules,
             worktrees: worktrees,
+            pullRequests: SearchFilters.filterPullRequests(model.shownPullRequests, query: query),
             totalLocal: totalLocal,
             totalRemote: totalRemote,
             filteredLocal: countBranches(in: localTree),
@@ -167,6 +170,29 @@ struct SidebarView: View {
             }
             .id("section-remote")
 
+            if let context = model.pullRequestContext {
+                DisclosureGroup(isExpanded: sectionExpandedBinding("pullRequests", isFiltering: data.isFiltering)) {
+                    PullRequestNoticeRow(model: model)
+                    ForEach(data.pullRequests) { item in
+                        PullRequestRow(item: item, model: model)
+                            .tag(SidebarSelection.pullRequest(item.number))
+                    }
+                } label: {
+                    SidebarSectionHeader(
+                        title: context.provider.pullRequestNoun + "s",
+                        systemImage: "arrow.triangle.pull",
+                        countText: !model.pullRequests.isLoaded(for: model.uiState.pullRequestFilter) ? "" : data.countText(filtered: data.pullRequests.count, total: model.shownPullRequests.count),
+                        // A list that leaves some out must say so, also without the pointer on it.
+                        keepsActions: model.isLoadingPullRequests || model.uiState.pullRequestFilter != .open,
+                        onToggle: { toggleSection("pullRequests", isFiltering: data.isFiltering) }
+                    ) {
+                        PullRequestListControls(model: model)
+                    }
+                    .contextMenu { PullRequestListMenu(model: model) }
+                }
+                .id("section-pull-requests")
+            }
+
             DisclosureGroup(isExpanded: tagsExpanded) {
                 ForEach(data.tags) { tag in
                     TagRow(tag: tag, model: model)
@@ -238,6 +264,10 @@ struct SidebarView: View {
         }.zoomedListRows(sidebar: true) }
         // On the list itself, before the filter field is added: keys typed there must not reach these.
         .onShortcut(.checkoutBranch) {
+            if let item = model.selectedSidebarPullRequest {
+                model.openPullRequest(item)
+                return true
+            }
             guard let branch = model.selectedSidebarBranch, !branch.isCurrent else { return false }
             model.requestCheckout(branch)
             return true
@@ -259,7 +289,8 @@ struct SidebarView: View {
             }
             return true
         }
-        .copiesText { model.selectedSidebarBranch?.name ?? model.selectedSidebarTag?.name ?? model.selectedSidebarRemote?.url }
+        .copiesText { model.selectedSidebarBranch?.name ?? model.selectedSidebarTag?.name ?? model.selectedSidebarRemote?.url
+            ?? model.selectedSidebarPullRequest?.webURL.absoluteString }
         .safeAreaInset(edge: .top, spacing: 0) {
             sidebarTopHeader(data: data)
         }
@@ -362,7 +393,7 @@ struct SidebarView: View {
     private var sidebarFilterBar: some View {
         SidebarSearchField(
             prompt: "Filter branches, tags…", text: $model.sidebarFilter, focus: $filterFocused, shortcut: "⌥⌘F",
-            help: "Filter branches, tags, submodules, and worktrees", label: "Sidebar filter"
+            help: "Filter branches, pull requests, tags, submodules, and worktrees", label: "Sidebar filter"
         )
         .onChange(of: model.focusSidebarFilterToken) { filterFocused = true }
     }

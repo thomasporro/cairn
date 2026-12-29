@@ -92,6 +92,10 @@ enum Snapshot {
         "remote-pruning",
         "checkout-error-toast",
         "push-new-branch-toast",
+        "branch-sidebar",
+        "pr-sidebar-empty",
+        "pr-sidebar-no-account",
+        "pr-sidebar-rate-limited",
         "create-branch-sheet",
         "delete-branch-sheet",
         "create-tag-sheet",
@@ -191,6 +195,7 @@ enum Snapshot {
                     let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
                     let popover = page.hasSuffix("-popover") ? NSApp.windows.first { $0.isVisible && $0.parent === main && !$0.isSheet } : nil
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
+                    if page == "branch-sidebar", mode == "dark", let main { await SnapshotChecks.checkPullRequests(model: model, window: main) }
                     if page == "working-copy", mode == "dark" { SnapshotChecks.checkPaneIsDark("\(dir)/\(page)-\(mode).png") }
                     if page.hasPrefix("diff-all-lines") { await SnapshotChecks.checkDiffPlace(model: model, name: page) }
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
@@ -831,6 +836,7 @@ enum Snapshot {
 
     private static func prepare(page: String, model: RepoModel, seedRepoURL: URL?) async {
         dismissSheets(model: model)
+        SnapshotChecks.clearPullRequests(model: model)
 
         switch page {
         case "welcome":
@@ -1345,6 +1351,19 @@ enum Snapshot {
                     kind: .info, title: "Pushed \(branch)", message: "It is a new branch on origin.",
                     action: .createPullRequest(URL(string: "https://example.com")!, noun: noun)
                 ))
+            }
+
+        case "branch-sidebar", "pr-sidebar-empty", "pr-sidebar-no-account", "pr-sidebar-rate-limited":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            switch page {
+            case "pr-sidebar-empty": await SnapshotChecks.seedPullRequests(model: model, isEmpty: true)
+            case "pr-sidebar-no-account": await SnapshotChecks.seedPullRequests(model: model, account: false)
+            case "pr-sidebar-rate-limited":
+                await SnapshotChecks.seedPullRequests(model: model)
+                await SnapshotChecks.limitPullRequests(model: model)
+            default: await SnapshotChecks.seedPullRequests(model: model)
             }
 
         case "create-branch-sheet":

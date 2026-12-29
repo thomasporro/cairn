@@ -112,6 +112,7 @@ final class RepositorySettingsModel {
             try await AccountChoice.save(choice, host: host, in: url)
             await loadInheritedIdentity()
             await tab?.loadCommitIdentity()
+            tab?.pullRequestAccountChanged()
             await AvatarStore.shared.invalidateCredentialsAndMissingCache()
         }
     }

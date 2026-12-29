@@ -11,6 +11,7 @@ enum SidebarSelection: Hashable {
     case branch(String)
     case tag(String)
     case remote(String)
+    case pullRequest(Int)
 }
 
 struct SelectedChangeTarget: Equatable {
@@ -44,13 +45,13 @@ final class RepoModel {
     var sidebarSelection: SidebarSelection? = .allBranches {
         didSet {
             switch sidebarSelection {
-            case .remote: break
+            case .remote, .pullRequest: break
             case .localChanges, .stashes, .statistics: page = sidebarSelection!
             case .allBranches, .branch, .tag, nil: page = .allBranches
             }
         }
     }
-    /// What the main area shows. A remote has no page of its own: selecting one keeps the page that is open.
+    /// What the main area shows. A remote or pull request has no page of its own: selecting one keeps the page that is open.
     private(set) var page: SidebarSelection = .allBranches
     /// Statistics page choices, kept while switching pages. A nil branch counts all branches and remotes.
     var statisticsPeriod: StatisticsPeriod = .year
@@ -269,6 +270,17 @@ final class RepoModel {
     @ObservationIgnored var lastFetchDate = Date.distantPast
     /// Remote-tracking refs the last check found behind their remote, with the commit they were on ("" when missing).
     var outdatedRefs: [String: String] = [:]
+    /// Of the repository's host, whatever the filter shows (`RepoModel+PullRequests.swift`).
+    var pullRequests = PullRequestList()
+    /// nil on a host Cairn has no pull requests for.
+    var pullRequestContext: GitHostingContext?
+    var pullRequestsByBranch: [String: PullRequest] = [:]
+    var pullRequestsByHead: [String: PullRequest] = [:]
+    var isLoadingPullRequests = false
+    var pullRequestToken = 0
+    @ObservationIgnored var pullRequestsChangedAt: Date?
+    /// What `pullRequests` was loaded for.
+    @ObservationIgnored var pullRequestSource: PullRequestKey?
     var diffSideBySide = false
 
     var localChanges: [LocalChange] = []
@@ -475,6 +487,9 @@ final class RepoModel {
         expandedNodes = []
         collapsedSections = ["tags"]
         remotes = []
+        pullRequests = PullRequestList()
+        pullRequestsChangedAt = nil
+        updatePullRequestBadges()
         tags = []
         stashes = []
         submodules = []
@@ -700,6 +715,7 @@ final class RepoModel {
     private func apply(_ snapshot: RepositorySnapshot, requestedLimit: Int) {
         branches = snapshot.branches
         remotes = snapshot.remotes
+        updatePullRequestBadges()
         tags = snapshot.tags
         refClassifier = CommitRefResolver(branches: snapshot.branches, tags: snapshot.tags, remotes: snapshot.remotes)
         stashes = snapshot.stashes

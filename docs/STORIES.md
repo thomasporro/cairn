@@ -1436,7 +1436,7 @@ Acceptance:
 - [unit] The tests run the adapter against JSON in the shape of the real answers, with invented names and no network.
 - [unit] `HostingAccount.tokenPermissions` lists what GitHub needs: Pull requests (Read and write) and Commit statuses (Read) next to Contents, or `repo` for a classic token. The other hosts get theirs with S-106 to S-109.
 - [unit] `checks` says when it is not complete: GitHub has no permission for check runs that a fine-grained token could get (checked December 2026), so on private repositories only a classic token sees all of them.
-Notes: REST reads work without an account and have a cache; GraphQL gives the review decision, threads, drafts and merge options, and needs an account. "Review Requested" finds requests to me, not to my teams. For the other hosts the shapes are still from memory: `<host>/api/v4` and `X-Next-Page` (GitLab), `dev.azure.com/<org>/<project>/_apis` and `continuationToken` (Azure), `<host>/api/v1` and `Link` (Gitea, Forgejo), `api.bitbucket.org/2.0` and `next` (Bitbucket). `gh` and `glab` are not asked for tokens: Cairn's accounts are the only source. The app keeps no cache of its own yet, S-097 adds `RepoModel+PullRequests.swift`.
+Notes: REST reads work without an account and have a cache; GraphQL gives the review decision, threads, drafts and merge options, and needs an account. "Review Requested" finds requests to me, not to my teams. For the other hosts the shapes are still from memory: `<host>/api/v4` and `X-Next-Page` (GitLab), `dev.azure.com/<org>/<project>/_apis` and `continuationToken` (Azure), `<host>/api/v1` and `Link` (Gitea, Forgejo), `api.bitbucket.org/2.0` and `next` (Bitbucket). `gh` and `glab` are not asked for tokens: Cairn's accounts are the only source. What the app shows is in `PullRequestList` (S-097).
 Differences from SourceGit: not in C#.
 Status: done
 
@@ -1460,32 +1460,37 @@ Status: done
 
 ### S-097 Pull requests in the sidebar
 As the user, I see the open pull requests of the repository in the sidebar, with their state, checks and reviews, and I see which of my branches already have one.
-Swift: `Sources/CairnMac/SidebarView.swift`, `Sources/CairnMac/SidebarRows.swift` (`PullRequestRow`, `PullRequestMenu`), `Sources/CairnMac/RepoModel+PullRequests.swift`, `Sources/CairnMac/UI/PullRequestBadge.swift`
-Screens: branch-sidebar, pr-sidebar-empty, pr-sidebar-no-account
+Swift: `Sources/GitCore/PullRequests/PullRequestList.swift` (filters, notices, badges, when to ask again), `Sources/CairnMac/RepoModel+PullRequests.swift`, `Sources/CairnMac/SidebarView.swift`, `Sources/CairnMac/SidebarRows.swift` (`PullRequestRow`, `PullRequestMenu`), `Sources/CairnMac/UI/PullRequestBadge.swift`
+Screens: branch-sidebar, pr-sidebar-empty, pr-sidebar-no-account, pr-sidebar-rate-limited
 Acceptance:
-- [snap] A "Pull Requests" section (or "Merge Requests") under Remotes lists open PRs: state icon (open, draft), "#123", title, author avatar, a checks icon (pending, passing, failing), a review icon (approved, changes requested) and the updated time.
-- [snap] A filter menu in the section header picks: Open (default), Mine (author is me), Review Requested (me as reviewer), Assigned to Me, Draft, Recently Closed (merged or closed in the last 14 days).
-- [unit] The list refreshes when the repository tab becomes active, after a fetch or push, after any PR action, and with the "Refresh" item; never on a timer. Two refreshes in 30 seconds reuse the cache.
-- [snap] A local or remote branch whose name is the source of an open PR shows a small "#123" badge on its row; History rows carry the same badge on the PR's head commit.
-- [self] Double-click or Return on a PR row opens its detail page (S-098).
-- [self] The PR row menu: Open, Check Out (S-104), Open in Browser, Copy Link, Copy Number, Copy Branch Name.
+- [snap] A "Pull Requests" section under Remote lists open PRs: state icon (open, draft), title, "#123", the updated time, a checks icon (pending, passing, failing), a review icon (approved, changes requested) and author avatar. Checks and reviews need an account.
+- [snap] A filter menu in the section header picks: Open (default), Mine (author is me), Review Requested (me as reviewer), Assigned to Me, Draft, Recently Closed (merged or closed in the last 14 days). The filter is kept per repository, and its icon stays visible while it is not Open.
+- [unit] The list refreshes when the repository tab becomes active, after a fetch, pull, push or a deleted remote branch, after another filter or account, and with the "Refresh" item; never on a timer, so not after a background fetch. Two refreshes in 30 seconds reuse the cache; a push in that time waits for the rest of it. After a push Cairn waits 3 seconds, because GitHub updates the pull request a moment later.
+- [self] Nothing is asked while Background Fetch is "Do nothing" (S-071), also not by Refresh. The section then says so, with "Open Settings…".
+- [unit] A local or remote branch whose upstream is the source of an open PR shows a small "#123" badge on its row, also when the filter hides that PR. A branch with the same name in another fork does not count. A branch without an upstream goes by its name.
+- [snap] History rows carry the same badge on the PR's head commit. A double-click on it opens the PR.
+- [self] Double-click or Return on a PR row opens it in the browser, until S-098 has the page.
+- [self] The PR row menu: Open in Browser, Copy Link, Copy Number, Copy Source Branch. ("Open" comes with S-098, "Check Out" with S-104.)
 - [snap] With no account for the host: "Connect your GitHub account to see pull requests." with "Connect Account…" (opens Settings > Git > Accounts with the host filled in). Public repositories still list PRs without a token.
-- [snap] Rate limited: the section shows "GitHub limit reached, retrying at 14:32" in secondary text, and keeps the last list.
-- [unit] A repository with no hosting provider (local remote, unknown host) shows no section at all.
+- [unit] The background never asks which account to use or for the Keychain. The section says what is wrong, and its button ("Choose Account…", "Try Again", "Replace Token…") asks.
+- [snap] Rate limited: the section shows "GitHub limit reached, retrying at 14:32" in secondary text, keeps the last list, and asks once more at that time while the repository is on screen.
+- [unit] A repository with no hosting provider (local remote, unknown host), or on a host without an adapter (all but GitHub until S-106 to S-109), shows no section at all.
 UX:
-- Flow: open a repository -> sidebar shows "Pull Requests 4" -> pick a filter -> double-click a PR -> detail page
+- Flow: open a repository -> sidebar shows "Pull Requests 4" -> pick a filter -> double-click a PR -> browser
 - Surface: sidebar section, like Branches and Tags; collapsed state saved per repository in `RepoUIState`
-- States: loading (a spinner in the header, last list kept), empty "No Open Pull Requests", no account, missing scope ("This token cannot read pull requests. Add the Pull requests scope."), offline ("Offline, showing the last list"), rate limited
-- Words: "Pull Requests", "Merge Requests", "Open", "Mine", "Review Requested", "Assigned to Me", "Draft", "Recently Closed", "Refresh", "Connect Account…", "Check Out", "Open in Browser", "Copy Link", "Copy Number"
-- Access: a row reads "Pull request 123, Fix login crash, by alice, draft, checks failing, changes requested, updated 2 hours ago"; state is never only a color
+- States: loading (a spinner in the header, last list kept), empty "No Open Pull Requests", "No Matching Pull Requests" with another filter, no account, missing permission ("This token cannot read pull requests. Add the Pull requests permission."), offline ("Offline, showing the last list"), rate limited, turned off
+- Words: "Pull Requests", "Open", "Mine", "Review Requested", "Assigned to Me", "Draft", "Recently Closed", "Refresh", "Connect Account…", "Choose Account…", "Open in Browser", "Copy Link", "Copy Number", "Copy Source Branch"
+- Access: a row reads "Pull request 123, Fix login crash, by alice, draft, checks failing, changes requested, updated 2 hours ago"; state is never only a color. The filter is also in the header's own menu
+Notes: a fine-grained GitHub token cannot read the check runs of a private repository (S-095), so its rows have no checks icon. Author pictures come from github.com by login; other hosts show initials until S-106.
 Differences from SourceGit: not in C#.
-Status: todo
+Status: done
 
 ### S-098 Pull request page: overview, checks and conversation
 As the user, I read a pull request in Cairn: its description, status, checks, reviewers and the whole conversation, and I can comment, edit and close it.
 Swift: `Sources/CairnMac/PullRequests/PullRequestView.swift` (page with tabs Conversation, Commits, Files), `PullRequestHeader.swift`, `PullRequestTimeline.swift`, `PullRequestChecksView.swift`, `PullRequestSidebar.swift` (reviewers, assignees, labels), `Sources/CairnMac/UI/MarkdownText.swift`, `Sources/CairnMac/RepoModel+PullRequests.swift`
 Screens: pr-conversation, pr-conversation-draft, pr-conversation-merged, pr-checks-failing
 Acceptance:
+- [self] Double-click or Return on a PR in the sidebar, "Open" in its menu, and a double-click on a badge in History open this page. S-097 opens the browser until then.
 - [snap] A PR opens as a page in the repository tab (like History and Local Changes), with a back button to the page it came from; several PRs can be open one after another, the last 5 in the back menu.
 - [snap] The header shows the state badge (Open, Draft, Merged, Closed), "#123", the title, "alice wants to merge 3 commits into main from feature/login", and buttons Merge… (S-103), Review… (S-101), Check Out, Open in Browser and a "…" menu (Edit Title and Description, Mark as Draft / Ready for Review, Close, Reopen, Copy Link).
 - [snap] The Conversation tab shows the description rendered as Markdown (headings, lists, code blocks with the existing `SyntaxHighlighter`, links, task lists read-only, images loaded with the account token when the host needs it), then the timeline in order: comments, reviews with their state, review comments grouped by file and line with a few lines of diff around them, commits pushed, force pushes, label and reviewer changes, merges and closes.
@@ -1621,6 +1626,7 @@ Acceptance:
 - [unit] For a PR from a fork, the local branch is `pr/<number>-<source branch>`; its upstream is the fork's branch on a remote named after the fork owner, added only when "Allow edits by maintainers" (GitHub `maintainer_can_modify`, GitLab `allow_collaboration`) is on, else it is fetched from the PR ref with no upstream and pushing is disabled with "The author does not allow edits".
 - [self] The sheet offers "Check Out" and "Check Out as Worktree…" (S-046) and remembers the choice per repository.
 - [unit] A local branch that has commits not in the PR is not overwritten without the S-070 warning.
+- [self] The PR row in the sidebar (S-097) gets "Check Out" in its menu.
 - [self] The branch row then shows the PR badge (S-097) and its menu has "Open Pull Request #123".
 UX:
 - Flow: PR row or page -> Check Out -> sheet (only when choices matter: fork, worktree, local changes) -> branch checked out -> toast "Checked out #123 as feature/login"
@@ -1655,6 +1661,7 @@ Acceptance:
 - [unit] Draft is the `draft` field; marking draft or ready edits the title prefix only on GitLab versions that need it.
 - [unit] Diff positions use the MR's `diff_refs` (base, start, head SHAs); a comment on a line that GitLab cannot place returns 400 and is shown as "GitLab could not place this comment on the line" with the text kept.
 - [unit] Self-hosted GitLab is detected from a `HostingAccount` with provider GitLab and any host, and from `/api/v4/version` when the host is unknown and a token is set.
+- [snap] The sidebar section (S-097) shows for GitLab, with the authors' own pictures.
 - [snap] Words say "Merge Request" and "!123" everywhere.
 Differences from SourceGit: not in C#.
 Status: todo

@@ -242,6 +242,8 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     public private(set) var recentCommitMessages: [String] = []
     /// The stash last put back with conflicts, while it is kept.
     public var stashConflict: StashConflictRecord?
+    /// What the sidebar lists under Pull Requests.
+    public var pullRequestFilter = PullRequestListFilter.open
 
     public init(
         expandedNodes: Set<String> = [],
@@ -291,6 +293,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         skipsCommitHooks = try c.decodeIfPresent(Bool.self, forKey: .skipsCommitHooks) ?? false
         recentCommitMessages = try c.decodeIfPresent([String].self, forKey: .recentCommitMessages) ?? []
         stashConflict = try? c.decodeIfPresent(StashConflictRecord.self, forKey: .stashConflict)
+        pullRequestFilter = (try? c.decodeIfPresent(PullRequestListFilter.self, forKey: .pullRequestFilter)) ?? .open
     }
 }
 

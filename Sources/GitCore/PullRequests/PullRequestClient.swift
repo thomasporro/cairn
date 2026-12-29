@@ -39,16 +39,17 @@ struct PullRequestClient: Sendable {
         try decode(await fetch(path, query).data)
     }
 
-    /// The first `pages` pages. `items` takes what is wanted out of an answer, which can be nothing.
+    /// The first `pages` pages, fewer once `isEnough`. `items` takes what is wanted out of an answer, which can be nothing.
     func list<Page: Decodable, Item>(
-        _ path: String, _ query: [String: String] = [:], pages: Int = listPages, items: (Page) -> [Item]
+        _ path: String, _ query: [String: String] = [:], pages: Int = listPages,
+        until isEnough: ([Item]) -> Bool = { _ in false }, items: (Page) -> [Item]
     ) async throws -> [Item] {
         var all: [Item] = []
         for page in 1...pages {
             // Counts on: the address in the `Link` header could lead the token to another server.
             let (data, hasMore) = try await fetch(path, query.merging(["per_page": "100", "page": "\(page)"]) { $1 })
             all += items(try decode(data))
-            if !hasMore { break }
+            if !hasMore || isEnough(all) { break }
         }
         return all
     }

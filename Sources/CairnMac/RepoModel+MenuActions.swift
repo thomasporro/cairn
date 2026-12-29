@@ -57,6 +57,7 @@ extension RepoModel {
         do {
             try await PushCommand.pushRevision(sha: commit.sha, remote: pair.remote, remoteBranch: pair.branch, in: url)
             await reload()
+            pullRequestsChanged()
             showToast(AppToast(kind: .info, title: "Pushed", message: "\(commit.shortSHA) is on \(pair.remote)/\(pair.branch)."))
         } catch {
             showFailure("Couldn’t Push", error)

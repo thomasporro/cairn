@@ -9,7 +9,10 @@ public protocol PullRequestProvider: Sendable {
     var hasAccount: Bool { get }
 
     /// The last updated first, at most 500. `state` is `open` (with drafts), `closed` (with merged) or nil for both.
-    func list(state: PullRequestListState?, filter: PullRequestFilter) async throws -> [PullRequest]
+    /// `since` leaves out what was last updated before it. Has `checks`, which `get` and `forBranch` leave to `checks(_:)`.
+    func list(state: PullRequestListState?, filter: PullRequestFilter, since: Date?) async throws -> [PullRequest]
+    /// The user's own login. Needs an account.
+    func login() async throws -> String
     func get(_ number: Int) async throws -> PullRequest
     /// The open pull request from a branch of the source repository.
     func forBranch(_ branch: String) async throws -> PullRequest?
@@ -64,6 +67,14 @@ public enum PullRequestError: Error, Equatable, LocalizedError, CustomStringConv
     public var errorDescription: String? { description }
 }
 
+extension GitHostingContext {
+    /// `owner/name`, as the host's API has it.
+    var fullName: String? {
+        guard let organization, let repository, !repository.isEmpty else { return nil }
+        return "\(organization)/\(repository)"
+    }
+}
+
 public enum PullRequests {
     /// The remote with the source branches: the upstream of `branch`, else `origin`, else the first one on a known host.
     static func source(for branch: Branch?, in remotes: [Remote]) -> Remote? {
@@ -71,16 +82,24 @@ public enum PullRequests {
         return [branch?.upstreamRemoteAndBranch?.remote, "origin"].compactMap { name in known.first { $0.name == name } }.first ?? known.first
     }
 
-    /// nil when the repository is on no host Cairn has pull requests for.
-    /// Signs in with the repository's account, as for fetch and push. Without `allowsPrompts` nobody is asked: it throws
+    /// The repository the pull requests go to, nil when it is on no host Cairn has pull requests for.
+    public static func context(for branch: Branch?, remotes: [Remote]) -> GitHostingContext? {
+        ends(for: branch, remotes: remotes)?.base
+    }
+
+    private static func ends(for branch: Branch?, remotes: [Remote]) -> (source: GitHostingContext, base: GitHostingContext)? {
+        guard let ends = source(for: branch, in: remotes)?.pullRequestEnds(in: remotes), let source = ends.source.hostingContext,
+              let base = ends.base.hostingContext, base.provider == .github, base.fullName != nil else { return nil }
+        return (source, base)
+    }
+
+    /// nil when `context` is. Signs in with the repository's account, as for fetch and push. Without `allowsPrompts` nobody is asked: it throws
     /// `AccountSignInError` when several accounts match or the Keychain is locked. Without an account it reads public data.
     public static func provider(
         for branch: Branch?, remotes: [Remote], allowsPrompts: Bool, in repo: URL,
         signIn: AccountSignIn? = .current, send: @escaping AccountConnectionTest.Send = AccountConnectionTest.send
     ) async throws -> (any PullRequestProvider)? {
-        guard let ends = source(for: branch, in: remotes)?.pullRequestEnds(in: remotes), let head = ends.source.hostingContext,
-              let context = ends.base.hostingContext, context.provider == .github,
-              let owner = context.organization, let name = context.repository, !name.isEmpty else { return nil }
+        guard let (head, context) = ends(for: branch, remotes: remotes), let name = context.fullName else { return nil }
         var account: HostingAccount?, token = ""
         if let signIn, let session = try await RemoteCommand.session(
             for: [context.webURL.absoluteString], allowsPrompts: allowsPrompts, in: repo, signIn: signIn
@@ -92,6 +111,6 @@ public enum PullRequests {
         if !allowsPrompts, let account, AccountSignIn.isRefused(account, at: [client.api]) {
             throw AccountSignInError(reason: .rejected, account: account, host: context.webServer)
         }
-        return GitHubPullRequests(context: context, source: head, repository: "\(owner)/\(name)", client: client)
+        return GitHubPullRequests(context: context, source: head, repository: name, client: client)
     }
 }

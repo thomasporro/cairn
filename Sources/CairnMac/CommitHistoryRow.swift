@@ -61,6 +61,8 @@ struct CommitHistoryRow: View {
     let isSearchActive: Bool
     let isSearchMatch: Bool
     let searchHighlight: CommitSearchHighlight?
+    /// The open one with this commit as its last.
+    let pullRequest: PullRequest?
     let badgeActionHint: (CommitRefBadge) -> String?
     let onDoubleClickBadge: (CommitRefBadge) -> Void
     @Binding var showsAllRefs: Bool
@@ -240,6 +242,13 @@ struct CommitHistoryRow: View {
                 )
                 .layoutPriority(2)
             }
+            if let pullRequest {
+                PullRequestBadge(item: pullRequest)
+                    .opacity(badgeOpacity)
+                    .layoutPriority(2)
+                    // The row's own double-click checks out the commit.
+                    .onTapGesture(count: 2) { model.openPullRequest(pullRequest) }
+            }
             subject
                 .fontWeight(commit.isCurrentHead ? .semibold : .regular)
                 .foregroundStyle(.primary)
@@ -248,7 +257,7 @@ struct CommitHistoryRow: View {
                 .truncationMode(.tail)
                 .help(commit.subject)
                 .frame(
-                    minWidth: badges.isEmpty ? 0 : Layout.commitSubjectMinWidth,
+                    minWidth: badges.isEmpty && pullRequest == nil ? 0 : Layout.commitSubjectMinWidth,
                     idealWidth: Layout.commitSubjectMinWidth,
                     maxWidth: .infinity,
                     alignment: .leading
@@ -277,6 +286,7 @@ struct CommitHistoryRow: View {
             let more = commit.refs.count - Self.maxVisibleBadges
             if more > 0 { parts.append("and \(more.formatted()) more branches and tags") }
         }
+        if let pullRequest { parts.append("Pull request \(pullRequest.number)") }
         parts.append(commit.subject)
         parts.append(commit.author)
         return parts.joined(separator: ", ")
