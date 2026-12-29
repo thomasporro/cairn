@@ -154,8 +154,13 @@ struct PullRequestClient: Sendable {
         let status = response.statusCode
         func header(_ name: String) -> String? { response.value(forHTTPHeaderField: name) }
         let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        // `errors` has objects or plain texts.
-        let details = (body?["errors"] as? [Any])?.compactMap { $0 as? String ?? ($0 as? [String: Any])?["message"] as? String } ?? []
+        // `errors` has plain texts or objects, some with only a field and a code, as "head" and "invalid" for a missing branch.
+        let details = (body?["errors"] as? [Any] ?? []).compactMap { item -> String? in
+            guard let item = item as? [String: Any] else { return item as? String }
+            if let text = item["message"] as? String { return text }
+            guard let field = item["field"] as? String, let code = item["code"] as? String else { return nil }
+            return "\(field): \(code)"
+        }
         let message = ([body?["message"] as? String].compactMap(\.self) + details).joined(separator: "\n")
 
         switch status {

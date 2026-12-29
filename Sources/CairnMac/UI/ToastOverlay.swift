@@ -76,7 +76,7 @@ enum ToastAction: Equatable, Sendable {
         case .undo: "arrow.uturn.backward"
         case .recover: "clock.arrow.circlepath"
         case .editAccount: "person.badge.key"
-        case .createPullRequest: "arrow.triangle.pull"
+        case .createPullRequest: "arrow.triangle.branch"
         }
     }
 }

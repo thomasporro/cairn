@@ -319,6 +319,8 @@ struct GitHubPullRequestsTests {
         #expect(try await failure(405, #"{"message": "Not mergeable"}"#) == .validation(message: "Not mergeable"))
         #expect(try await failure(422, #"{"message": "Validation Failed", "errors": [{"message": "No commits between main and x"}]}"#)
             == .validation(message: "Validation Failed\nNo commits between main and x"))
+        #expect(try await failure(422, #"{"message": "Validation Failed", "errors": [{"resource": "PullRequest", "field": "head", "code": "invalid"}]}"#)
+            == .validation(message: "Validation Failed\nhead: invalid"))
         #expect(try await failure(422, #"{"message": "Unprocessable", "errors": ["Can not approve your own pull request"]}"#)
             == .validation(message: "Unprocessable\nCan not approve your own pull request"))
         #expect(try await failure(502, "<html>") == .server(status: 502))
