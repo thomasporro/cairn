@@ -115,9 +115,9 @@ public struct Remote: Identifiable, Hashable, Sendable {
         GitHostingService.hostingContext(for: url)
     }
 
-    /// Pull/merge request creation URL for `branch`.
-    public func createPullRequestURL(branch: String) -> URL? {
-        GitHostingService.createPullRequestURL(for: url, branch: branch)
+    /// The host's page for a new pull/merge request from `branch`.
+    public func createPullRequestURL(branch: String, target: String? = nil, base: Remote? = nil) -> URL? {
+        GitHostingService.createPullRequestURL(for: url, branch: branch, target: target, base: base?.url)
     }
 
     /// Browser URL for a specific commit SHA on this remote's hosting service.

@@ -12,6 +12,9 @@ public enum GitHostingProvider: String, CaseIterable, Codable, Hashable, Sendabl
     case gitee
     case sourcehut
     case awsCodeCommit
+
+    /// What the host calls it, for menus and titles.
+    public var pullRequestNoun: String { self == .gitlab ? "Merge Request" : "Pull Request" }
 }
 
 /// Parsed hosting metadata for a Git remote URL.
@@ -204,29 +207,41 @@ public enum GitHostingService: Sendable {
         return nil
     }
 
-    /// Pull/merge request creation URL for `branch` on the remote's hosting service.
-    public static func createPullRequestURL(for remoteURL: String, branch: String) -> URL? {
+    /// The host's page for a new pull/merge request from `branch`. Without `target` the host picks its default branch.
+    /// `base` is the repository it goes to when `remoteURL` is a fork; `target` is a branch of `base` then.
+    public static func createPullRequestURL(for remoteURL: String, branch: String, target: String? = nil, base: String? = nil) -> URL? {
         guard let context = hostingContext(for: remoteURL) else { return nil }
-        let baseStr = context.webURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let pathEncoded = branch.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? branch
+        func page(_ url: URL) -> String { url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) }
+        func path(_ name: String) -> String { name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name }
+        let baseStr = page(context.webURL)
+        let pathEncoded = path(branch)
         let queryEncoded = encodeQueryValue(branch)
+        let parent = base.flatMap(hostingContext(for:))
+        func targetQuery(_ name: String) -> String { target.map { "&\(name)=\(encodeQueryValue($0))" } ?? "" }
 
         switch context.provider {
         case .github:
+            // Without the target: with it, the page of a fork stays in the fork instead of going to its parent.
             return URL(string: "\(baseStr)/compare/\(pathEncoded)?expand=1")
         case .gitlab:
-            return URL(string: "\(baseStr)/-/merge_requests/new?merge_request%5Bsource_branch%5D=\(queryEncoded)")
+            return URL(string: "\(baseStr)/-/merge_requests/new?merge_request%5Bsource_branch%5D=\(queryEncoded)"
+                + targetQuery("merge_request%5Btarget_branch%5D"))
         case .azureDevOps:
-            return URL(string: "\(baseStr)/pullrequestcreate?sourceRef=\(queryEncoded)")
+            return URL(string: "\(baseStr)/pullrequestcreate?sourceRef=\(queryEncoded)" + (parent == nil ? targetQuery("targetRef") : ""))
         case .bitbucket:
-            return URL(string: "\(baseStr)/pull-requests/new?source=\(queryEncoded)")
+            return URL(string: "\(baseStr)/pull-requests/new?source=\(queryEncoded)" + (parent == nil ? targetQuery("dest") : ""))
         case .codeberg, .gitea:
-            return URL(string: "\(baseStr)/compare/\(pathEncoded)")
+            // On the page of a fork it would stay in the fork.
+            let from = target.map { "\(path($0))..." } ?? ""
+            let owner = parent == nil ? "" : "\(context.organization ?? "")/\(context.repository ?? ""):"
+            return URL(string: "\(parent.map { page($0.webURL) } ?? baseStr)/compare/\(from)\(path(owner))\(pathEncoded)?expand=1")
         case .gitee:
+            // Its parameter for the target is not documented.
             return URL(string: "\(baseStr)/pulls/new?source=\(queryEncoded)")
         case .awsCodeCommit:
             let repoBase = baseStr.hasSuffix("/browse") ? String(baseStr.dropLast("/browse".count)) : baseStr
-            return URL(string: "\(repoBase)/pull-requests/new")
+            let branches = target.map { "/refs/heads/\(path($0))/.../refs/heads/\(pathEncoded)" } ?? ""
+            return URL(string: "\(repoBase)/pull-requests/new\(branches)")
         case .sourcehut:
             return nil
         }
@@ -347,8 +362,8 @@ public enum GitHostingService: Sendable {
             }
         }
 
-        // Bitbucket Cloud serves SSH on ssh.bitbucket.org, web on bitbucket.org
-        let webHost = lowerHost == "ssh.bitbucket.org" ? "bitbucket.org" : host
+        // Hosts with a name of their own for SSH, such as SSH over port 443.
+        let webHost = ["ssh.bitbucket.org": "bitbucket.org", "ssh.github.com": "github.com", "altssh.gitlab.com": "gitlab.com"][lowerHost] ?? host
         return buildURL(scheme: scheme, host: webHost, port: port, percentEncodedPath: path)
     }
 

@@ -1413,45 +1413,50 @@ Status: todo
 ## M12 Pull requests
 
 Goal: open, review and merge pull requests (merge requests on GitLab) without leaving Cairn, for GitHub, GitLab, Azure DevOps, Gitea/Forgejo/Codeberg and Bitbucket.
-Every story builds on what exists: `GitHostingService` finds the provider from the remote URL, `HostingAccount` keeps a token per host in the Keychain, and "Create Pull Request…" opens the browser (`GitHostingService.createPullRequestURL`).
+Every story builds on what exists: `GitHostingService` finds the provider from the remote URL, the repository's account (S-114) signs in, with its token in the Keychain, and `PullRequests.provider` gives the pull requests of a repository.
 GitHub is built first for every story; S-106–S-109 add the other providers behind the same protocol. Gitea, Forgejo and Codeberg share one adapter. SourceHut (patches by email) and AWS CodeCommit (closed to new customers) are left out.
-Words: "Pull Request" everywhere, "Merge Request" on GitLab (`PullRequestProvider.noun`). A PR is shown as "#123" (GitHub, Gitea, Bitbucket, Azure) or "!123" (GitLab).
+Words: "Pull Request" everywhere, "Merge Request" on GitLab (`GitHostingProvider.pullRequestNoun`). A PR is shown as "#123" (GitHub, Gitea, Bitbucket, Azure) or "!123" (GitLab).
 Network: no PR request runs while the S-071 setting "Check for New Commits" is off unless the user opens a PR page; nothing asks for a password; a missing token means read-only public data or a "Connect Account…" prompt, never an error toast.
-Before writing these stories' code, check each provider's current API docs; the shapes named here are from memory and must be confirmed.
+Before writing these stories' code, check each provider's current API docs; the shapes named here are from memory and must be confirmed, except in S-095 and S-096.
 
 ### S-095 Pull request provider and model
 As the developer, I add a hosting provider by writing one adapter that maps its API onto one shared pull request model, so every PR screen works the same on every host.
-Swift: `Sources/GitCore/PullRequests/PullRequest.swift` (model), `PullRequestProvider.swift` (protocol), `PullRequestClient.swift` (HTTP, paging, errors, rate limits), `GitHubPullRequests.swift` (first adapter), `Sources/CairnMac/HostingAccountsModel.swift` (token lookup), `Sources/CairnMac/RepoModel+PullRequests.swift` (cache)
+Swift: `Sources/GitCore/PullRequests/PullRequest.swift` (model), `PullRequestProvider.swift` (protocol, errors, and which repository and account), `PullRequestClient.swift` (HTTP, paging, cache, rate limits), `GitHubPullRequests.swift` (first adapter)
 Screens: none (foundation)
 Acceptance:
-- [unit] `PullRequest` holds number, title, body (Markdown), author (login, name, avatar URL), state (open, draft, merged, closed), source branch and repository (a fork is its own repository), target branch, head SHA, base SHA, created and updated dates, labels, assignees, requested reviewers, review decision (approved, changes requested, review required, none), mergeable state (clean, conflicts, blocked, behind, unknown) and web URL.
-- [unit] `PullRequestProvider` covers `list(state:filter:)`, `get(number)`, `forBranch(_)`, `create(_)`, `update(_)` (title, body, draft, reviewers, labels), `close`, `reopen`, `checks(sha)`, `timeline(number)` (comments, reviews, commits pushed, force pushes), `reviewThreads(number)`, `submitReview(_)`, `addComment`, `reply(thread:)`, `resolve(thread:)`, `mergeOptions(number)`, `merge(_)`, `refspec(number)` (the git ref to fetch, or nil when the host has none) and `noun` ("Pull Request" / "Merge Request").
-- [unit] The provider for a repository comes from the remote that `GitHostingService.hostingContext` parses: the upstream remote of the current branch, else `origin`, else the first remote. A PR whose target is in an upstream repository (fork workflow) is found when a remote named `upstream` points to it.
-- [unit] The API base URL comes from `GitHostingContext.webHost`: `api.github.com` for github.com, `<host>/api/v3` for GitHub Enterprise, `<host>/api/v4` for GitLab, `dev.azure.com/<org>/<project>/_apis` for Azure DevOps, `<host>/api/v1` for Gitea/Forgejo, `api.bitbucket.org/2.0` for Bitbucket Cloud.
-- [unit] The token is the `HostingAccount` whose host (and organization, for Azure) matches; with none, the optional fallback is `gh auth token --hostname <host>` or `glab auth status -t` when those tools are on PATH (setting, off by default).
-- [unit] HTTP errors map to `PullRequestError`: `.noAccount`, `.unauthorized` (401), `.missingScope(needed:)` (403 that names a scope), `.notFound` (404, also a private repository without access), `.rateLimited(resetAt:)`, `.conflict` (409, e.g. head changed before merge), `.validation(message:)` (422 with the host's message), `.offline`, `.server(status:)`.
-- [unit] Paging follows `Link: rel="next"` (GitHub, Gitea), `X-Next-Page` (GitLab), `continuationToken` (Azure) and `next` (Bitbucket); lists stop at 500 items.
-- [unit] Responses are cached per repository with ETag / `If-None-Match` where the host supports it; a 304 does not count against GitHub's rate limit.
-- [unit] Tests run every adapter against recorded JSON fixtures (`Tests/GitCoreTests/Fixtures/PullRequests/<provider>/`), no network.
-- [unit] The scopes each provider needs are listed in `HostingAccount.tokenHelp`: GitHub `repo` (classic) or Pull requests + Contents + Checks read/write (fine-grained), GitLab `api`, Azure DevOps Code (Read & Write) + Build (Read), Gitea `write:repository`, Bitbucket app password with Pull requests write.
+- [unit] `PullRequest` holds number, title, body (Markdown), author (login, name, avatar URL), state (open, draft, merged, closed), source branch and repository (a fork is its own repository, nil when it was deleted), target branch, head SHA, base SHA, created and updated dates, labels, assignees, requested reviewers and teams, review decision (approved, changes requested, review required, not required; nil when the host did not tell), merge state (clean, conflicts, blocked, behind, unknown) and web URL.
+- [unit] `PullRequestProvider` covers `list(state:filter:)`, `get`, `forBranch`, `create`, `update` (title, body, draft, reviewers, labels), `close`, `reopen`, `checks(sha)`, `timeline` (comments, reviews, commits pushed, force pushes), `reviewThreads`, `submitReview`, `addComment`, `reply(to:)`, `setResolved`, `mergeOptions`, `merge` and `refspec` (the git ref to fetch, or nil when the host has none). The noun is `GitHostingProvider.pullRequestNoun`.
+- [unit] `create` does not set reviewers and labels: `update` does, so that a wrong reviewer does not hide that the pull request was made.
+- [unit] The repository comes from the upstream remote of the current branch, else `origin`, else the first remote on a known host. When that is a fork, the pull requests are in the repository of the remote named `upstream`.
+- [unit] The API address comes from the web host, with its port: `api.github.com` for github.com, `<host>/api/v3` and `<host>/api/graphql` for GitHub Enterprise.
+- [unit] The account is the one of S-114, also for SSH remotes, with the same remembered choice. In the background nobody is asked: several matching accounts, a locked Keychain or a refused token end in `AccountSignInError`. Without an account, or with Git's Saved Credentials, public data is read.
+- [unit] A missing or refused account is an `AccountSignInError`, so that `RemoteErrorBanner` offers the fix. Other errors are a `PullRequestError`: `.missingPermission` (403, with the permission when the host names it), `.notFound` (404, also a private repository without access), `.rateLimited(until:)` (403 or 429, also GitHub's secondary limit), `.conflict` (409, e.g. head changed before merge), `.validation(message:)` (400, 405 and 422 with the host's message), `.offline`, `.unconfirmed` (the connection broke after a change was sent, so it may have worked), `.server(status:)`.
+- [unit] Pages are counted, never taken from the address in the `Link` header, which could lead the token to another server. Lists stop at 500 items, a timeline at 3000, because its newest entries come last. A redirect is only followed on the same server (a renamed repository).
+- [unit] Answers are cached in memory per account and address with ETag / `If-None-Match`; a 304 does not count against GitHub's rate limit.
+- [unit] The tests run the adapter against JSON in the shape of the real answers, with invented names and no network.
+- [unit] `HostingAccount.tokenPermissions` lists what GitHub needs: Pull requests (Read and write) and Commit statuses (Read) next to Contents, or `repo` for a classic token. The other hosts get theirs with S-106 to S-109.
+- [unit] `checks` says when it is not complete: GitHub has no permission for check runs that a fine-grained token could get (checked December 2026), so on private repositories only a classic token sees all of them.
+Notes: REST reads work without an account and have a cache; GraphQL gives the review decision, threads, drafts and merge options, and needs an account. "Review Requested" finds requests to me, not to my teams. For the other hosts the shapes are still from memory: `<host>/api/v4` and `X-Next-Page` (GitLab), `dev.azure.com/<org>/<project>/_apis` and `continuationToken` (Azure), `<host>/api/v1` and `Link` (Gitea, Forgejo), `api.bitbucket.org/2.0` and `next` (Bitbucket). `gh` and `glab` are not asked for tokens: Cairn's accounts are the only source. The app keeps no cache of its own yet, S-097 adds `RepoModel+PullRequests.swift`.
 Differences from SourceGit: not in C#.
-Status: todo
+Status: done
 
 ### S-096 Open a pull request in the browser with the branches filled in
 As the user, I start a pull request from Cairn on any host with the source and target branches already picked, even with no token.
-Swift: `Sources/GitCore/GitHostingService.swift` (`createPullRequestURL`), `Sources/CairnMac/RepoModel+ContextActions.swift`, `Sources/CairnMac/PushSheet.swift`, `Sources/CairnMac/SidebarRows.swift`
-Screens: branch-sidebar, push-sheet
+Swift: `Sources/GitCore/GitHostingService.swift` (`createPullRequestURL`), `Sources/GitCore/PullRequests/PullRequestPage.swift` (target and fork), `Sources/GitCore/PushCommand.swift`, `Sources/CairnMac/RepoModel+ContextActions.swift`, `Sources/CairnMac/PushSheet.swift`, `Sources/CairnMac/RefMenus.swift`, `Sources/CairnMac/UI/ToastOverlay.swift`
+Screens: push-new-branch-toast
 Acceptance:
-- [unit] `createPullRequestURL(for:branch:target:)` builds: GitHub/Gitea `compare/<target>...<branch>?expand=1`, GitLab `-/merge_requests/new?merge_request[source_branch]=<branch>&merge_request[target_branch]=<target>`, Azure `pullrequestcreate?sourceRef=<branch>&targetRef=<target>`, Bitbucket `pull-requests/new?source=<branch>&dest=<target>`, Gitee `pulls/new?source=<branch>&target=<target>`; branch names are percent-encoded (a `/` stays a `/` where the host expects it).
-- [unit] The target is the remote's default branch (`refs/remotes/<remote>/HEAD`), else `main`, else `master`.
-- [self] After a push that creates a new remote branch, the push toast offers "Create Pull Request…" (opens the in-app sheet once S-099 is done, the browser before).
-- [self] Option-clicking "Create Pull Request…" always opens the browser.
+- [unit] `createPullRequestURL(for:branch:target:base:)` builds: GitHub `compare/<branch>?expand=1` (GitHub picks the target, see Notes), Gitea and Forgejo `compare/<target>...<branch>?expand=1`, GitLab `-/merge_requests/new?merge_request[source_branch]=<branch>&merge_request[target_branch]=<target>`, Azure `pullrequestcreate?sourceRef=<branch>&targetRef=<target>`, Bitbucket `pull-requests/new?source=<branch>&dest=<target>`, AWS CodeCommit `pull-requests/new/refs/heads/<target>/.../refs/heads/<branch>`, Gitee `pulls/new?source=<branch>`; branch names are percent-encoded (a `/` stays a `/`).
+- [unit] The target is the remote's default branch (`refs/remotes/<remote>/HEAD`), else `main`, else `master`, when the remote has it. Otherwise the host picks one.
+- [unit] When a remote named `upstream` is another repository on the same host, the pull request goes there. A remote with a push address of its own is a fork of the one it fetches from.
+- [self] After a push that creates a new remote branch, a toast offers "Create Pull Request…" (opens the in-app sheet once S-099 is done, the browser before). Not for the default branch.
+- [self] "Create Pull Request…" in the branch menus opens the browser. The ⌥ variant "Create Pull Request in Browser" comes with S-099: until then both would do the same.
 UX:
 - Flow: push a new branch -> toast "Pushed feature/x" with "Create Pull Request…" -> browser opens on the host's create page
-- Words: "Create Pull Request…", "Create Merge Request…" (GitLab), "Create Pull Request in Browser"
+- Words: "Create Pull Request…", "Create Merge Request…" (GitLab)
 - Access: the toast action is reachable with VoiceOver and stays until dismissed when VoiceOver is on
+Notes: checked in December 2026. On GitHub, `compare/<target>...<branch>` of a fork stays inside the fork, while `compare/<branch>` goes to the parent's default branch. GitLab, Gitea and Forgejo are confirmed in their source, Azure's parameter names in Microsoft's docs. Bitbucket's `dest` is only in Atlassian's forum and the CodeCommit address only in dbt's docs. Gitee documents nothing, so its target is left out.
 Differences from SourceGit: C# opens the host's page without the target branch and has no push toast action.
-Status: todo
+Status: done
 
 ### S-097 Pull requests in the sidebar
 As the user, I see the open pull requests of the repository in the sidebar, with their state, checks and reviews, and I see which of my branches already have one.

@@ -276,17 +276,35 @@ extension RepoModel {
         return remotes.compactMap(\.hostingContext).first
     }
 
-    func pullRequestURL(for branch: Branch) -> URL? {
-        if let pair = branch.remoteAndBranch,
-           let remote = remotes.first(where: { $0.name == pair.remote })
-        {
-            return remote.createPullRequestURL(branch: pair.branch)
+    /// The title of the menu item for a new pull request, nil when the branch is on no host with a page for it.
+    func createPullRequestTitle(for branch: Branch) -> String? {
+        guard let (remote, name) = pullRequestSource(of: branch), remote.createPullRequestURL(branch: name) != nil,
+              let noun = remote.hostingContext?.provider.pullRequestNoun else { return nil }
+        return "Create \(noun)…"
+    }
+
+    /// Opens the host's page. This stays in the browser with ⌥ when Cairn has a sheet of its own (S-099).
+    func createPullRequest(from branch: Branch) {
+        guard let url, let (remote, name) = pullRequestSource(of: branch) else { return }
+        Task {
+            guard let page = await PullRequestPage.url(for: name, on: remote, remotes: remotes, in: url) else { return }
+            NSWorkspace.shared.open(page)
         }
-        if let pair = branch.upstreamRemoteAndBranch,
-           let remote = remotes.first(where: { $0.name == pair.remote })
-        {
-            return remote.createPullRequestURL(branch: pair.branch)
-        }
-        return nil
+    }
+
+    private func pullRequestSource(of branch: Branch) -> (Remote, String)? {
+        guard let pair = branch.remoteAndBranch ?? branch.upstreamRemoteAndBranch,
+              let remote = remotes.first(where: { $0.name == pair.remote }) else { return nil }
+        return (remote, pair.branch)
+    }
+
+    /// After a push that made a new branch on the remote.
+    func offerPullRequest(for branch: String, on remoteName: String) async {
+        guard let url, let remote = remotes.first(where: { $0.name == remoteName }), let provider = remote.hostingContext?.provider,
+              let page = await PullRequestPage.urlAfterPush(of: branch, to: remote, remotes: remotes, in: url) else { return }
+        showToast(AppToast(
+            kind: .info, title: "Pushed \(branch)", message: "It is a new branch on \(remoteName).",
+            action: .createPullRequest(page, noun: provider.pullRequestNoun)
+        ))
     }
 }

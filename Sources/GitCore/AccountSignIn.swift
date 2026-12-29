@@ -316,7 +316,8 @@ public struct AccountSignInError: LocalizedError, CustomStringConvertible, Senda
         case .noToken: "There is no access token for \(name)."
         case .locked: "Cairn can’t read the access token of \(name). Try again and choose Always Allow when macOS asks."
         case .severalAccounts: "Several accounts match \(host). Choose one in the repository’s settings."
-        case .noAccount: ""
+        // With git's own words when there are any.
+        case .noAccount: detail.isEmpty ? "Add an account for \(host) in Settings first." : ""
         }
         return [text, detail].filter { !$0.isEmpty }.joined(separator: "\n")
     }
@@ -398,7 +399,7 @@ extension RemoteCommand {
     }
 
     /// nil without an HTTPS address.
-    private static func session(
+    static func session(
         for addresses: [String], submodules: [String] = [], allowsPrompts: Bool, in repo: URL, signIn: AccountSignIn
     ) async throws -> AccountSignIn.Session? {
         guard (addresses + submodules).contains(where: { HostingAccount.httpsHost(of: $0) != nil }) else { return nil }

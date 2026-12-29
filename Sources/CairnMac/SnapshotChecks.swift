@@ -431,7 +431,16 @@ enum SnapshotChecks {
                 existing: nil, draft: HostingAccount(provider: .github, organization: "contoso")
             )
         }),
+        ("account-sheet-permissions", {
+            clearAccounts()
+            AccountEditorSheet.testReport = .init(
+                message: "GitHub accepts this token, but it lacks Pull requests (Read and write).",
+                grants: ["Contents (Read and write)": .readable, "Pull requests (Read and write)": .missing, "Commit statuses (Read)": .enabled]
+            )
+            HostingAccountsModel.shared.editor = AccountEditor(existing: nil, draft: HostingAccount(provider: .github, organization: "contoso"))
+        }),
         ("accounts-expiring", {
+            AccountEditorSheet.testReport = nil
             seedAccounts()
             let model = HostingAccountsModel.shared
             try? model.add(provider: .gitlab, host: "", organization: "", username: "alex", token: "test-token", expires: day(-2))
@@ -578,6 +587,36 @@ enum SnapshotChecks {
         _ = try await Git.run(["checkout", "-q", "--detach"], in: url)
         _ = try await Git.run(["commit", "--allow-empty", "-m", "On no branch"], in: url)
         return (url, try await Git.run(["rev-parse", "HEAD"], in: url).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// A push of a new branch offers a pull request, a second push does not, and the branch menus name it as the host does.
+    static func checkPullRequestOffer() async {
+        let name = "a push that creates a branch offers a pull request"
+        do {
+            let (model, url) = try await probe("pull-request")
+            defer { model.closeRepository() }
+            let server = url.appendingPathComponent(".git/cairn-test/server.git")
+            _ = try await Git.run(["init", "--bare", "--initial-branch=main", server.path], in: url)
+            // The address is GitLab's, the push goes to the folder.
+            _ = try await Git.run(["remote", "add", "origin", "https://gitlab.com/contoso/app.git"], in: url)
+            _ = try await Git.run(["remote", "set-url", "--push", "origin", server.path], in: url)
+            _ = try await Git.run(["branch", "feature/login"], in: url)
+            func push(_ branch: String) async throws -> Bool {
+                let isNew = try await PushCommand.push(localBranch: branch, remote: "origin", remoteBranch: branch, setUpstream: true, in: url)
+                await model.reload()
+                if isNew { await model.offerPullRequest(for: branch, on: "origin") }
+                return isNew
+            }
+            let first = try await push("main"), quiet = model.toasts.isEmpty
+            let second = try await push("feature/login"), again = try await push("feature/login")
+            let page = "https://gitlab.com/contoso/app/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature/login&merge_request%5Btarget_branch%5D=main"
+            let offered = model.toasts.map(\.action) == [.createPullRequest(URL(string: page)!, noun: "Merge Request")]
+            let title = model.branches.first { $0.name == "feature/login" }.flatMap(model.createPullRequestTitle)
+            let ok = first && quiet && second && !again && offered && title == "Create Merge Request…"
+            report(name, ok ? nil : "\(first) \(quiet) \(second) \(again) \(model.toasts.map(\.action)) \(title ?? "no title")")
+        } catch {
+            report(name, "\(error)")
+        }
     }
 
     static func checkContainingRefs(model: RepoModel) async {

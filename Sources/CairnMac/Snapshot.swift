@@ -91,6 +91,7 @@ enum Snapshot {
         "checkout-overwrite-sheet",
         "remote-pruning",
         "checkout-error-toast",
+        "push-new-branch-toast",
         "create-branch-sheet",
         "delete-branch-sheet",
         "create-tag-sheet",
@@ -1333,6 +1334,18 @@ enum Snapshot {
                     )
                 )
             )
+
+        case "push-new-branch-toast":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            await SnapshotChecks.checkPullRequestOffer()
+            for (branch, noun) in [("feature/a-branch-name-long-enough-to-need-a-second-line", "Pull Request"), ("feature/login", "Merge Request")] {
+                model.showToast(AppToast(
+                    kind: .info, title: "Pushed \(branch)", message: "It is a new branch on origin.",
+                    action: .createPullRequest(URL(string: "https://example.com")!, noun: noun)
+                ))
+            }
 
         case "create-branch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
