@@ -517,9 +517,8 @@ struct TagRow: View {
 struct PullRequestRow: View {
     let item: PullRequest
     let model: RepoModel
-    @Environment(\.appearsActive) private var appearsActive
 
-    private var isOnAccent: Bool { appearsActive && model.sidebarSelection == .pullRequest(item.number) }
+    private var isSelected: Bool { model.sidebarSelection == .pullRequest(item.number) }
 
     var body: some View {
         HStack(spacing: Space.xs) {
@@ -529,7 +528,7 @@ struct PullRequestRow: View {
                         .lineLimit(1)
                     Text("\(item.reference) · \(item.updated, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))")
                         .font(.scaled(.caption).monospacedDigit())
-                        .foregroundStyle(isOnAccent ? Palette.onAccent : .secondary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             } icon: {
@@ -542,7 +541,8 @@ struct PullRequestRow: View {
                 if let review = item.reviewIcon { icon(review) }
             }
             .font(.scaled(.caption))
-            AuthorAvatarView(name: item.author.login, email: item.avatarEmail, isSelected: isOnAccent)
+            AuthorAvatarView(name: item.author.login, email: item.avatarEmail)
+                .background(isSelected ? Surface.editor : .clear, in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
                 .help(item.author.login)
         }
         .contentShape(Rectangle())
@@ -550,12 +550,14 @@ struct PullRequestRow: View {
         .contextMenu { PullRequestMenu(item: item, model: model) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.spokenDescription)
-        .accessibilityAction(named: "Open in Browser") { model.openPullRequest(item) }
+        .accessibilityAction(named: "Open") { model.openPullRequest(item) }
+        .accessibilityAction(named: "Open in Browser") { model.openPullRequestInBrowser(item) }
     }
 
     private func icon(_ icon: (name: String, color: Color, help: String)) -> some View {
         Image(systemName: icon.name)
-            .foregroundStyle(isOnAccent ? Palette.onAccent : icon.color)
+            // The system draws this one white on the accent color, and dark on the gray of a list without the keyboard.
+            .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(icon.color))
             .help(icon.help)
     }
 }
@@ -565,8 +567,9 @@ private struct PullRequestMenu: View {
     let model: RepoModel
 
     var body: some View {
-        Button("Open in Browser") { model.openPullRequest(item) }
+        Button("Open") { model.openPullRequest(item) }
             .keyboardShortcut(.checkoutBranch)
+        Button("Open in Browser") { model.openPullRequestInBrowser(item) }
         Divider()
         Button("Copy Link") { model.copyToPasteboard(item.webURL.absoluteString) }
             .keyboardShortcut(.copySelected)
@@ -627,19 +630,7 @@ struct PullRequestNoticeRow: View {
                 Button("Open Settings…") { launcher.requestSettings(.git) }
             }
         } else if let notice = model.pullRequestNotice {
-            row(notice.text) {
-                switch notice {
-                case .connect(let account):
-                    Button("Connect Account…") { launcher.editAccount(AccountEditor(existing: nil, draft: account)) }
-                case .signIn(let error):
-                    if let fix = AccountFix(error) {
-                        Button(fix.title) { launcher.editAccount(fix.editor) }
-                    } else {
-                        Button(error.reason == .severalAccounts ? "Choose Account…" : "Try Again") { Task { await model.signInForPullRequests() } }
-                    }
-                case .message: EmptyView()
-                }
-            }
+            row(notice.text) { PullRequestNoticeButton(notice: notice, model: model) }
         } else if model.shownPullRequests.isEmpty, model.pullRequests.isLoaded(for: model.uiState.pullRequestFilter) {
             row(model.uiState.pullRequestFilter == .open ? "No Open Pull Requests" : "No Matching Pull Requests") {}
         }
@@ -657,6 +648,27 @@ struct PullRequestNoticeRow: View {
                 .controlSize(.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What the user can do about a notice.
+struct PullRequestNoticeButton: View {
+    let notice: PullRequestNotice
+    let model: RepoModel
+    @Environment(LauncherModel.self) private var launcher
+
+    var body: some View {
+        switch notice {
+        case .connect(let account):
+            Button("Connect Account…") { launcher.editAccount(AccountEditor(existing: nil, draft: account)) }
+        case .signIn(let error):
+            if let fix = AccountFix(error) {
+                Button(fix.title) { launcher.editAccount(fix.editor) }
+            } else {
+                Button(error.reason == .severalAccounts ? "Choose Account…" : "Try Again") { Task { await model.signInForPullRequests() } }
+            }
+        case .message: EmptyView()
+        }
     }
 }
 

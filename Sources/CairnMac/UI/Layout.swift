@@ -117,6 +117,11 @@ enum Layout {
     static var welcomeListHeight: CGFloat { Zoom.pt(400) }
     static var previewSidebarWidth: CGFloat { Zoom.pt(156) }
 
+    // Pull request page
+    static var pullRequestSideWidth: CGFloat { Zoom.pt(220) }
+    /// Longer lines are hard to read.
+    static var pullRequestTextWidth: CGFloat { Zoom.pt(880) }
+
     // History table columns
     static var historyRowHeight: CGFloat { Zoom.pt(28) }
     /// Width branches and tags always leave for the subject in a History row.

@@ -96,6 +96,11 @@ enum Snapshot {
         "pr-sidebar-empty",
         "pr-sidebar-no-account",
         "pr-sidebar-rate-limited",
+        "pr-conversation",
+        "pr-conversation-draft",
+        "pr-conversation-merged",
+        "pr-checks-failing",
+        "pr-edit-sheet",
         "create-branch-sheet",
         "delete-branch-sheet",
         "create-tag-sheet",
@@ -196,6 +201,7 @@ enum Snapshot {
                     let popover = page.hasSuffix("-popover") ? NSApp.windows.first { $0.isVisible && $0.parent === main && !$0.isSheet } : nil
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
                     if page == "branch-sidebar", mode == "dark", let main { await SnapshotChecks.checkPullRequests(model: model, window: main) }
+                    if page == "pr-conversation", mode == "dark" { await SnapshotChecks.checkPullRequestPage(model: model) }
                     if page == "working-copy", mode == "dark" { SnapshotChecks.checkPaneIsDark("\(dir)/\(page)-\(mode).png") }
                     if page.hasPrefix("diff-all-lines") { await SnapshotChecks.checkDiffPlace(model: model, name: page) }
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
@@ -1365,6 +1371,12 @@ enum Snapshot {
                 await SnapshotChecks.limitPullRequests(model: model)
             default: await SnapshotChecks.seedPullRequests(model: model)
             }
+
+        case "pr-conversation", "pr-conversation-draft", "pr-conversation-merged", "pr-checks-failing", "pr-edit-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            await SnapshotChecks.openPullRequest(page.contains("edit") ? "edit" : page.split(separator: "-").last.map(String.init) ?? "", model: model)
 
         case "create-branch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

@@ -33,13 +33,15 @@ enum Shortcut: String, CaseIterable, Identifiable {
     case stageAll, unstageAll, discard, quickLook, switchFileList
     // Commit Message
     case commit
+    // Pull Request
+    case sendComment
     // Conflict Editor
     case previousConflict, nextConflict, useMine, useTheirs, undoConflict
 
     enum Group: String, CaseIterable, Identifiable {
         case file = "File", edit = "Edit", view = "View", window = "Window", repository = "Repository"
         case localChanges = "Local Changes", commitMessage = "Commit Message", conflictEditor = "Conflict Editor"
-        case dialogs = "Dialogs"
+        case dialogs = "Dialogs", pullRequest = "Pull Request"
         case sidebarActions = "Fast Actions: Sidebar", localChangesActions = "Fast Actions: Local Changes"
         case historyActions = "Fast Actions: History", stashesActions = "Fast Actions: Stashes"
         case everyPageActions = "Fast Actions: Every Page"
@@ -141,6 +143,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
         case .quickLook: (.localChanges, "Quick Look", .space, [])
         case .switchFileList: (.localChanges, "Switch Between Unstaged and Staged", .tab, [])
         case .commit: (.commitMessage, "Commit", .return, .command)
+        case .sendComment: (.pullRequest, "Send Comment", .return, .command)
         case .previousConflict: (.conflictEditor, "Previous Conflict", .upArrow, .command)
         case .nextConflict: (.conflictEditor, "Next Conflict", .downArrow, .command)
         case .useMine: (.conflictEditor, "Use Mine", .leftArrow, [.command, .option])

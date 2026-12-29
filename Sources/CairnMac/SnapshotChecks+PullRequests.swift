@@ -5,6 +5,8 @@ import Synchronization
 /// Pull requests in the sidebar, with a made-up GitHub that answers in the shape of the real one.
 extension SnapshotChecks {
     nonisolated private static let requests = Mutex<[String]>([])
+    /// What the made-up GitHub was told: comments as (author, text), and a title someone gave the pull request.
+    nonisolated private static let said = Mutex<(comments: [(String, String)], title: String?)>(([], nil))
 
     static func clearPullRequests(model: RepoModel) {
         guard RepoModel.pullRequestSend != nil else { return }
@@ -14,17 +16,24 @@ extension SnapshotChecks {
         model.sidebarSelection = .allBranches
         model.setPullRequestFilter(.open)
         model.pullRequestAccountChanged()
+        model.pullRequestPages = []
+        said.withLock { $0 = ([], nil) }
     }
 
     /// Without `account` GitHub has a private repository.
     static func seedPullRequests(model: RepoModel, account: Bool = true, isEmpty: Bool = false) async {
         clearPullRequests(model: model)
+        // One can be left from the last run.
+        clearAccounts()
         model.sidebarSelection = .allBranches
         let source = model.branches.first { $0.isLocal && $0.name == "feature/design-tokens" }
         let list = isEmpty ? "[]" : pullRequests(head: source?.head ?? "")
         RepoModel.pullRequestSend = { request in
             let url = request.url!, body = request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? ""
             requests.withLock { $0.append(url.path()) }
+            if let text = pageAnswer(url.path(), request.httpMethod ?? "GET", request.httpBody, list: list) {
+                return (Data(text.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
             var answer = (status: 200, text: "{}")
             if url.path().hasSuffix("/pulls") {
                 answer = request.value(forHTTPHeaderField: "Authorization") == nil ? (404, "{}") : (200, list)
@@ -97,7 +106,7 @@ extension SnapshotChecks {
         model.sidebarSelection = .localChanges
         model.sidebarSelection = .pullRequest(128)
         await settle()
-        expect("the page behind a pull request", "\(model.page)", "localChanges")
+        expect("the page behind a selected pull request", "\(model.page)", "localChanges")
         if let sidebar, sidebar.selectedRow >= 0 {
             window.makeFirstResponder(sidebar)
             await settle(0.2)
@@ -113,12 +122,18 @@ extension SnapshotChecks {
                 context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
             ) { window.sendEvent(key) }
             await settle()
-            expect("↩", opened.joined(separator: " "), "128")
+            expect("↩", "\(model.page)", "pullRequest(128)")
+            model.closePullRequest()
+            expect("the page after Back", "\(model.page)", "localChanges")
+            model.sidebarSelection = .pullRequest(128)
+            await settle()
             for clicks in [1, 2] {
                 for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { event(type, clicks: clicks).map { NSApp.postEvent($0, atStart: false) } }
             }
             await settle(0.8)
-            expect("↩ and a double-click", opened.joined(separator: " "), "128 128")
+            expect("a double-click", "\(model.page)", "pullRequest(128)")
+            if let item = model.selectedSidebarPullRequest { model.openPullRequestInBrowser(item) }
+            expect("Open in Browser", opened.joined(separator: " "), "128")
             var titles: [String] = []
             let observer = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
                 nonisolated(unsafe) let menu = note.object as? NSMenu
@@ -130,7 +145,7 @@ extension SnapshotChecks {
                 await settle()
             }
             NotificationCenter.default.removeObserver(observer)
-            expect("the menu", titles.joined(separator: ", "), "Open in Browser, Copy Link, Copy Number, Copy Source Branch")
+            expect("the menu", titles.joined(separator: ", "), "Open, Open in Browser, Copy Link, Copy Number, Copy Source Branch")
         } else { failures.append("no selected row") }
 
         // The answer is under 30 seconds old.
@@ -152,5 +167,167 @@ extension SnapshotChecks {
         model.setPullRequestFilter(.open)
         expect("open again", "\(model.shownPullRequests.count)", "4")
         report("pull requests open, have a menu and are asked for only when allowed", failures.isEmpty ? nil : failures.joined(separator: "; "))
+    }
+
+    // MARK: Page
+
+    /// Opens the page of a pull request. `kind` is the end of the snapshot's name.
+    static func openPullRequest(_ kind: String, model: RepoModel) async {
+        await seedPullRequests(model: model)
+        let number = switch kind { case "draft": 127; case "merged": 119; case "failing": 125; default: 128 }
+        guard let item = model.pullRequests.open.first(where: { $0.number == number }) else { return report("pull request page", "no pull request: \(model.pullRequests.open.count) \(model.pullRequestNotice?.text ?? "no notice") loading=\(model.isLoadingPullRequests) context=\(model.pullRequestContext != nil)") }
+        model.openPullRequest(item)
+        for _ in 0..<50 where model.openPullRequestPage?.detail == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        if kind == "edit", let page = model.openPullRequestPage, let item = page.pullRequest { model.activeSheet = .editPullRequest(page, item) }
+    }
+
+    /// The answers for one pull request, nil for the rest.
+    nonisolated private static func pageAnswer(_ path: String, _ method: String, _ body: Data?, list: String) -> String? {
+        let sent = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        func json(_ value: Any) -> String { (try? JSONSerialization.data(withJSONObject: value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
+        func ago(_ hours: Double) -> String { (Date.now - hours * 3600).formatted(.iso8601) }
+        if path.hasSuffix("/graphql") {
+            let query = sent["query"] as? String ?? ""
+            if query.contains("viewer{login}") {
+                return #"{"data": {"viewer": {"login": "bob"}, "repository": {"pullRequest": {"viewerCanUpdate": true, "viewerCanClose": true, "viewerCanReopen": false}}}}"#
+            }
+            if query.contains("closingIssuesReferences") {
+                return json(["data": ["repository": ["pullRequest": ["closingIssuesReferences": ["nodes": [
+                    ["number": 45, "title": "Colors differ between two pages", "url": "https://github.com/sourcegit-org/cairn-demo/issues/45", "repository": ["nameWithOwner": "sourcegit-org/cairn-demo"]],
+                ]]]]]])
+            }
+            if query.contains("reviewThreads(") {
+                func comment(_ id: String, _ login: String, _ text: String, _ hours: Double) -> [String: Any] {
+                    ["id": id, "body": text, "createdAt": ago(hours), "url": NSNull(), "author": ["login": login],
+                     "diffHunk": "@@ -1,3 +1,4 @@\n enum Space {\n-    static let small = 6\n+    static let small = 8\n+    static let medium = 12"]
+                }
+                func thread(_ id: String, _ line: Int, _ isResolved: Bool, _ comments: [[String: Any]]) -> [String: Any] {
+                    ["id": id, "isResolved": isResolved, "isOutdated": isResolved, "path": "Sources/Tokens.swift", "diffSide": "RIGHT", "line": isResolved ? NSNull() : line,
+                     "startLine": NSNull(), "originalLine": line, "comments": ["nodes": comments]]
+                }
+                return json(["data": ["repository": ["pullRequest": ["reviewThreads": ["pageInfo": ["hasNextPage": false, "endCursor": NSNull()], "nodes": [
+                    thread("T1", 12, false, [comment("M1", "carol", "Should this follow the 4 pt grid?", 6), comment("M2", "alice", "Yes, `12` is on it.", 5)]),
+                    thread("T2", 30, true, [comment("M3", "carol", "Typo", 6)]),
+                ]]]]]])
+            }
+            return nil
+        }
+        if path.hasSuffix("/check-runs") {
+            func run(_ name: String, _ conclusion: String?, _ seconds: Double) -> [String: Any] {
+                ["name": name, "status": conclusion == nil ? "in_progress" : "completed", "conclusion": conclusion ?? NSNull(),
+                 "html_url": "https://github.com/sourcegit-org/cairn-demo/runs/1", "started_at": ago(1), "completed_at": conclusion == nil ? NSNull() : ago(1 - seconds / 3600)]
+            }
+            let failing = path.contains("/125/")
+            return json(["check_runs": [run("Build", "success", 95), run("Lint", "success", 12), run("Tests on macOS 26", failing ? "failure" : "success", 340)]
+                + (failing ? [run("Deploy preview", nil, 0), run("Translations", "skipped", 1)] : [])])
+        }
+        if path.hasSuffix("/status") { return #"{"statuses": []}"# }
+        if path.hasSuffix("/comments"), method == "POST" {
+            said.withLock { $0.comments.append(("bob", sent["body"] as? String ?? "")) }
+            return "{}"
+        }
+        if path.hasSuffix("/timeline") {
+            func user(_ login: String) -> [String: Any] { ["login": login] }
+            var events: [[String: Any]] = [
+                ["event": "committed", "node_id": "C1", "sha": "a1b2c3d4e5", "message": "Add spacing scale tokens", "author": ["name": "Alice Example"], "committer": ["date": ago(30)]],
+                ["event": "committed", "node_id": "C2", "sha": "b2c3d4e5f6", "message": "Use the tokens in the sidebar\n\nDetails", "author": ["name": "Alice Example"], "committer": ["date": ago(29)]],
+                ["event": "labeled", "node_id": "E1", "actor": user("alice"), "label": ["name": "design"], "created_at": ago(28)],
+                ["event": "review_requested", "node_id": "E2", "actor": user("alice"), "requested_reviewer": user("carol"), "created_at": ago(28)],
+                ["event": "commented", "node_id": "I1", "user": user("dave"), "body": "Looks good. Does it also fix #45, @alice?", "created_at": ago(20)],
+                ["event": "reviewed", "node_id": "R1", "state": "commented", "body": "", "user": user("carol"), "submitted_at": ago(6)],
+                ["event": "head_ref_force_pushed", "node_id": "F1", "actor": user("alice"), "commit_id": "c3d4e5f6a7", "created_at": ago(4)],
+                ["event": "reviewed", "node_id": "R2", "state": "approved", "body": "Thanks!", "user": user("carol"), "submitted_at": ago(3)],
+            ]
+            if path.contains("/119/") {
+                events += [["event": "merged", "node_id": "E8", "actor": user("carol"), "commit_id": "d4e5f6a7b8", "created_at": ago(2)],
+                           ["event": "closed", "node_id": "E9", "actor": user("carol"), "created_at": ago(2)]]
+            }
+            for (index, comment) in said.withLock({ $0.comments }).enumerated() {
+                events.append(["event": "commented", "node_id": "N\(index)", "user": user(comment.0), "body": comment.1, "created_at": ago(0)])
+            }
+            return json(events)
+        }
+        guard let number = path.split(separator: "/").last.flatMap({ Int($0) }), path.contains("/pulls/"),
+              var pull = ((try? JSONSerialization.jsonObject(with: Data(list.utf8))) as? [[String: Any]])?.first(where: { $0["number"] as? Int == number }) else { return nil }
+        if method == "PATCH" { said.withLock { $0.title = sent["title"] as? String ?? $0.title } }
+        pull["title"] = said.withLock { $0.title } ?? pull["title"]
+        pull["commits"] = 2
+        pull["labels"] = [["name": "design", "color": "5319e7"], ["name": "good first issue", "color": "7057ff"]]
+        pull["assignees"] = [["login": "alice"]]
+        pull["requested_teams"] = [["name": "Core"]]
+        pull["body"] = """
+        ## Why
+        The sidebar and History used **different** spacing. This puts the tokens in one file, see a1b2c3d.
+
+        - [x] Spacing
+        - [ ] Radius
+          1. Cards
+          2. Badges
+
+        > Colors come later.
+
+        ```swift
+        enum Space {
+            static let small = 8 // on the grid
+        }
+        ```
+
+        | Token | Points |
+        |---|---|
+        | `small` | 8 |
+        | `medium` | 12 |
+
+        ![Before and after](https://example.com/shot.png)
+        """
+        if number == 119 { (pull["state"], pull["merged_at"], pull["closed_at"]) = ("closed", ago(2), ago(2)) }
+        return json(pull)
+    }
+
+    /// Reads, comments and edits on the page that is open.
+    static func checkPullRequestPage(model: RepoModel) async {
+        guard let page = model.openPullRequestPage, let item = page.pullRequest else { return report("pull request page", "not open") }
+        var failures: [String] = []
+        func expect(_ what: String, _ seen: String, _ wanted: String) { if seen != wanted { failures.append("\(what): \(seen), not \(wanted)") } }
+        /// Waits for the answer to the last change.
+        func loaded(_ isDone: () -> Bool) async { for _ in 0..<50 where !isDone() { try? await Task.sleep(for: .milliseconds(100)) } }
+
+        page.comment = " Nice work "
+        await page.sendComment(model)
+        await loaded { page.detail?.items.last?.id == "N0" }
+        expect("my comment", said.withLock { $0.comments.map(\.1).joined() }, "Nice work")
+        expect("the field after it", page.comment, "")
+        expect("news after my own comment", page.news.joined(), "")
+        said.withLock { $0.comments.append(("alice", "Thank you")) }
+        page.refresh()
+        await loaded { !page.news.isEmpty }
+        expect("news", page.news.joined(separator: " "), "N1")
+
+        let opened = PullRequestText(item)
+        var mine = opened
+        mine.title = "My title"
+        said.withLock { $0.title = "Their title" }
+        let first = await page.save(mine, opened: opened, model)
+        expect("a save over someone else's", "\(first.isSaved) \(first.theirs?.title ?? "") \(said.withLock { $0.title } ?? "")", "false Their title Their title")
+        let second = await page.save(mine, opened: first.theirs ?? opened, model)
+        await loaded { page.pullRequest?.title == "My title" }
+        expect("a save after it", "\(second.isSaved) \(page.pullRequest?.title ?? "")", "true My title")
+
+        let send = RepoModel.pullRequestSend
+        RepoModel.pullRequestSend = { request in (Data(), HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!) }
+        page.comment = "Lost?"
+        await page.sendComment(model)
+        expect("a comment that failed", "\(page.comment) \(page.failure != nil)", "Lost? true")
+        RepoModel.pullRequestSend = send
+        (page.comment, page.failure) = ("", nil)
+
+        // The branch's own commit is in the repository, the other one only on the host.
+        var opened2: [String] = []
+        RepoModel.testOpenPullRequest = { opened2.append($0.absoluteString) }
+        await model.openCommit("a1b2c3d", on: page.context)
+        expect("a commit of the host", opened2.joined(), "https://github.com/sourcegit-org/cairn-demo/commit/a1b2c3d")
+        await model.openCommit(String(item.source.sha.prefix(8)), on: page.context)
+        expect("a commit in the repository", "\(model.page) \(model.selectedCommit == item.source.sha)", "allBranches true")
+        model.openPullRequest(page)
+        report("pull request page comments, edits and links", failures.isEmpty ? nil : failures.joined(separator: "; "))
     }
 }

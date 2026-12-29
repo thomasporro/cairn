@@ -34,6 +34,22 @@ public enum PullRequestNotice: Sendable {
     case signIn(AccountSignInError)
     case message(String)
 
+    /// `number` is nil for the list. `isLoaded` when an older answer is still shown.
+    public init(_ error: any Error, number: Int?, on context: GitHostingContext, hasAccount: Bool, isLoaded: Bool) {
+        let connect = PullRequestNotice.connect(HostingAccount(provider: context.provider, host: context.webServer))
+        self = switch error {
+        case let error as AccountSignInError: error.reason == .noAccount ? connect : .signIn(error)
+        // A private repository, as the host does not say.
+        case PullRequestError.notFound where !hasAccount: connect
+        case PullRequestError.notFound: .message(number.map { "Pull request #\($0) was not found, or this account can’t see it." }
+            ?? "The repository was not found, or this account can’t see it.")
+        case PullRequestError.offline: .message(!isLoaded ? "Offline" : number == nil ? "Offline, showing the last list" : "Offline, showing the last answer")
+        case PullRequestError.missingPermission(let name, _) where !name.isEmpty:
+            .message("This token cannot read pull requests. Add the Pull requests permission.")
+        default: .message("\(error)")
+        }
+    }
+
     public var text: String {
         switch self {
         case .connect(let account): "Connect your \(HostingAccount.displayName(for: account.provider)) account to see pull requests."
@@ -135,19 +151,11 @@ public struct PullRequestList: Sendable {
     public func notice(for filter: PullRequestListFilter, on context: GitHostingContext) -> PullRequestNotice? {
         let connect = PullRequestNotice.connect(HostingAccount(provider: context.provider, host: context.webServer))
         guard let error else { return loaded != nil && !hasAccount && filter.filter.needsLogin ? connect : nil }
-        switch error {
-        case let error as AccountSignInError: return error.reason == .noAccount ? connect : .signIn(error)
-        // A private repository, as the host does not say.
-        case PullRequestError.notFound where !hasAccount: return connect
-        case PullRequestError.notFound: return .message("The repository was not found, or this account can’t see it.")
-        case PullRequestError.offline: return .message(!isLoaded(for: filter) ? "Offline" : "Offline, showing the last list")
-        case PullRequestError.rateLimited(let until):
+        if case PullRequestError.rateLimited(let until) = error {
             let host = HostingAccount.displayName(for: context.provider)
             return .message("\(host) limit reached, retrying at \(until.formatted(date: .omitted, time: .shortened))")
-        case PullRequestError.missingPermission(let name, _) where !name.isEmpty:
-            return .message("This token cannot read pull requests. Add the Pull requests permission.")
-        default: return .message("\(error)")
         }
+        return PullRequestNotice(error, number: nil, on: context, hasAccount: hasAccount, isLoaded: isLoaded(for: filter))
     }
 
     // MARK: Badges

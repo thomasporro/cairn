@@ -31,6 +31,7 @@ extension Snapshot {
             guard await UIDriver.press("Checkout", in: sheet) else { return "no Checkout button" }
             for _ in 0..<50 where model.activeSheet != nil { try? await Task.sleep(for: .milliseconds(100)) }
             try? await Task.sleep(for: .seconds(0.8))
+            for _ in 0..<30 where banner() != "conflicts" { try? await Task.sleep(for: .milliseconds(100)) }
             let toast = model.toasts.contains { $0.title == "Local Changes Reapplied with Conflicts" }
             let ok = model.activeSheet == nil && model.sidebarSelection == .localChanges && toast
                 && model.currentBranch?.name == "feature/accent-picker" && model.hasConflicts

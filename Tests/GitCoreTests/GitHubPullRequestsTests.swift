@@ -661,3 +661,145 @@ struct PullRequestListTests {
         #expect(try JSONDecoder().decode(RepoUIState.self, from: Data("{}".utf8)).pullRequestFilter == .open)
     }
 }
+
+@Suite("Pull request page")
+struct PullRequestDetailTests {
+    private static let timeline = "GET /repos/contoso/app/issues/7/timeline?page=1&per_page=100"
+    private static let runs = "GET /repos/contoso/app/commits/aaa/check-runs?page=1&per_page=100"
+    private static let threads = "query($owner:String!,$name:String!,$number:Int!,$after"
+    private static let access = "query($owner:String!,$name:String!,$number:Int!){viewer"
+    private static let issues = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){closing"
+
+    private func thread(_ comments: String) -> String {
+        """
+        {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+         {"id": "T1", "isResolved": false, "isOutdated": false, "path": "a.swift", "diffSide": "RIGHT", "line": 12, "startLine": null, "originalLine": 10,
+          "comments": {"nodes": [\(comments)]}}]}}}}}
+        """
+    }
+    private func comment(_ id: String, _ login: String) -> String {
+        """
+        {"id": "\(id)", "body": "Why?", "createdAt": "2026-01-03T12:00:00Z", "url": null, "diffHunk": "@@ -1,2 +1,3 @@\\n a\\n-b\\n+c\\n+d", "author": {"login": "\(login)"}}
+        """
+    }
+    private var events: String {
+        """
+        {"event": "committed", "node_id": "C1", "sha": "a1", "message": "Fix\\n\\nBody", "author": {"name": "Alice"}, "committer": {"date": "2026-01-01T00:00:00Z"}},
+        {"event": "committed", "node_id": "C2", "sha": "a2", "message": "More", "author": {"name": "Alice"}, "committer": {"date": "2026-02-01T00:00:00Z"}},
+        {"event": "labeled", "node_id": "E1", "actor": {"login": "alice"}, "label": {"name": "bug"}, "created_at": "2026-01-02T00:00:00Z"},
+        {"event": "review_requested", "node_id": "E2", "actor": {"login": "alice"}, "requested_reviewer": {"login": "carol"}, "created_at": "2026-01-02T00:00:00Z"},
+        {"event": "review_requested", "node_id": "E3", "actor": {"login": "alice"}, "requested_team": {"name": "Core"}, "created_at": "2026-01-02T00:00:00Z"},
+        {"event": "reviewed", "node_id": "R1", "state": "approved", "body": "", "user": {"login": "bob"}, "submitted_at": "2026-01-03T00:00:00Z"},
+        {"event": "reviewed", "node_id": "R2", "state": "commented", "body": null, "user": {"login": "bob"}, "submitted_at": "2026-01-03T12:00:00Z"},
+        {"event": "reviewed", "node_id": "R3", "state": "commented", "body": "Mine", "user": {"login": "alice"}, "submitted_at": "2026-01-04T00:00:00Z"},
+        {"event": "renamed", "node_id": "E4", "actor": {"login": "alice"}, "rename": {"from": "A", "to": "B"}, "created_at": "2026-01-05T00:00:00Z"},
+        {"event": "merged", "node_id": "E5", "actor": {"login": "bob"}, "commit_id": "0123456789", "created_at": "2026-01-06T00:00:00Z"},
+        {"event": "closed", "node_id": "E6", "actor": {"login": "bob"}, "created_at": "2026-01-06T00:00:00Z"}
+        """
+    }
+    private func host() -> Host {
+        Host([
+            "GET /repos/contoso/app/pulls/7": .init(body: GitHubPullRequestsTests.pull(7).replacingOccurrences(of: #""body": null"#, with: #""body": "A\r\nB", "commits": 2"#)),
+            Self.timeline: .init(body: "[\(events)]"),
+            Self.threads: .init(body: thread(comment("M1", "bob"))),
+            Self.access: .init(body: #"{"data": {"viewer": {"login": "carol"}, "repository": {"pullRequest": {"viewerCanUpdate": true, "viewerCanClose": true, "viewerCanReopen": false}}}}"#),
+            Self.issues: .init(body: """
+            {"data": {"repository": {"pullRequest": {"closingIssuesReferences": {"nodes": [null,
+             {"number": 3, "title": "Crash", "url": "https://github.com/contoso/app/issues/3", "repository": {"nameWithOwner": "Contoso/App"}},
+             {"number": 4, "title": "Slow", "url": "https://github.com/contoso/web/issues/4", "repository": {"nameWithOwner": "contoso/web"}}]}}}}}
+            """),
+            Self.runs: .init(body: """
+            {"check_runs": [{"name": "Lint", "status": "completed", "conclusion": "success", "started_at": "2026-01-01T00:00:00Z", "completed_at": "2026-01-01T00:01:05Z"},
+             {"name": "Tests", "status": "in_progress", "conclusion": null}, {"name": "Build", "status": "completed", "conclusion": "failure"}]}
+            """),
+            "GET /repos/contoso/app/commits/aaa/status?page=1&per_page=100": .init(body: #"{"statuses": []}"#),
+        ])
+    }
+    private func load(_ host: Host, account: Bool = true, after old: PullRequestDetail? = nil) async throws -> PullRequestDetail {
+        let context = GitHostingService.hostingContext(for: "https://github.com/contoso/app")!
+        let provider = GitHubPullRequests(
+            context: context, source: context, repository: "contoso/app",
+            client: PullRequestClient(host: "github.com", account: account ? HostingAccount(provider: .github) : nil, token: "secret", send: host.send)
+        )
+        return try await PullRequestDetail.load(7, from: provider, after: old)
+    }
+
+    @Test func putsThePageTogether() async throws {
+        let detail = try await load(host())
+        #expect(detail.items.map(\.id) == ["commits C1", "E1", "E2", "E3", "R1", "T1", "R3", "E4", "E5"])
+        let sentences = detail.items.compactMap { if case .event(let event) = $0 { event.sentence } else { nil } }
+        #expect(sentences == [
+            "added the label bug", "requested a review from carol", "requested a review from Core", "approved these changes", "reviewed",
+            "changed the title from “A” to “B”", "merged this pull request as 0123456",
+        ])
+        // Bob's later comment keeps the approval, Alice wrote the pull request, and Carol has been asked.
+        #expect(detail.reviewers.map(\.name) == ["bob", "carol", "Core"] && detail.reviewers.map(\.review) == [.approved, nil, nil])
+        #expect(detail.issues.map(\.reference) == ["#3", "contoso/web#4"] && detail.access?.login == "carol" && detail.pullRequest.commitCount == 2)
+        #expect(detail.checks?.summary == "1 failing, 1 pending, 1 passing" && detail.checks?.state == .failing && detail.checksNotice == nil)
+        #expect(detail.checks?.sorted.map(\.name) == ["Build", "Tests", "Lint"] && detail.checks?.sorted.map(\.duration) == [nil, nil, "1m 5s"])
+        guard case .thread(let thread) = detail.items[5] else { Issue.record("no thread"); return }
+        #expect(thread.place == "a.swift:12" && thread.diffLines(3).map(\.content) == ["b", "c", "d"] && thread.diffLines().map(\.type) == [.normal, .deleted, .added, .added])
+    }
+
+    @Test func aPublicPullRequestNeedsNoAccount() async throws {
+        let host = host(), detail = try await load(host, account: false)
+        #expect(!detail.hasAccount && detail.access == nil && detail.issues.isEmpty && detail.items.count == 8 && !host.log.contains { $0.hasPrefix("POST") })
+    }
+
+    @Test func whatTheTokenMayNotReadDoesNotHideTheRest() async throws {
+        let host = host(), first = try await load(host)
+        let refused = Host.Answer(body: #"{"data": null, "errors": [{"type": "FORBIDDEN", "message": "no"}]}"#)
+        host.answers.withLock { ($0[Self.issues], $0[Self.access], $0[Self.runs]) = (refused, refused, .init(status: 502)) }
+        let second = try await load(host, after: first)
+        #expect(second.issues.isEmpty && second.access == nil && second.items.count == 9)
+        #expect(second.checks == first.checks && second.checksNotice == "The checks could not be loaded.")
+        host.answers.withLock { $0[Self.runs] = .init(status: 403, body: #"{"message": "Resource not accessible by personal access token"}"#) }
+        #expect(try await load(host).checksNotice == "This token may not read all checks.")
+        host.answers.withLock { $0["GET /repos/contoso/app/pulls/7"] = .init(status: 404) }
+        await #expect(throws: PullRequestError.notFound) { try await load(host) }
+    }
+
+    @Test func commentsOnLinesComeBeforeTheCommitsThatAnswerThem() async throws {
+        let host = host()
+        let commit = #"{"event": "committed", "node_id": "C9", "sha": "a9", "message": "Answer", "author": {"name": "Alice"}, "committer": {"date": "2026-01-02T00:00:00Z"}}"#
+        host.answers.withLock { $0[Self.timeline] = .init(body: "[\(events.components(separatedBy: "\n").filter { $0.contains("C1") || $0.contains("R2") }.joined()) \(commit)]") }
+        let detail = try await load(host)
+        #expect(detail.items.map(\.id) == ["commits C1", "T1", "commits C9"])
+        #expect(detail.isFresh(now: detail.loaded + 29) && !detail.isFresh(now: detail.loaded + 30))
+    }
+
+    @Test func newsIsWhatOthersWrote() async throws {
+        let host = host(), first = try await load(host)
+        @Sendable func said(_ id: String, _ login: String) -> String {
+            #"{"event": "commented", "node_id": "\#(id)", "body": "Hi", "user": {"login": "\#(login)"}, "created_at": "2026-01-07T00:00:00Z"}"#
+        }
+        host.answers.withLock {
+            $0[Self.timeline] = .init(body: "[\(events), \(said("I1", "bob")), \(said("I2", "carol")), \(events.components(separatedBy: "\n").last!.replacingOccurrences(of: "E6", with: "E7"))]")
+            $0[Self.threads] = .init(body: thread("\(comment("M1", "bob")), \(comment("M2", "alice"))"))
+        }
+        let second = try await load(host, after: first)
+        #expect(second.news(since: first) == ["T1", "I1"] && second.news(since: second).isEmpty)
+    }
+
+    @Test func anEditSendsOnlyWhatChangedAndFindsConflicts() async throws {
+        let opened = PullRequestText(try await load(host()).pullRequest)
+        #expect(opened.body == "A\nB" && opened.change(from: opened) == nil)
+        var mine = opened, theirs = opened
+        mine.title = "New"
+        #expect(mine.change(from: opened)?.title == "New" && mine.change(from: opened)?.body == nil)
+        theirs.body = "Other"
+        #expect(!mine.conflicts(with: theirs, opened: opened))
+        theirs.title = "New"
+        #expect(!mine.conflicts(with: theirs, opened: opened))
+        theirs.title = "Else"
+        #expect(mine.conflicts(with: theirs, opened: opened))
+        let kept = mine.moved(from: opened, to: theirs)
+        #expect(kept.title == "New" && kept.body == "Other" && kept.change(from: theirs)?.body == nil)
+        mine.body = "Rewritten"
+        theirs.body = opened.body
+        let given = mine.yielding(to: theirs, opened: opened)
+        #expect(given.title == "Else" && given.body == "Rewritten")
+        mine.title = " "
+        #expect(!mine.isValid && theirs.isValid)
+    }
+}

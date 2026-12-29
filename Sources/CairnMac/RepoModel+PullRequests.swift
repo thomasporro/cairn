@@ -81,6 +81,7 @@ extension RepoModel {
         pullRequests = PullRequestList()
         updatePullRequestBadges()
         pullRequestToken += 1
+        for page in pullRequestPages { page.forget() }
     }
 
     /// The user wants to choose the account, or to open the Keychain. The background never asks.
@@ -89,6 +90,7 @@ extension RepoModel {
         do {
             _ = try await PullRequests.provider(for: currentBranch, remotes: remotes, allowsPrompts: true, in: url, send: send)
             requestPullRequestRefresh()
+            openPullRequestPage?.refresh()
         } catch {
             showFailure("Couldn’t Sign In", error)
         }
@@ -109,11 +111,68 @@ extension RepoModel {
         if pullRequestsByHead != byHead { pullRequestsByHead = byHead }
     }
 
-    /// In the browser, until Cairn has a page for it (S-098).
+    // MARK: Page
+
+    /// The page on screen.
+    var openPullRequestPage: PullRequestPageModel? {
+        guard case .pullRequest(let number) = page else { return nil }
+        return pullRequestPages.first { $0.number == number }
+    }
+
     func openPullRequest(_ item: PullRequest) {
+        guard let context = pullRequestContext else { return }
+        openPullRequest(pullRequestPages.first { $0.number == item.number && $0.context == context }
+            ?? PullRequestPageModel(number: item.number, context: context, listed: item))
+    }
+
+    func openPullRequest(_ page: PullRequestPageModel) {
+        let target = SidebarSelection.pullRequest(page.number)
+        // A selected pull request or remote is not the page behind it.
+        if self.page != target {
+            var behind = self.page
+            if behind == .allBranches, let selection = sidebarSelection {
+                switch selection {
+                case .branch, .tag: behind = selection
+                default: break
+                }
+            }
+            pagesBehindPullRequest.insert(behind, at: 0)
+        }
+        pullRequestPages.removeAll { $0.number == page.number }
+        pullRequestPages.insert(page, at: 0)
+        sidebarSelection = target
+        self.page = target
+    }
+
+    func closePullRequest() {
+        guard let target = pagesBehindPullRequest.first else { return sidebarSelection = .allBranches }
+        guard case .pullRequest(let number) = target, let page = pullRequestPages.first(where: { $0.number == number }) else { return sidebarSelection = target }
+        let rest = Array(pagesBehindPullRequest.dropFirst())
+        openPullRequest(page)
+        pagesBehindPullRequest = rest
+    }
+
+    /// A commit of a pull request: in History when the repository has it, else on the host's page.
+    func openCommit(_ sha: String, on context: GitHostingContext) async {
+        guard let url else { return }
+        let full = try? await Git.run(["rev-parse", "--verify", "--quiet", "\(sha)^{commit}"], in: url).trimmingCharacters(in: .whitespacesAndNewlines)
+        // A commit can be there without a branch, and then History does not list it.
+        if let full, !full.isEmpty, let refs = try? await Git.run(["for-each-ref", "--count=1", "--contains", full], in: url), !refs.isEmpty {
+            sidebarSelection = .allBranches
+            selectCommit(sha: full)
+        } else {
+            openInBrowser(context.webURL.appending(path: "commit/\(sha)"))
+        }
+    }
+
+    func openInBrowser(_ url: URL) {
+        guard ["https", "http", "mailto"].contains(url.scheme?.lowercased()) else { return }
+        if let testOpen = Self.testOpenPullRequest { testOpen(url) } else { NSWorkspace.shared.open(url) }
+    }
+
+    func openPullRequestInBrowser(_ item: PullRequest) {
         // The address is the server's own answer.
-        guard ["https", "http"].contains(item.webURL.scheme?.lowercased()) else { return }
-        if let testOpen = Self.testOpenPullRequest { testOpen(item.webURL) } else { NSWorkspace.shared.open(item.webURL) }
+        openInBrowser(item.webURL)
     }
 
     /// Takes the address instead of the browser in self-checks.
@@ -125,6 +184,19 @@ struct PullRequestRefresher: ViewModifier {
     let model: RepoModel
 
     func body(content: Content) -> some View {
-        content.task(id: model.pullRequestKey) { await model.refreshPullRequests() }
+        content
+            .task(id: model.pullRequestKey) { await model.refreshPullRequests() }
+            .task(id: PageKey(page: model.openPullRequestPage.map(ObjectIdentifier.init), token: model.openPullRequestPage?.token ?? 0, accounts: HostingAccountsModel.shared.revision)) {
+                await model.openPullRequestPage?.load(model)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                model.openPullRequestPage?.refreshIfOld()
+            }
+    }
+
+    private struct PageKey: Hashable {
+        let page: ObjectIdentifier?
+        let token: Int
+        let accounts: Int
     }
 }

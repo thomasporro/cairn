@@ -47,5 +47,33 @@ extension PullRequest {
 
     /// `AuthorAvatarView` finds pictures by email, and GitHub has one for each login.
     /// shortcut: initials on every other host, use `author.avatarURL` when the next one comes (S-106).
-    var avatarEmail: String { webURL.host() == "github.com" ? "\(author.login)@users.noreply.github.com" : "" }
+    var avatarEmail: String { Self.avatarEmail(author.login, webURL) }
+
+    static func avatarEmail(_ login: String, _ server: URL) -> String {
+        server.host() == "github.com" ? "\(login)@users.noreply.github.com" : ""
+    }
+}
+
+@MainActor
+extension PullRequestCheck.State {
+    var icon: (name: String, color: Color, word: String) {
+        switch self {
+        case .failing: ("xmark.circle.fill", SemanticColor.deleted, "Failing")
+        case .pending: ("clock.fill", SemanticColor.warning, "Pending")
+        case .passing: ("checkmark.circle.fill", SemanticColor.added, "Passing")
+        case .neutral: ("minus.circle", .secondary, "Skipped")
+        }
+    }
+}
+
+@MainActor
+extension PullRequestEvent.Review {
+    var icon: (name: String, color: Color, word: String) {
+        switch self {
+        case .approved: ("hand.thumbsup.fill", SemanticColor.added, "Approved")
+        case .changesRequested: ("exclamationmark.bubble.fill", SemanticColor.deleted, "Requested changes")
+        case .commented: ("text.bubble", .secondary, "Commented")
+        case .dismissed: ("xmark.bubble", .secondary, "Review dismissed")
+        }
+    }
 }

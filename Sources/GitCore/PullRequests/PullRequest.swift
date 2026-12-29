@@ -49,6 +49,8 @@ public struct PullRequest: Identifiable, Hashable, Sendable {
     public internal(set) var mergeState: MergeState
     /// All checks of the last commit together. nil when it has none, or when the host did not tell.
     public internal(set) var checks: PullRequestCheck.State?
+    /// nil in a list.
+    public internal(set) var commitCount: Int?
     public let webURL: URL
 
     public var id: Int { number }
@@ -134,6 +136,16 @@ public struct PullRequestEvent: Identifiable, Hashable, Sendable {
         case review(Review, body: String)
         case commit(sha: String, message: String)
         case forcePush(sha: String?)
+        case label(String, isAdded: Bool)
+        /// A login, or the name of a team.
+        case reviewRequest(String, isAdded: Bool)
+        case assignment(String, isAdded: Bool)
+        case rename(from: String, to: String)
+        case merge(sha: String?)
+        case close
+        case reopen
+        case draft(Bool)
+        case branchDeletion
     }
     public let id: String
     public let kind: Kind

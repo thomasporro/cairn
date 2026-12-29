@@ -51,8 +51,18 @@ final class RepoModel {
             }
         }
     }
-    /// What the main area shows. A remote or pull request has no page of its own: selecting one keeps the page that is open.
-    private(set) var page: SidebarSelection = .allBranches
+    /// What the main area shows. A remote has no page of its own, and a pull request opens with `openPullRequest`:
+    /// selecting one keeps the page that is open.
+    var page: SidebarSelection = .allBranches {
+        didSet {
+            if case .pullRequest = page { return }
+            pagesBehindPullRequest = []
+        }
+    }
+    /// Where Back goes from the page of a pull request, the last one first.
+    var pagesBehindPullRequest: [SidebarSelection] = []
+    /// Every one opened, the last one first.
+    var pullRequestPages: [PullRequestPageModel] = []
     /// Statistics page choices, kept while switching pages. A nil branch counts all branches and remotes.
     var statisticsPeriod: StatisticsPeriod = .year
     var statisticsBranch: String?
@@ -488,6 +498,8 @@ final class RepoModel {
         collapsedSections = ["tags"]
         remotes = []
         pullRequests = PullRequestList()
+        if case .pullRequest = page { sidebarSelection = .allBranches }
+        pullRequestPages = []
         pullRequestsChangedAt = nil
         updatePullRequestBadges()
         tags = []

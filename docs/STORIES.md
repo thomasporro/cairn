@@ -1469,8 +1469,8 @@ Acceptance:
 - [self] Nothing is asked while Background Fetch is "Do nothing" (S-071), also not by Refresh. The section then says so, with "Open Settings…".
 - [unit] A local or remote branch whose upstream is the source of an open PR shows a small "#123" badge on its row, also when the filter hides that PR. A branch with the same name in another fork does not count. A branch without an upstream goes by its name.
 - [snap] History rows carry the same badge on the PR's head commit. A double-click on it opens the PR.
-- [self] Double-click or Return on a PR row opens it in the browser, until S-098 has the page.
-- [self] The PR row menu: Open in Browser, Copy Link, Copy Number, Copy Source Branch. ("Open" comes with S-098, "Check Out" with S-104.)
+- [self] Double-click or Return on a PR row opens its page (S-098).
+- [self] The PR row menu: Open, Open in Browser, Copy Link, Copy Number, Copy Source Branch. ("Check Out" comes with S-104.)
 - [snap] With no account for the host: "Connect your GitHub account to see pull requests." with "Connect Account…" (opens Settings > Git > Accounts with the host filled in). Public repositories still list PRs without a token.
 - [unit] The background never asks which account to use or for the Keychain. The section says what is wrong, and its button ("Choose Account…", "Try Again", "Replace Token…") asks.
 - [snap] Rate limited: the section shows "GitHub limit reached, retrying at 14:32" in secondary text, keeps the last list, and asks once more at that time while the repository is on screen.
@@ -1487,27 +1487,28 @@ Status: done
 
 ### S-098 Pull request page: overview, checks and conversation
 As the user, I read a pull request in Cairn: its description, status, checks, reviewers and the whole conversation, and I can comment, edit and close it.
-Swift: `Sources/CairnMac/PullRequests/PullRequestView.swift` (page with tabs Conversation, Commits, Files), `PullRequestHeader.swift`, `PullRequestTimeline.swift`, `PullRequestChecksView.swift`, `PullRequestSidebar.swift` (reviewers, assignees, labels), `Sources/CairnMac/UI/MarkdownText.swift`, `Sources/CairnMac/RepoModel+PullRequests.swift`
-Screens: pr-conversation, pr-conversation-draft, pr-conversation-merged, pr-checks-failing
+Swift: `Sources/GitCore/Markdown.swift`, `Sources/GitCore/PullRequests/PullRequestDetail.swift`, `Sources/CairnMac/PullRequests/` (`PullRequestPageModel`, `PullRequestView`, `PullRequestTimeline`, `EditPullRequestSheet`), `Sources/CairnMac/UI/MarkdownText.swift`, `Sources/CairnMac/RepoModel+PullRequests.swift`
+Screens: pr-conversation, pr-conversation-draft, pr-conversation-merged, pr-checks-failing, pr-edit-sheet
 Acceptance:
-- [self] Double-click or Return on a PR in the sidebar, "Open" in its menu, and a double-click on a badge in History open this page. S-097 opens the browser until then.
-- [snap] A PR opens as a page in the repository tab (like History and Local Changes), with a back button to the page it came from; several PRs can be open one after another, the last 5 in the back menu.
-- [snap] The header shows the state badge (Open, Draft, Merged, Closed), "#123", the title, "alice wants to merge 3 commits into main from feature/login", and buttons Merge… (S-103), Review… (S-101), Check Out, Open in Browser and a "…" menu (Edit Title and Description, Mark as Draft / Ready for Review, Close, Reopen, Copy Link).
-- [snap] The Conversation tab shows the description rendered as Markdown (headings, lists, code blocks with the existing `SyntaxHighlighter`, links, task lists read-only, images loaded with the account token when the host needs it), then the timeline in order: comments, reviews with their state, review comments grouped by file and line with a few lines of diff around them, commits pushed, force pushes, label and reviewer changes, merges and closes.
-- [snap] A side column lists Reviewers with each one's state, Assignees, Labels and Linked Issues (from the repository's issue tracker rules, S-044, and the host's own links).
-- [snap] Checks: a summary row "2 failing, 1 pending, 12 passing", expanded to one row per check with its name, state, duration and "Details" (opens the host's log page). GitHub check runs and commit statuses, GitLab pipeline jobs, Azure build policies, Gitea statuses and Bitbucket pipelines all map to the same row.
-- [self] A comment box at the end of the timeline posts a comment (⌘Return), with Markdown preview (a Write / Preview toggle) and the existing spell checking.
-- [self] Edit Title and Description saves with the host's update call; a conflict (someone else changed it) shows their version and asks which to keep.
-- [unit] The page refreshes when it becomes visible and after each action; a new comment from someone else arrives on the next refresh, with a "2 New" pill that scrolls to it.
-- [unit] Mentions (`@login`) and issue references (`#45`) are links to the host's pages; SHAs are links that select the commit in History when it is in the repository.
+- [self] Double-click or Return on a PR in the sidebar, "Open" in its menu, and a double-click on a badge in History open this page.
+- [snap] A PR opens as a page in the repository tab (like History and Local Changes), with a back button to the page it came from; the menu of the back button has the last 5. A comment that is not sent stays while the repository is open.
+- [snap] The header shows the state badge (Open, Draft, Merged, Closed), "#123", the title, "alice wants to merge 3 commits into main from feature/login", "Open in Browser" and a "…" menu (Edit Title and Description, Mark as Draft / Ready for Review, Close, Reopen, Copy Link, Refresh). Merge… (S-103), Review… (S-101) and Check Out (S-104) come with their stories.
+- [snap] The page has the conversation only: the tabs Commits and Files come with S-100. It shows the description rendered as Markdown (headings, lists, tables, code blocks with the existing `SyntaxHighlighter`, links, task lists read-only), then the timeline in order: comments, reviews with their state, review comments by line with a few lines of diff around them, commits pushed, force pushes, label, assignee, title and reviewer changes, merges and closes.
+- [unit] Pictures load only from the host's own servers and without the token; any other picture is a link, because its server would learn who reads the text. Pictures of private repositories are links too.
+- [snap] A side column lists Reviewers with each one's state, Assignees, Labels and Linked Issues (the ones the merge closes). References of the repository's issue tracker rules (S-044) are links in the texts.
+- [snap] Checks: a summary row "2 failing, 1 pending, 12 passing", expanded to one row per check with its name, state, duration and "Details" (opens the host's log page); open by itself while one fails. GitHub check runs and commit statuses map to the same row; the other hosts follow in S-106–S-109.
+- [self] A comment box at the end of the timeline posts a comment (⌘Return), with Markdown preview (a Write / Preview toggle). A comment that fails stays in the box.
+- [unit] Edit Title and Description sends only what the user changed; when someone else changed the same field, it shows their version and asks which to keep.
+- [unit] The page refreshes when it becomes visible, when Cairn becomes the active app and after each action, but reuses an answer of the last 30 seconds; a new comment from someone else arrives on the next refresh, with a "2 New" pill that scrolls to it.
+- [unit] Mentions (`@login`) and issue references (`#45`, `owner/name#45`) are links to the host's pages; SHAs are links that select the commit in History when a branch or tag has it, else they open the host's page.
 UX:
 - Flow: sidebar PR row -> Conversation -> read -> comment ⌘Return -> or Review… / Merge…
 - Surface: a page inside the repository window, not a sheet, because people read it, switch to the diff and come back
-- States: loading (skeleton of the header and timeline), not found ("Pull request #123 was not found or you cannot see it"), merged (merge commit SHA linked, Merge… hidden, "Delete Branch" if the source branch is still there), closed (Reopen), draft ("This pull request is a draft" with "Ready for Review")
-- Words: "Conversation", "Commits", "Files", "Merge…", "Review…", "Check Out", "Open in Browser", "Edit Title and Description…", "Mark as Draft", "Ready for Review", "Close Pull Request", "Reopen", "Comment", "Write", "Preview", "Details", "2 New", "Delete Branch"
-- Access: the timeline is a list of items each read as "alice commented 2 hours ago: …"; checks are read with their state word; ⌘1/⌘2/⌘3 switch tabs
+- States: loading (the header from the list, then "Loading Pull Request…"), not found ("Pull request #123 was not found, or this account can’t see it."), offline (the last answer stays), merged (merge commit SHA linked; "Delete Branch" comes with S-103), closed (Reopen), draft ("Ready for Review"), no account (read-only, "Connect your GitHub account to write a comment.")
+- Words: "Open in Browser", "Edit Title and Description…", "Mark as Draft", "Ready for Review", "Close Pull Request", "Reopen", "Comment", "Write", "Preview", "Details", "2 New", "Use Theirs", "Keep Mine"
+- Access: the timeline is a list of items each read as "alice commented 2 hours ago: …"; checks are read with their state word
 Differences from SourceGit: not in C#.
-Status: todo
+Status: done
 
 ### S-099 Create a pull request in the app
 As the user, I open a pull request from a branch without leaving Cairn, with a title and description made from my commits.
@@ -1536,6 +1537,7 @@ As the reviewer, I see the commits and the full diff of a pull request in Cairn'
 Swift: `Sources/GitCore/PullRequests/PullRequestRefs.swift` (fetch the PR head), `Sources/GitCore/FetchCommand.swift`, `Sources/GitCore/CompareRevisions.swift`, `Sources/CairnMac/PullRequests/PullRequestFilesView.swift`, `PullRequestCommitsView.swift`, `Sources/CairnMac/DiffView.swift`, `Sources/CairnMac/UI/FilePaneKit.swift`
 Screens: pr-files, pr-files-outdated, pr-commits
 Acceptance:
+- [snap] The pull request page (S-098) gets the tabs Conversation, Commits and Files, with ⌥⌘1/⌥⌘2/⌥⌘3 as in a commit: ⌘1–⌘4 are History, Local Changes, Stashes and Statistics.
 - [unit] The PR head is fetched into a hidden ref without touching branches: `git fetch <remote> +<refspec>:refs/cairn/pr/<number>` with `refs/pull/<n>/head` (GitHub, Gitea), `refs/merge-requests/<n>/head` (GitLab), `refs/pull/<n>/merge` then its second parent (Azure). Bitbucket has no PR ref: the source branch is fetched from the source repository URL (a fork too). Commands go through `Git.run` and appear in the Command Log.
 - [unit] The diff is `merge-base(base, head)..head` (three-dot, as the hosts show it), computed with the existing `CompareRevisions` and `TextDiff`; the merge base comes from git, not from the API.
 - [unit] When the API's head SHA differs from the fetched one, Cairn fetches again; if it still differs the page says "The pull request changed, showing abc1234" and offers Refresh.

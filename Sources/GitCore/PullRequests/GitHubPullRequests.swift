@@ -167,6 +167,53 @@ struct GitHubPullRequests: PullRequestProvider {
         try await client.list("\(root)/issues/\(number)/timeline", pages: 30) { (page: [Event]) in page.compactMap(\.model) }
     }
 
+    func access(_ number: Int) async throws -> PullRequestAccess? {
+        struct Answer: Decodable {
+            struct Viewer: Decodable { let login: String }
+            struct Repository: Decodable { let pullRequest: Pull }
+            struct Pull: Decodable { let viewerCanUpdate: Bool, viewerCanClose: Bool, viewerCanReopen: Bool }
+            let viewer: Viewer, repository: Repository
+        }
+        let answer: Answer? = try await optional("""
+        query($owner:String!,$name:String!,$number:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$number){\
+        viewerCanUpdate viewerCanClose viewerCanReopen}}}
+        """, number)
+        return answer.map {
+            let pull = $0.repository.pullRequest
+            return PullRequestAccess(login: $0.viewer.login, canEdit: pull.viewerCanUpdate, canClose: pull.viewerCanClose, canReopen: pull.viewerCanReopen)
+        }
+    }
+
+    /// Asked apart: a token needs one more permission for issues, and GitHub refuses the whole answer without it.
+    func issues(_ number: Int) async throws -> [PullRequestIssue] {
+        struct Answer: Decodable {
+            struct Repository: Decodable { let pullRequest: Pull }
+            struct Pull: Decodable { let closingIssuesReferences: Issues }
+            struct Issues: Decodable { let nodes: [Issue?] }
+            struct Issue: Decodable {
+                struct Repository: Decodable { let nameWithOwner: String }
+                let number: Int, title: String, url: URL, repository: Repository
+            }
+            let repository: Repository
+        }
+        let answer: Answer? = try await optional("""
+        query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){\
+        closingIssuesReferences(first:50){nodes{number title url repository{nameWithOwner}}}}}}
+        """, number)
+        return (answer?.repository.pullRequest.closingIssuesReferences.nodes ?? []).compactMap(\.self).map {
+            let name = $0.repository.nameWithOwner
+            return PullRequestIssue(title: $0.title, reference: "\(name.lowercased() == repository.lowercased() ? "" : name)#\($0.number)", webURL: $0.url)
+        }
+    }
+
+    /// For what the page can do without.
+    private func optional<Answer: Decodable>(_ text: String, _ number: Int) async throws -> Answer? {
+        do { return try await client.query(text, names(number)) } catch {
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            return nil
+        }
+    }
+
     func reviewThreads(_ number: Int) async throws -> [PullRequestThread] {
         struct Answer: Decodable {
             struct Repository: Decodable { let pullRequest: Pull }
@@ -343,7 +390,7 @@ private struct Pull: Decodable {
         var model: PullRequest.Branch { .init(name: ref, sha: sha, repository: repo?.full_name) }
     }
     let number: Int, node_id: String, title: String, body: String?, user: User?, state: String, draft: Bool?, merged_at: Date?, closed_at: Date?
-    let head: Branch, base: Branch, created_at: Date, updated_at: Date, html_url: URL, mergeable_state: String?
+    let head: Branch, base: Branch, created_at: Date, updated_at: Date, html_url: URL, mergeable_state: String?, commits: Int?
     let labels: [Label], assignees: [User]?, requested_reviewers: [User]?, requested_teams: [Team]?
 
     var model: PullRequest {
@@ -353,7 +400,7 @@ private struct Pull: Decodable {
             source: head.model, target: base.model, created: created_at, updated: updated_at, closed: closed_at,
             labels: labels.map { .init(name: $0.name, color: $0.color) }, assignees: (assignees ?? []).map(\.model),
             requestedReviewers: (requested_reviewers ?? []).map(\.model), requestedTeams: (requested_teams ?? []).map(\.name),
-            reviewDecision: nil, mergeState: GitHubPullRequests.mergeState(mergeable_state), webURL: html_url
+            reviewDecision: nil, mergeState: GitHubPullRequests.mergeState(mergeable_state), commitCount: commits, webURL: html_url
         )
     }
 }
@@ -363,6 +410,9 @@ private struct Event: Decodable {
     struct Person: Decodable { let name: String?, date: Date? }
     let event: String?, node_id: String?, body: String?, state: String?, sha: String?, message: String?, commit_id: String?, html_url: String?
     let user: User?, actor: User?, author: Person?, committer: Person?, created_at: Date?, submitted_at: Date?
+    struct Named: Decodable { let name: String }
+    struct Rename: Decodable { let from: String, to: String }
+    let label: Named?, assignee: User?, requested_reviewer: User?, requested_team: Named?, rename: Rename?
 
     var model: PullRequestEvent? {
         let kind: PullRequestEvent.Kind
@@ -380,6 +430,24 @@ private struct Event: Decodable {
             kind = .review(review, body: body ?? "")
         case "committed": kind = .commit(sha: sha ?? "", message: message ?? "")
         case "head_ref_force_pushed": kind = .forcePush(sha: commit_id)
+        case "labeled", "unlabeled":
+            guard let label else { return nil }
+            kind = .label(label.name, isAdded: event == "labeled")
+        case "review_requested", "review_request_removed":
+            guard let name = requested_reviewer?.login ?? requested_team?.name else { return nil }
+            kind = .reviewRequest(name, isAdded: event == "review_requested")
+        case "assigned", "unassigned":
+            guard let assignee else { return nil }
+            kind = .assignment(assignee.login, isAdded: event == "assigned")
+        case "renamed":
+            guard let rename else { return nil }
+            kind = .rename(from: rename.from, to: rename.to)
+        case "merged": kind = .merge(sha: commit_id)
+        case "closed": kind = .close
+        case "reopened": kind = .reopen
+        case "ready_for_review": kind = .draft(false)
+        case "convert_to_draft": kind = .draft(true)
+        case "head_ref_deleted": kind = .branchDeletion
         default: return nil
         }
         guard let id = node_id ?? sha, let date = submitted_at ?? created_at ?? committer?.date else { return nil }

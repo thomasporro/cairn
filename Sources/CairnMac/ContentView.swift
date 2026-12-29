@@ -339,6 +339,10 @@ private struct RepositoryPane: View {
         } else if model.page == .statistics {
             StatisticsView(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let page = model.openPullRequestPage {
+            PullRequestView(page: page, model: model)
+                .id(ObjectIdentifier(page))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.page == .stashes {
             HSplitView {
                 StashesView(model: model)

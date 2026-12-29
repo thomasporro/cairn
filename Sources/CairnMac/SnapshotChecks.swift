@@ -199,6 +199,14 @@ enum SnapshotChecks {
         for step in steps {
             step()
             await settle()
+            // A busy Mac can draw later than that: up to 3 s more. A diff that lands wrong and stays there still fails.
+            for wait in 0..<30 {
+                if let start = seen[0], let now = place(), now.line == start.line, abs(now.height - start.height) <= 1 {
+                    if wait > 0 { print("SELF \(name): in place \(wait * 100) ms late") }
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
             seen.append(place())
         }
         let lines = Set(seen.map { $0?.line ?? 0 }), heights = seen.map { $0?.height ?? -99 }

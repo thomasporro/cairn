@@ -37,7 +37,7 @@ public struct GitHostingContext: Hashable, Sendable {
     }
 
     /// `webHost` with the port of `webURL`: another port is another server, which must not get the token.
-    var webServer: String {
+    public var webServer: String {
         webURL.port.map { HostingAccount.normalizeHost("\(webHost):\($0)") } ?? webHost
     }
 

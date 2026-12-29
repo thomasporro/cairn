@@ -24,6 +24,10 @@ public protocol PullRequestProvider: Sendable {
     func reopen(_ number: Int) async throws
     func checks(_ sha: String) async throws -> PullRequestChecks
     func timeline(_ number: Int) async throws -> [PullRequestEvent]
+    /// nil when the host does not tell.
+    func access(_ number: Int) async throws -> PullRequestAccess?
+    /// Empty when the token may not read them.
+    func issues(_ number: Int) async throws -> [PullRequestIssue]
     func reviewThreads(_ number: Int) async throws -> [PullRequestThread]
     func submitReview(_ review: PullRequestReview, on number: Int) async throws
     func addComment(_ body: String, on number: Int) async throws

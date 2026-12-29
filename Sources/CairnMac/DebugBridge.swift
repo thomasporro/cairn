@@ -521,6 +521,7 @@ enum DebugBridge {
             case .localChanges: return "changes"
             case .stashes: return "stashes"
             case .statistics: return "statistics"
+            case .pullRequest: return "pullRequest"
             default: return "history"
             }
         }()
