@@ -10,6 +10,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Accounts in Settings > Git sign in to fetch, pull, push and clone over HTTPS, also with several accounts on one host. Repository settings choose another account. An account you added earlier, only for avatars, signs in too: give its token the permissions the account sheet lists, or choose Git's Saved Credentials for the repository
 - After you push a new branch, Cairn offers to create a pull request in the browser
 - The sidebar lists the pull requests of a GitHub repository with their checks and reviews, and branches and commits show the number of their open pull request. Private repositories need an account in Settings > Git
+- Remotes whose server is a name from your `~/.ssh/config`, such as `git@github-work:…`, are recognized as GitHub, GitLab and so on: for pull requests, links to the website, avatars and accounts
 - A GitHub pull request opens as a page in Cairn: the description, checks, reviewers and the whole conversation. You can comment, edit the title and description, switch between draft and ready, close and reopen
 - Create Pull Request… also fills in the target branch on GitLab, Azure DevOps, Bitbucket, Gitea, Forgejo and AWS CodeCommit, goes to the original repository when you work in a fork with a remote named `upstream`, and is called Create Merge Request… on GitLab
 - Clone Repository lists the repositories of a GitHub or Azure DevOps account, with a badge on private ones

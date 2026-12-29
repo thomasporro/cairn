@@ -138,6 +138,7 @@ public struct RepositorySnapshot: Sendable {
                 remote.skipsBackgroundFetch = skippedRemotes.contains(remote.name)
                 return remote
             }
+            await SSHAlias.learn(parsedRemotes.flatMap { [$0.url, $0.pushURL].compactMap(\.self) })
             let branchTree = BranchTree.build(branches: parsedBranches, remotes: parsedRemotes)
             let commits = resolvedExtraHeadAncestors.isEmpty
                 ? initialCommits

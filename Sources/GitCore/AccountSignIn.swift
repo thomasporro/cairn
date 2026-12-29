@@ -425,6 +425,7 @@ extension RemoteCommand {
         let names = if let remote { [remote] } else { await lines(["remote"]) }
         var all: [String] = []
         for name in names { all += await lines(["remote", "get-url"] + (push ? ["--push"] : []) + ["--all", name]) }
+        await SSHAlias.learn(all)
         return all
     }
 

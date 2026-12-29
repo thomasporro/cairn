@@ -152,6 +152,37 @@ struct GitHostingServiceTests {
         #expect(req == "protocol=https\nhost=dev.azure.com\npath=myorg/project/_git/repo\n\n")
     }
 
+    @Test("A server name from the SSH config leads to the real host")
+    func sshAlias() async throws {
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent("ssh-alias-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: config) }
+        try """
+        Host test-alias-work
+          HostName github.com
+        Host github.com-test-alias
+          HostName ssh.github.com
+        Host test-alias-inside
+          HostName gitlab.example.com
+        Host test-alias.example.com test-alias-address
+          HostName 10.0.0.5
+        """.write(to: config, atomically: true, encoding: .utf8)
+        let urls = [
+            "git@test-alias-work:owner/repo.git", "ssh://git@github.com-test-alias/owner/repo.git", "git@test-alias-inside:owner/repo",
+            "git@test-alias.example.com:owner/repo", "git@test-alias-address:owner/repo", "git@test-alias-unknown:owner/repo",
+        ]
+        #expect(GitHostingService.hostingContext(for: urls[0]) == nil)
+        await SSHAlias.learn(urls, config: config.path)
+        #expect(urls.map { GitHostingService.visitURL(for: $0)?.absoluteString } == [
+            "https://github.com/owner/repo", "https://github.com/owner/repo", "https://gitlab.example.com/owner/repo",
+            "https://test-alias.example.com/owner/repo", "https://test-alias-address/owner/repo", "https://test-alias-unknown/owner/repo",
+        ])
+        #expect(GitHostingService.hostingContext(for: urls[0])?.webServer == "github.com")
+        // The config is for SSH only.
+        #expect(GitHostingService.visitURL(for: "https://test-alias-work/owner/repo")?.host() == "test-alias-work")
+        #expect(SSHAlias.host(of: "git@-oProxyCommand=x:owner/repo") == nil)
+        #expect(SSHAlias.host(of: "git@a$(b):owner/repo") == nil)
+    }
+
     @Test("RemoteCommand validates Azure DevOps SSH URLs with dotted org names")
     func azureRemoteValidation() {
         #expect(RemoteCommand.isValidURL("git@ssh.dev.azure.com:v3/myorg/My%20Project/my-repo"))

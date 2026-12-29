@@ -64,7 +64,8 @@ public enum GitHostingService: Sendable {
     /// Browser-openable web URL for a Git remote URL.
     public static func visitURL(for remoteURL: String) -> URL? {
         guard let parsed = parseRawRemote(remoteURL) else { return nil }
-        return normalizedWebURL(host: parsed.host, path: parsed.path, scheme: parsed.scheme, port: parsed.port)
+        let host = parsed.isSSH ? SSHAlias.resolve(parsed.host) : parsed.host
+        return normalizedWebURL(host: host, path: parsed.path, scheme: parsed.scheme, port: parsed.port)
     }
 
     /// Detects the hosting service and structured metadata for a Git remote URL.
@@ -276,6 +277,12 @@ public enum GitHostingService: Sendable {
         let host: String
         let port: Int?
         let path: String
+        let isSSH: Bool
+    }
+
+    /// The server as written in an SSH address, which can be a name from `~/.ssh/config`.
+    static func sshHost(of remoteURL: String) -> String? {
+        parseRawRemote(remoteURL).flatMap { $0.isSSH ? $0.host : nil }
     }
 
     private static func parseRawRemote(_ remoteURL: String) -> RawRemote? {
@@ -299,7 +306,7 @@ public enum GitHostingService: Sendable {
             }()
             let path = comps.percentEncodedPath
             guard !path.isEmpty, path != "/" else { return nil }
-            return RawRemote(scheme: scheme, host: host, port: port, path: path)
+            return RawRemote(scheme: scheme, host: host, port: port, path: path, isSSH: comps.scheme?.lowercased() == "ssh")
         }
 
         // SCP-style SSH: [user@]host:path(.git)
@@ -312,7 +319,7 @@ public enum GitHostingService: Sendable {
             if path.hasSuffix(".git") { path = String(path.dropLast(4)) }
             guard !host.isEmpty, !path.isEmpty else { return nil }
             let normalizedPath = path.hasPrefix("/") ? path : "/\(path)"
-            return RawRemote(scheme: "https", host: host, port: nil, path: normalizedPath)
+            return RawRemote(scheme: "https", host: host, port: nil, path: normalizedPath, isSSH: true)
         }
 
         return nil

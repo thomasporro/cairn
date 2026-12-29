@@ -41,7 +41,9 @@ final class RepositorySettingsModel {
         inherited.pruneOnFetch = await GitConfig.inheritedBool("fetch.prune", in: url, globalFile: globalFile)
         self.inherited = inherited
         await loadInheritedIdentity()
-        remotes = Remotes.parse((try? await Git.run(Remotes.args, in: url)) ?? "")
+        let loaded = Remotes.parse((try? await Git.run(Remotes.args, in: url)) ?? "")
+        await SSHAlias.learn(loaded.flatMap { [$0.url, $0.pushURL].compactMap(\.self) })
+        remotes = loaded
         await loadAccountChoices()
         rules = await IssueTracker.loadRules(in: url)
         // Someone may already be typing when the page comes back.
