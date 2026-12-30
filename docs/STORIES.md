@@ -1470,7 +1470,7 @@ Acceptance:
 - [unit] A local or remote branch whose upstream is the source of an open PR shows a small "#123" badge on its row, also when the filter hides that PR. A branch with the same name in another fork does not count. A branch without an upstream goes by its name.
 - [snap] History rows carry the same badge on the PR's head commit. A double-click on it opens the PR.
 - [self] Double-click or Return on a PR row opens its page (S-098).
-- [self] The PR row menu: Open, Open in Browser, Copy Link, Copy Number, Copy Source Branch. ("Check Out" comes with S-104.)
+- [self] The PR row menu: Open, Open in Browser, Copy Link, Copy Number, Copy Source Branch.
 - [snap] With no account for the host: "Connect your GitHub account to see pull requests." with "Connect Account…" (opens Settings > Git > Accounts with the host filled in). Public repositories still list PRs without a token.
 - [unit] The background never asks which account to use or for the Keychain. The section says what is wrong, and its button ("Choose Account…", "Try Again", "Replace Token…") asks.
 - [snap] Rate limited: the section shows "GitHub limit reached, retrying at 14:32" in secondary text, keeps the last list, and asks once more at that time while the repository is on screen.
@@ -1620,13 +1620,13 @@ UX:
 - Words: "Merge…", "Create a Merge Commit", "Squash and Merge", "Rebase and Merge", "Fast-Forward", "Delete source branch after merge", "Merge When Checks Pass", "Cancel Auto-Merge", "Update Branch", "Check Out and Resolve", "Merge", "Merged #123 into main", "Pull main", "Delete Local Branch"; confirmation for bypass "Merge without required checks and reviews?" with "Merge Anyway" and "Cancel"
 - Access: each blocker is a text row with an icon, never only a red color; the method is a radio group
 Differences from SourceGit: not in C#.
-Notes: done for GitHub; the other hosts come with S-106 to S-109. "Check Out and Resolve" comes with S-104: until then conflicts say what to do and open the browser. A target with a merge queue is merged in the browser. GitHub does not delete the branch after an auto-merge unless the repository always does.
+Notes: done for GitHub; the other hosts come with S-106 to S-109. "Check Out and Resolve" is not offered for a fork that does not allow edits. A target with a merge queue is merged in the browser. GitHub does not delete the branch after an auto-merge unless the repository always does.
 Status: done
 
 ### S-104 Check out a pull request locally
 As the reviewer, I check out a pull request's branch, including one from a fork, to build and test it, and push fixes back when the author allows it.
-Swift: `Sources/GitCore/PullRequests/PullRequestRefs.swift`, `Sources/GitCore/CheckoutCommand.swift`, `Sources/CairnMac/PullRequests/CheckoutPullRequestSheet.swift`, `Sources/CairnMac/WorktreeSheets.swift`
-Screens: pr-checkout-sheet
+Swift: `Sources/GitCore/PullRequests/PullRequestCheckout.swift`, `Sources/CairnMac/PullRequests/CheckoutPullRequestSheet.swift`
+Screens: pr-checkout-sheet, pr-checkout-worktree
 Acceptance:
 - [unit] For a PR from the same repository, Check Out creates or updates a local branch with the source branch name, tracking `<remote>/<branch>`, with the existing S-013 checkout (stash-and-reapply and S-070 overwrite rules apply).
 - [unit] For a PR from a fork, the local branch is `pr/<number>-<source branch>`; its upstream is the fork's branch on a remote named after the fork owner, added only when "Allow edits by maintainers" (GitHub `maintainer_can_modify`, GitLab `allow_collaboration`) is on, else it is fetched from the PR ref with no upstream and pushing is disabled with "The author does not allow edits".
@@ -1640,7 +1640,8 @@ UX:
 - Words: "Check Out", "Check Out as Worktree…", "Open Pull Request #123", "The author does not allow edits"
 - Access: same as S-013
 Differences from SourceGit: not in C#.
-Status: todo
+Notes: done for GitHub; the other hosts come with S-106 to S-109. A diverged local branch is checked out as it is unless the user turns "Overwrite existing branch" on. A merged or closed one is a copy without a remote. The Push sheet refuses a copy of a fork while its pull request is open. "Check Out and Resolve" goes to Local Changes, where each file opens the conflict editor.
+Status: done
 
 ### S-105 Pull request notifications and quick access
 As the user, I know when a pull request needs me (a review request, a new comment on mine, failing checks) without opening the host's site.

@@ -179,6 +179,7 @@ public struct PullRequestList: Sendable {
             // Without an upstream only the name can tell, on any remote.
             let places = pair.map { repositories[$0.remote] ?? [] } ?? repositories.values.flatMap(\.self).sorted()
             found[branch.ref] = places.lazy.compactMap { bySource[key($0, pair?.branch ?? branch.name)] }.first
+                ?? open.first { $0.isCopy(branch) }
         }
         return found
     }

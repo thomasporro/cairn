@@ -161,7 +161,7 @@ extension SnapshotChecks {
                 await settle()
             }
             NotificationCenter.default.removeObserver(observer)
-            expect("the menu", titles.joined(separator: ", "), "Open, Open in Browser, Copy Link, Copy Number, Copy Source Branch")
+            expect("the menu", titles.joined(separator: ", "), "Open, Open in Browser, Check Out, Check Out as Worktree…, Copy Link, Copy Number, Copy Source Branch")
         } else { failures.append("no selected row") }
 
         // The answer is under 30 seconds old.
@@ -327,6 +327,7 @@ extension SnapshotChecks {
         if method == "PATCH" { said.withLock { $0.title = sent["title"] as? String ?? $0.title } }
         pull["title"] = said.withLock { $0.title } ?? pull["title"]
         pull["commits"] = 2
+        pull["maintainer_can_modify"] = number == 125
         if let head = changes.withLock({ $0?.head }), var source = pull["head"] as? [String: Any] {
             source["sha"] = head
             (pull["head"], pull["commits"]) = (source, 3)
@@ -747,5 +748,59 @@ extension SnapshotChecks {
         expect("a branch with other commits", "\(model.branches.contains { $0.isLocal && $0.name == item.source.name })", "true")
         model.toasts = []
         report("merge: a push meanwhile, auto-merge, the branch and what comes next", failures.isEmpty ? nil : failures.joined(separator: "; "))
+    }
+
+    // MARK: Check out
+
+    /// The fork whose author allows edits, or as a worktree the one that does not, with other commits in the local branch.
+    static func openCheckout(asWorktree: Bool, model: RepoModel) async {
+        guard let url = model.url, let commits = try? await makeCommits(in: url) else { return report("commits for a checkout", "not made") }
+        let branch = "pr/119-korean"
+        _ = try? await Git.run(asWorktree ? ["branch", "-f", branch, "main"] : ["branch", "-D", branch], in: url)
+        await model.reload()
+        await openPullRequest(asWorktree ? "merged" : "failing", model: model)
+        PullRequestPageModel.testFetch = { _, refspecs, _, repo in
+            for refspec in refspecs { _ = try await Git.run(["update-ref", String(refspec.split(separator: ":")[1]), commits[0]], in: repo) }
+        }
+        guard let page = model.openPullRequestPage, let item = page.pullRequest else { return report("a checkout", "no page") }
+        await model.checkOut(item, on: page.context, asWorktree: asWorktree)
+        if model.activeSheet == nil { report("the sheet of a checkout", model.toasts.last?.message ?? "not open") }
+        try? await Task.sleep(for: .milliseconds(300))
+        if asWorktree { _ = try? await Git.run(["branch", "-D", branch], in: url) }
+    }
+
+    /// In worktrees, so that the files of the other pages stay as they are.
+    static func checkCheckout(model: RepoModel) async {
+        guard let url = model.url, case .checkOutPullRequest(let request) = model.activeSheet else { return report("check out", "no sheet") }
+        var failures: [String] = []
+        func expect(_ what: String, _ seen: String, _ wanted: String) { if seen != wanted { failures.append("\(what): \(seen), not \(wanted)") } }
+        func git(_ args: String...) async -> String { ((try? await Git.run(args, in: url)) ?? "failed").trimmingCharacters(in: .whitespacesAndNewlines) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-pr-\(UUID().uuidString)").path
+        let branch = "pr/125-main", head = await git("rev-parse", "HEAD"), context = model.pullRequestContext
+        model.activeSheet = nil
+        model.toasts = []
+        do {
+            expect("the checkout", "\(try await model.run(request, worktree: folder))", "true")
+        } catch { failures.append("\(error)") }
+        expect("the branch", await git("for-each-ref", "--format=%(upstream:short)", "refs/heads/\(branch)"), "carol/main")
+        expect("its badge", "\(model.pullRequestsByBranch["refs/heads/\(branch)"]?.number ?? 0)", "125")
+        expect("the toast", model.toasts.last?.title ?? "none", "Checked Out #125")
+        expect("this folder", "\(await git("rev-parse", "HEAD") == head) \(model.pullRequestContext == context)", "true true")
+        // A branch is in one folder only.
+        await model.checkOut(request.item, on: request.context, asWorktree: false)
+        expect("a second time", "\(model.toasts.last?.message.contains("Already checked out") == true) \(model.activeSheet == nil)", "true true")
+
+        // A copy has nowhere to push to.
+        _ = await git("branch", "pr/119-korean", "main")
+        await model.reload()
+        let copy = model.branches.first { $0.isLocal && $0.name == "pr/119-korean" }
+        expect("a copy", "\(copy.flatMap { model.pullRequestsByBranch[$0.ref]?.isCopy($0) } == true)", "true")
+
+        _ = await git("worktree", "remove", "--force", folder)
+        _ = await git("branch", "-D", branch, "pr/119-korean")
+        _ = await git("remote", "remove", "carol")
+        await model.reload()
+        model.toasts = []
+        report("check out a pull request: the fork, its branch, badge and folder", failures.isEmpty ? nil : failures.joined(separator: "; "))
     }
 }

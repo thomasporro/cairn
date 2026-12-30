@@ -107,7 +107,7 @@ struct PullRequestHeader: View {
                         Text(summary)
                             .font(.scaled(.callout))
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .truncationMode(.middle)
                             .help(String(summary.characters))
                     }
@@ -116,13 +116,17 @@ struct PullRequestHeader: View {
                 .accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: Space.sm)
-            if page.isLoading || page.isSending {
+            let isCheckingOut = model.preparingCheckout == page.number
+            if page.isLoading || page.isSending || isCheckingOut {
                 ProgressView()
                     .controlSize(Zoom.controlSize(.small))
-                    .accessibilityLabel(page.isSending ? "Sending" : "Loading Pull Request")
+                    .accessibilityLabel(page.isSending ? "Sending" : isCheckingOut ? "Checking Out" : "Loading Pull Request")
             }
             if let item = page.pullRequest {
                 PullRequestReviewButton(page: page, model: model)
+                Button("Check Out") { Task { await model.checkOut(item, on: page.context) } }
+                    .disabled(model.preparingCheckout != nil)
+                    .help("Get \(item.sourceName) into a local branch, to build and test it")
                 if page.canMerge {
                     Button("Merge…") { model.activeSheet = .mergePullRequest(page, item) }
                         .disabled(page.isSending)
@@ -200,6 +204,8 @@ private struct PullRequestActions: View {
                     .disabled(!(access?.canReopen ?? unknown))
             }
             Divider()
+            Button("Check Out as Worktree…") { Task { await model.checkOut(item, on: page.context, asWorktree: true) } }
+                .disabled(model.preparingCheckout != nil)
             Button("Copy Link") { model.copyToPasteboard(item.webURL.absoluteString) }
             Button("Refresh") { page.refresh() }
         } label: {

@@ -54,6 +54,8 @@ public struct PullRequest: Identifiable, Hashable, Sendable {
     public let webURL: URL
     /// The host merges it as soon as it can.
     public internal(set) var isAutoMergeOn = false
+    /// People who can push to the target may also push to the fork. False in a list.
+    public internal(set) var allowsEdits = false
 
     public var id: Int { number }
     /// As people write it.

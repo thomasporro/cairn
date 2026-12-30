@@ -76,7 +76,7 @@ struct AddWorktreeSheet: View {
                             .disabled(isRunning)
                             .onChange(of: newBranch) { old, new in
                                 // Keep the folder name following the branch until the user edits it.
-                                if path == suggestedPath(for: old) { path = suggestedPath(for: new) }
+                                if path == model.suggestedWorktreePath(for: old) { path = model.suggestedWorktreePath(for: new) }
                             }
                     }
                 } else {
@@ -117,18 +117,11 @@ struct AddWorktreeSheet: View {
             } else if let preset, freeBranches.contains(preset.name) {
                 createBranch = false
                 existingBranch = preset.name
-                path = suggestedPath(for: preset.name)
+                path = model.suggestedWorktreePath(for: preset.name)
                 return
             }
-            path = suggestedPath(for: newBranch)
+            path = model.suggestedWorktreePath(for: newBranch)
         }
-    }
-
-    /// `<parent>/<repo>-<branch>`, e.g. `~/code/app-feature-login`.
-    private func suggestedPath(for branch: String) -> String {
-        guard let url = model.url else { return "" }
-        let suffix = branch.isEmpty ? "worktree" : branch.replacingOccurrences(of: "/", with: "-")
-        return url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent)-\(suffix)").path
     }
 
     private func choose() {
@@ -154,6 +147,15 @@ struct AddWorktreeSheet: View {
         } catch {
             errorMessage = "\(error)"
         }
+    }
+}
+
+extension RepoModel {
+    /// `<parent>/<repo>-<branch>`, e.g. `~/code/app-feature-login`.
+    func suggestedWorktreePath(for branch: String) -> String {
+        guard let url else { return "" }
+        let suffix = branch.isEmpty ? "worktree" : branch.replacingOccurrences(of: "/", with: "-")
+        return url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent)-\(suffix)").path
     }
 }
 

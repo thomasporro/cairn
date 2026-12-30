@@ -91,7 +91,9 @@ public enum PullRequests {
     /// The remote with the source branches: the upstream of `branch`, else `origin`, else the first one on a known host.
     static func source(for branch: Branch?, in remotes: [Remote]) -> Remote? {
         let known = remotes.filter { $0.hostingContext != nil }
-        return [branch?.upstreamRemoteAndBranch?.remote, "origin"].compactMap { name in known.first { $0.name == name } }.first ?? known.first
+        // One checked out from a fork belongs to the repository it goes to.
+        let own = branch.flatMap { $0.isFromPullRequest ? nil : $0.upstreamRemoteAndBranch?.remote }
+        return [own, "origin"].compactMap { name in known.first { $0.name == name } }.first ?? known.first
     }
 
     /// The repository the pull requests go to, nil when it is on no host Cairn has pull requests for.

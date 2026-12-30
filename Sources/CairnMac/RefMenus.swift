@@ -305,6 +305,9 @@ struct BranchMenu: View {
                     model.activeSheet = .compare(start: b.upstream, end: b.ref)
                 }
             }
+            if let item = model.pullRequestsByBranch[b.ref] {
+                Button(plain: "Open Pull Request \(item.reference)") { model.openPullRequest(item) }
+            }
             if let title = model.createPullRequestTitle(for: b) {
                 Button(plain: title) {
                     model.createPullRequest(from: b)
@@ -369,6 +372,9 @@ struct BranchMenu: View {
             Divider()
             Button(plain: "Compare with HEAD") {
                 model.activeSheet = .compare(start: b.ref, end: "HEAD")
+            }
+            if let item = model.pullRequestsByBranch[b.ref] {
+                Button(plain: "Open Pull Request \(item.reference)") { model.openPullRequest(item) }
             }
             if let title = model.createPullRequestTitle(for: b) {
                 Button(plain: title) {

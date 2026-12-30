@@ -456,7 +456,7 @@ private struct Pull: Decodable {
     }
     let number: Int, node_id: String, title: String, body: String?, user: User?, state: String, draft: Bool?, merged_at: Date?, closed_at: Date?
     let head: Branch, base: Branch, created_at: Date, updated_at: Date, html_url: URL, mergeable_state: String?, commits: Int?
-    let labels: [Label], assignees: [User]?, requested_reviewers: [User]?, requested_teams: [Team]?, auto_merge: AutoMerge?
+    let labels: [Label], assignees: [User]?, requested_reviewers: [User]?, requested_teams: [Team]?, auto_merge: AutoMerge?, maintainer_can_modify: Bool?
     struct AutoMerge: Decodable {}
 
     var model: PullRequest {
@@ -466,7 +466,8 @@ private struct Pull: Decodable {
             source: head.model, target: base.model, created: created_at, updated: updated_at, closed: closed_at,
             labels: labels.map { .init(name: $0.name, color: $0.color) }, assignees: (assignees ?? []).map(\.model),
             requestedReviewers: (requested_reviewers ?? []).map(\.model), requestedTeams: (requested_teams ?? []).map(\.name),
-            reviewDecision: nil, mergeState: GitHubPullRequests.mergeState(mergeable_state), commitCount: commits, webURL: html_url, isAutoMergeOn: auto_merge != nil
+            reviewDecision: nil, mergeState: GitHubPullRequests.mergeState(mergeable_state), commitCount: commits, webURL: html_url, isAutoMergeOn: auto_merge != nil,
+            allowsEdits: maintainer_can_modify == true
         )
     }
 }

@@ -16,6 +16,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Review a GitHub pull request in Cairn: approve, request changes or comment (⇧⌘R). Cairn warns when new commits were pushed since you loaded the changes
 - Comment on lines of a GitHub pull request: click or drag over the line numbers in Files, answer and resolve conversations, suggest a change, and send all comments with your review
 - Merge a GitHub pull request in Cairn, or see what blocks it: choose the method and the message, let GitHub merge when the checks pass, and delete the branch
+- Check out a GitHub pull request from the sidebar or its page, also from a fork and in a new worktree. When the author allows edits, you can push to it. Check Out and Resolve gets the conflicts of a pull request into Cairn
 - Create Pull Request… also fills in the target branch on GitLab, Azure DevOps, Bitbucket, Gitea, Forgejo and AWS CodeCommit, goes to the original repository when you work in a fork with a remote named `upstream`, and is called Create Merge Request… on GitLab
 - Clone Repository lists the repositories of a GitHub or Azure DevOps account, with a badge on private ones
 - An account can have a commit name and email for its repositories. The commit box shows who a commit will be from

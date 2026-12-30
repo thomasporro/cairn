@@ -114,6 +114,8 @@ enum Snapshot {
         "pr-merge-blocked",
         "pr-merge-conflicts",
         "pr-merge-auto",
+        "pr-checkout-sheet",
+        "pr-checkout-worktree",
         "create-branch-sheet",
         "delete-branch-sheet",
         "create-tag-sheet",
@@ -215,6 +217,7 @@ enum Snapshot {
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
                     if page == "branch-sidebar", mode == "dark", let main { await SnapshotChecks.checkPullRequests(model: model, window: main) }
                     if page == "pr-conversation", mode == "dark", let main { await SnapshotChecks.checkPullRequestPage(model: model, window: main) }
+                    if page == "pr-checkout-sheet", mode == "dark" { await SnapshotChecks.checkCheckout(model: model) }
                     if page == "pr-merge-sheet", mode == "dark" { await SnapshotChecks.checkMerge(model: model) }
                     if page == "pr-review-popover", mode == "dark" { await SnapshotChecks.checkReview(model: model) }
                     if page == "pr-files-new-comment", mode == "dark", let main { await SnapshotChecks.checkLineComments(model: model, window: main) }
@@ -1400,6 +1403,12 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             await SnapshotChecks.openMerge(page, model: model)
+
+        case "pr-checkout-sheet", "pr-checkout-worktree":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            await SnapshotChecks.openCheckout(asWorktree: page.hasSuffix("worktree"), model: model)
 
         case "pr-review-popover", "pr-review-own-popover":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

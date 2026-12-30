@@ -63,6 +63,7 @@ enum RepoSheet: Identifiable {
     case recoverLostWork(selected: String?)
     case editPullRequest(PullRequestPageModel, PullRequest)
     case mergePullRequest(PullRequestPageModel, PullRequest)
+    case checkOutPullRequest(PullRequestCheckoutRequest)
 
     var id: String {
         switch self {
@@ -123,6 +124,7 @@ enum RepoSheet: Identifiable {
         case .reflog: "reflog"
         case .editPullRequest(let page, _): "editPullRequest:\(page.number)"
         case .mergePullRequest(let page, _): "mergePullRequest:\(page.number)"
+        case .checkOutPullRequest(let request): "checkOutPullRequest:\(request.item.number)"
         case .recoverLostWork(let selected): "recoverLostWork:\(selected ?? "")"
         case .fileHistory(let path, let isDirectory): "fileHistory:\(isDirectory):\(path)"
         }
@@ -143,6 +145,8 @@ struct RepoSheetContent: View {
             EditPullRequestSheet(page: page, pullRequest: pullRequest, model: model, onDismiss: dismiss)
         case .mergePullRequest(let page, let pullRequest):
             MergePullRequestSheet(page: page, item: pullRequest, model: model, onDismiss: dismiss)
+        case .checkOutPullRequest(let request):
+            CheckoutPullRequestSheet(request: request, model: model, onDismiss: dismiss)
         case .fetch:
             FetchSheet(model: model, onDismiss: dismiss)
         case .pull:

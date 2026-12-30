@@ -249,6 +249,8 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     var pendingReviews: [PendingReview] = []
     /// The one used last.
     public var pullRequestMergeMethod: String?
+    /// Check Out made a worktree the last time.
+    public var checksOutPullRequestsInWorktree = false
 
     public init(
         expandedNodes: Set<String> = [],
@@ -302,6 +304,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         viewedFiles = (try? c.decodeIfPresent([ViewedFiles].self, forKey: .viewedFiles)) ?? []
         pendingReviews = (try? c.decodeIfPresent([PendingReview].self, forKey: .pendingReviews)) ?? []
         pullRequestMergeMethod = try? c.decodeIfPresent(String.self, forKey: .pullRequestMergeMethod)
+        checksOutPullRequestsInWorktree = (try? c.decodeIfPresent(Bool.self, forKey: .checksOutPullRequestsInWorktree)) ?? false
     }
 }
 

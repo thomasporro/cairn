@@ -27,8 +27,15 @@ struct PushSheet: View {
         model.branches.filter { !$0.isRemote }
     }
 
+    /// The pull request of a fork that the branch only has a copy of.
+    private var copied: PullRequest? {
+        localBranches.first { $0.name == selectedLocalBranch }.flatMap { branch in
+            model.pullRequestsByBranch[branch.ref].flatMap { $0.isCopy(branch) ? $0 : nil }
+        }
+    }
+
     private var canSubmit: Bool {
-        !isRunning
+        !isRunning && copied == nil
             && !selectedLocalBranch.isEmpty
             && !selectedRemote.isEmpty
             && !remoteBranch.trimmingCharacters(in: .whitespaces).isEmpty
@@ -103,6 +110,10 @@ struct PushSheet: View {
                     isOn: $forceWithLease,
                     disabled: isRunning
                 )
+            }
+
+            if let copied {
+                SheetBanner(kind: .warning, message: "This branch is a copy of \(copied.reference), which you can’t push to. To push your changes somewhere else, rename the branch first.")
             }
 
             if isRunning {

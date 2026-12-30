@@ -536,6 +536,9 @@ struct PullRequestRow: View {
             }
             .help("\(item.title)\n\(item.source.name) → \(item.target.name)")
             Spacer()
+            if model.preparingCheckout == item.number {
+                ProgressView().controlSize(Zoom.controlSize(.mini)).accessibilityLabel("Checking Out")
+            }
             Group {
                 if let checks = item.checksIcon { icon(checks) }
                 if let review = item.reviewIcon { icon(review) }
@@ -579,6 +582,13 @@ private struct PullRequestMenu: View {
         Button("Open") { model.openPullRequest(item) }
             .keyboardShortcut(.checkoutBranch)
         Button("Open in Browser") { model.openPullRequestInBrowser(item) }
+        if let context = model.pullRequestContext {
+            Divider()
+            Button("Check Out") { Task { await model.checkOut(item, on: context) } }
+                .disabled(model.preparingCheckout != nil)
+            Button("Check Out as Worktree…") { Task { await model.checkOut(item, on: context, asWorktree: true) } }
+                .disabled(model.preparingCheckout != nil)
+        }
         Divider()
         Button("Copy Link") { model.copyToPasteboard(item.webURL.absoluteString) }
             .keyboardShortcut(.copySelected)

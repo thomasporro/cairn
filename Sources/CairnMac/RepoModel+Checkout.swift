@@ -64,7 +64,7 @@ extension RepoModel {
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 
-    private func linkedWorktree(forBranch branchName: String) -> Worktree? {
+    func linkedWorktree(forBranch branchName: String) -> Worktree? {
         worktrees.first(where: { !$0.isDetached && $0.branchName == branchName })
     }
 

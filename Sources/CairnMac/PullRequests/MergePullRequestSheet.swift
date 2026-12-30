@@ -146,6 +146,12 @@ struct MergePullRequestSheet: View {
             Button("Update Branch") { Task { if await page.updateBranch(item, model) { onDismiss() } } }
                 .help("Merge \(item.target.name) into the branch on the host. The checks start again.")
         case .newCommits: Button("Review New Changes", action: review)
+        case .conflicts where !item.isFromFork || item.allowsEdits:
+            Button("Check Out and Resolve") {
+                onDismiss()
+                Task { await model.checkOut(item, on: page.context, resolves: true) }
+            }
+            .help("Check out the branch and merge \(item.target.name) into it, to resolve the conflicts here")
         case .queue, .conflicts: Button("Open in Browser") { model.openPullRequestInBrowser(item) }
         case .draft where page.detail?.access?.canEdit != false:
             Button("Ready for Review") { Task { await page.markReady(item, model) } }

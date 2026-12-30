@@ -291,6 +291,8 @@ final class RepoModel {
     var pullRequestsByHead: [String: PullRequest] = [:]
     var isLoadingPullRequests = false
     var pullRequestToken = 0
+    /// The pull request whose commits git gets for a checkout.
+    var preparingCheckout: Int?
     @ObservationIgnored var pullRequestsChangedAt: Date?
     /// What `pullRequests` was loaded for.
     @ObservationIgnored var pullRequestSource: PullRequestKey?
