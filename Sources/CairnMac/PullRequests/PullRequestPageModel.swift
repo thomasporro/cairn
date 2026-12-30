@@ -70,6 +70,15 @@ final class PullRequestPageModel: Identifiable {
     /// Generated files the user wants to see.
     var shownGenerated: Set<String> = []
     @ObservationIgnored private var viewedTask: Task<Void, Never>?
+
+    // The user's own review. The text stays when the popover closes.
+    var isReviewing = false
+    var reviewText = ""
+    var verdict = PullRequestReview.Verdict.comment
+    private(set) var reviewFailure: String?
+    /// The last commit the user has seen, which a review is about.
+    private(set) var seen: String?
+
     /// Takes the place of git's fetch in self-checks.
     static var testFetch: PullRequestChanges.Fetch?
 
@@ -92,7 +101,7 @@ final class PullRequestPageModel: Identifiable {
     /// The account changed, and what the last one could see must not stay.
     func forget() {
         (detail, listed, notice, news) = (nil, nil, nil, [])
-        (changes, loadedChanges, files, filesFailure) = (nil, nil, [:], [:])
+        (changes, loadedChanges, files, filesFailure, seen) = (nil, nil, [:], [:], nil)
         refresh()
     }
 
@@ -175,6 +184,42 @@ final class PullRequestPageModel: Identifiable {
     }
 }
 
+// MARK: - Review
+
+extension PullRequestPageModel {
+    private var latest: String? { detail.map { PullRequestChanges.latest(host: $0.pullRequest.source.sha, fetched: changes) } }
+
+    var hasNewCommits: Bool { seen != nil && latest != nil && seen != latest }
+
+    func openReview() {
+        guard let detail, let first = detail.verdicts.first else { return }
+        if seen == nil { seen = latest }
+        if !detail.verdicts.contains(verdict) { verdict = first }
+        reviewFailure = nil
+        isReviewing = true
+    }
+
+    /// What was pushed after the commit the user has seen.
+    func showNewChanges() {
+        guard let old = seen else { return }
+        isReviewing = false
+        (range, tab, seen) = (.sinceReview(old), .files, latest)
+    }
+
+    func sendReview(_ repo: RepoModel) async {
+        guard let item = detail?.pullRequest, let seen, PullRequestReview.isComplete(verdict, body: reviewText) else { return }
+        let review = PullRequestReview(verdict: verdict, body: reviewText.trimmingCharacters(in: .whitespacesAndNewlines), sha: seen)
+        reviewFailure = nil
+        guard await send(repo, { try await $0.submitReview(review, on: self.number) }) else {
+            // The popover covers the page.
+            (reviewFailure, failure) = (failure, nil)
+            return
+        }
+        (isReviewing, reviewText, verdict) = (false, "", .comment)
+        repo.showToast(AppToast(kind: .info, title: "\(review.verdict.done) \(item.reference)", message: item.title))
+    }
+}
+
 // MARK: - Commits and files
 
 extension PullRequestPageModel {
@@ -239,6 +284,7 @@ extension PullRequestPageModel {
             (loadedChanges, changesFailure, changesMayAsk, isLoadingChanges) = (task, nil, false, false)
             guard next != changes else { return }
             if next.head != changes?.head || next.base != changes?.base { (files, filesFailure, signatures) = ([:], [:], [:]) }
+            if changes == nil { seen = next.head }
             changes = next
             if case .commit(let sha) = range, !next.commits.contains(where: { $0.id == sha }) { range = .all }
             if !next.commits.contains(where: { $0.id == selectedCommit }) { selectedCommit = next.commits.first?.id }

@@ -10,6 +10,7 @@ extension SnapshotChecks {
     nonisolated private static let changes = Mutex<(head: String, reviewed: String)?>(nil)
     /// Files marked as viewed on GitHub, "-" for one that lost its mark.
     nonisolated private static let marked = Mutex<[String]>([])
+    nonisolated private static let reviews = Mutex<[(event: String, body: String, commit: String)]>([])
     nonisolated private static let said = Mutex<(comments: [(String, String)], title: String?)>(([], nil))
 
     static func clearPullRequests(model: RepoModel) {
@@ -24,6 +25,7 @@ extension SnapshotChecks {
         said.withLock { $0 = ([], nil) }
         changes.withLock { $0 = nil }
         marked.withLock { $0 = [] }
+        reviews.withLock { $0 = [] }
         PullRequestPageModel.testFetch = nil
     }
 
@@ -238,6 +240,10 @@ extension SnapshotChecks {
             said.withLock { $0.comments.append(("bob", sent["body"] as? String ?? "")) }
             return "{}"
         }
+        if path.hasSuffix("/reviews"), method == "POST" {
+            reviews.withLock { $0.append((sent["event"] as? String ?? "", sent["body"] as? String ?? "", sent["commit_id"] as? String ?? "")) }
+            return "{}"
+        }
         if path.hasSuffix("/timeline") {
             func user(_ login: String) -> [String: Any] { ["login": login] }
             var events: [[String: Any]] = [
@@ -256,6 +262,10 @@ extension SnapshotChecks {
             if path.contains("/119/") {
                 events += [["event": "merged", "node_id": "E8", "actor": user("carol"), "commit_id": "d4e5f6a7b8", "created_at": ago(2)],
                            ["event": "closed", "node_id": "E9", "actor": user("carol"), "created_at": ago(2)]]
+            }
+            for (index, review) in reviews.withLock({ $0 }).enumerated() {
+                events.append(["event": "reviewed", "node_id": "S\(index)", "state": review.event == "APPROVE" ? "approved" : "changes_requested",
+                               "body": review.body, "user": user("bob"), "commit_id": review.commit, "submitted_at": ago(0)])
             }
             for (index, comment) in said.withLock({ $0.comments }).enumerated() {
                 events.append(["event": "commented", "node_id": "N\(index)", "user": user(comment.0), "body": comment.1, "created_at": ago(0)])
@@ -488,5 +498,44 @@ extension SnapshotChecks {
         await settle { page.changesFailure != nil }
         expect("after a failed fetch", "\(page.changesFailure ?? "") \(page.changes != nil)", "no network true")
         report("pull request files: viewed, ranges, tabs and a failed fetch", failures.isEmpty ? nil : failures.joined(separator: "; "))
+    }
+
+    // MARK: Review
+
+    static func openReview(isOwn: Bool, model: RepoModel) async {
+        await openPullRequest(isOwn ? "draft" : "conversation", model: model)
+        guard let page = model.openPullRequestPage else { return }
+        page.openReview()
+        guard !isOwn else { return }
+        page.reviewText = "The spacing looks right now. Please also check the `Radius` tokens."
+        page.verdict = .requestChanges
+        // A push while the popover is open.
+        changes.withLock { $0 = (String(repeating: "f", count: 40), "") }
+        page.refresh()
+        for _ in 0..<50 where !page.hasNewCommits { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    static func checkReview(model: RepoModel) async {
+        guard let page = model.openPullRequestPage, let old = page.seen else { return report("review", "not open") }
+        var failures: [String] = []
+        func expect(_ what: String, _ seen: String, _ wanted: String) { if seen != wanted { failures.append("\(what): \(seen), not \(wanted)") } }
+        let text = page.reviewText, send = RepoModel.pullRequestSend
+
+        RepoModel.pullRequestSend = { request in (Data(), HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!) }
+        await page.sendReview(model)
+        expect("a review that failed", "\(page.isReviewing) \(page.reviewText == text) \(page.reviewFailure != nil) \(page.failure == nil)", "true true true true")
+        RepoModel.pullRequestSend = send
+
+        // The warning is up, and the review still goes to the commit the user has seen.
+        await page.sendReview(model)
+        for _ in 0..<50 where page.detail?.items.last?.id != "S0" { try? await Task.sleep(for: .milliseconds(100)) }
+        expect("the review", reviews.withLock { $0.map { "\($0.event) \($0.body == text) \($0.commit == old)" }.joined() }, "REQUEST_CHANGES true true")
+        expect("after it", "\(page.isReviewing) \(page.reviewText.isEmpty) \(page.detail?.reviewers.first { $0.name == "bob" }?.review == .changesRequested)", "false true true")
+        expect("the message", model.toasts.last?.title ?? "", "Requested changes on #128")
+
+        page.showNewChanges()
+        expect("Review New Changes", "\(page.tab) \(page.range == .sinceReview(old)) \(page.hasNewCommits)", "files true false")
+        model.toasts = []
+        report("a review is sent for the commit the user has seen", failures.isEmpty ? nil : failures.joined(separator: "; "))
     }
 }

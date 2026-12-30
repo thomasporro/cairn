@@ -75,6 +75,7 @@ private struct PullRequestRangeMenu: View {
                 if let reviewed = page.detail?.reviewed, reviewed != changes.head {
                     Text("Changes Since Last Review").tag(PullRequestRange.sinceReview(reviewed))
                 }
+                if case .sinceReview(let sha) = page.range, sha != page.detail?.reviewed { Text("New Changes").tag(page.range) }
                 Divider()
                 ForEach(changes.commits) { commit in
                     Text("\(commit.shortSHA)  \(commit.subject)").tag(PullRequestRange.commit(commit.id))
@@ -94,7 +95,7 @@ private struct PullRequestRangeMenu: View {
     private var title: String {
         switch page.range {
         case .all: "All Changes"
-        case .sinceReview: "Changes Since Last Review"
+        case .sinceReview(let sha): sha == page.detail?.reviewed ? "Changes Since Last Review" : "New Changes"
         case .commit(let sha): "Commit \(sha.prefix(8))"
         }
     }

@@ -93,7 +93,8 @@ struct PullRequestHeader: View {
                         .lineLimit(2)
                         .textSelection(.enabled)
                     HStack(spacing: Space.sm) {
-                        PullRequestStateBadge(item: item)
+                        PullRequestHeaderBadge(icon: item.stateIcon)
+                        if let review = item.reviewIcon { PullRequestHeaderBadge(icon: review) }
                         let summary = summary(item)
                         Text(summary)
                             .font(.scaled(.callout))
@@ -113,6 +114,7 @@ struct PullRequestHeader: View {
                     .accessibilityLabel(page.isSending ? "Sending" : "Loading Pull Request")
             }
             if let item = page.pullRequest {
+                PullRequestReviewButton(page: page, model: model)
                 Button("Open in Browser") { model.openPullRequestInBrowser(item) }
                 PullRequestActions(item: item, page: page, model: model)
             }
@@ -147,11 +149,10 @@ struct PullRequestHeader: View {
     }
 }
 
-private struct PullRequestStateBadge: View {
-    let item: PullRequest
+private struct PullRequestHeaderBadge: View {
+    let icon: (name: String, color: Color, help: String)
 
     var body: some View {
-        let icon = item.stateIcon
         Label(icon.help, systemImage: icon.name)
             .font(.scaled(.caption).weight(.semibold))
             .foregroundStyle(icon.color)

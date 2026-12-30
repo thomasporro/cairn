@@ -1558,8 +1558,8 @@ Status: done
 
 ### S-101 Review a pull request
 As the reviewer, I approve a pull request, request changes or just comment, with a summary, in one review.
-Swift: `Sources/CairnMac/PullRequests/SubmitReviewPopover.swift`, `Sources/GitCore/PullRequests/PullRequestReview.swift`, `Sources/CairnMac/RepoModel+PullRequests.swift`
-Screens: pr-review-popover, pr-review-own-pr
+Swift: `Sources/CairnMac/PullRequests/PullRequestReviewPopover.swift`, `Sources/GitCore/PullRequests/PullRequestReview.swift`, `Sources/CairnMac/PullRequests/PullRequestPageModel.swift`
+Screens: pr-review-popover, pr-review-own-popover
 Acceptance:
 - [snap] "Review…" opens a popover with a summary text box (Write / Preview) and three choices: Comment, Approve, Request Changes, plus the number of pending line comments (S-102) that will be sent with it.
 - [unit] Each choice maps to the host: GitHub and Gitea review events `COMMENT`, `APPROVE`, `REQUEST_CHANGES`; GitLab approve (`/approve`) or a note, and "Request Changes" only where the host supports it (GitLab 17.x+ reviewer state), else hidden; Azure DevOps vote 10 (Approve), 5 (Approve with Suggestions, an extra choice on Azure only), −5 (Wait for Author), −10 (Reject); Bitbucket approve or request changes.
@@ -1574,7 +1574,8 @@ UX:
 - Words: "Review…", "Comment", "Approve", "Approve with Suggestions" (Azure), "Request Changes", "Wait for Author" (Azure), "Reject" (Azure), "Submit Review", "Remove Approval", "1 pending comment will be sent"
 - Access: the choices are a radio group; the popover traps focus and Escape closes it without losing the text
 Differences from SourceGit: not in C#.
-Status: todo
+Notes: done for GitHub. The number of pending line comments comes with S-102, the verdicts of the other hosts and "Remove Approval" with S-106 to S-109. GitHub needs a summary for Comment and Request Changes. The summary is kept until the repository is closed. Closed and merged pull requests have no Review….
+Status: done
 
 ### S-102 Comment on lines in a pull request diff
 As the reviewer, I comment on a line or a range of lines in the diff, reply to and resolve threads, and suggest a change, then send my comments together with the review.

@@ -151,6 +151,13 @@ struct PullRequestChangesTests {
         #expect(state.viewedFiles.count == 50 && state.viewedFiles[0].pullRequest == key)
     }
 
+    @Test func theLatestCommitIsTheHostsUnlessGitAlreadyHasMore() {
+        let commits = ["new", "old"].map { Commit(sha: $0, parents: [], refs: [], author: "", email: "", date: .now, subject: "") }
+        let fetched = PullRequestChanges(base: "b", head: "new", commits: commits, isOutdated: true)
+        #expect(PullRequestChanges.latest(host: "old", fetched: fetched) == "new")
+        #expect(PullRequestChanges.latest(host: "newer", fetched: fetched) == "newer" && PullRequestChanges.latest(host: "a", fetched: nil) == "a")
+    }
+
     @Test func readsTheContentOfEachFile() {
         let output = ":100644 100644 a1 b1 M\0a b.txt\0:100644 000000 a2 00 D\0gone\0:100644 100644 a3 b3 R090\0old\0new\0"
         #expect(PullRequestFiles.parseBlobs(output) == ["a b.txt": "b1", "gone": "00", "new": "b3"])

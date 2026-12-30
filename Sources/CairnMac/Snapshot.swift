@@ -104,6 +104,8 @@ enum Snapshot {
         "pr-commits",
         "pr-files",
         "pr-files-outdated",
+        "pr-review-popover",
+        "pr-review-own-popover",
         "create-branch-sheet",
         "delete-branch-sheet",
         "create-tag-sheet",
@@ -205,6 +207,7 @@ enum Snapshot {
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
                     if page == "branch-sidebar", mode == "dark", let main { await SnapshotChecks.checkPullRequests(model: model, window: main) }
                     if page == "pr-conversation", mode == "dark", let main { await SnapshotChecks.checkPullRequestPage(model: model, window: main) }
+                    if page == "pr-review-popover", mode == "dark" { await SnapshotChecks.checkReview(model: model) }
                     if page == "pr-files", mode == "dark", let main { await SnapshotChecks.checkPullRequestFiles(model: model, window: main) }
                     if page == "working-copy", mode == "dark" { SnapshotChecks.checkPaneIsDark("\(dir)/\(page)-\(mode).png") }
                     if page.hasPrefix("diff-all-lines") { await SnapshotChecks.checkDiffPlace(model: model, name: page) }
@@ -1381,6 +1384,12 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             await SnapshotChecks.openPullRequest(page.contains("edit") ? "edit" : page.split(separator: "-").last.map(String.init) ?? "", model: model)
+
+        case "pr-review-popover", "pr-review-own-popover":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            await SnapshotChecks.openReview(isOwn: page.contains("own"), model: model)
 
         case "pr-commits", "pr-files", "pr-files-outdated":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

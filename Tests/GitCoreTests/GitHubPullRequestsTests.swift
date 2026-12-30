@@ -750,6 +750,17 @@ struct PullRequestDetailTests {
         #expect(thread.place == "a.swift:12" && thread.diffLines(3).map(\.content) == ["b", "c", "d"] && thread.diffLines().map(\.type) == [.normal, .deleted, .added, .added])
     }
 
+    @Test func authorsOnlyCommentAndNobodyReviewsWithoutAnAccount() async throws {
+        let host = host()
+        #expect(try await load(host).verdicts == [.comment, .approve, .requestChanges])
+        #expect(try await load(host, account: false).verdicts.isEmpty)
+        host.answers.withLock { $0[Self.access]?.body.replace("carol", with: "alice") }
+        #expect(try await load(host).verdicts == [.comment])
+        host.answers.withLock { $0["GET /repos/contoso/app/pulls/7"]?.body.replace("\"state\": \"open\"", with: "\"state\": \"closed\"") }
+        #expect(try await load(host).verdicts.isEmpty)
+        #expect(PullRequestReview.isComplete(.approve, body: "") && !PullRequestReview.isComplete(.requestChanges, body: " \n") && PullRequestReview.isComplete(.comment, body: "a"))
+    }
+
     @Test func aPublicPullRequestNeedsNoAccount() async throws {
         let host = host(), detail = try await load(host, account: false)
         #expect(!detail.hasAccount && detail.access == nil && detail.issues.isEmpty && detail.items.count == 8 && !host.log.contains { $0.hasPrefix("POST") })
