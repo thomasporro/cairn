@@ -309,7 +309,8 @@ public enum Log {
         decorations.split(separator: ", ").compactMap { raw in
             var ref = raw[...]
             if ref.hasPrefix("HEAD -> ") { ref = ref.dropFirst(8) }
-            if ref == "HEAD" || ref.hasSuffix("/HEAD") { return nil }
+            // Git before 2.39 also names the refs Cairn keeps for pull requests.
+            if ref == "HEAD" || ref.hasSuffix("/HEAD") || ref.hasPrefix("refs/cairn/") { return nil }
             for prefix in ["tag: refs/tags/", "refs/heads/", "refs/remotes/"] where ref.hasPrefix(prefix) {
                 return String(ref.dropFirst(prefix.count))
             }

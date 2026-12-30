@@ -153,6 +153,8 @@ public struct PullRequestEvent: Identifiable, Hashable, Sendable {
     public let author: PullRequest.User
     public let date: Date
     public let webURL: URL?
+    /// The one a review is about.
+    public var commit: String?
 }
 
 /// A conversation on a line of the diff.

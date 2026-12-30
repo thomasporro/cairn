@@ -101,6 +101,9 @@ enum Snapshot {
         "pr-conversation-merged",
         "pr-checks-failing",
         "pr-edit-sheet",
+        "pr-commits",
+        "pr-files",
+        "pr-files-outdated",
         "create-branch-sheet",
         "delete-branch-sheet",
         "create-tag-sheet",
@@ -202,6 +205,7 @@ enum Snapshot {
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
                     if page == "branch-sidebar", mode == "dark", let main { await SnapshotChecks.checkPullRequests(model: model, window: main) }
                     if page == "pr-conversation", mode == "dark", let main { await SnapshotChecks.checkPullRequestPage(model: model, window: main) }
+                    if page == "pr-files", mode == "dark", let main { await SnapshotChecks.checkPullRequestFiles(model: model, window: main) }
                     if page == "working-copy", mode == "dark" { SnapshotChecks.checkPaneIsDark("\(dir)/\(page)-\(mode).png") }
                     if page.hasPrefix("diff-all-lines") { await SnapshotChecks.checkDiffPlace(model: model, name: page) }
                     if page == "conflict-editor-sheet", let sheet = main?.attachedSheet { await checkConflictEditor(model: model, sheet: sheet) }
@@ -1377,6 +1381,12 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             await SnapshotChecks.openPullRequest(page.contains("edit") ? "edit" : page.split(separator: "-").last.map(String.init) ?? "", model: model)
+
+        case "pr-commits", "pr-files", "pr-files-outdated":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            await SnapshotChecks.openPullRequestChanges(page, model: model)
 
         case "create-branch-sheet":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

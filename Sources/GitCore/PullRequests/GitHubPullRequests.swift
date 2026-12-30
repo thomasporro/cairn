@@ -332,6 +332,10 @@ struct GitHubPullRequests: PullRequestProvider {
         try await mutate(isResolved ? "resolveReviewThread" : "unresolveReviewThread", ["threadId": thread.id])
     }
 
+    func setViewed(_ isViewed: Bool, _ path: String, on pullRequest: PullRequest) async throws {
+        try await mutate(isViewed ? "markFileAsViewed" : "unmarkFileAsViewed", ["pullRequestId": pullRequest.hostID, "path": path])
+    }
+
     private func mutate(_ name: String, _ input: [String: any Sendable]) async throws {
         struct Answer: Decodable {}
         let type = name.prefix(1).uppercased() + name.dropFirst() + "Input"
@@ -452,6 +456,6 @@ private struct Event: Decodable {
         }
         guard let id = node_id ?? sha, let date = submitted_at ?? created_at ?? committer?.date else { return nil }
         let person = event == "committed" ? User(login: author?.name ?? "", avatar_url: nil) : user ?? actor ?? User(login: User.ghost, avatar_url: nil)
-        return PullRequestEvent(id: id, kind: kind, author: person.model, date: date, webURL: html_url.flatMap(URL.init(string:)))
+        return PullRequestEvent(id: id, kind: kind, author: person.model, date: date, webURL: html_url.flatMap(URL.init(string:)), commit: event == "reviewed" ? commit_id : nil)
     }
 }

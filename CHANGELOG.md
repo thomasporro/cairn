@@ -12,6 +12,7 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - The sidebar lists the pull requests of a GitHub repository with their checks and reviews, and branches and commits show the number of their open pull request. Private repositories need an account in Settings > Git
 - Remotes whose server is a name from your `~/.ssh/config`, such as `git@github-work:…`, are recognized as GitHub, GitLab and so on: for pull requests, links to the website, avatars and accounts
 - A GitHub pull request opens as a page in Cairn: the description, checks, reviewers and the whole conversation. You can comment, edit the title and description, switch between draft and ready, close and reopen
+- The page of a pull request has its commits and changed files, in the same diff viewer as your own commits. Choose all changes, one commit or what is new since your last review, and mark files as viewed with V: a file that changes later loses its mark
 - Create Pull Request… also fills in the target branch on GitLab, Azure DevOps, Bitbucket, Gitea, Forgejo and AWS CodeCommit, goes to the original repository when you work in a fork with a remote named `upstream`, and is called Create Merge Request… on GitLab
 - Clone Repository lists the repositories of a GitHub or Azure DevOps account, with a badge on private ones
 - An account can have a commit name and email for its repositories. The commit box shows who a commit will be from

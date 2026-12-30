@@ -9,6 +9,7 @@ struct PullRequestView: View {
     var body: some View {
         VStack(spacing: 0) {
             PullRequestHeader(page: page, model: model)
+            if page.detail != nil { PullRequestTabBar(page: page, model: model) }
             if let notice = page.notice, page.pullRequest != nil {
                 SheetBanner(kind: .warning, message: notice.text) { PullRequestNoticeButton(notice: notice, model: model).controlSize(.small) }
                     .padding(Space.sm)
@@ -29,12 +30,16 @@ struct PullRequestView: View {
             }
             return .handled
         })
+        // Here, so that git goes on while the user reads the conversation.
+        .task(id: page.changesTask) { await page.loadChanges(model) }
         .gridArea("pullRequest", inset: 0)
     }
 
     @ViewBuilder
     private var content: some View {
-        if let detail = page.detail {
+        if page.detail != nil, page.tab != .conversation {
+            PullRequestChangesView(page: page, model: model)
+        } else if let detail = page.detail {
             HStack(spacing: 0) {
                 PullRequestTimeline(detail: detail, page: page, model: model)
                 Divider()

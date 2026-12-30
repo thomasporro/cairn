@@ -350,7 +350,7 @@ private struct AppMenuCommands: Commands {
             Divider()
 
             ForEach(CommitDetailTab.allCases) { tab in
-                Button("Commit \(tab.title)") { launcher.activeRepoForMenuCommand?.showCommitDetailTab(tab) }
+                Button(activeRepo.openPullRequestPage == nil ? "Commit \(tab.title)" : "Pull Request \(tab.pullRequestTab.title)") { launcher.activeRepoForMenuCommand?.showCommitDetailTab(tab) }
                     .keyboardShortcut(tab.shortcut)
                     .disabled(!canActOnRepo)
             }

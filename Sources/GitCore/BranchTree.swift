@@ -244,6 +244,8 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     public var stashConflict: StashConflictRecord?
     /// What the sidebar lists under Pull Requests.
     public var pullRequestFilter = PullRequestListFilter.open
+    /// The last changed first.
+    var viewedFiles: [ViewedFiles] = []
 
     public init(
         expandedNodes: Set<String> = [],
@@ -294,6 +296,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         recentCommitMessages = try c.decodeIfPresent([String].self, forKey: .recentCommitMessages) ?? []
         stashConflict = try? c.decodeIfPresent(StashConflictRecord.self, forKey: .stashConflict)
         pullRequestFilter = (try? c.decodeIfPresent(PullRequestListFilter.self, forKey: .pullRequestFilter)) ?? .open
+        viewedFiles = (try? c.decodeIfPresent([ViewedFiles].self, forKey: .viewedFiles)) ?? []
     }
 }
 

@@ -51,6 +51,10 @@ extension RepoModel {
 
     func showCommitDetailTab(_ tab: CommitDetailTab) {
         guard url != nil else { return }
+        if let page = openPullRequestPage {
+            page.tab = tab.pullRequestTab
+            return
+        }
         if !isShowingHistory { showPage(.allBranches) }
         commitDetailTab = tab
     }
@@ -65,8 +69,12 @@ extension RepoModel {
     }
 
     func requestStepCommitFile(delta: Int) {
-        guard isShowingHistory else { return }
-        commitDetailTab = .changes
+        if let page = openPullRequestPage {
+            if page.tab == .conversation { page.tab = .files }
+        } else {
+            guard isShowingHistory else { return }
+            commitDetailTab = .changes
+        }
         if delta > 0 { nextCommitFileToken += 1 } else { previousCommitFileToken += 1 }
     }
 

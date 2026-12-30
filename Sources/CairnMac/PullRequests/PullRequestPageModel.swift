@@ -2,6 +2,24 @@ import AppKit
 import GitCore
 import Observation
 
+enum PullRequestTab: String, CaseIterable, Identifiable {
+    case conversation, commits, files
+
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+}
+
+extension CommitDetailTab {
+    /// The one with the same key.
+    var pullRequestTab: PullRequestTab {
+        switch self {
+        case .info: .conversation
+        case .changes: .commits
+        case .files: .files
+        }
+    }
+}
+
 /// The page of one pull request. It stays while the repository is open, with a comment that is not sent yet.
 @MainActor @Observable
 final class PullRequestPageModel: Identifiable {
@@ -26,6 +44,35 @@ final class PullRequestPageModel: Identifiable {
     @ObservationIgnored private var loadedToken = -1
     @ObservationIgnored private var accounts: Int?
 
+    // Commits and files. Git gets them when one of the two tabs is opened first.
+    var tab = PullRequestTab.conversation {
+        didSet { if tab != .conversation { wantsChanges = true } }
+    }
+    private(set) var wantsChanges = false
+    private(set) var changes: PullRequestChanges?
+    private(set) var isLoadingChanges = false
+    /// The user stopped it.
+    private(set) var isChangesStopped = false
+    var changesFailure: String?
+    private(set) var changesToken = 0
+    @ObservationIgnored private var loadedChanges: ChangesTask?
+    /// The user asked for it, so git may ask for a password.
+    @ObservationIgnored private var changesMayAsk = false
+    private(set) var signatures: [String: CommitSignatureStatus] = [:]
+    /// What the Files tab shows.
+    var range = PullRequestRange.all
+    /// In the Commits tab.
+    var selectedCommit: Commit.ID?
+    private(set) var files: [PullRequestRange: PullRequestFiles] = [:]
+    private(set) var filesFailure: [PullRequestRange: String] = [:]
+    var selectedFile: FileChange.ID?
+    var filesFilter = ""
+    /// Generated files the user wants to see.
+    var shownGenerated: Set<String> = []
+    @ObservationIgnored private var viewedTask: Task<Void, Never>?
+    /// Takes the place of git's fetch in self-checks.
+    static var testFetch: PullRequestChanges.Fetch?
+
     init(number: Int, context: GitHostingContext, listed: PullRequest?) {
         self.number = number
         self.context = context
@@ -45,6 +92,7 @@ final class PullRequestPageModel: Identifiable {
     /// The account changed, and what the last one could see must not stay.
     func forget() {
         (detail, listed, notice, news) = (nil, nil, nil, [])
+        (changes, loadedChanges, files, filesFailure) = (nil, nil, [:], [:])
         refresh()
     }
 
@@ -124,5 +172,128 @@ final class PullRequestPageModel: Identifiable {
             if let change = mine.change(from: opened) { _ = try await provider.update(latest, change) }
         }
         return (isSaved && theirs == nil, theirs)
+    }
+}
+
+// MARK: - Commits and files
+
+extension PullRequestPageModel {
+    struct ChangesTask: Hashable {
+        let key: PullRequest.ChangesKey
+        let token: Int
+    }
+
+    /// nil while nobody wants them.
+    var changesTask: ChangesTask? {
+        guard wantsChanges, !isChangesStopped, let item = detail?.pullRequest else { return nil }
+        return ChangesTask(key: item.changesKey, token: changesToken)
+    }
+
+    struct FilesTask: Hashable {
+        let range: PullRequestRange
+        let start: String
+        let end: String
+    }
+
+    /// The part on screen.
+    var shownRange: PullRequestRange? {
+        switch tab {
+        case .conversation: nil
+        case .commits: selectedCommit.map { .commit($0) }
+        case .files: range
+        }
+    }
+
+    var filesTask: FilesTask? {
+        guard let changes, let range = shownRange, filesFailure[range] == nil else { return nil }
+        let ends = changes.ends(of: range)
+        return FilesTask(range: range, start: ends.start, end: ends.end)
+    }
+
+    func stopChanges() { (isChangesStopped, isLoadingChanges) = (true, false) }
+
+    /// Gets them again, also after Cancel.
+    func getChanges() {
+        (isChangesStopped, changesFailure, changesMayAsk) = (false, nil, true)
+        changesToken += 1
+    }
+
+    func retryFiles(_ range: PullRequestRange) { filesFailure[range] = nil }
+
+    /// What was there stays on screen until the new ones have come.
+    func loadChanges(_ repo: RepoModel) async {
+        guard let task = changesTask, task != loadedChanges, let url = repo.url, let item = detail?.pullRequest else {
+            isLoadingChanges = false
+            return
+        }
+        isLoadingChanges = true
+        do {
+            guard let remote = changesRemote(repo) else {
+                throw PullRequestError.validation(message: "No remote fetches from \(context.webURL.path().dropFirst()). Add one to see the changes.")
+            }
+            let provider = try await provider(repo, allowsPrompts: changesMayAsk)
+            guard let refspec = provider.refspec(number) else { throw PullRequestError.notFound }
+            let fetch = Self.testFetch ?? PullRequestChanges.fetch
+            let next = try await PullRequestChanges.load(item, refspec: refspec, remote: remote, allowsPrompts: changesMayAsk, in: url, fetch: fetch)
+            guard !Task.isCancelled else { return }
+            (loadedChanges, changesFailure, changesMayAsk, isLoadingChanges) = (task, nil, false, false)
+            guard next != changes else { return }
+            if next.head != changes?.head || next.base != changes?.base { (files, filesFailure, signatures) = ([:], [:], [:]) }
+            changes = next
+            if case .commit(let sha) = range, !next.commits.contains(where: { $0.id == sha }) { range = .all }
+            if !next.commits.contains(where: { $0.id == selectedCommit }) { selectedCommit = next.commits.first?.id }
+            let signatures = await next.signatures(in: url)
+            if !Task.isCancelled, changes == next { self.signatures = signatures }
+        } catch {
+            guard !Task.isCancelled else { return }
+            (changesFailure, changesMayAsk, isLoadingChanges) = ("\(error)", false, false)
+        }
+    }
+
+    private func changesRemote(_ repo: RepoModel) -> String? { PullRequestChanges.remote(of: context, in: repo.remotes)?.name }
+
+    func loadFiles(_ repo: RepoModel) async {
+        guard let task = filesTask, let changes, let url = repo.url else { return }
+        if files[task.range] == nil {
+            do {
+                let loaded = try await PullRequestFiles.load(
+                    task.range, of: changes, remote: changesRemote(repo) ?? "", allowsPrompts: false, in: url, fetch: Self.testFetch ?? PullRequestChanges.fetch
+                )
+                guard !Task.isCancelled, changes == self.changes else { return }
+                files[task.range] = loaded
+            } catch {
+                guard !Task.isCancelled else { return }
+                filesFailure[task.range] = "\(error)"
+                return
+            }
+        }
+        if let loaded = files[task.range]?.files, !loaded.contains(where: { $0.id == selectedFile }) { selectedFile = loaded.first?.id }
+    }
+
+    // MARK: Viewed
+
+    private var viewedKey: String { RepoUIState.viewedKey(number, on: context) }
+
+    func viewed(_ path: String, in files: PullRequestFiles, _ repo: RepoModel) -> PullRequestFiles.Viewed {
+        files.viewed(path, in: repo.uiState.viewedFiles(of: viewedKey))
+    }
+
+    /// How many of the files the user has looked at.
+    func viewedCount(in files: PullRequestFiles, _ repo: RepoModel) -> Int {
+        let seen = repo.uiState.viewedFiles(of: viewedKey)
+        return files.files.count { files.viewed($0.path, in: seen) == .yes }
+    }
+
+    /// Also tells the host, as long as it has the same commit. Whether it listens does not matter here.
+    func toggleViewed(_ path: String, in files: PullRequestFiles, _ repo: RepoModel) {
+        let isViewed = viewed(path, in: files, repo) != .yes
+        repo.uiState.setViewed(path, isViewed ? files.blobs[path] : nil, of: viewedKey)
+        repo.persistUIState()
+        guard let item = detail?.pullRequest, item.source.sha == files.end, detail?.hasAccount == true else { return }
+        // One after the other, so that the last click wins.
+        viewedTask = Task { [previous = viewedTask] in
+            await previous?.value
+            try? await provider(repo, allowsPrompts: false).setViewed(isViewed, path, on: item)
+        }
     }
 }

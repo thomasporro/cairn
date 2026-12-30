@@ -1534,26 +1534,27 @@ Status: todo
 
 ### S-100 See a pull request's commits and files
 As the reviewer, I see the commits and the full diff of a pull request in Cairn's own diff viewer, the same as for a local commit.
-Swift: `Sources/GitCore/PullRequests/PullRequestRefs.swift` (fetch the PR head), `Sources/GitCore/FetchCommand.swift`, `Sources/GitCore/CompareRevisions.swift`, `Sources/CairnMac/PullRequests/PullRequestFilesView.swift`, `PullRequestCommitsView.swift`, `Sources/CairnMac/DiffView.swift`, `Sources/CairnMac/UI/FilePaneKit.swift`
+Swift: `Sources/GitCore/PullRequests/PullRequestChanges.swift` (fetch, compare, viewed files), `Sources/CairnMac/PullRequests/PullRequestChangesViews.swift`, `Sources/CairnMac/PullRequests/PullRequestPageModel.swift`, `Sources/CairnMac/UI/ChangedFilesPane.swift`
 Screens: pr-files, pr-files-outdated, pr-commits
 Acceptance:
 - [snap] The pull request page (S-098) gets the tabs Conversation, Commits and Files, with ⌥⌘1/⌥⌘2/⌥⌘3 as in a commit: ⌘1–⌘4 are History, Local Changes, Stashes and Statistics.
-- [unit] The PR head is fetched into a hidden ref without touching branches: `git fetch <remote> +<refspec>:refs/cairn/pr/<number>` with `refs/pull/<n>/head` (GitHub, Gitea), `refs/merge-requests/<n>/head` (GitLab), `refs/pull/<n>/merge` then its second parent (Azure). Bitbucket has no PR ref: the source branch is fetched from the source repository URL (a fork too). Commands go through `Git.run` and appear in the Command Log.
+- [unit] The PR head is fetched into a hidden ref without touching branches: `git fetch <remote> +<refspec>:refs/cairn/pr/<number>/head`, and the target to `…/base` (its branch, or for a merged or closed one the commit the host names), with `refs/pull/<n>/head` (GitHub, Gitea), `refs/merge-requests/<n>/head` (GitLab), `refs/pull/<n>/merge` then its second parent (Azure). Bitbucket has no PR ref: the source branch is fetched from the source repository URL (a fork too). Commands go through `Git.run` and appear in the Command Log.
 - [unit] The diff is `merge-base(base, head)..head` (three-dot, as the hosts show it), computed with the existing `CompareRevisions` and `TextDiff`; the merge base comes from git, not from the API.
 - [unit] When the API's head SHA differs from the fetched one, Cairn fetches again; if it still differs the page says "The pull request changed, showing abc1234" and offers Refresh.
 - [snap] The Files tab is the existing file list + diff layout (tree or list, filter, side by side or unified, context lines S-078, image and LFS diff) with a header "12 files changed, +240 −31" and per-file "Viewed" checkboxes.
 - [unit] "Viewed" is stored per PR, file and blob SHA in `RepoUIState`; a file that changes after being viewed is unchecked and marked "Changed since viewed". On GitHub it is also sent with the `markFileAsViewed` GraphQL mutation when the token allows it.
 - [snap] A commit picker at the top shows "All Changes", each commit, and "Changes Since Last Review" (from your last review's commit SHA); picking one diffs that range.
-- [snap] The Commits tab lists the PR's commits like History rows (avatar, subject, SHA, date, signature state); selecting one shows the commit detail pane.
+- [snap] The Commits tab lists the PR's commits like History rows (avatar, subject, SHA, date, signature state); selecting one shows its message, files and diff below.
 - [self] Files over the S-003 size limit and binary files use the existing placeholders; generated files the host marks (`linguist-generated`) are collapsed with "Generated file, show diff".
 UX:
-- Flow: PR page -> Files (⌘3) -> pick a file -> read the diff -> mark Viewed (V) -> next file (the existing changed-file navigation)
+- Flow: PR page -> Files (⌥⌘3) -> pick a file -> read the diff -> mark Viewed (V) -> next file (the existing changed-file navigation)
 - Surface: the existing diff layout inside the PR page; no new viewer
-- States: fetching ("Getting the changes from origin…" with Cancel), fetch failed (git's message and Retry), changed since viewed, too many files (over 300: the list loads in pages of 100)
-- Words: "Files", "Commits", "All Changes", "Changes Since Last Review", "Viewed", "Changed since viewed", "Refresh", "Generated file, show diff"
+- States: fetching ("Getting the changes from origin…" with Cancel), fetch failed (git's message and Retry), changed since viewed. The files come from git, so there is no limit and no paging
+- Words: "Files", "Commits", "All Changes", "Changes Since Last Review", "Viewed", "Changed" (tooltip "Changed since viewed"), "Refresh", "Generated file, show diff"
 - Access: the Viewed checkbox is in the row's VoiceOver label and is toggled with V; the commit picker is a menu
 Differences from SourceGit: not in C#.
-Status: todo
+Notes: "Viewed" goes to GitHub but is not read from it. The refs under `refs/cairn/pr/` are never deleted. A commit has no "Viewed" checkboxes, because it is not the whole change of a file. Checked against real pull requests in December 2026: the file and commit counts are those of GitHub.
+Status: done
 
 ### S-101 Review a pull request
 As the reviewer, I approve a pull request, request changes or just comment, with a summary, in one review.

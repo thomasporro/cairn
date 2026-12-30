@@ -33,6 +33,8 @@ public protocol PullRequestProvider: Sendable {
     func addComment(_ body: String, on number: Int) async throws
     func reply(_ body: String, to thread: PullRequestThread) async throws
     func setResolved(_ isResolved: Bool, _ thread: PullRequestThread) async throws
+    /// The host's own mark for a file the user has looked at.
+    func setViewed(_ isViewed: Bool, _ path: String, on pullRequest: PullRequest) async throws
     func mergeOptions(_ number: Int) async throws -> PullRequestMergeOptions
     func merge(_ number: Int, _ merge: PullRequestMerge) async throws
     /// The git ref to fetch, nil when the host has none.

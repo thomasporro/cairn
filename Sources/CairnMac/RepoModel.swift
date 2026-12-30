@@ -12,6 +12,8 @@ enum SidebarSelection: Hashable {
     case tag(String)
     case remote(String)
     case pullRequest(Int)
+
+    var isPullRequest: Bool { if case .pullRequest = self { true } else { false } }
 }
 
 struct SelectedChangeTarget: Equatable {
@@ -55,8 +57,9 @@ final class RepoModel {
     /// selecting one keeps the page that is open.
     var page: SidebarSelection = .allBranches {
         didSet {
-            if case .pullRequest = page { return }
-            pagesBehindPullRequest = []
+            // The View menu names the tabs of the page.
+            if page.isPullRequest != oldValue.isPullRequest { MenuCommandBridge.shared.refresh() }
+            if !page.isPullRequest { pagesBehindPullRequest = [] }
         }
     }
     /// Where Back goes from the page of a pull request, the last one first.

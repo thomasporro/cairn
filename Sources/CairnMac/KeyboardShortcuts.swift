@@ -34,7 +34,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
     // Commit Message
     case commit
     // Pull Request
-    case sendComment
+    case sendComment, markViewed
     // Conflict Editor
     case previousConflict, nextConflict, useMine, useTheirs, undoConflict
 
@@ -107,9 +107,9 @@ enum Shortcut: String, CaseIterable, Identifiable {
         case .localChanges: (.view, "Local Changes", "2", .command)
         case .stashes: (.view, "Stashes", "3", .command)
         case .statistics: (.view, "Statistics", "4", .command)
-        case .commitInfo: (.view, "Commit Info", "1", [.command, .option])
-        case .commitChanges: (.view, "Commit Changes", "2", [.command, .option])
-        case .commitFiles: (.view, "Commit Files", "3", [.command, .option])
+        case .commitInfo: (.view, "Commit Info or Pull Request Conversation", "1", [.command, .option])
+        case .commitChanges: (.view, "Commit Changes or Pull Request Commits", "2", [.command, .option])
+        case .commitFiles: (.view, "Commit Files or Pull Request Files", "3", [.command, .option])
         case .nextHunk: (.view, "Next Hunk", .downArrow, [.command, .option])
         case .previousHunk: (.view, "Previous Hunk", .upArrow, [.command, .option])
         case .moreDiffLines: (.view, "Show More Lines in Diff", "=", [.command, .control])
@@ -144,6 +144,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
         case .switchFileList: (.localChanges, "Switch Between Unstaged and Staged", .tab, [])
         case .commit: (.commitMessage, "Commit", .return, .command)
         case .sendComment: (.pullRequest, "Send Comment", .return, .command)
+        case .markViewed: (.pullRequest, "Mark File as Viewed", "v", [])
         case .previousConflict: (.conflictEditor, "Previous Conflict", .upArrow, .command)
         case .nextConflict: (.conflictEditor, "Next Conflict", .downArrow, .command)
         case .useMine: (.conflictEditor, "Use Mine", .leftArrow, [.command, .option])

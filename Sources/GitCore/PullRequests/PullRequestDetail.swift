@@ -54,6 +54,8 @@ public struct PullRequestDetail: Sendable {
     public let access: PullRequestAccess?
     public let issues: [PullRequestIssue]
     public let hasAccount: Bool
+    /// The commit of the user's own last review.
+    public let reviewed: String?
     public let loaded: Date
 
     /// An answer this new is not asked for again when the page comes back on screen.
@@ -81,9 +83,13 @@ public struct PullRequestDetail: Sendable {
                 if old?.pullRequest.source.sha == pullRequest.source.sha { checks = old?.checks }
             }
         }
+        let login = try await access?.login
+        let reviewed = try await events.last { event in
+            if case .review = event.kind { event.author.login == login && event.commit != nil } else { false }
+        }?.commit
         return try await PullRequestDetail(
             pullRequest: pullRequest, items: items(events, threads), reviewers: reviewers(of: pullRequest, events), checks: checks, checksNotice: notice,
-            access: access, issues: issues, hasAccount: provider.hasAccount, loaded: now
+            access: access, issues: issues, hasAccount: provider.hasAccount, reviewed: reviewed, loaded: now
         )
     }
 

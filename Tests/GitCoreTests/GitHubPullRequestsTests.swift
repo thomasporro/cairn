@@ -268,6 +268,9 @@ struct GitHubPullRequestsTests {
             "mutation($input:AddPullRequestReviewThreadReplyInput!){addPullRequestReviewThreadReply": .init(body: #"{"data": {}}"#),
             "mutation($input:ResolveReviewThreadInput!){resolveReviewThread": .init(body: #"{"data": {}}"#),
             "mutation($input:UnresolveReviewThreadInput!){unresolveReviewThread": .init(body: #"{"data": {}}"#),
+            "mutation($input:MarkFileAsViewedInput!){markFileAsViewed": .init(body: #"{"data": {}}"#),
+            "mutation($input:UnmarkFileAsViewedInput!){unmarkFileAsViewed": .init(body: #"{"data": {}}"#),
+            "GET \(one)": .init(body: Self.pull(7)), Self.decisions: .init(body: #"{"data": {"nodes": []}}"#),
         ])
         let gitHub = try gitHub(host)
         let thread = PullRequestThread(
@@ -284,6 +287,10 @@ struct GitHubPullRequestsTests {
         try await gitHub.setResolved(false, thread)
         try await gitHub.merge(7, PullRequestMerge(method: .squash, sha: "aaa", title: "T"))
         let bodies = host.bodies
+        let pull = try await gitHub.get(7)
+        try await gitHub.setViewed(true, "a b.swift", on: pull)
+        try await gitHub.setViewed(false, "a b.swift", on: pull)
+        #expect(host.bodies.last?["variables"].map { "\($0)" }?.contains("PR_7") == true)
         #expect(bodies[0]["event"] as? String == "REQUEST_CHANGES" && bodies[0]["commit_id"] as? String == "aaa")
         let comments = try #require(bodies[0]["comments"] as? [[String: Any]])
         #expect(comments[0]["start_line"] as? Int == 7 && comments[0]["start_side"] as? String == "RIGHT" && comments[0]["line"] as? Int == 9)
@@ -691,6 +698,7 @@ struct PullRequestDetailTests {
         {"event": "review_requested", "node_id": "E3", "actor": {"login": "alice"}, "requested_team": {"name": "Core"}, "created_at": "2026-01-02T00:00:00Z"},
         {"event": "reviewed", "node_id": "R1", "state": "approved", "body": "", "user": {"login": "bob"}, "submitted_at": "2026-01-03T00:00:00Z"},
         {"event": "reviewed", "node_id": "R2", "state": "commented", "body": null, "user": {"login": "bob"}, "submitted_at": "2026-01-03T12:00:00Z"},
+        {"event": "reviewed", "node_id": "R4", "state": "commented", "body": "", "commit_id": "a1", "user": {"login": "carol"}, "submitted_at": "2026-01-03T13:00:00Z"},
         {"event": "reviewed", "node_id": "R3", "state": "commented", "body": "Mine", "user": {"login": "alice"}, "submitted_at": "2026-01-04T00:00:00Z"},
         {"event": "renamed", "node_id": "E4", "actor": {"login": "alice"}, "rename": {"from": "A", "to": "B"}, "created_at": "2026-01-05T00:00:00Z"},
         {"event": "merged", "node_id": "E5", "actor": {"login": "bob"}, "commit_id": "0123456789", "created_at": "2026-01-06T00:00:00Z"},
@@ -735,6 +743,7 @@ struct PullRequestDetailTests {
         // Bob's later comment keeps the approval, Alice wrote the pull request, and Carol has been asked.
         #expect(detail.reviewers.map(\.name) == ["bob", "carol", "Core"] && detail.reviewers.map(\.review) == [.approved, nil, nil])
         #expect(detail.issues.map(\.reference) == ["#3", "contoso/web#4"] && detail.access?.login == "carol" && detail.pullRequest.commitCount == 2)
+        #expect(detail.reviewed == "a1")
         #expect(detail.checks?.summary == "1 failing, 1 pending, 1 passing" && detail.checks?.state == .failing && detail.checksNotice == nil)
         #expect(detail.checks?.sorted.map(\.name) == ["Build", "Tests", "Lint"] && detail.checks?.sorted.map(\.duration) == [nil, nil, "1m 5s"])
         guard case .thread(let thread) = detail.items[5] else { Issue.record("no thread"); return }

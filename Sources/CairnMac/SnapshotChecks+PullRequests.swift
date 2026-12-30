@@ -6,6 +6,10 @@ import Synchronization
 extension SnapshotChecks {
     nonisolated private static let requests = Mutex<[String]>([])
     /// What the made-up GitHub was told: comments as (author, text), and a title someone gave the pull request.
+    /// Commits for the Commits and Files tabs: the last one as GitHub names it, and the one bob reviewed.
+    nonisolated private static let changes = Mutex<(head: String, reviewed: String)?>(nil)
+    /// Files marked as viewed on GitHub, "-" for one that lost its mark.
+    nonisolated private static let marked = Mutex<[String]>([])
     nonisolated private static let said = Mutex<(comments: [(String, String)], title: String?)>(([], nil))
 
     static func clearPullRequests(model: RepoModel) {
@@ -18,6 +22,9 @@ extension SnapshotChecks {
         model.pullRequestAccountChanged()
         model.pullRequestPages = []
         said.withLock { $0 = ([], nil) }
+        changes.withLock { $0 = nil }
+        marked.withLock { $0 = [] }
+        PullRequestPageModel.testFetch = nil
     }
 
     /// Without `account` GitHub has a private repository.
@@ -188,6 +195,11 @@ extension SnapshotChecks {
         func ago(_ hours: Double) -> String { (Date.now - hours * 3600).formatted(.iso8601) }
         if path.hasSuffix("/graphql") {
             let query = sent["query"] as? String ?? ""
+            if query.contains("FileAsViewed") {
+                let path = ((sent["variables"] as? [String: Any])?["input"] as? [String: Any])?["path"] as? String ?? ""
+                marked.withLock { $0.append(query.contains("unmark") ? "-\(path)" : path) }
+                return #"{"data": {}}"#
+            }
             if query.contains("viewer{login}") {
                 return #"{"data": {"viewer": {"login": "bob"}, "repository": {"pullRequest": {"viewerCanUpdate": true, "viewerCanClose": true, "viewerCanReopen": false}}}}"#
             }
@@ -238,6 +250,9 @@ extension SnapshotChecks {
                 ["event": "head_ref_force_pushed", "node_id": "F1", "actor": user("alice"), "commit_id": "c3d4e5f6a7", "created_at": ago(4)],
                 ["event": "reviewed", "node_id": "R2", "state": "approved", "body": "Thanks!", "user": user("carol"), "submitted_at": ago(3)],
             ]
+            if let reviewed = changes.withLock({ $0?.reviewed }) {
+                events.append(["event": "reviewed", "node_id": "R3", "state": "commented", "body": "", "user": user("bob"), "commit_id": reviewed, "submitted_at": ago(3)])
+            }
             if path.contains("/119/") {
                 events += [["event": "merged", "node_id": "E8", "actor": user("carol"), "commit_id": "d4e5f6a7b8", "created_at": ago(2)],
                            ["event": "closed", "node_id": "E9", "actor": user("carol"), "created_at": ago(2)]]
@@ -252,6 +267,10 @@ extension SnapshotChecks {
         if method == "PATCH" { said.withLock { $0.title = sent["title"] as? String ?? $0.title } }
         pull["title"] = said.withLock { $0.title } ?? pull["title"]
         pull["commits"] = 2
+        if let head = changes.withLock({ $0?.head }), var source = pull["head"] as? [String: Any] {
+            source["sha"] = head
+            (pull["head"], pull["commits"]) = (source, 3)
+        }
         pull["labels"] = [["name": "design", "color": "5319e7"], ["name": "good first issue", "color": "7057ff"]]
         pull["assignees"] = [["login": "alice"]]
         pull["requested_teams"] = [["name": "Core"]]
@@ -355,5 +374,119 @@ extension SnapshotChecks {
         expect("a commit in the repository", "\(model.page) \(model.selectedCommit == item.source.sha)", "allBranches true")
         model.openPullRequest(page)
         report("pull request page comments, edits and links", failures.isEmpty ? nil : failures.joined(separator: "; "))
+    }
+
+    // MARK: Commits and files
+
+    /// Three commits on no branch, made without touching the files on disk. The newest first.
+    private static func makeCommits(in url: URL) async throws -> [String] {
+        let index = ["GIT_INDEX_FILE": url.appendingPathComponent(".git/cairn-test-index").path]
+        func git(_ args: [String], input: String? = nil, env: [String: String] = [:]) async throws -> String {
+            try await Git.run(args, in: url, extraEnv: index.merging(env) { $1 }, input: input).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        var parent = try await git(["rev-parse", "main~2"]), commits: [String] = []
+        _ = try await git(["read-tree", parent])
+        let steps: [(message: String, name: String, files: [(String, String)])] = [
+            ("Add spacing scale tokens", "Alice Example", [
+                ("Sources/Tokens.swift", "enum Space {\n    static let small = 6\n    static let medium = 12\n}\n"), (".gitattributes", "*.lock linguist-generated\n"),
+            ]),
+            ("Use the tokens in the sidebar\n\nThe rows had their own numbers, so they did not line up with History.\nNow both read the same tokens.", "Alice Example", [
+                ("Sources/Sidebar/SidebarRow.swift", "struct SidebarRow {\n    let inset = Space.small\n    let gap = Space.medium\n}\n"),
+                ("Sources/Sidebar/SidebarHeader.swift", "struct SidebarHeader {\n    let inset = Space.medium\n}\n"),
+            ]),
+            ("Put the tokens on the 4 pt grid", "Carol Example", [
+                ("Sources/Tokens.swift", "enum Space {\n    static let small = 8\n    static let medium = 12\n    static let large = 16\n}\n"),
+                ("Tokens.lock", "version 1\n"), ("CHANGELOG.md", "# Changelog\n\n- All pages use the same spacing\n"),
+            ]),
+        ]
+        for (number, step) in steps.enumerated() {
+            for (path, text) in step.files {
+                _ = try await git(["update-index", "--add", "--cacheinfo", "100644,\(try await git(["hash-object", "-w", "--stdin"], input: text)),\(path)"])
+            }
+            let date = "2026-01-0\(number + 2)T09:3\(number):00Z", email = "\(step.name.prefix { $0 != " " }.lowercased())@example.com"
+            parent = try await git(["commit-tree", try await git(["write-tree"]), "-p", parent], input: step.message, env: [
+                "GIT_AUTHOR_NAME": step.name, "GIT_AUTHOR_EMAIL": email, "GIT_AUTHOR_DATE": date,
+                "GIT_COMMITTER_NAME": step.name, "GIT_COMMITTER_EMAIL": email, "GIT_COMMITTER_DATE": date,
+            ])
+            commits.insert(parent, at: 0)
+        }
+        return commits
+    }
+
+    static func openPullRequestChanges(_ name: String, model: RepoModel) async {
+        guard let url = model.url, let commits = try? await makeCommits(in: url) else { return report("commits for \(name)", "not made") }
+        await seedPullRequests(model: model)
+        changes.withLock { $0 = (name.hasSuffix("outdated") ? String(repeating: "f", count: 40) : commits[0], commits[1]) }
+        PullRequestPageModel.testFetch = { _, refspecs, _, repo in
+            for (refspec, sha) in zip(refspecs, [commits[0], "main"]) {
+                _ = try await Git.run(["update-ref", String(refspec.split(separator: ":")[1]), sha], in: repo)
+            }
+        }
+        guard let item = model.pullRequests.open.first(where: { $0.number == 128 }) else { return report(name, "no pull request") }
+        model.openPullRequest(item)
+        guard let page = model.openPullRequestPage else { return }
+        page.tab = name == "pr-commits" ? .commits : .files
+        for _ in 0..<80 where page.shownRange.flatMap({ page.files[$0] }) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let files = page.files[.all] else { return }
+        // One seen as it is, one seen before it changed.
+        let key = RepoUIState.viewedKey(128, on: page.context)
+        for path in files.files.map(\.path) { model.uiState.setViewed(path, nil, of: key) }
+        model.uiState.setViewed("Sources/Sidebar/SidebarRow.swift", files.blobs["Sources/Sidebar/SidebarRow.swift"], of: key)
+        model.uiState.setViewed("CHANGELOG.md", "old", of: key)
+        page.selectedFile = name.hasSuffix("outdated") ? "Tokens.lock" : "Sources/Tokens.swift"
+    }
+
+    /// Keys, menu commands and the parts to compare.
+    static func checkPullRequestFiles(model: RepoModel, window: NSWindow) async {
+        guard let page = model.openPullRequestPage, let files = page.files[.all] else { return report("pull request files", "not loaded") }
+        var failures: [String] = []
+        func expect(_ what: String, _ seen: String, _ wanted: String) { if seen != wanted { failures.append("\(what): \(seen), not \(wanted)") } }
+        func settle(_ isDone: () -> Bool) async { for _ in 0..<40 where !isDone() { try? await Task.sleep(for: .milliseconds(100)) } }
+        func tables(in view: NSView) -> [NSTableView] { (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables) }
+        func paths(_ range: PullRequestRange) -> String { page.files[range]?.files.map { ($0.path as NSString).lastPathComponent }.joined(separator: " ") ?? "none" }
+
+        expect("all files", paths(.all), ".gitattributes CHANGELOG.md SidebarHeader.swift SidebarRow.swift Tokens.swift Tokens.lock")
+        expect("viewed", "\(page.viewedCount(in: files, model))", "1")
+        // The file list is right of the sidebar.
+        let list = window.contentView.map(tables)?.first { $0.convert($0.bounds, to: nil).minX > Layout.sidebarMin / 2 && $0.selectedRow >= 0 }
+        if let list {
+            window.makeFirstResponder(list)
+            for count in 1...2 {
+                if let key = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, characters: "v", charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9
+                ) { window.sendEvent(key) }
+                await settle { marked.withLock { $0.count } == count }
+                expect("viewed after V \(count)", "\(page.viewedCount(in: files, model)) \(page.selectedFile ?? "")", "\(count == 1 ? 2 : 1) Sources/Tokens.swift")
+            }
+            expect("marks on GitHub", marked.withLock { $0.joined(separator: " ") }, "Sources/Tokens.swift -Sources/Tokens.swift")
+        } else { failures.append("no file list") }
+
+        model.requestStepCommitFile(delta: 1)
+        await settle { page.selectedFile != "Sources/Tokens.swift" }
+        // The tree has the folders first.
+        expect("the next file", page.selectedFile ?? "", ".gitattributes")
+        page.range = .sinceReview(page.detail?.reviewed ?? "")
+        await settle { page.files[page.range] != nil }
+        expect("since the last review", paths(page.range), "CHANGELOG.md Tokens.swift Tokens.lock")
+        model.showCommitDetailTab(.changes)
+        await settle { page.selectedCommit.map { page.files[.commit($0)] != nil } == true }
+        expect("the Commits tab", "\(page.tab) \(page.selectedCommit.map { paths(.commit($0)) } ?? "")", "commits CHANGELOG.md Tokens.swift Tokens.lock")
+        model.showCommitDetailTab(.info)
+        expect("the Conversation tab", "\(page.tab)", "conversation")
+
+        // It is on no branch, so History has no row for it.
+        var opened: [String] = []
+        RepoModel.testOpenPullRequest = { opened.append($0.lastPathComponent) }
+        if let sha = page.changes?.head { await model.openCommit(sha, on: page.context); expect("a commit on no branch", opened.joined(), sha) }
+        RepoModel.testOpenPullRequest = nil
+
+        // A failed fetch keeps what is there.
+        PullRequestPageModel.testFetch = { _, _, _, _ in throw PullRequestError.validation(message: "no network") }
+        page.tab = .files
+        page.getChanges()
+        await settle { page.changesFailure != nil }
+        expect("after a failed fetch", "\(page.changesFailure ?? "") \(page.changes != nil)", "no network true")
+        report("pull request files: viewed, ranges, tabs and a failed fetch", failures.isEmpty ? nil : failures.joined(separator: "; "))
     }
 }

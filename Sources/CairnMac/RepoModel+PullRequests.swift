@@ -157,7 +157,7 @@ extension RepoModel {
         guard let url else { return }
         let full = try? await Git.run(["rev-parse", "--verify", "--quiet", "\(sha)^{commit}"], in: url).trimmingCharacters(in: .whitespacesAndNewlines)
         // A commit can be there without a branch, and then History does not list it.
-        if let full, !full.isEmpty, let refs = try? await Git.run(["for-each-ref", "--count=1", "--contains", full], in: url), !refs.isEmpty {
+        if let full, !full.isEmpty, let refs = try? await Git.run(["for-each-ref", "--count=1", "--contains", full, "refs/heads", "refs/remotes", "refs/tags"], in: url), !refs.isEmpty {
             sidebarSelection = .allBranches
             selectCommit(sha: full)
         } else {
