@@ -1,8 +1,10 @@
 import Foundation
 
 extension PullRequestReview {
-    /// GitHub takes only an approval without a text.
-    public static func isComplete(_ verdict: Verdict, body: String) -> Bool { verdict == .approve || !body.allSatisfy(\.isWhitespace) }
+    /// GitHub wants a text to request changes, and a text or comments on lines to comment.
+    public static func isComplete(_ verdict: Verdict, body: String, hasComments: Bool = false) -> Bool {
+        verdict == .approve || (verdict == .comment && hasComments) || !body.allSatisfy(\.isWhitespace)
+    }
 }
 
 extension PullRequestReview.Verdict {

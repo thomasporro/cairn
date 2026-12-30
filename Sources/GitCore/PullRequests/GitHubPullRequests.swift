@@ -222,7 +222,7 @@ struct GitHubPullRequests: PullRequestProvider {
             struct PageInfo: Decodable { let hasNextPage: Bool, endCursor: String? }
             struct Thread: Decodable {
                 let id: String, isResolved: Bool, isOutdated: Bool, path: String, diffSide: String
-                let line: Int?, startLine: Int?, originalLine: Int?, comments: Comments
+                let line: Int?, startLine: Int?, originalLine: Int?, comments: Comments, resolvedBy: Comment.Author?
             }
             struct Comments: Decodable { let nodes: [Comment] }
             struct Comment: Decodable {
@@ -235,7 +235,7 @@ struct GitHubPullRequests: PullRequestProvider {
         let text = """
         query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){\
         reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved isOutdated path diffSide line startLine \
-        originalLine comments(first:100){nodes{id body createdAt url diffHunk author{login avatarUrl}}}}}}}}
+        originalLine resolvedBy{login} comments(first:100){nodes{id body createdAt url diffHunk author{login avatarUrl}}}}}}}}
         """
         var all: [PullRequestThread] = [], after: String?
         repeat {
@@ -254,7 +254,8 @@ struct GitHubPullRequests: PullRequestProvider {
                             author: User(login: $0.author?.login ?? User.ghost, avatar_url: $0.author?.avatarUrl).model,
                             created: $0.createdAt, webURL: $0.url.flatMap(URL.init(string:))
                         )
-                    }
+                    },
+                    resolvedBy: thread.resolvedBy?.login
                 )
             }
             after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : nil

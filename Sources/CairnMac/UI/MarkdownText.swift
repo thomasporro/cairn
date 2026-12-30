@@ -169,7 +169,9 @@ struct MarkdownEditor: View {
     var minHeight = Layout.commitEditorMinHeight
     /// ⌘↩
     var submit: (() -> Void)?
+    var focusesOnAppear = false
     @State private var isPreview = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
@@ -196,6 +198,8 @@ struct MarkdownEditor: View {
                             .scrollContentBackground(.hidden)
                             .padding(Space.xs)
                             .accessibilityLabel(prompt)
+                            .focused($isFocused)
+                            .onAppear { if focusesOnAppear { isFocused = true } }
                             .onKeyPress(keys: [Shortcut.sendComment.key]) { press in
                                 guard let submit, press.modifiers.contains(Shortcut.sendComment.modifiers) else { return .ignored }
                                 submit()

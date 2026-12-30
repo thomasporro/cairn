@@ -104,6 +104,10 @@ enum Snapshot {
         "pr-commits",
         "pr-files",
         "pr-files-outdated",
+        "pr-files-thread",
+        "pr-files-new-comment",
+        "pr-files-suggestion",
+        "pr-files-outdated-thread",
         "pr-review-popover",
         "pr-review-own-popover",
         "create-branch-sheet",
@@ -208,6 +212,7 @@ enum Snapshot {
                     if page == "branch-sidebar", mode == "dark", let main { await SnapshotChecks.checkPullRequests(model: model, window: main) }
                     if page == "pr-conversation", mode == "dark", let main { await SnapshotChecks.checkPullRequestPage(model: model, window: main) }
                     if page == "pr-review-popover", mode == "dark" { await SnapshotChecks.checkReview(model: model) }
+                    if page == "pr-files-new-comment", mode == "dark", let main { await SnapshotChecks.checkLineComments(model: model, window: main) }
                     if page == "pr-files", mode == "dark", let main { await SnapshotChecks.checkPullRequestFiles(model: model, window: main) }
                     if page == "working-copy", mode == "dark" { SnapshotChecks.checkPaneIsDark("\(dir)/\(page)-\(mode).png") }
                     if page.hasPrefix("diff-all-lines") { await SnapshotChecks.checkDiffPlace(model: model, name: page) }
@@ -1391,10 +1396,11 @@ enum Snapshot {
             await model.reload()
             await SnapshotChecks.openReview(isOwn: page.contains("own"), model: model)
 
-        case "pr-commits", "pr-files", "pr-files-outdated":
+        case "pr-commits", "pr-files", "pr-files-outdated", "pr-files-thread", "pr-files-new-comment", "pr-files-suggestion", "pr-files-outdated-thread":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
             model.sidebarSelection = .allBranches
             await model.reload()
+            model.diffSideBySide = page == "pr-files-suggestion"
             await SnapshotChecks.openPullRequestChanges(page, model: model)
 
         case "create-branch-sheet":

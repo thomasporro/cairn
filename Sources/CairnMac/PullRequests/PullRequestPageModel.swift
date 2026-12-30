@@ -79,6 +79,19 @@ final class PullRequestPageModel: Identifiable {
     /// The last commit the user has seen, which a review is about.
     private(set) var seen: String?
 
+    /// Where its diff starts.
+    private var seenBase: String?
+
+    // Comments on lines.
+    /// Answers being written, by the id of their thread.
+    var replies: [String: String] = [:]
+    /// The comment being written. Its text is apart, so that typing does not draw the whole diff again.
+    private(set) var draft: PendingComment?
+    var draftText = ""
+    /// Pending comments from an older commit where they are in the files on screen.
+    private(set) var placed: [UUID: PendingComment] = [:]
+    private(set) var placedTask: PlaceTask?
+
     /// Takes the place of git's fetch in self-checks.
     static var testFetch: PullRequestChanges.Fetch?
 
@@ -191,9 +204,11 @@ extension PullRequestPageModel {
 
     var hasNewCommits: Bool { seen != nil && latest != nil && seen != latest }
 
-    func openReview() {
+    func openReview(_ repo: RepoModel) {
         guard let detail, let first = detail.verdicts.first else { return }
-        if seen == nil { seen = latest }
+        if seen == nil { (seen, seenBase) = (latest, changes?.base) }
+        // They need the commits.
+        if !pending(repo).isEmpty { wantsChanges = true }
         if !detail.verdicts.contains(verdict) { verdict = first }
         reviewFailure = nil
         isReviewing = true
@@ -203,20 +218,134 @@ extension PullRequestPageModel {
     func showNewChanges() {
         guard let old = seen else { return }
         isReviewing = false
-        (range, tab, seen) = (.sinceReview(old), .files, latest)
+        (range, tab, seen, seenBase) = (.sinceReview(old), .files, latest, nil)
     }
 
     func sendReview(_ repo: RepoModel) async {
-        guard let item = detail?.pullRequest, let seen, PullRequestReview.isComplete(verdict, body: reviewText) else { return }
-        let review = PullRequestReview(verdict: verdict, body: reviewText.trimmingCharacters(in: .whitespacesAndNewlines), sha: seen)
+        let pending = pending(repo), verdict = verdict, text = reviewText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let item = detail?.pullRequest, let seen, PullRequestReview.isComplete(verdict, body: text, hasComments: !pending.isEmpty) else { return }
         reviewFailure = nil
-        guard await send(repo, { try await $0.submitReview(review, on: self.number) }) else {
+        guard await send(repo, {
+            let placed = try await self.place(pending, repo)
+            try await $0.submitReview(PullRequestReview(verdict: verdict, body: text, sha: seen, pending: pending, placed: placed), on: self.number)
+        }) else {
             // The popover covers the page.
             (reviewFailure, failure) = (failure, nil)
             return
         }
-        (isReviewing, reviewText, verdict) = (false, "", .comment)
-        repo.showToast(AppToast(kind: .info, title: "\(review.verdict.done) \(item.reference)", message: item.title))
+        let sent = Set(pending.map(\.id))
+        setPending(self.pending(repo).filter { !sent.contains($0.id) }, repo)
+        (isReviewing, reviewText, self.verdict) = (false, "", .comment)
+        repo.showToast(AppToast(kind: .info, title: "\(verdict.done) \(item.reference)", message: item.title))
+    }
+}
+
+// MARK: - Comments on lines
+
+extension PullRequestPageModel {
+    struct PlaceTask: Hashable {
+        let start: String
+        let end: String
+        let comments: [PendingComment]
+    }
+
+    var threads: [PullRequestThread] {
+        (detail?.items ?? []).compactMap { if case .thread(let thread) = $0 { thread } else { nil } }
+    }
+
+    /// Someone would lose text if the box closed.
+    var isWriting: Bool { draft != nil && !draftText.allSatisfy(\.isWhitespace) }
+
+    func pending(_ repo: RepoModel) -> [PendingComment] { repo.uiState.pendingComments(of: viewedKey) }
+
+    /// Comments on a file, with the user's own.
+    func commentCount(_ path: String, _ repo: RepoModel) -> Int {
+        threads.filter { $0.path == path }.reduce(0) { $0 + $1.comments.count } + pending(repo).count { $0.path == path }
+    }
+
+    private func setPending(_ comments: [PendingComment], _ repo: RepoModel) {
+        repo.uiState.setPendingComments(comments, of: viewedKey)
+        repo.persistUIState()
+    }
+
+    /// Opens the box on these lines, or moves it there with its text.
+    func write(on place: PendingComment) {
+        if draft == nil { (draft, draftText) = (place, "") } else { draft?.move(to: place) }
+    }
+
+    func edit(_ comment: PendingComment) { (draft, draftText) = (comment, comment.body) }
+    func closeDraft() { (draft, draftText) = (nil, "") }
+    func delete(_ comment: PendingComment, _ repo: RepoModel) { setPending(pending(repo).filter { $0.id != comment.id }, repo) }
+
+    func suggestChange() {
+        guard let draft else { return }
+        draftText += (draftText.isEmpty || draftText.hasSuffix("\n") ? "" : "\n") + draft.suggestion + "\n"
+    }
+
+    /// Keeps the comment for the review.
+    func addDraft(_ repo: RepoModel) {
+        guard var comment = draft, isWriting else { return }
+        comment.body = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        var all = pending(repo)
+        if let index = all.firstIndex(where: { $0.id == comment.id }) { all[index] = comment } else { all.append(comment) }
+        setPending(all, repo)
+        closeDraft()
+    }
+
+    /// Sends one comment now.
+    func sendDraft(_ repo: RepoModel) async {
+        guard var comment = draft, isWriting, let changes else { return }
+        comment.body = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if await send(repo, {
+            guard let url = repo.url else { throw CancellationError() }
+            let placed = try await PendingComment.place([comment], from: changes.base, to: changes.head, in: url)
+            if placed.isEmpty { throw PullRequestError.validation(message: "GitHub takes no comment on this line. Add it to your review: it goes into the text.") }
+            try await $0.submitReview(PullRequestReview(verdict: .comment, body: "", sha: changes.head, pending: placed, placed: placed), on: self.number)
+        }) { closeDraft() }
+    }
+
+    func reply(to thread: PullRequestThread, _ repo: RepoModel) async {
+        guard let text = replies[thread.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        if await send(repo, { try await $0.reply(text, to: thread) }) { replies[thread.id] = nil }
+    }
+
+    func setResolved(_ isResolved: Bool, _ thread: PullRequestThread, _ repo: RepoModel) async -> Bool {
+        await send(repo) { try await $0.setResolved(isResolved, thread) }
+    }
+
+    /// In the diff the review is about.
+    func place(_ comments: [PendingComment], _ repo: RepoModel) async throws -> [PendingComment] {
+        if comments.isEmpty { return [] }
+        guard let url = repo.url, let seen, let base = seenBase ?? changes?.base,
+              let placed = try? await PendingComment.place(comments, from: base, to: seen, in: url) else {
+            try Task.checkCancellation()
+            throw PullRequestError.validation(message: "Cairn does not have the commits of this pull request yet. Open Files, then send your review again.")
+        }
+        return placed
+    }
+
+    /// nil when its lines changed.
+    func current(_ comment: PendingComment, in files: PullRequestFiles) -> PendingComment? {
+        if comment.commit == (comment.side == .left ? files.start : files.end) { return comment }
+        // Not what was found for other files.
+        return placedTask?.start == files.start && placedTask?.end == files.end ? placed[comment.id] : nil
+    }
+
+    /// nil when every comment is about the files on screen.
+    func placeTask(_ files: PullRequestFiles, _ repo: RepoModel) -> PlaceTask? {
+        let old = (pending(repo) + [draft].compactMap { $0 }).filter { $0.commit != ($0.side == .left ? files.start : files.end) }
+        return old.isEmpty ? nil : PlaceTask(start: files.start, end: files.end, comments: old)
+    }
+
+    func placeComments(_ task: PlaceTask?, _ repo: RepoModel) async {
+        guard task != placedTask else { return }
+        placed = [:]
+        if let task, let url = repo.url {
+            let found = (try? await PendingComment.place(task.comments, from: task.start, to: task.end, in: url)) ?? []
+            guard !Task.isCancelled else { return }
+            placed = Dictionary(found.map { ($0.id, $0) }) { first, _ in first }
+        }
+        placedTask = task
     }
 }
 
@@ -284,7 +413,7 @@ extension PullRequestPageModel {
             (loadedChanges, changesFailure, changesMayAsk, isLoadingChanges) = (task, nil, false, false)
             guard next != changes else { return }
             if next.head != changes?.head || next.base != changes?.base { (files, filesFailure, signatures) = ([:], [:], [:]) }
-            if changes == nil { seen = next.head }
+            if changes == nil { (seen, seenBase) = (next.head, next.base) }
             changes = next
             if case .commit(let sha) = range, !next.commits.contains(where: { $0.id == sha }) { range = .all }
             if !next.commits.contains(where: { $0.id == selectedCommit }) { selectedCommit = next.commits.first?.id }
@@ -318,7 +447,7 @@ extension PullRequestPageModel {
 
     // MARK: Viewed
 
-    private var viewedKey: String { RepoUIState.viewedKey(number, on: context) }
+    var viewedKey: String { RepoUIState.viewedKey(number, on: context) }
 
     func viewed(_ path: String, in files: PullRequestFiles, _ repo: RepoModel) -> PullRequestFiles.Viewed {
         files.viewed(path, in: repo.uiState.viewedFiles(of: viewedKey))

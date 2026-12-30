@@ -1579,7 +1579,7 @@ Status: done
 
 ### S-102 Comment on lines in a pull request diff
 As the reviewer, I comment on a line or a range of lines in the diff, reply to and resolve threads, and suggest a change, then send my comments together with the review.
-Swift: `Sources/CairnMac/DiffView.swift` (comment gutter), `Sources/CairnMac/DiffBodies.swift`, `Sources/CairnMac/PullRequests/ReviewThreadView.swift`, `Sources/GitCore/PullRequests/DiffAnchor.swift` (diff line -> host position), `Sources/GitCore/PullRequests/PendingReview.swift`
+Swift: `Sources/CairnMac/DiffView.swift` (comment gutter), `Sources/CairnMac/DiffBodies.swift`, `Sources/CairnMac/DiffLineComments.swift`, `Sources/CairnMac/PullRequests/PullRequestLineComments.swift`, `Sources/GitCore/PullRequests/PendingComment.swift` (diff line -> host position, pending comments)
 Screens: pr-files-thread, pr-files-new-comment, pr-files-suggestion, pr-files-outdated-thread
 Acceptance:
 - [unit] `DiffAnchor` turns a diff line into the host's position: GitHub `path` + `line` + `side` (+ `start_line`/`start_side` for a range); GitLab `position` with `base_sha`, `start_sha`, `head_sha`, `old_path`, `new_path`, `old_line`/`new_line` (and `line_range`); Azure `threadContext` with `filePath` and `rightFileStart`/`leftFileStart` line and offset; Gitea `path` + `new_position`/`old_position`; Bitbucket `inline.path` + `to`/`from`. Tested with fixtures for added, removed, context and renamed-file lines.
@@ -1597,7 +1597,8 @@ UX:
 - Words: "Add Single Comment", "Start a Review", "Add to Review", "Pending", "Reply", "Resolve Conversation", "Unresolve", "Outdated", "Suggest Change", "Apply Suggestion", "Next Comment", "Previous Comment"
 - Access: ⌥Return on the focused diff line opens the comment box; threads are announced as "2 comments on line 42"; the "+" is not the only way in, the line's context menu has "Comment on Line…"
 Differences from SourceGit: not in C#.
-Status: todo
+Notes: done for GitHub; the positions of the other hosts come with S-106 to S-109. Not built: "Apply Suggestion", because GitHub's API has no call for it (it needs the checked out branch, S-104). Pending comments are kept in Cairn only, not as a pending review on GitHub. A comment is possible up to three lines from a change, which is what GitHub takes, and not on a single commit. A diff has no focused line, so ⌥Return comments on the first line of the change last jumped to.
+Status: done
 
 ### S-103 Merge a pull request
 As the maintainer, I merge a pull request from Cairn with the method the repository allows, and see clearly what blocks it when it cannot be merged.

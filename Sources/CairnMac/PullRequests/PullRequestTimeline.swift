@@ -159,7 +159,7 @@ private struct PullRequestCard<Content: View>: View {
     }
 }
 
-private extension View {
+extension View {
     func card() -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
         return background(Surface.editor).clipShape(shape).overlay(shape.strokeBorder(Surface.hairline, lineWidth: 1))
@@ -171,7 +171,7 @@ private extension View {
     }
 }
 
-private struct PullRequestDate: View {
+struct PullRequestDate: View {
     let date: Date
 
     var body: some View {
@@ -210,67 +210,6 @@ private struct PullRequestLine: View {
         .font(.scaled(.callout))
         .padding(.horizontal, Space.lg)
     }
-}
-
-/// Comments on lines of the diff.
-private struct PullRequestThreadView: View {
-    let thread: PullRequestThread
-    let page: PullRequestPageModel
-    let model: RepoModel
-    /// A resolved one is closed until the user opens it.
-    @State private var isOpen: Bool?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { isOpen = !isShown } label: {
-                HStack(spacing: Space.xs) {
-                    Image(systemName: isShown ? "chevron.down" : "chevron.right").frame(width: Space.md)
-                    Text(thread.place).font(.scaled(.callout, design: .monospaced)).lineLimit(1).truncationMode(.head)
-                    if thread.isOutdated { Text("Outdated").foregroundStyle(.secondary) }
-                    if thread.isResolved { Text("Resolved").foregroundStyle(.secondary) }
-                    Spacer(minLength: 0)
-                    Text("\(thread.comments.count) \(thread.comments.count == 1 ? "comment" : "comments")").foregroundStyle(.secondary)
-                }
-                .font(.scaled(.callout))
-                .cardHeader()
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(isShown ? "Hide the comments" : "Show the comments")
-
-            if isShown {
-                Divider()
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(thread.diffLines()) { line in
-                        Text("\(line.gutterSymbol) \(line.content)")
-                            .font(.scaled(.callout, design: .monospaced))
-                            .lineLimit(1)
-                            .padding(.horizontal, Space.lg)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(line.type == .added ? Surface.diffAddedFill : line.type == .deleted ? Surface.diffDeletedFill : .clear)
-                    }
-                }
-                Divider()
-                VStack(alignment: .leading, spacing: Space.md) {
-                    ForEach(thread.comments) { comment in
-                        VStack(alignment: .leading, spacing: Space.xs) {
-                            HStack(spacing: Space.xs) {
-                                AuthorAvatarView(name: comment.author.login, email: PullRequest.avatarEmail(comment.author.login, page.context.webURL))
-                                Text(comment.author.login).fontWeight(.semibold)
-                                PullRequestDate(date: comment.created)
-                            }
-                            .font(.scaled(.callout))
-                            MarkdownText(text: comment.body, context: page.context, rules: model.issueTrackerRules)
-                        }
-                    }
-                }
-                .padding(Space.lg)
-            }
-        }
-        .card()
-    }
-
-    private var isShown: Bool { isOpen ?? !thread.isResolved }
 }
 
 /// "2 failing, 1 pending, 12 passing", and a row for each when opened.

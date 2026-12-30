@@ -65,6 +65,7 @@ struct DiffView: View {
     var fileNavigation: DiffFileNavigation? = nil
     /// Several files are selected, so there is no single diff to show.
     var selectedFileCount = 0
+    var comments: ((TextDiff) -> DiffLineComments)?
 
     @State private var result: DiffResult?
     @State private var loadedKey: String?
@@ -85,6 +86,8 @@ struct DiffView: View {
     @State private var localFindCaseSensitive = false
     @State private var currentMatchCursor = 0
     @State private var hunkJump: HunkJump?
+    /// The comment last jumped to, counted from the top.
+    @State private var commentJump: Int?
     /// Scrolls without marking a hunk: to keep the place when the number of lines changes.
     @State private var place: HunkJump?
     @State private var contextLines = DiffContext.minimum
@@ -341,6 +344,28 @@ struct DiffView: View {
         hunkJump = HunkJump(position: position, row: rows[position], token: (hunkJump?.token ?? 0) + 1)
     }
 
+    private func rowIDs(_ row: Int) -> [Int] {
+        if sideBySide { return sideBySideRows.indices.contains(row) ? [sideBySideRows[row].old, sideBySideRows[row].new].compactMap { $0?.id } : [] }
+        return result?.textDiff?.lines.indices.contains(row) == true ? [result?.textDiff?.lines[row].id].compactMap { $0 } : []
+    }
+
+    private var rowCount: Int { sideBySide ? sideBySideRows.count : result?.textDiff?.lines.count ?? 0 }
+
+    private func stepComment(delta: Int, in comments: DiffLineComments) {
+        let rows = (0..<rowCount).filter { rowIDs($0).contains(where: comments.lines.contains) }
+        guard let position = HunkNavigation.step(starts: rows, active: commentJump, visible: viewport.visibleRows, delta: delta) else { return }
+        commentJump = position
+        scroll(to: rows[position])
+    }
+
+    /// Opens a comment on the first changed line from the last hunk jumped to, or else from the top of the screen.
+    private func commentOnChange(_ comments: DiffLineComments, in diff: TextDiff) {
+        let changed = Set(diff.lines.filter { $0.type == .added || $0.type == .deleted }.map(\.id)).intersection(comments.commentable)
+        let first = hunkJump?.row ?? viewport.visibleRows?.lowerBound ?? 0
+        guard let id = (min(first, rowCount)..<rowCount).lazy.compactMap({ rowIDs($0).last(where: changed.contains) }).first else { return }
+        comments.start(id, id)
+    }
+
     private func scroll(to row: Int?) {
         guard let row else { return }
         place = HunkJump(position: 0, row: row, token: (place?.token ?? 0) + 1)
@@ -348,6 +373,7 @@ struct DiffView: View {
 
     private func resetHunkNavigation() {
         hunkJump = nil
+        commentJump = nil
         place = nil
         viewport.visibleRows = nil
     }
@@ -492,6 +518,21 @@ struct DiffView: View {
                 .disabled(hunkRows.count < 2)
             }
 
+            if let diff = result?.textDiff, let comments = comments?(diff) {
+                HStack(spacing: 0) {
+                    Button("Previous Comment", systemImage: "arrow.up.message") { stepComment(delta: -1, in: comments) }
+                        .disabled(comments.lines.isEmpty)
+                        .help("Go to the previous comment")
+                    Button("Next Comment", systemImage: "arrow.down.message") { stepComment(delta: 1, in: comments) }
+                        .disabled(comments.lines.isEmpty)
+                        .help("Go to the next comment")
+                    Button("Comment on Change", systemImage: "plus.bubble") { commentOnChange(comments, in: diff) }
+                        .keyboardShortcut(.commentOnLine)
+                        .disabled(comments.commentable.isEmpty || comments.isWriting)
+                        .help(Shortcut.commentOnLine.help("Comment on the first line of this change"))
+                }
+            }
+
             HStack(spacing: 2) {
                 // Also while too large: all lines can be why.
                 if result?.textDiff != nil || result?.isTooLarge == true {
@@ -610,7 +651,7 @@ struct DiffView: View {
             } else if let lfs = result.lfsDiff {
                 LFSDiffView(diff: lfs)
             } else if let textDiff = result.textDiff {
-                let matches = Set(matchIndices)
+                let matches = Set(matchIndices), comments = comments?(textDiff)
                 if sideBySide {
                     SideBySideDiffBody(
                         diff: textDiff,
@@ -621,7 +662,8 @@ struct DiffView: View {
                         activeMatchRowIndex: activeMatchIndex,
                         hunkJump: hunkJump,
                         place: place,
-                        viewport: viewport
+                        viewport: viewport,
+                        comments: comments
                     )
                 } else {
                     UnifiedDiffBody(
@@ -639,7 +681,8 @@ struct DiffView: View {
                         isApplying: isApplyingPatch,
                         onApplyHunk: { indices, mode in
                             applyPatch(indices: indices, mode: mode, isHunk: true)
-                        }
+                        },
+                        comments: comments
                     )
                 }
             } else {

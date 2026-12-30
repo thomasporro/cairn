@@ -21,8 +21,13 @@ struct DiffLineMenu: View {
     let path: String
     /// Indices into `diff.lines`: the selected lines, or the line under the pointer.
     let indices: Set<Int>
+    var comments: DiffLineComments?
 
     var body: some View {
+        if let comments, let id = indices.first.map({ diff.lines[$0].id }), comments.commentable.contains(id) {
+            Button("Comment on Line…") { comments.start(id, id) }.keyboardShortcut(.commentOnLine)
+            Divider()
+        }
         let sorted = indices.sorted().filter { diff.lines.indices.contains($0) }
         let changed = Set(sorted.filter { [.added, .deleted].contains(diff.lines[$0].type) })
         Button("Copy") {
@@ -63,6 +68,9 @@ struct UnifiedDiffBody: View {
     @Binding var lastClickedIndex: Int?
     let isApplying: Bool
     let onApplyHunk: (Set<Int>, PatchApplyMode) -> Void
+    var comments: DiffLineComments?
+    @State private var frames = DiffLineFrames()
+    @State private var commentDrag: Set<Int> = []
 
     private var hunksByIndicator: [Int: DiffHunk] {
         Dictionary(uniqueKeysWithValues: PatchGenerator.hunks(in: diff).map { ($0.indicatorIndex, $0) })
@@ -79,10 +87,11 @@ struct UnifiedDiffBody: View {
             ScrollViewReader { proxy in
                 ScrollView([.vertical, .horizontal]) {
                     LazyVStack(alignment: .leading, spacing: 0) {
+                        comments?.top(width: geo.size.width)
                         ForEach(Array(diff.lines.enumerated()), id: \.element.id) { index, line in
                             let hunk = line.type == .indicator ? hunkMap[index] : nil
                             let isSelectable = patchContext != nil && (line.type == .added || line.type == .deleted)
-                            UnifiedDiffLineRow(
+                            VStack(alignment: .leading, spacing: 0) { UnifiedDiffLineRow(
                                 line: line,
                                 highlightedContent: highlightedLines[line.id],
                                 lineNumberWidth: lineNumberWidth,
@@ -104,15 +113,19 @@ struct UnifiedDiffBody: View {
                                 }
                             )
                             .overlay(alignment: .leading) { ActiveHunkMark(isActive: hunkJump?.row == index) }
+                            .commentGutter(line, comments, width: 2 * lineNumberWidth + Space.xs, frames: frames, drag: $commentDrag)
                             .contextMenu {
                                 DiffLineMenu(
                                     diff: diff, path: path,
-                                    indices: DiffLineMenu.indices(at: index, selected: selectedLineIndices, hunk: hunk)
+                                    indices: DiffLineMenu.indices(at: index, selected: selectedLineIndices, hunk: hunk),
+                                    comments: comments
                                 )
                             }
+                            comments?.below([line.id], width: geo.size.width) }
                             .id(index)
                         }
                     }
+                    .coordinateSpace(name: DiffLineFrames.space)
                     .scrollTargetLayout()
                     .frame(minWidth: max(geo.size.width, Layout.diffMinWidth),
                            minHeight: geo.size.height,
@@ -311,6 +324,9 @@ struct SideBySideDiffBody: View {
     let hunkJump: HunkJump?
     let place: HunkJump?
     let viewport: DiffViewport
+    var comments: DiffLineComments?
+    @State private var frames = DiffLineFrames()
+    @State private var commentDrag: Set<Int> = []
 
     private var lineNumberWidth: CGFloat {
         let digits = max(3, String(diff.maxLineNumber).count)
@@ -321,6 +337,7 @@ struct SideBySideDiffBody: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    comments?.top()
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         let isActive = activeMatchRowIndex == index
                         let isMatch = matchingRowIndices.contains(index)
@@ -337,19 +354,23 @@ struct SideBySideDiffBody: View {
                             .overlay(alignment: .leading) { ActiveHunkMark(isActive: hunkJump?.row == index) }
                             .id(index)
                         } else {
-                            HStack(spacing: 0) {
+                            VStack(alignment: .leading, spacing: 0) { HStack(spacing: 0) {
                                 sideCell(line: row.old, isNewSide: false, isMatch: isMatch, isActiveMatch: isActive)
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                    .commentGutter(row.old, comments, width: lineNumberWidth, frames: frames, drag: $commentDrag)
                                     .contextMenu { lineMenu(row.old) }
                                 Divider()
                                 sideCell(line: row.new, isNewSide: true, isMatch: isMatch, isActiveMatch: isActive)
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                    .commentGutter(row.new, comments, width: lineNumberWidth, frames: frames, drag: $commentDrag)
                                     .contextMenu { lineMenu(row.new) }
                             }
+                            comments?.below([row.old?.id, row.new?.id]) }
                             .id(index)
                         }
                     }
                 }
+                .coordinateSpace(name: DiffLineFrames.space)
                 .scrollTargetLayout()
             }
             .onScrollTargetVisibilityChange(idType: Int.self) { viewport.update($0) }
@@ -375,7 +396,7 @@ struct SideBySideDiffBody: View {
     @ViewBuilder
     private func lineMenu(_ line: TextDiffLine?) -> some View {
         if let line, let index = diff.lines.firstIndex(where: { $0.id == line.id }) {
-            DiffLineMenu(diff: diff, path: path, indices: [index])
+            DiffLineMenu(diff: diff, path: path, indices: [index], comments: comments)
         }
     }
 

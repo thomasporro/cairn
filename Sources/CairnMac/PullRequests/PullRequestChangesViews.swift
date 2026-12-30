@@ -184,11 +184,25 @@ private struct PullRequestFilesView: View {
                     resetID: "\(files.start) \(files.end)", isVerticalSplit: true,
                     onMark: range.hasViewed ? { page.toggleViewed($0.path, in: files, model) } : nil
                 ) { file in
-                    if range.hasViewed { viewedToggle(file, files) }
+                    if range.hasViewed {
+                        let count = page.commentCount(file.path, model)
+                        if count > 0 {
+                            Label("\(count)", systemImage: "text.bubble")
+                                .font(.scaled(.caption).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
+                                .help("\(count) \(count == 1 ? "comment" : "comments")")
+                                .accessibilityLabel("\(count) \(count == 1 ? "comment" : "comments")")
+                        }
+                        viewedToggle(file, files)
+                    }
                 } menu: { file in
                     menu(file, files)
                 } detail: { navigation in
                     diff(files, navigation)
+                }
+                .task(id: page.placeTask(files, model)) {
+                    if range.hasViewed { await page.placeComments(page.placeTask(files, model), model) }
                 }
             }
         } else {
@@ -260,7 +274,8 @@ private struct PullRequestFilesView: View {
         } else {
             DiffView(
                 target: file.map { .revisions(base: files.start, target: files.end, file: $0) }, repoURL: model.url,
-                sideBySide: $model.diffSideBySide, findModel: model, fileNavigation: navigation
+                sideBySide: $model.diffSideBySide, findModel: model, fileNavigation: navigation,
+                comments: file.flatMap { page.lineComments($0, in: files, range: range, model) }
             )
         }
     }

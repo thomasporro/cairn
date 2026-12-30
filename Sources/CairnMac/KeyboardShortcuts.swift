@@ -34,7 +34,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
     // Commit Message
     case commit
     // Pull Request
-    case sendComment, markViewed, reviewPullRequest
+    case sendComment, markViewed, reviewPullRequest, commentOnLine
     // Conflict Editor
     case previousConflict, nextConflict, useMine, useTheirs, undoConflict
 
@@ -145,6 +145,7 @@ enum Shortcut: String, CaseIterable, Identifiable {
         case .commit: (.commitMessage, "Commit", .return, .command)
         case .sendComment: (.pullRequest, "Send Comment or Review", .return, .command)
         case .reviewPullRequest: (.pullRequest, "Review Pull Request…", "r", [.command, .shift])
+        case .commentOnLine: (.pullRequest, "Comment on Line…", .return, .option)
         case .markViewed: (.pullRequest, "Mark File as Viewed", "v", [])
         case .previousConflict: (.conflictEditor, "Previous Conflict", .upArrow, .command)
         case .nextConflict: (.conflictEditor, "Next Conflict", .downArrow, .command)

@@ -11,6 +11,8 @@ extension SnapshotChecks {
     /// Files marked as viewed on GitHub, "-" for one that lost its mark.
     nonisolated private static let marked = Mutex<[String]>([])
     nonisolated private static let reviews = Mutex<[(event: String, body: String, commit: String)]>([])
+    /// Comments on lines as "path side start-line body @commit", answers and resolved threads.
+    nonisolated private static let lineComments = Mutex<[String]>([])
     nonisolated private static let said = Mutex<(comments: [(String, String)], title: String?)>(([], nil))
 
     static func clearPullRequests(model: RepoModel) {
@@ -18,6 +20,7 @@ extension SnapshotChecks {
         RepoModel.pullRequestSend = nil
         RepoModel.testOpenPullRequest = nil
         clearAccounts()
+        for page in model.pullRequestPages { model.uiState.setPendingComments([], of: page.viewedKey) }
         model.sidebarSelection = .allBranches
         model.setPullRequestFilter(.open)
         model.pullRequestAccountChanged()
@@ -26,6 +29,7 @@ extension SnapshotChecks {
         changes.withLock { $0 = nil }
         marked.withLock { $0 = [] }
         reviews.withLock { $0 = [] }
+        lineComments.withLock { $0 = [] }
         PullRequestPageModel.testFetch = nil
     }
 
@@ -202,6 +206,12 @@ extension SnapshotChecks {
                 marked.withLock { $0.append(query.contains("unmark") ? "-\(path)" : path) }
                 return #"{"data": {}}"#
             }
+            if query.contains("ReviewThread(") || query.contains("ReviewThreadReply(") {
+                let input = (sent["variables"] as? [String: Any])?["input"] as? [String: Any] ?? [:]
+                let what = query.contains("Reply(") ? "reply" : query.contains("unresolve") ? "unresolve" : "resolve"
+                lineComments.withLock { $0.append("\(what) \(input["body"] ?? input["threadId"] ?? "")") }
+                return #"{"data": {}}"#
+            }
             if query.contains("viewer{login}") {
                 return #"{"data": {"viewer": {"login": "bob"}, "repository": {"pullRequest": {"viewerCanUpdate": true, "viewerCanClose": true, "viewerCanReopen": false}}}}"#
             }
@@ -217,10 +227,10 @@ extension SnapshotChecks {
                 }
                 func thread(_ id: String, _ line: Int, _ isResolved: Bool, _ comments: [[String: Any]]) -> [String: Any] {
                     ["id": id, "isResolved": isResolved, "isOutdated": isResolved, "path": "Sources/Tokens.swift", "diffSide": "RIGHT", "line": isResolved ? NSNull() : line,
-                     "startLine": NSNull(), "originalLine": line, "comments": ["nodes": comments]]
+                     "startLine": NSNull(), "originalLine": line, "resolvedBy": isResolved ? ["login": "alice"] : NSNull(), "comments": ["nodes": comments]]
                 }
                 return json(["data": ["repository": ["pullRequest": ["reviewThreads": ["pageInfo": ["hasNextPage": false, "endCursor": NSNull()], "nodes": [
-                    thread("T1", 12, false, [comment("M1", "carol", "Should this follow the 4 pt grid?", 6), comment("M2", "alice", "Yes, `12` is on it.", 5)]),
+                    thread("T1", 3, false, [comment("M1", "carol", "Should this follow the 4 pt grid?", 6), comment("M2", "alice", "Yes, `12` is on it.", 5)]),
                     thread("T2", 30, true, [comment("M3", "carol", "Typo", 6)]),
                 ]]]]]])
             }
@@ -241,6 +251,10 @@ extension SnapshotChecks {
             return "{}"
         }
         if path.hasSuffix("/reviews"), method == "POST" {
+            for item in sent["comments"] as? [[String: Any]] ?? [] {
+                let place = "\(item["path"] ?? "") \(item["side"] ?? "") \(item["start_line"].map { "\($0)-" } ?? "")\(item["line"] ?? "")"
+                lineComments.withLock { $0.append("\(place) \(item["body"] ?? "")") }
+            }
             reviews.withLock { $0.append((sent["event"] as? String ?? "", sent["body"] as? String ?? "", sent["commit_id"] as? String ?? "")) }
             return "{}"
         }
@@ -444,6 +458,108 @@ extension SnapshotChecks {
         model.uiState.setViewed("Sources/Sidebar/SidebarRow.swift", files.blobs["Sources/Sidebar/SidebarRow.swift"], of: key)
         model.uiState.setViewed("CHANGELOG.md", "old", of: key)
         page.selectedFile = name.hasSuffix("outdated") ? "Tokens.lock" : "Sources/Tokens.swift"
+        guard !name.hasSuffix("files"), !name.hasSuffix("outdated") else { return }
+
+        func own(_ start: Int, _ end: Int, _ code: String, _ body: String, commit: String) -> PendingComment {
+            var comment = PendingComment(path: "Sources/Tokens.swift", range: DiffLineRange(side: .right, start: start, end: end, code: code, ids: []), commit: commit)
+            comment.body = body
+            return comment
+        }
+        page.closeDraft()
+        model.uiState.setPendingComments([], of: key)
+        switch name {
+        case "pr-files-thread":
+            model.uiState.setPendingComments([own(4, 4, "    static let large = 16", "Do we need `large` already?", commit: files.end)], of: key)
+        case "pr-files-outdated-thread":
+            // Line 2 changed in the newest commit, line 3 did not.
+            model.uiState.setPendingComments([
+                own(2, 2, "    static let small = 6", "Why 6?", commit: commits[1]), own(3, 3, "    static let medium = 12", "This one stays.", commit: commits[1]),
+            ], of: key)
+        default:
+            page.write(on: own(2, 3, "    static let small = 8\n    static let medium = 12", "", commit: files.end))
+            if name.hasSuffix("suggestion") {
+                page.suggestChange()
+                page.draftText = "Same order as in the design file:\n" + page.draftText
+            }
+        }
+        // The diff, its comments and the ones placed again.
+        try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// The "+" with a real mouse, pending comments, answers, and what GitHub gets.
+    static func checkLineComments(model: RepoModel, window: NSWindow) async {
+        guard let page = model.openPullRequestPage, let files = page.files[.all] else { return report("comments on lines", "not loaded") }
+        var failures: [String] = []
+        func expect(_ what: String, _ seen: String, _ wanted: String) { if seen != wanted { failures.append("\(what): \(seen), not \(wanted)") } }
+        func settle(_ seconds: Double = 0.4) async { try? await Task.sleep(for: .seconds(seconds)) }
+        func place() -> String { page.draft.map { "\($0.side.rawValue) \($0.startLine)-\($0.line)" } ?? "none" }
+        func scrolls(in view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
+        page.closeDraft()
+        await settle()
+
+        // The diff is the scroll view furthest to the right that is not a table.
+        let diff = window.contentView.map(scrolls)?.filter { !($0.documentView is NSTableView) && !($0.documentView is NSTextView) && $0.frame.height > 100 }
+            .max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        let rows = (DiffLineFrames.latest?.frames ?? [:]).values.sorted { $0.minY < $1.minY }
+        if let document = diff?.documentView, rows.count == 5 {
+            func mouse(_ type: NSEvent.EventType, _ row: Int, _ flags: NSEvent.ModifierFlags = []) {
+                let point = NSPoint(x: rows[row].minX + 12, y: document.isFlipped ? rows[row].midY : document.bounds.height - rows[row].midY)
+                NSEvent.mouseEvent(
+                    with: type, location: document.convert(point, to: nil), modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ).map { NSApp.postEvent($0, atStart: false) }
+            }
+            mouse(.leftMouseDown, 1); await settle(0.1); mouse(.leftMouseUp, 1)
+            await settle()
+            expect("a click on +", place(), "RIGHT 2-2")
+            page.closeDraft()
+            await settle()
+            mouse(.leftMouseDown, 0); await settle(0.1); mouse(.leftMouseDragged, 1); await settle(0.1); mouse(.leftMouseDragged, 2); await settle(0.1); mouse(.leftMouseUp, 2)
+            await settle()
+            expect("a drag over three lines", place(), "RIGHT 1-3")
+        } else { failures.append("no lines in the diff: \(rows.count)") }
+
+        // Moving the box keeps its text.
+        page.draftText = "Only this"
+        let three = page.draft
+        if var one = three { (one.startLine, one.line, one.code) = (2, 2, "    static let small = 8"); page.write(on: one) }
+        expect("the box after a move", "\(place()) \(page.draftText)", "RIGHT 2-2 Only this")
+        await page.sendDraft(model)
+        expect("a single comment", lineComments.withLock { $0.joined(separator: "|") }, "Sources/Tokens.swift RIGHT 2 Only this")
+        expect("the box after it", "\(place()) \(page.failure ?? "")", "none ")
+
+        if let three { page.write(on: three) }
+        page.draftText = "First"
+        page.addDraft(model)
+        expect("pending", "\(page.pending(model).map(\.body)) \(place()) \(page.commentCount("Sources/Tokens.swift", model))", #"["First"] none 4"#)
+        if let first = page.pending(model).first { page.edit(first) }
+        page.draftText = "Changed"
+        page.addDraft(model)
+        // One whose line is gone.
+        page.write(on: PendingComment(
+            path: "Sources/Tokens.swift", range: DiffLineRange(side: .right, start: 2, end: 2, code: "gone", ids: []), commit: files.end
+        ))
+        page.draftText = "Lost?"
+        page.addDraft(model)
+        expect("not sent yet", "\(lineComments.withLock { $0.count })", "1")
+        lineComments.withLock { $0 = [] }
+        reviews.withLock { $0 = [] }
+        page.openReview(model)
+        page.verdict = .comment
+        await page.sendReview(model)
+        expect("the comments of the review", lineComments.withLock { $0.joined(separator: "|") }, "Sources/Tokens.swift RIGHT 1-3 Changed")
+        expect("the text of the review", reviews.withLock { $0.first?.body ?? "none" }, "`Sources/Tokens.swift`, line 2:\n\n```\ngone\n```\n\nLost?")
+        expect("after the review", "\(page.pending(model).count) \(page.isReviewing) \(page.reviewFailure ?? "")", "0 false ")
+
+        lineComments.withLock { $0 = [] }
+        if let thread = page.threads.first {
+            page.replies[thread.id] = "Done"
+            await page.reply(to: thread, model)
+            _ = await page.setResolved(true, thread, model)
+            expect("an answer", "\(lineComments.withLock { $0.joined(separator: "|") }) \(page.replies.count)", "reply Done|resolve T1 0")
+        } else { failures.append("no thread") }
+        model.toasts = []
+        report("comments on lines: click, drag, pending, review and answers", failures.isEmpty ? nil : failures.joined(separator: "; "))
     }
 
     /// Keys, menu commands and the parts to compare.
@@ -505,7 +621,7 @@ extension SnapshotChecks {
     static func openReview(isOwn: Bool, model: RepoModel) async {
         await openPullRequest(isOwn ? "draft" : "conversation", model: model)
         guard let page = model.openPullRequestPage else { return }
-        page.openReview()
+        page.openReview(model)
         guard !isOwn else { return }
         page.reviewText = "The spacing looks right now. Please also check the `Radius` tokens."
         page.verdict = .requestChanges

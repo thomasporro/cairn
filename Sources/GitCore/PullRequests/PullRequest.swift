@@ -159,7 +159,7 @@ public struct PullRequestEvent: Identifiable, Hashable, Sendable {
 
 /// A conversation on a line of the diff.
 public struct PullRequestThread: Identifiable, Hashable, Sendable {
-    public enum Side: String, Sendable { case left = "LEFT", right = "RIGHT" }
+    public enum Side: String, Codable, Sendable { case left = "LEFT", right = "RIGHT" }
     public struct Comment: Identifiable, Hashable, Sendable {
         public let id: String
         public let body: String
@@ -179,6 +179,7 @@ public struct PullRequestThread: Identifiable, Hashable, Sendable {
     public let isResolved: Bool
     public let isOutdated: Bool
     public let comments: [Comment]
+    public var resolvedBy: String?
 }
 
 public struct PullRequestReview: Sendable {
