@@ -53,14 +53,18 @@ struct GitHubPullRequests: PullRequestProvider {
         return list.map { item in
             guard let node = nodes[item.hostID] else { return item }
             var item = item
-            item.reviewDecision = switch node.reviewDecision {
-            case "APPROVED": .approved
-            case "CHANGES_REQUESTED": .changesRequested
-            case "REVIEW_REQUIRED": .reviewRequired
-            default: .notRequired
-            }
+            item.reviewDecision = Self.reviewDecision(node.reviewDecision)
             item.mergeState = Self.mergeState(node.mergeStateStatus)
             return item
+        }
+    }
+
+    private static func reviewDecision(_ word: String?) -> PullRequest.ReviewDecision {
+        switch word {
+        case "APPROVED": .approved
+        case "CHANGES_REQUESTED": .changesRequested
+        case "REVIEW_REQUIRED": .reviewRequired
+        default: .notRequired
         }
     }
 
@@ -170,17 +174,20 @@ struct GitHubPullRequests: PullRequestProvider {
     func access(_ number: Int) async throws -> PullRequestAccess? {
         struct Answer: Decodable {
             struct Viewer: Decodable { let login: String }
-            struct Repository: Decodable { let pullRequest: Pull }
+            struct Repository: Decodable { let pullRequest: Pull, viewerPermission: String? }
             struct Pull: Decodable { let viewerCanUpdate: Bool, viewerCanClose: Bool, viewerCanReopen: Bool }
             let viewer: Viewer, repository: Repository
         }
         let answer: Answer? = try await optional("""
         query($owner:String!,$name:String!,$number:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$number){\
-        viewerCanUpdate viewerCanClose viewerCanReopen}}}
+        viewerCanUpdate viewerCanClose viewerCanReopen} viewerPermission}}
         """, number)
         return answer.map {
             let pull = $0.repository.pullRequest
-            return PullRequestAccess(login: $0.viewer.login, canEdit: pull.viewerCanUpdate, canClose: pull.viewerCanClose, canReopen: pull.viewerCanReopen)
+            return PullRequestAccess(
+                login: $0.viewer.login, canEdit: pull.viewerCanUpdate, canClose: pull.viewerCanClose, canReopen: pull.viewerCanReopen,
+                canMerge: Self.canWrite($0.repository.viewerPermission)
+            )
         }
     }
 
@@ -345,26 +352,60 @@ struct GitHubPullRequests: PullRequestProvider {
 
     func mergeOptions(_ number: Int) async throws -> PullRequestMergeOptions {
         struct Answer: Decodable {
-            struct Pull: Decodable { let mergeStateStatus: String, viewerCanMergeAsAdmin: Bool }
+            struct Pull: Decodable {
+                let mergeStateStatus: String, viewerCanMergeAsAdmin: Bool, headRefOid: String, viewerCanEnableAutoMerge: Bool, viewerCanUpdateBranch: Bool
+                let isMergeQueueEnabled: Bool, reviewDecision: String?, mergeTitle: String, mergeBody: String, squashTitle: String, squashBody: String
+            }
             struct Repository: Decodable {
                 let mergeCommitAllowed: Bool, squashMergeAllowed: Bool, rebaseMergeAllowed: Bool, deleteBranchOnMerge: Bool
-                let viewerDefaultMergeMethod: String, pullRequest: Pull
+                let viewerDefaultMergeMethod: String, viewerPermission: String?, pullRequest: Pull
             }
             let repository: Repository
         }
+        async let rules = mergeRules(number)
         let answer: Answer = try await client.query("""
-        query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){mergeCommitAllowed squashMergeAllowed \
-        rebaseMergeAllowed deleteBranchOnMerge viewerDefaultMergeMethod pullRequest(number:$number){mergeStateStatus viewerCanMergeAsAdmin}}}
+        query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){viewerPermission mergeCommitAllowed squashMergeAllowed \
+        rebaseMergeAllowed deleteBranchOnMerge viewerDefaultMergeMethod pullRequest(number:$number){mergeStateStatus viewerCanMergeAsAdmin \
+        headRefOid viewerCanEnableAutoMerge viewerCanUpdateBranch isMergeQueueEnabled reviewDecision \
+        mergeTitle:viewerMergeHeadlineText(mergeType:MERGE) mergeBody:viewerMergeBodyText(mergeType:MERGE) \
+        squashTitle:viewerMergeHeadlineText(mergeType:SQUASH) squashBody:viewerMergeBodyText(mergeType:SQUASH)}}}
         """, names(number))
-        let repository = answer.repository
+        let repository = answer.repository, pull = repository.pullRequest
         let methods: [(PullRequestMergeMethod, Bool)] = [
             (.merge, repository.mergeCommitAllowed), (.squash, repository.squashMergeAllowed), (.rebase, repository.rebaseMergeAllowed),
         ]
-        return PullRequestMergeOptions(
+        return try await PullRequestMergeOptions(
             methods: methods.filter(\.1).map(\.0), preferred: .init(rawValue: repository.viewerDefaultMergeMethod.lowercased()),
-            deletesBranch: repository.deleteBranchOnMerge, state: Self.mergeState(repository.pullRequest.mergeStateStatus),
-            canBypass: repository.pullRequest.viewerCanMergeAsAdmin
+            deletesBranch: repository.deleteBranchOnMerge, state: Self.mergeState(pull.mergeStateStatus),
+            canBypass: pull.viewerCanMergeAsAdmin, head: pull.headRefOid, canMerge: Self.canWrite(repository.viewerPermission),
+            canAutoMerge: pull.viewerCanEnableAutoMerge, canUpdateBranch: pull.viewerCanUpdateBranch, usesQueue: pull.isMergeQueueEnabled,
+            reviewDecision: Self.reviewDecision(pull.reviewDecision), rules: rules,
+            texts: [.merge: .init(title: pull.mergeTitle, message: pull.mergeBody), .squash: .init(title: pull.squashTitle, message: pull.squashBody)]
         )
+    }
+
+    /// true when GitHub did not tell: it refuses then.
+    private static func canWrite(_ permission: String?) -> Bool { permission.map { ["ADMIN", "MAINTAIN", "WRITE"].contains($0) } ?? true }
+
+    /// Asked apart, because the merge works without knowing them.
+    private func mergeRules(_ number: Int) async throws -> PullRequestMergeRules? {
+        struct Answer: Decodable {
+            struct Repository: Decodable { let pullRequest: Pull }
+            struct Pull: Decodable { let baseRef: Ref? }
+            struct Ref: Decodable { let refUpdateRule: Rule? }
+            struct Rule: Decodable { let requiredApprovingReviewCount: Int?, requiredStatusCheckContexts: [String?]?, requiresConversationResolution: Bool }
+            let repository: Repository
+        }
+        let answer: Answer? = try await optional("""
+        query Rules($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){\
+        baseRef{refUpdateRule{requiredApprovingReviewCount requiredStatusCheckContexts requiresConversationResolution}}}}}
+        """, number)
+        return answer?.repository.pullRequest.baseRef?.refUpdateRule.map {
+            PullRequestMergeRules(
+                approvals: $0.requiredApprovingReviewCount ?? 0, checks: ($0.requiredStatusCheckContexts ?? []).compactMap { $0 },
+                conversations: $0.requiresConversationResolution
+            )
+        }
     }
 
     func merge(_ number: Int, _ merge: PullRequestMerge) async throws {
@@ -372,6 +413,25 @@ struct GitHubPullRequests: PullRequestProvider {
         body["commit_title"] = merge.title
         body["commit_message"] = merge.message
         try await client.write("PUT", "\(pull(number))/merge", body)
+    }
+
+    func setAutoMerge(_ merge: PullRequestMerge?, on pullRequest: PullRequest) async throws {
+        guard let merge else { return try await mutate("disablePullRequestAutoMerge", ["pullRequestId": pullRequest.hostID]) }
+        var input: [String: any Sendable] = [
+            "pullRequestId": pullRequest.hostID, "mergeMethod": merge.method.rawValue.uppercased(), "expectedHeadOid": merge.sha,
+        ]
+        input["commitHeadline"] = merge.title
+        input["commitBody"] = merge.message
+        try await mutate("enablePullRequestAutoMerge", input)
+    }
+
+    func updateBranch(_ pullRequest: PullRequest) async throws {
+        try await mutate("updatePullRequestBranch", ["pullRequestId": pullRequest.hostID, "expectedHeadOid": pullRequest.source.sha])
+    }
+
+    func deleteBranch(_ name: String) async throws {
+        let path = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~/"))) ?? name
+        try await client.write("DELETE", "\(root)/git/refs/heads/\(path)", [:])
     }
 }
 
@@ -396,7 +456,8 @@ private struct Pull: Decodable {
     }
     let number: Int, node_id: String, title: String, body: String?, user: User?, state: String, draft: Bool?, merged_at: Date?, closed_at: Date?
     let head: Branch, base: Branch, created_at: Date, updated_at: Date, html_url: URL, mergeable_state: String?, commits: Int?
-    let labels: [Label], assignees: [User]?, requested_reviewers: [User]?, requested_teams: [Team]?
+    let labels: [Label], assignees: [User]?, requested_reviewers: [User]?, requested_teams: [Team]?, auto_merge: AutoMerge?
+    struct AutoMerge: Decodable {}
 
     var model: PullRequest {
         PullRequest(
@@ -405,7 +466,7 @@ private struct Pull: Decodable {
             source: head.model, target: base.model, created: created_at, updated: updated_at, closed: closed_at,
             labels: labels.map { .init(name: $0.name, color: $0.color) }, assignees: (assignees ?? []).map(\.model),
             requestedReviewers: (requested_reviewers ?? []).map(\.model), requestedTeams: (requested_teams ?? []).map(\.name),
-            reviewDecision: nil, mergeState: GitHubPullRequests.mergeState(mergeable_state), commitCount: commits, webURL: html_url
+            reviewDecision: nil, mergeState: GitHubPullRequests.mergeState(mergeable_state), commitCount: commits, webURL: html_url, isAutoMergeOn: auto_merge != nil
         )
     }
 }

@@ -14,6 +14,14 @@ struct PullRequestView: View {
                 SheetBanner(kind: .warning, message: notice.text) { PullRequestNoticeButton(notice: notice, model: model).controlSize(.small) }
                     .padding(Space.sm)
             }
+            if let item = page.pullRequest, item.isAutoMergeOn, item.state == .open {
+                SheetBanner(kind: .info, message: "Will merge when checks pass.") {
+                    Button("Cancel Auto-Merge") { Task { await page.setAutoMerge(nil, item, model) } }
+                        .controlSize(.small)
+                        .disabled(page.isSending || !page.canMerge)
+                }
+                .padding(Space.sm)
+            }
             if let failure = page.failure {
                 SheetBanner(kind: .error, message: failure) {
                     Button("Dismiss") { page.failure = nil }.controlSize(.small)
@@ -115,6 +123,11 @@ struct PullRequestHeader: View {
             }
             if let item = page.pullRequest {
                 PullRequestReviewButton(page: page, model: model)
+                if page.canMerge {
+                    Button("Merge…") { model.activeSheet = .mergePullRequest(page, item) }
+                        .disabled(page.isSending)
+                        .help(item.mergeState == .conflicts ? "It has conflicts with \(item.target.name)" : "Merge into \(item.target.name), or see what blocks it")
+                }
                 Button("Open in Browser") { model.openPullRequestInBrowser(item) }
                 PullRequestActions(item: item, page: page, model: model)
             }
@@ -128,8 +141,7 @@ struct PullRequestHeader: View {
     }
 
     private func summary(_ item: PullRequest) -> AttributedString {
-        // A branch of a fork can have the same name as the target.
-        let source = item.isFromFork ? "\(item.source.repository.map { "\($0):" } ?? "")\(item.source.name)" : item.source.name
+        let source = item.sourceName
         let commits = item.commitCount.map { "\($0) \($0 == 1 ? "commit" : "commits")" } ?? "commits"
         let verb = switch item.state {
         case .merged: "merged"

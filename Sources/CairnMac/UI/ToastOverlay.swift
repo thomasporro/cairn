@@ -52,6 +52,10 @@ enum ToastAction: Equatable, Sendable {
     case editAccount(HostingAccount, isNew: Bool, title: String)
     /// Open the host's page for a new pull request.
     case createPullRequest(URL, noun: String)
+    /// Get the merge of a pull request into the local branch.
+    case pullBranch(String, isCurrent: Bool)
+    /// `sha` is the commit it had when it was offered.
+    case deleteLocalBranch(String, sha: String)
 
     var title: String {
         switch self {
@@ -59,6 +63,8 @@ enum ToastAction: Equatable, Sendable {
         case .recover: "Recover…"
         case .editAccount(_, _, let title): title
         case .createPullRequest(_, let noun): "Create \(noun)…"
+        case .pullBranch(let name, let isCurrent): "Pull \(name)\(isCurrent ? "…" : "")"
+        case .deleteLocalBranch: "Delete Local Branch"
         }
     }
 
@@ -68,6 +74,8 @@ enum ToastAction: Equatable, Sendable {
         case .recover: "Open Recover Lost Work on this copy"
         case .editAccount: "Open the account in Settings"
         case .createPullRequest: "Open the page for it in the browser"
+        case .pullBranch(let name, _): "Get the merge into your local \(name)"
+        case .deleteLocalBranch(let name, _): "Delete your local \(name), which is merged"
         }
     }
 
@@ -77,6 +85,8 @@ enum ToastAction: Equatable, Sendable {
         case .recover: "clock.arrow.circlepath"
         case .editAccount: "person.badge.key"
         case .createPullRequest: "arrow.triangle.branch"
+        case .pullBranch: "arrow.down"
+        case .deleteLocalBranch: "trash"
         }
     }
 }
@@ -88,6 +98,7 @@ struct AppToast: Identifiable, Equatable, Sendable {
     let message: String
     let details: String?
     let action: ToastAction?
+    var secondAction: ToastAction?
 
     init(
         id: UUID = UUID(),
@@ -169,7 +180,7 @@ private struct ToastCardView: View {
 
     private var shouldAutoDismiss: Bool {
         // VoiceOver needs time to get to the button.
-        !isHovered && !isExpanded && !(isVoiceOverOn && toast.action != nil)
+        !isHovered && !isExpanded && !(isVoiceOverOn && (toast.action ?? toast.secondAction) != nil)
     }
 
     private var hasDetails: Bool {
@@ -261,7 +272,7 @@ private struct ToastCardView: View {
 
                 Spacer(minLength: 0)
 
-                if let action = toast.action {
+                ForEach([toast.secondAction, toast.action].compactMap { $0 }, id: \.title) { action in
                     Button { onAction(action) } label: { Label(action.title, systemImage: action.symbol) }
                         .buttonStyle(ToastFooterButtonStyle(isHighlighted: true))
                         .help(action.help)

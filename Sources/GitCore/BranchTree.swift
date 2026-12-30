@@ -247,6 +247,8 @@ public struct RepoUIState: Codable, Equatable, Sendable {
     /// The last changed first.
     var viewedFiles: [ViewedFiles] = []
     var pendingReviews: [PendingReview] = []
+    /// The one used last.
+    public var pullRequestMergeMethod: String?
 
     public init(
         expandedNodes: Set<String> = [],
@@ -299,6 +301,7 @@ public struct RepoUIState: Codable, Equatable, Sendable {
         pullRequestFilter = (try? c.decodeIfPresent(PullRequestListFilter.self, forKey: .pullRequestFilter)) ?? .open
         viewedFiles = (try? c.decodeIfPresent([ViewedFiles].self, forKey: .viewedFiles)) ?? []
         pendingReviews = (try? c.decodeIfPresent([PendingReview].self, forKey: .pendingReviews)) ?? []
+        pullRequestMergeMethod = try? c.decodeIfPresent(String.self, forKey: .pullRequestMergeMethod)
     }
 }
 

@@ -92,6 +92,10 @@ final class PullRequestPageModel: Identifiable {
     private(set) var placed: [UUID: PendingComment] = [:]
     private(set) var placedTask: PlaceTask?
 
+    /// What the host says about a merge. Asked for when the sheet opens.
+    private(set) var mergeOptions: PullRequestMergeOptions?
+    private(set) var mergeFailure: String?
+
     /// Takes the place of git's fetch in self-checks.
     static var testFetch: PullRequestChanges.Fetch?
 
@@ -237,6 +241,87 @@ extension PullRequestPageModel {
         setPending(self.pending(repo).filter { !sent.contains($0.id) }, repo)
         (isReviewing, reviewText, self.verdict) = (false, "", .comment)
         repo.showToast(AppToast(kind: .info, title: "\(verdict.done) \(item.reference)", message: item.title))
+    }
+}
+
+// MARK: - Merge
+
+extension PullRequestPageModel {
+    var canMerge: Bool {
+        guard let detail, detail.hasAccount, detail.pullRequest.state == .open || detail.pullRequest.state == .draft else { return false }
+        return detail.access?.canMerge != false
+    }
+
+    func blockers(_ item: PullRequest) -> [PullRequestBlocker] {
+        guard let mergeOptions, let detail else { return [] }
+        return mergeOptions.blockers(detail, sha: item.source.sha)
+    }
+
+    /// The host can need some seconds to find out.
+    func loadMergeOptions(_ repo: RepoModel) async {
+        (mergeOptions, mergeFailure) = (nil, nil)
+        refreshIfOld()
+        for attempt in 0..<4 {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
+            do {
+                let options = try await provider(repo, allowsPrompts: true).mergeOptions(number)
+                guard !Task.isCancelled else { return }
+                mergeOptions = options
+                if options.state != .unknown { return }
+            } catch {
+                if !Task.isCancelled { mergeFailure = "\(error)" }
+                return
+            }
+        }
+    }
+
+    /// The sheet covers the page, so it shows what went wrong.
+    private func sendFromSheet(_ repo: RepoModel, _ change: (any PullRequestProvider) async throws -> Void) async -> Bool {
+        mergeFailure = nil
+        let isSent = await send(repo, change)
+        (mergeFailure, failure) = (failure, nil)
+        return isSent
+    }
+
+    func merge(_ merge: PullRequestMerge, _ item: PullRequest, deletesBranch: Bool, _ repo: RepoModel) async -> Bool {
+        let alwaysDeletes = mergeOptions?.deletesBranch == true
+        var notDeleted: String?
+        let isMerged = await sendFromSheet(repo) { provider in
+            do { try await provider.merge(self.number, merge) } catch PullRequestError.conflict {
+                self.refresh()
+                throw PullRequestError.conflict(message: "New commits were pushed, review them first.")
+            }
+            if deletesBranch, !alwaysDeletes, !item.isFromFork {
+                do { try await provider.deleteBranch(item.source.name) } catch { notDeleted = "\(error)" }
+            }
+        }
+        guard isMerged else { return false }
+        repo.uiState.pullRequestMergeMethod = merge.method.rawValue
+        repo.persistUIState()
+        // The sheet need not wait for git.
+        Task { await repo.pullRequestMerged(item, on: context, isBranchDeleted: (deletesBranch || alwaysDeletes) && notDeleted == nil, notDeleted: notDeleted) }
+        return true
+    }
+
+    /// nil turns it off.
+    func setAutoMerge(_ merge: PullRequestMerge?, _ item: PullRequest, _ repo: RepoModel) async -> Bool {
+        let isSent = await sendFromSheet(repo) { try await $0.setAutoMerge(merge, on: item) }
+        if merge == nil { (failure, mergeFailure) = (mergeFailure, nil) }
+        if isSent, let merge {
+            repo.uiState.pullRequestMergeMethod = merge.method.rawValue
+            repo.persistUIState()
+        }
+        return isSent
+    }
+
+    func updateBranch(_ item: PullRequest, _ repo: RepoModel) async -> Bool {
+        guard await sendFromSheet(repo, { try await $0.updateBranch(item) }) else { return false }
+        repo.showToast(AppToast(kind: .info, title: "Updating \(item.reference)", message: "The checks start again. Merge it when they are done."))
+        return true
+    }
+
+    func markReady(_ item: PullRequest, _ repo: RepoModel) async {
+        if await sendFromSheet(repo, { _ = try await $0.update(item, PullRequestChange(isDraft: false)) }) { await loadMergeOptions(repo) }
     }
 }
 

@@ -57,6 +57,8 @@ extension RepoModel {
         case .recover(let id): requestRecoverLostWork(selecting: id)
         case .undo(let id): Task { await undoRecovery(id) }
         case .createPullRequest(let page, _): NSWorkspace.shared.open(page)
+        case .pullBranch(let name, _): pullAfterMerge(name)
+        case .deleteLocalBranch(let name, let sha): Task { await deleteMergedBranch(name, sha: sha) }
         case .editAccount: break // Opens Settings, which the launcher does.
         }
     }

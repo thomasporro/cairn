@@ -37,6 +37,12 @@ public protocol PullRequestProvider: Sendable {
     func setViewed(_ isViewed: Bool, _ path: String, on pullRequest: PullRequest) async throws
     func mergeOptions(_ number: Int) async throws -> PullRequestMergeOptions
     func merge(_ number: Int, _ merge: PullRequestMerge) async throws
+    /// The host merges it when all rules are met. nil turns that off.
+    func setAutoMerge(_ merge: PullRequestMerge?, on pullRequest: PullRequest) async throws
+    /// Merges the target into the source branch on the host.
+    func updateBranch(_ pullRequest: PullRequest) async throws
+    /// In the repository of `context`, so never one of a fork.
+    func deleteBranch(_ name: String) async throws
     /// The git ref to fetch, nil when the host has none.
     func refspec(_ number: Int) -> String?
 }

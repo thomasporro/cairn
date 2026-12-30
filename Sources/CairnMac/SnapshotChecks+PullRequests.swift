@@ -13,6 +13,8 @@ extension SnapshotChecks {
     nonisolated private static let reviews = Mutex<[(event: String, body: String, commit: String)]>([])
     /// Comments on lines as "path side start-line body @commit", answers and resolved threads.
     nonisolated private static let lineComments = Mutex<[String]>([])
+    /// The state GitHub tells, what it was asked to do, and if auto-merge is on or the pull request merged.
+    nonisolated private static let merging = Mutex<(state: String, sent: [String], isAuto: Bool, isMerged: Bool)>(("CLEAN", [], false, false))
     nonisolated private static let said = Mutex<(comments: [(String, String)], title: String?)>(([], nil))
 
     static func clearPullRequests(model: RepoModel) {
@@ -30,6 +32,7 @@ extension SnapshotChecks {
         marked.withLock { $0 = [] }
         reviews.withLock { $0 = [] }
         lineComments.withLock { $0 = [] }
+        merging.withLock { $0 = ("CLEAN", [], false, false) }
         PullRequestPageModel.testFetch = nil
     }
 
@@ -212,6 +215,30 @@ extension SnapshotChecks {
                 lineComments.withLock { $0.append("\(what) \(input["body"] ?? input["threadId"] ?? "")") }
                 return #"{"data": {}}"#
             }
+            if query.contains("mergeStateStatus viewerCanMergeAsAdmin") {
+                let state = merging.withLock { $0.state }
+                let number = (sent["variables"] as? [String: Any])?["number"] as? Int ?? 0
+                let all = (try? JSONSerialization.jsonObject(with: Data(list.utf8))) as? [[String: Any]] ?? []
+                let head = (all.first { $0["number"] as? Int == number }?["head"] as? [String: Any])?["sha"] ?? ""
+                return json(["data": ["repository": [
+                    "mergeCommitAllowed": true, "squashMergeAllowed": true, "rebaseMergeAllowed": true, "deleteBranchOnMerge": false,
+                    "viewerDefaultMergeMethod": "MERGE", "viewerPermission": "ADMIN",
+                    "pullRequest": [
+                        "mergeStateStatus": state, "viewerCanMergeAsAdmin": state == "BLOCKED", "headRefOid": head, "viewerCanEnableAutoMerge": state == "BLOCKED",
+                        "viewerCanUpdateBranch": false, "isMergeQueueEnabled": false, "reviewDecision": state == "BLOCKED" ? "REVIEW_REQUIRED" : "APPROVED",
+                        "mergeTitle": "Merge pull request #\(number) from sourcegit-org/feature/design-tokens", "mergeBody": "Move the design tokens to one file",
+                        "squashTitle": "Move the design tokens to one file (#\(number))", "squashBody": "* Add spacing scale tokens\n\n* Use the tokens in the sidebar",
+                    ],
+                ]]])
+            }
+            if query.contains("query Rules") {
+                return #"{"data": {"repository": {"pullRequest": {"baseRef": {"refUpdateRule": {"requiredApprovingReviewCount": 2, "requiredStatusCheckContexts": ["Tests on macOS 26", "Deploy preview"], "requiresConversationResolution": true}}}}}}"#
+            }
+            if query.contains("AutoMerge(") {
+                let isOn = query.contains("enablePullRequestAutoMerge(")
+                merging.withLock { $0.isAuto = isOn; $0.sent.append(isOn ? "auto" : "no auto") }
+                return #"{"data": {}}"#
+            }
             if query.contains("viewer{login}") {
                 return #"{"data": {"viewer": {"login": "bob"}, "repository": {"pullRequest": {"viewerCanUpdate": true, "viewerCanClose": true, "viewerCanReopen": false}}}}"#
             }
@@ -235,6 +262,15 @@ extension SnapshotChecks {
                 ]]]]]])
             }
             return nil
+        }
+        if path.hasSuffix("/merge"), method == "PUT" {
+            let head = ((try? JSONSerialization.jsonObject(with: Data(list.utf8))) as? [[String: Any]])?.first.flatMap { $0["head"] as? [String: Any] }?["sha"] as? String
+            merging.withLock { $0.isMerged = true; $0.sent.append("\(sent["merge_method"] ?? "") \(sent["commit_title"] ?? "") \(sent["sha"] as? String == head)") }
+            return "{}"
+        }
+        if path.contains("/git/refs/heads/"), method == "DELETE" {
+            merging.withLock { $0.sent.append("delete \(path.components(separatedBy: "/heads/").last ?? "")") }
+            return "{}"
         }
         if path.hasSuffix("/check-runs") {
             func run(_ name: String, _ conclusion: String?, _ seconds: Double) -> [String: Any] {
@@ -325,7 +361,8 @@ extension SnapshotChecks {
 
         ![Before and after](https://example.com/shot.png)
         """
-        if number == 119 { (pull["state"], pull["merged_at"], pull["closed_at"]) = ("closed", ago(2), ago(2)) }
+        if merging.withLock({ $0.isAuto }) { pull["auto_merge"] = ["merge_method": "squash"] }
+        if number == 119 || (number == 128 && merging.withLock { $0.isMerged }) { (pull["state"], pull["merged_at"], pull["closed_at"]) = ("closed", ago(2), ago(2)) }
         return json(pull)
     }
 
@@ -653,5 +690,62 @@ extension SnapshotChecks {
         expect("Review New Changes", "\(page.tab) \(page.range == .sinceReview(old)) \(page.hasNewCommits)", "files true false")
         model.toasts = []
         report("a review is sent for the commit the user has seen", failures.isEmpty ? nil : failures.joined(separator: "; "))
+    }
+
+    // MARK: Merge
+
+    static func openMerge(_ name: String, model: RepoModel) async {
+        await openPullRequest(name == "pr-merge-blocked" ? "failing" : "conversation", model: model)
+        guard let page = model.openPullRequestPage, let item = page.pullRequest else { return }
+        model.uiState.pullRequestMergeMethod = nil
+        if name == "pr-merge-auto" {
+            merging.withLock { $0.isAuto = true }
+            page.refresh()
+            for _ in 0..<50 where page.pullRequest?.isAutoMergeOn != true { try? await Task.sleep(for: .milliseconds(100)) }
+            return
+        }
+        merging.withLock { $0.state = name.hasSuffix("blocked") ? "BLOCKED" : name.hasSuffix("conflicts") ? "DIRTY" : "CLEAN" }
+        model.activeSheet = .mergePullRequest(page, item)
+        for _ in 0..<50 where page.mergeOptions == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .milliseconds(300))
+    }
+
+    /// Everything but git's fetch, which would go to the network.
+    static func checkMerge(model: RepoModel) async {
+        guard let page = model.openPullRequestPage, let item = page.pullRequest else { return report("merge", "not open") }
+        var failures: [String] = []
+        func expect(_ what: String, _ seen: String, _ wanted: String) { if seen != wanted { failures.append("\(what): \(seen), not \(wanted)") } }
+        func sent() -> String { merging.withLock { let all = $0.sent.joined(separator: "|"); $0.sent = []; return all } }
+        PullRequestPageModel.testFetch = { _, _, _, _ in }
+        model.activeSheet = nil
+        expect("what blocks it", page.blockers(item).map(\.text).joined(), "")
+        let merge = PullRequestMerge(method: .squash, sha: item.source.sha, title: "T", message: "M")
+
+        let send = RepoModel.pullRequestSend
+        RepoModel.pullRequestSend = { request in (Data("{}".utf8), HTTPURLResponse(url: request.url!, statusCode: 409, httpVersion: nil, headerFields: nil)!) }
+        let failed = await page.merge(merge, item, deletesBranch: true, model)
+        expect("a merge after a push", "\(failed) \(page.mergeFailure ?? "") \(page.failure ?? "none")", "false New commits were pushed, review them first. none")
+        RepoModel.pullRequestSend = send
+        expect("nothing sent", sent(), "")
+
+        _ = await page.setAutoMerge(merge, item, model)
+        for _ in 0..<50 where page.pullRequest?.isAutoMergeOn != true { try? await Task.sleep(for: .milliseconds(100)) }
+        expect("auto-merge", "\(sent()) \(page.pullRequest?.isAutoMergeOn == true)", "auto true")
+        _ = await page.setAutoMerge(nil, item, model)
+        for _ in 0..<50 where page.pullRequest?.isAutoMergeOn != false { try? await Task.sleep(for: .milliseconds(100)) }
+        expect("no auto-merge", "\(sent()) \(page.pullRequest?.isAutoMergeOn == false)", "no auto true")
+
+        model.toasts = []
+        let isMerged = await page.merge(merge, item, deletesBranch: true, model)
+        for _ in 0..<50 where page.pullRequest?.state != .merged || model.toasts.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
+        expect("the merge", "\(isMerged) \(sent())", "true squash T true|delete feature/design-tokens")
+        let toast = model.toasts.last
+        expect("after it", "\(page.pullRequest?.state == .merged) \(page.canMerge) \(model.uiState.pullRequestMergeMethod ?? "")", "true false squash")
+        expect("the message", "\(toast?.title ?? "") \(toast?.action?.title ?? "none") \(toast?.secondAction?.title ?? "none")", "Merged #128 into main Pull main… Delete Local Branch")
+        // A branch that went on is not deleted.
+        await model.deleteMergedBranch(item.source.name, sha: "another")
+        expect("a branch with other commits", "\(model.branches.contains { $0.isLocal && $0.name == item.source.name })", "true")
+        model.toasts = []
+        report("merge: a push meanwhile, auto-merge, the branch and what comes next", failures.isEmpty ? nil : failures.joined(separator: "; "))
     }
 }

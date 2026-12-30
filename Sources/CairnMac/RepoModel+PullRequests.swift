@@ -111,6 +111,42 @@ extension RepoModel {
         if pullRequestsByHead != byHead { pullRequestsByHead = byHead }
     }
 
+    // MARK: After a merge
+
+    /// Fetches, so that History shows the merge, and offers what usually comes next.
+    func pullRequestMerged(_ item: PullRequest, on context: GitHostingContext, isBranchDeleted: Bool, notDeleted: String?) async {
+        let remote = PullRequestChanges.remote(of: context, in: remotes)
+        if let remote, PullRequestPageModel.testFetch == nil { await fetchRemote(remote) }
+        let target = remote.flatMap { item.targetBranch(in: branches, remote: $0.name) }.flatMap { $0.isCurrent || !isCheckedOutAnywhere($0) ? $0 : nil }
+        let leftover = isBranchDeleted ? remote.flatMap { item.leftoverBranch(in: branches, remote: $0.name) }.flatMap { isCheckedOutAnywhere($0) ? nil : $0 } : nil
+        var toast = AppToast(
+            kind: notDeleted == nil ? .info : .warning, title: "Merged \(item.reference) into \(item.target.name)",
+            message: notDeleted.map { "The source branch was not deleted. \($0)" } ?? item.title,
+            action: target.map { .pullBranch($0.name, isCurrent: $0.isCurrent) }
+        )
+        toast.secondAction = leftover.map { .deleteLocalBranch($0.name, sha: $0.head) }
+        showToast(toast)
+    }
+
+    /// The sheet for the current branch, because it changes files. Another one only moves on.
+    func pullAfterMerge(_ name: String) {
+        guard let branch = branches.first(where: { $0.isLocal && $0.name == name }) else { return }
+        if branch.isCurrent { activeSheet = .pull } else if branch.ahead == 0, !isCheckedOutAnywhere(branch) { Task { await fastForward(branch) } }
+    }
+
+    /// Only while it still has the commit that was merged.
+    func deleteMergedBranch(_ name: String, sha: String) async {
+        guard let url, let branch = branches.first(where: { $0.isLocal && $0.name == name }), branch.head == sha, !isCheckedOutAnywhere(branch) else {
+            return showToast(AppToast(kind: .warning, title: "\(name) Was Not Deleted", message: "It changed after the merge, or it is checked out."))
+        }
+        do {
+            try await withWatcherSuspended { try await BranchCommand.deleteLocal(name: name, force: true, in: url) }
+            await reload()
+        } catch {
+            showFailure("Couldn’t Delete \(name)", error)
+        }
+    }
+
     // MARK: Page
 
     /// The page on screen.

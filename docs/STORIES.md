@@ -1620,7 +1620,8 @@ UX:
 - Words: "Merge…", "Create a Merge Commit", "Squash and Merge", "Rebase and Merge", "Fast-Forward", "Delete source branch after merge", "Merge When Checks Pass", "Cancel Auto-Merge", "Update Branch", "Check Out and Resolve", "Merge", "Merged #123 into main", "Pull main", "Delete Local Branch"; confirmation for bypass "Merge without required checks and reviews?" with "Merge Anyway" and "Cancel"
 - Access: each blocker is a text row with an icon, never only a red color; the method is a radio group
 Differences from SourceGit: not in C#.
-Status: todo
+Notes: done for GitHub; the other hosts come with S-106 to S-109. "Check Out and Resolve" comes with S-104: until then conflicts say what to do and open the browser. A target with a merge queue is merged in the browser. GitHub does not delete the branch after an auto-merge unless the repository always does.
+Status: done
 
 ### S-104 Check out a pull request locally
 As the reviewer, I check out a pull request's branch, including one from a fork, to build and test it, and push fixes back when the author allows it.

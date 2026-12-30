@@ -212,10 +212,41 @@ struct GitHubPullRequestsTests {
     @Test func mergeOptionsHaveOnlyWhatTheRepositoryAllows() async throws {
         let host = Host(["query($owner:String!,$name:String!,$number:Int!){repository": .init(body: """
         {"data": {"repository": {"mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": true, "deleteBranchOnMerge": true,
-         "viewerDefaultMergeMethod": "SQUASH", "pullRequest": {"mergeStateStatus": "BLOCKED", "viewerCanMergeAsAdmin": true}}}}
+         "viewerDefaultMergeMethod": "SQUASH", "viewerPermission": "READ", "pullRequest": {"mergeStateStatus": "BLOCKED", "viewerCanMergeAsAdmin": true,
+         "headRefOid": "aaa", "viewerCanEnableAutoMerge": true, "viewerCanUpdateBranch": false, "isMergeQueueEnabled": false, "reviewDecision": "REVIEW_REQUIRED",
+         "mergeTitle": "M", "mergeBody": "m", "squashTitle": "S", "squashBody": "s"}}}}
+        """), "query Rules": .init(body: """
+        {"data": {"repository": {"pullRequest": {"baseRef": {"refUpdateRule": {"requiredApprovingReviewCount": 2, "requiredStatusCheckContexts": ["Tests", null],
+         "requiresConversationResolution": true}}}}}}
         """)])
         let options = try await gitHub(host).mergeOptions(7)
-        #expect(options == .init(methods: [.squash, .rebase], preferred: .squash, deletesBranch: true, state: .blocked, canBypass: true))
+        #expect(options == .init(
+            methods: [.squash, .rebase], preferred: .squash, deletesBranch: true, state: .blocked, canBypass: true, head: "aaa", canMerge: false,
+            canAutoMerge: true, reviewDecision: .reviewRequired, rules: .init(approvals: 2, checks: ["Tests"], conversations: true),
+            texts: [.merge: .init(title: "M", message: "m"), .squash: .init(title: "S", message: "s")]
+        ))
+        #expect(options.method(last: "rebase") == .rebase && options.method(last: "merge") == .squash && options.method(last: nil) == .squash)
+        // The rules are only a help.
+        host.answers.withLock { $0["query Rules"] = nil }
+        #expect(try await gitHub(host).mergeOptions(7).rules == nil)
+    }
+
+    @Test func turnsAutoMergeOnAndOffAndDeletesTheBranch() async throws {
+        let done = Host.Answer(body: #"{"data": {}}"#)
+        let host = Host([
+            "GET /repos/contoso/app/pulls/7": .init(body: Self.replacing(#""auto_merge": {"merge_method": "squash"}"#, head: "contoso/app")),
+            Self.decisions: .init(body: #"{"data": {"nodes": []}}"#),
+            "mutation($input:EnablePullRequestAutoMergeInput!)": done, "mutation($input:DisablePullRequestAutoMergeInput!)": done,
+            "mutation($input:UpdatePullRequestBranchInput!)": done, "DELETE /repos/contoso/app/git/refs/heads/fix/a%231": .init(status: 204, body: ""),
+        ])
+        let gitHub = try gitHub(host), item = try await gitHub.get(7)
+        #expect(item.isAutoMergeOn)
+        try await gitHub.setAutoMerge(PullRequestMerge(method: .squash, sha: "abc", title: "T", message: "M"), on: item)
+        let input = try #require((host.bodies.last?["variables"] as? [String: Any])?["input"] as? [String: String])
+        #expect(input == ["pullRequestId": item.hostID, "mergeMethod": "SQUASH", "expectedHeadOid": "abc", "commitHeadline": "T", "commitBody": "M"])
+        try await gitHub.setAutoMerge(nil, on: item)
+        try await gitHub.updateBranch(item)
+        try await gitHub.deleteBranch("fix/a#1")
     }
 
     @Test(arguments: [("clean", PullRequest.MergeState.clean), ("UNSTABLE", .clean), ("HAS_HOOKS", .clean), ("dirty", .conflicts), ("BLOCKED", .blocked),
@@ -748,6 +779,48 @@ struct PullRequestDetailTests {
         #expect(detail.checks?.sorted.map(\.name) == ["Build", "Tests", "Lint"] && detail.checks?.sorted.map(\.duration) == [nil, nil, "1m 5s"])
         guard case .thread(let thread) = detail.items[5] else { Issue.record("no thread"); return }
         #expect(thread.place == "a.swift:12" && thread.diffLines(3).map(\.content) == ["b", "c", "d"] && thread.diffLines().map(\.type) == [.normal, .deleted, .added, .added])
+    }
+
+    @Test func tellsWhatBlocksAMerge() async throws {
+        let detail = try await load(host())
+        func kinds(_ state: PullRequest.MergeState, sha: String = "aaa", _ change: (inout PullRequestMergeOptions) -> Void = { _ in }) -> [PullRequestBlocker.Kind] {
+            var options = PullRequestMergeOptions(methods: [.merge], preferred: nil, deletesBranch: false, state: state, canBypass: false, head: "aaa")
+            change(&options)
+            return options.blockers(detail, sha: sha).map(\.kind)
+        }
+        // A failed check that is not required does not stop it.
+        #expect(kinds(.clean).isEmpty && kinds(.conflicts) == [.conflicts] && kinds(.unknown) == [.unknown])
+        #expect(kinds(.clean, sha: "old") == [.newCommits])
+        #expect(kinds(.clean) { ($0.canMerge, $0.usesQueue) = (false, true) } == [.permission, .queue])
+        // Without the rules any check can be the reason.
+        #expect(kinds(.blocked) == [.failingChecks, .pendingChecks])
+        #expect(kinds(.blocked) { $0.rules = .init(approvals: 0, checks: ["Lint"], conversations: false) } == [.rule])
+        #expect(kinds(.behind) { $0.rules = .init(approvals: 0, checks: [], conversations: false) } == [.behind])
+
+        var options = PullRequestMergeOptions(methods: [], preferred: nil, deletesBranch: false, state: .blocked, canBypass: false, head: "aaa")
+        (options.reviewDecision, options.rules) = (.reviewRequired, .init(approvals: 2, checks: ["Tests", "Deploy", "Build"], conversations: true))
+        let blockers = options.blockers(detail, sha: "aaa")
+        #expect(blockers.map(\.text) == [
+            "Needs \(2 - detail.reviewers.count { $0.review == .approved }) more \(detail.reviewers.contains { $0.review == .approved } ? "approval" : "approvals").",
+            "Failed: Build", "Not finished: Tests, Deploy", "1 conversation is not resolved.",
+        ])
+        #expect(blockers.allSatisfy(\.isRule) && options.method(last: "merge") == nil)
+    }
+
+    @Test func onlyABranchWithoutOtherCommitsIsLeftOver() async throws {
+        let item = try await load(host()).pullRequest
+        func branch(_ name: String, _ head: String, to upstream: String, isCurrent: Bool = false, ahead: Int = 0) -> Branch {
+            Branch(ref: "refs/heads/\(name)", name: name, isRemote: false, isCurrent: isCurrent, upstream: "refs/remotes/\(upstream)", ahead: ahead, head: head)
+        }
+        #expect(!item.isFromFork)
+        let source = branch("mine", item.source.sha, to: "origin/\(item.source.name)")
+        #expect(item.leftoverBranch(in: [source], remote: "origin")?.name == "mine")
+        #expect(item.leftoverBranch(in: [branch("mine", "more", to: "origin/\(item.source.name)")], remote: "origin") == nil)
+        #expect(item.leftoverBranch(in: [source], remote: "other") == nil)
+        let main = item.target.name
+        #expect(item.targetBranch(in: [branch("a", "1", to: "origin/\(main)", ahead: 1), branch("b", "1", to: "origin/\(main)")], remote: "origin")?.name == "b")
+        #expect(item.targetBranch(in: [branch("a", "1", to: "origin/\(main)", isCurrent: true, ahead: 1)], remote: "origin")?.name == "a")
+        #expect(item.targetBranch(in: [branch("a", "1", to: "origin/x")], remote: "origin") == nil)
     }
 
     @Test func authorsOnlyCommentAndNobodyReviewsWithoutAnAccount() async throws {

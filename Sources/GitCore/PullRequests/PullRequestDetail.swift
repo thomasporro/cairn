@@ -7,6 +7,7 @@ public struct PullRequestAccess: Hashable, Sendable {
     public let canEdit: Bool
     public let canClose: Bool
     public let canReopen: Bool
+    public var canMerge = true
 }
 
 /// An issue that the merge closes.

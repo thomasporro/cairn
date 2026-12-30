@@ -52,6 +52,8 @@ public struct PullRequest: Identifiable, Hashable, Sendable {
     /// nil in a list.
     public internal(set) var commitCount: Int?
     public let webURL: URL
+    /// The host merges it as soon as it can.
+    public internal(set) var isAutoMergeOn = false
 
     public var id: Int { number }
     /// As people write it.
@@ -223,6 +225,17 @@ public struct PullRequestMergeOptions: Hashable, Sendable {
     public let deletesBranch: Bool
     public let state: PullRequest.MergeState
     public let canBypass: Bool
+    /// The last commit the host has.
+    public var head = ""
+    public var canMerge = true
+    public var canAutoMerge = false
+    public var canUpdateBranch = false
+    public var usesQueue = false
+    public var reviewDecision: PullRequest.ReviewDecision?
+    /// nil when the host did not tell.
+    public var rules: PullRequestMergeRules?
+    /// What the host would write.
+    public var texts: [PullRequestMergeMethod: PullRequestMergeText] = [:]
 }
 
 public struct PullRequestMerge: Sendable {
