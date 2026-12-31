@@ -50,8 +50,9 @@ enum ToastAction: Equatable, Sendable {
     case recover(snapshotID: String)
     /// Open the account that could not sign in, or a new one with these details.
     case editAccount(HostingAccount, isNew: Bool, title: String)
-    /// Open the host's page for a new pull request.
-    case createPullRequest(URL, noun: String)
+    /// Open the host's page for a new pull request, or Cairn's own sheet for the branch `ref`.
+    case createPullRequest(URL, noun: String, ref: String? = nil)
+    case copyLink(URL)
     /// Get the merge of a pull request into the local branch.
     case pullBranch(String, isCurrent: Bool)
     /// `sha` is the commit it had when it was offered.
@@ -62,7 +63,8 @@ enum ToastAction: Equatable, Sendable {
         case .undo: "Undo"
         case .recover: "Recover…"
         case .editAccount(_, _, let title): title
-        case .createPullRequest(_, let noun): "Create \(noun)…"
+        case .createPullRequest(_, let noun, _): "Create \(noun)…"
+        case .copyLink: "Copy Link"
         case .pullBranch(let name, let isCurrent): "Pull \(name)\(isCurrent ? "…" : "")"
         case .deleteLocalBranch: "Delete Local Branch"
         }
@@ -73,7 +75,8 @@ enum ToastAction: Equatable, Sendable {
         case .undo: "Put back the files this action removed"
         case .recover: "Open Recover Lost Work on this copy"
         case .editAccount: "Open the account in Settings"
-        case .createPullRequest: "Open the page for it in the browser"
+        case .createPullRequest(_, _, let ref): ref == nil ? "Open the page for it in the browser" : "Ask for a review of this branch"
+        case .copyLink: "Copy its address"
         case .pullBranch(let name, _): "Get the merge into your local \(name)"
         case .deleteLocalBranch(let name, _): "Delete your local \(name), which is merged"
         }
@@ -85,6 +88,7 @@ enum ToastAction: Equatable, Sendable {
         case .recover: "clock.arrow.circlepath"
         case .editAccount: "person.badge.key"
         case .createPullRequest: "arrow.triangle.branch"
+        case .copyLink: "link"
         case .pullBranch: "arrow.down"
         case .deleteLocalBranch: "trash"
         }

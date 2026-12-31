@@ -56,7 +56,9 @@ extension RepoModel {
         switch action {
         case .recover(let id): requestRecoverLostWork(selecting: id)
         case .undo(let id): Task { await undoRecovery(id) }
-        case .createPullRequest(let page, _): NSWorkspace.shared.open(page)
+        case .createPullRequest(let page, _, let ref):
+            if let branch = branches.first(where: { $0.ref == ref }) { createPullRequest(from: branch) } else { openInBrowser(page) }
+        case .copyLink(let url): copyToPasteboard(url.absoluteString)
         case .pullBranch(let name, _): pullAfterMerge(name)
         case .deleteLocalBranch(let name, let sha): Task { await deleteMergedBranch(name, sha: sha) }
         case .editAccount: break // Opens Settings, which the launcher does.

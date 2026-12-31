@@ -66,15 +66,19 @@ public struct PullRequestChanges: Equatable, Sendable {
             tips = try await Git.run(["rev-parse", "\(refs)/head^{commit}", "\(refs)/base^{commit}"], in: repo).gitLines().map(String.init)
         }
         guard tips.count == 2 else { throw PullRequestError.notFound }
-        let base: String
-        do {
-            base = try await Git.run(["merge-base", tips[1], tips[0]], in: repo).trimmingCharacters(in: .whitespacesAndNewlines)
-        } catch is GitError {
-            // Both commits are there, so this is the only reason left, and git does not say it.
-            throw PullRequestError.validation(message: "Git finds no commit that both branches share. If this is a shallow clone, fetch its whole history first.")
-        }
+        let base = try await mergeBase(tips[1], tips[0], in: repo)
         let log = try await Git.run(Log.args(ref: "\(tips[1])..\(tips[0])"), in: repo)
         return PullRequestChanges(base: base, head: tips[0], commits: Log.parse(log), isOutdated: tips[0] != key.head)
+    }
+
+    /// Of two commits that are there.
+    static func mergeBase(_ target: String, _ source: String, in repo: URL) async throws -> String {
+        do {
+            return try await Git.run(["merge-base", target, source], in: repo).trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch is GitError {
+            // The only reason left, and git does not say it.
+            throw PullRequestError.validation(message: "Git finds no commit that both branches share. If this is a shallow clone, fetch its whole history first.")
+        }
     }
 
     /// The two commits to compare.

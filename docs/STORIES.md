@@ -1512,12 +1512,12 @@ Status: done
 
 ### S-099 Create a pull request in the app
 As the user, I open a pull request from a branch without leaving Cairn, with a title and description made from my commits.
-Swift: `Sources/CairnMac/PullRequests/CreatePullRequestSheet.swift`, `Sources/GitCore/PullRequests/PullRequestDraft.swift` (title, body from commits, templates), `Sources/CairnMac/SidebarRows.swift`, `Sources/CairnMac/PushSheet.swift`
-Screens: pr-create-sheet, pr-create-not-pushed
+Swift: `Sources/CairnMac/PullRequests/CreatePullRequestSheet.swift`, `Sources/GitCore/PullRequests/PullRequestDraft.swift` (title, body from commits, templates), `Sources/CairnMac/RefMenus.swift`, `Sources/CairnMac/RepoModel+ContextActions.swift`
+Screens: pr-create-sheet, pr-create-not-pushed, pr-create-no-account, pr-create-reviewers-popover
 Acceptance:
 - [unit] The title is the subject of the only commit, or the branch name made readable (`feature/login-crash` -> "Login crash") when there are several; the body is the commit body for one commit, or a list of the subjects for several.
 - [unit] A PR template in the repository is used as the body when present: `.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE/*.md` (a menu to pick one), `.gitlab/merge_request_templates/*.md`, `.azuredevops/pull_request_template.md`, `.gitea/pull_request_template.md`; the commit list is added under it.
-- [snap] The sheet shows: Source (branch, read-only, with its remote), Target (branches of the target repository, default branch first), Title, Description (Write / Preview), Draft toggle, Reviewers, Assignees and Labels (pickers that search the host; empty when the token cannot list them), and a summary "3 commits, 12 files changed, +240 −31" from the local merge base.
+- [snap] The sheet shows: Source (branch, read-only, with its remote), Target (branches of the target repository, default branch first), Title, Description (Write / Preview), Draft toggle, Reviewers, Assignees and Labels (lists with a search field, of the first 500; hidden when the account may not set them), and a summary "3 commits, 12 files changed, +240 −31" from the local merge base.
 - [self] A branch that is not pushed, or is ahead of its upstream, shows "This branch has 2 commits that are not on origin" with "Push and Create" (pushes with the S-009 command, then creates).
 - [unit] A PR that already exists for this source and target is found before creating; the sheet then says "Pull request #123 already exists" with "Open".
 - [self] Create sends the request, closes the sheet, opens the new PR page (S-098) and shows a toast "Created pull request #124" with "Copy Link".
@@ -1530,7 +1530,8 @@ UX:
 - Words: "Create Pull Request", "Source", "Target", "Title", "Description", "Create as Draft", "Reviewers", "Assignees", "Labels", "Push and Create", "Create", "Create in Browser", "Cancel"
 - Access: every field has a label; the reviewer picker is a searchable list usable with arrows and Return
 Differences from SourceGit: C# opens the browser.
-Status: todo
+Notes: the text and target are kept, the chosen people, labels and Draft are not. The target list and the summary are from the last fetch. A local branch that tracks its target under another name, as git makes it from `origin/main`, counts as not pushed. A diverged branch has "Push…" instead of a force push. The ⌥ variant "Create Pull Request in Browser" is in the branch menus.
+Status: done
 
 ### S-100 See a pull request's commits and files
 As the reviewer, I see the commits and the full diff of a pull request in Cairn's own diff viewer, the same as for a local commit.

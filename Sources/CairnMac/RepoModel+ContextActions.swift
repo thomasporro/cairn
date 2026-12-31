@@ -276,23 +276,35 @@ extension RepoModel {
         return remotes.compactMap(\.hostingContext).first
     }
 
-    /// The title of the menu item for a new pull request, nil when the branch is on no host with a page for it.
+    /// The title of the menu item for a new pull request, nil when the branch is on no host that has them.
     func createPullRequestTitle(for branch: Branch) -> String? {
+        if let route = pullRequestRoute(from: branch) { return "Create \(route.context.provider.pullRequestNoun)…" }
         guard let (remote, name) = pullRequestSource(of: branch), remote.createPullRequestURL(branch: name) != nil,
               let noun = remote.hostingContext?.provider.pullRequestNoun else { return nil }
         return "Create \(noun)…"
     }
 
-    /// Opens the host's page. This stays in the browser with ⌥ when Cairn has a sheet of its own (S-099).
+    /// nil when Cairn cannot create one itself.
+    func pullRequestRoute(from branch: Branch) -> PullRequestRoute? {
+        Self.pullRequestSend == nil ? nil : PullRequestRoute(from: branch, remotes: remotes)
+    }
+
+    /// In Cairn where it can, else on the host's page.
     func createPullRequest(from branch: Branch) {
+        guard let route = pullRequestRoute(from: branch) else { return createPullRequestInBrowser(from: branch) }
+        activeSheet = .createPullRequest(NewPullRequestModel(route: route, branch: branch))
+    }
+
+    /// The branch has to be on the host.
+    func createPullRequestInBrowser(from branch: Branch) {
         guard let url, let (remote, name) = pullRequestSource(of: branch) else { return }
         Task {
             guard let page = await PullRequestPage.url(for: name, on: remote, remotes: remotes, in: url) else { return }
-            NSWorkspace.shared.open(page)
+            openInBrowser(page)
         }
     }
 
-    private func pullRequestSource(of branch: Branch) -> (Remote, String)? {
+    func pullRequestSource(of branch: Branch) -> (Remote, String)? {
         guard let pair = branch.remoteAndBranch ?? branch.upstreamRemoteAndBranch,
               let remote = remotes.first(where: { $0.name == pair.remote }) else { return nil }
         return (remote, pair.branch)
@@ -302,9 +314,12 @@ extension RepoModel {
     func offerPullRequest(for branch: String, on remoteName: String) async {
         guard let url, let remote = remotes.first(where: { $0.name == remoteName }), let provider = remote.hostingContext?.provider,
               let page = await PullRequestPage.urlAfterPush(of: branch, to: remote, remotes: remotes, in: url) else { return }
+        let ref = "refs/remotes/\(remoteName)/\(branch)"
+        // The local one, so that what is committed later counts too.
+        let source = branches.first { $0.isLocal && $0.upstream == ref } ?? branches.first { $0.ref == ref }
         showToast(AppToast(
             kind: .info, title: "Pushed \(branch)", message: "It is a new branch on \(remoteName).",
-            action: .createPullRequest(page, noun: provider.pullRequestNoun)
+            action: .createPullRequest(page, noun: provider.pullRequestNoun, ref: source.flatMap { pullRequestRoute(from: $0) == nil ? nil : $0.ref })
         ))
     }
 }

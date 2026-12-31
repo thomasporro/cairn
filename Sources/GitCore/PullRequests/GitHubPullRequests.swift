@@ -35,15 +35,35 @@ struct GitHubPullRequests: PullRequestProvider {
         return await withDecisions([pull.model])[0]
     }
 
-    func forBranch(_ branch: String) async throws -> PullRequest? {
-        let query = ["state": "open", "head": "\(source.organization ?? ""):\(branch)"]
+    func forBranch(_ branch: String, into target: String) async throws -> PullRequest? {
+        let query = ["state": "open", "base": target, "head": "\(source.organization ?? ""):\(branch)"]
         let found: [Pull] = try await client.get("\(root)/pulls", query)
         // The owner can have two forks, and GitHub leaves out a filter it does not understand.
         let own = "\(source.organization ?? "")/\(source.repository ?? "")"
         guard let match = found.map(\.model).first(where: {
-            $0.source.name == branch && $0.source.repository?.lowercased() == own.lowercased()
+            $0.source.name == branch && $0.target.name == target && $0.source.repository?.lowercased() == own.lowercased()
         }) else { return nil }
         return await withDecisions([match])[0]
+    }
+
+    func choices() async throws -> PullRequestChoices {
+        struct Repository: Decodable {
+            struct Permissions: Decodable { let push: Bool?, triage: Bool? }
+            let permissions: Permissions?
+        }
+        var choices = PullRequestChoices()
+        let rights = (try await client.get(root) as Repository).permissions
+        guard rights?.push == true || rights?.triage == true else { return choices }
+        // shortcut: the first 500 of each, ask GitHub's search when a team is larger.
+        func all<Item: Decodable>(_ path: String) async throws -> [Item] {
+            do { return try await client.list("\(root)/\(path)") { (page: [Item]) in page } } catch PullRequestError.missingPermission { return [] }
+        }
+        async let people: [User] = all("assignees"), labels: [Pull.Label] = all("labels")
+        let me = try await login()
+        choices.assignees = try await people.map(\.model)
+        choices.reviewers = choices.assignees.filter { $0.login != me }
+        choices.labels = try await labels.map { .init(name: $0.name, color: $0.color) }
+        return choices
     }
 
     /// Adds what the REST list lacks. Left unknown without an account, or when the token may not ask.
@@ -296,6 +316,7 @@ struct GitHubPullRequests: PullRequestProvider {
         fields["body"] = change.body
         if !fields.isEmpty { try await client.write("PATCH", pull(number), fields) }
         if let labels = change.labels { try await client.write("PUT", "\(root)/issues/\(number)/labels", ["labels": labels]) }
+        if let assignees = change.assignees { try await client.write("PATCH", "\(root)/issues/\(number)", ["assignees": assignees]) }
         if let wanted = change.reviewers {
             let now = pullRequest.requestedReviewers.map(\.login)
             func missing(_ list: [String], in other: [String]) -> [String] {

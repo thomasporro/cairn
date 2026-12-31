@@ -106,13 +106,17 @@ public struct PullRequestChange: Sendable {
     public var isDraft: Bool?
     /// Logins. Teams stay as they are.
     public var reviewers: [String]?
+    public var assignees: [String]?
     public var labels: [String]?
 
-    public init(title: String? = nil, body: String? = nil, isDraft: Bool? = nil, reviewers: [String]? = nil, labels: [String]? = nil) {
+    public init(
+        title: String? = nil, body: String? = nil, isDraft: Bool? = nil, reviewers: [String]? = nil, assignees: [String]? = nil, labels: [String]? = nil
+    ) {
         self.title = title
         self.body = body
         self.isDraft = isDraft
         self.reviewers = reviewers
+        self.assignees = assignees
         self.labels = labels
     }
 }

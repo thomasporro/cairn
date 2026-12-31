@@ -246,6 +246,8 @@ public struct PullRequestText: Hashable, Sendable {
     public var title: String
     public var body: String
 
+    public init(title: String, body: String) { (self.title, self.body) = (title, body) }
+
     public init(_ pullRequest: PullRequest) {
         title = pullRequest.title
         // A host can answer with Windows line ends, which the editor does not keep.

@@ -131,14 +131,14 @@ struct GitHubPullRequestsTests {
     }
 
     @Test func findsThePullRequestOfABranchInTheRightFork() async throws {
-        let host = Host(["GET /repos/contoso/app/pulls?head=alice:feature/login&state=open": .init(
+        let host = Host(["GET /repos/contoso/app/pulls?base=main&head=alice:feature/login&state=open": .init(
             body: "[\(Self.pull(1, head: "alice/app-2")), \(Self.pull(2, head: "Alice/app"))]"
         )])
-        #expect(try await gitHub(host, source: "git@github.com:alice/app.git").forBranch("feature/login")?.number == 2)
+        #expect(try await gitHub(host, source: "git@github.com:alice/app.git").forBranch("feature/login", into: "main")?.number == 2)
         // Only the other fork of the same owner has one.
-        #expect(try await gitHub(host, source: "git@github.com:alice/app-3.git").forBranch("feature/login") == nil)
-        host.answers.withLock { $0 = ["GET /repos/contoso/app/pulls?head=contoso:a%2Bb&state=open": .init(body: "[\(Self.pull(1))]")] }
-        #expect(try await gitHub(host).forBranch("a+b") == nil)
+        #expect(try await gitHub(host, source: "git@github.com:alice/app-3.git").forBranch("feature/login", into: "main") == nil)
+        host.answers.withLock { $0 = ["GET /repos/contoso/app/pulls?base=main&head=contoso:a%2Bb&state=open": .init(body: "[\(Self.pull(1))]")] }
+        #expect(try await gitHub(host).forBranch("a+b", into: "main") == nil)
     }
 
     @Test func checksComeFromBothPlacesAndSayWhenSomeAreHidden() async throws {
@@ -268,11 +268,24 @@ struct GitHubPullRequestsTests {
         #expect(host.bodies[0]["draft"] as? Bool == true && host.bodies[0]["base"] as? String == "main")
     }
 
+    @Test func choicesAreEmptyWithoutRightsAndLeaveTheUserOutOfTheReviewers() async throws {
+        let one = "/repos/contoso/app", page = "?page=1&per_page=100"
+        let host = Host([
+            "GET \(one)": .init(body: #"{"permissions": {"push": false, "triage": true}}"#), "GET /user": .init(body: #"{"login": "bob"}"#),
+            "GET \(one)/assignees\(page)": .init(body: #"[{"login": "alice"}, {"login": "bob"}]"#), "GET \(one)/labels\(page)": .init(status: 403),
+        ])
+        let choices = try await gitHub(host).choices()
+        #expect(choices.assignees.map(\.login) == ["alice", "bob"] && choices.reviewers.map(\.login) == ["alice"] && choices.labels.isEmpty)
+        host.answers.withLock { $0["GET \(one)"] = .init(body: #"{"permissions": {"push": false}}"#) }
+        #expect(try await gitHub(host).choices() == PullRequestChoices())
+    }
+
     @Test func updateSendsOnlyWhatChanged() async throws {
         let one = "/repos/contoso/app/pulls/7"
         let host = Host([
             "GET \(one)": .init(body: Self.pull(7)), "PATCH \(one)": .init(), "POST \(one)/requested_reviewers": .init(status: 201),
             "DELETE \(one)/requested_reviewers": .init(), "PUT /repos/contoso/app/issues/7/labels": .init(body: "[]"),
+            "PATCH /repos/contoso/app/issues/7": .init(),
             "mutation($input:ConvertPullRequestToDraftInput!){convertPullRequestToDraft": .init(body: #"{"data": {}}"#),
         ])
         let gitHub = try gitHub(host, account: HostingAccount(provider: .github))
@@ -290,6 +303,9 @@ struct GitHubPullRequestsTests {
         #expect(host.bodies[0].keys.sorted() == ["title"] && host.bodies[1]["labels"] as? [String] == [])
         #expect(host.bodies[2]["reviewers"] as? [String] == ["dave"] && host.bodies[3]["reviewers"] as? [String] == ["carol"])
         #expect((host.bodies[4]["variables"] as? [String: [String: String]])?["input"]?["pullRequestId"] == "PR_7")
+        host.requests.withLock { $0 = [] }
+        _ = try await gitHub.update(item, PullRequestChange(assignees: ["dave"]))
+        #expect(host.log.first == "PATCH /repos/contoso/app/issues/7" && host.bodies[0]["assignees"] as? [String] == ["dave"])
     }
 
     @Test func sendsReviewsCommentsStatesAndMerges() async throws {

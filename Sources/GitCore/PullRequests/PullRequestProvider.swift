@@ -14,9 +14,10 @@ public protocol PullRequestProvider: Sendable {
     /// The user's own login. Needs an account.
     func login() async throws -> String
     func get(_ number: Int) async throws -> PullRequest
-    /// The open pull request from a branch of the source repository.
-    func forBranch(_ branch: String) async throws -> PullRequest?
-    /// Reviewers and labels are set by `update`, so that a wrong one does not hide that the pull request is there.
+    /// The open pull request from a branch of the source repository into `target`.
+    func forBranch(_ branch: String, into target: String) async throws -> PullRequest?
+    func choices() async throws -> PullRequestChoices
+    /// Reviewers, assignees and labels are set by `update`, so that a wrong one does not hide that the pull request is there.
     func create(_ new: NewPullRequest) async throws -> PullRequest
     /// Several calls to the host: after an error a part can be saved, so get it again.
     func update(_ pullRequest: PullRequest, _ change: PullRequestChange) async throws -> PullRequest
@@ -113,7 +114,25 @@ public enum PullRequests {
         for branch: Branch?, remotes: [Remote], allowsPrompts: Bool, in repo: URL,
         signIn: AccountSignIn? = .current, send: @escaping AccountConnectionTest.Send = AccountConnectionTest.send
     ) async throws -> (any PullRequestProvider)? {
-        guard let (head, context) = ends(for: branch, remotes: remotes), let name = context.fullName else { return nil }
+        guard let ends = ends(for: branch, remotes: remotes) else { return nil }
+        return try await provider(from: ends.source, to: ends.base, allowsPrompts: allowsPrompts, in: repo, signIn: signIn, send: send)
+    }
+
+    /// For a new pull request. The user asked for it, so it may ask which account to use.
+    public static func provider(
+        for route: PullRequestRoute, in repo: URL, signIn: AccountSignIn? = .current, send: @escaping AccountConnectionTest.Send = AccountConnectionTest.send
+    ) async throws -> any PullRequestProvider {
+        guard let provider = try await provider(from: route.source, to: route.context, allowsPrompts: true, in: repo, signIn: signIn, send: send) else {
+            throw PullRequestError.notFound
+        }
+        return provider
+    }
+
+    private static func provider(
+        from head: GitHostingContext, to context: GitHostingContext, allowsPrompts: Bool, in repo: URL, signIn: AccountSignIn?,
+        send: @escaping AccountConnectionTest.Send
+    ) async throws -> (any PullRequestProvider)? {
+        guard let name = context.fullName else { return nil }
         var account: HostingAccount?, token = ""
         if let signIn, let session = try await RemoteCommand.session(
             for: [context.webURL.absoluteString], allowsPrompts: allowsPrompts, in: repo, signIn: signIn

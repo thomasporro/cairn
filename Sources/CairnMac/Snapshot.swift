@@ -116,6 +116,10 @@ enum Snapshot {
         "pr-merge-auto",
         "pr-checkout-sheet",
         "pr-checkout-worktree",
+        "pr-create-sheet",
+        "pr-create-not-pushed",
+        "pr-create-no-account",
+        "pr-create-reviewers-popover",
         "create-branch-sheet",
         "delete-branch-sheet",
         "create-tag-sheet",
@@ -213,10 +217,11 @@ enum Snapshot {
                         try? await Task.sleep(for: .milliseconds(100))
                     }
                     let targetWindow: NSWindow? = page.hasSuffix("-sheet") ? (main?.attachedSheet ?? main) : main
-                    let popover = page.hasSuffix("-popover") ? NSApp.windows.first { $0.isVisible && $0.parent === main && !$0.isSheet } : nil
+                    let popover = page.hasSuffix("-popover") ? NSApp.windows.first { $0.isVisible && ($0.parent === main || $0.parent === main?.attachedSheet) && !$0.isSheet } : nil
                     await capture(to: "\(dir)/\(page)-\(mode).png", window: popover ?? targetWindow)
                     if page == "branch-sidebar", mode == "dark", let main { await SnapshotChecks.checkPullRequests(model: model, window: main) }
                     if page == "pr-conversation", mode == "dark", let main { await SnapshotChecks.checkPullRequestPage(model: model, window: main) }
+                    if page == "pr-create-not-pushed", mode == "dark" { await SnapshotChecks.checkCreate(model: model) }
                     if page == "pr-checkout-sheet", mode == "dark" { await SnapshotChecks.checkCheckout(model: model) }
                     if page == "pr-merge-sheet", mode == "dark" { await SnapshotChecks.checkMerge(model: model) }
                     if page == "pr-review-popover", mode == "dark" { await SnapshotChecks.checkReview(model: model) }
@@ -1409,6 +1414,11 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             await SnapshotChecks.openCheckout(asWorktree: page.hasSuffix("worktree"), model: model)
+
+        case "pr-create-sheet", "pr-create-not-pushed", "pr-create-no-account", "pr-create-reviewers-popover":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await SnapshotChecks.openCreate(page, model: model)
 
         case "pr-review-popover", "pr-review-own-popover":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)

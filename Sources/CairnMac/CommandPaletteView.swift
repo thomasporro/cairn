@@ -377,6 +377,10 @@ struct CommandPaletteView: View {
             list.append(PaletteItem(id: "act:push", section: "Actions", title: "Push…", subtitle: "push",
                                     icon: "arrow.up.to.line") { model.activeSheet = .push })
         }
+        if let branch = model.currentBranch, let title = model.createPullRequestTitle(for: branch) {
+            list.append(PaletteItem(id: "act:createPullRequest", section: "Actions", title: title, subtitle: "pr review github",
+                                    icon: "arrow.triangle.pull") { model.createPullRequest(from: branch) })
+        }
         if model.currentBranch != nil {
             list.append(PaletteItem(id: "act:merge", section: "Actions", title: "Merge…", subtitle: "merge",
                                     icon: "arrow.triangle.merge", opens: .merge) {})

@@ -312,6 +312,11 @@ struct BranchMenu: View {
                 Button(plain: title) {
                     model.createPullRequest(from: b)
                 }
+                .modifierKeyAlternate(.option) {
+                    if model.pullRequestRoute(from: b) != nil, model.pullRequestSource(of: b) != nil {
+                        Button(plain: title.replacingOccurrences(of: "…", with: " in Browser")) { model.createPullRequestInBrowser(from: b) }
+                    }
+                }
             }
             branchFilterMenuItems(pattern: b.ref, type: .localBranch)
             Divider()
@@ -379,6 +384,11 @@ struct BranchMenu: View {
             if let title = model.createPullRequestTitle(for: b) {
                 Button(plain: title) {
                     model.createPullRequest(from: b)
+                }
+                .modifierKeyAlternate(.option) {
+                    if model.pullRequestRoute(from: b) != nil, model.pullRequestSource(of: b) != nil {
+                        Button(plain: title.replacingOccurrences(of: "…", with: " in Browser")) { model.createPullRequestInBrowser(from: b) }
+                    }
                 }
             }
             branchFilterMenuItems(pattern: b.ref, type: .remoteBranch)

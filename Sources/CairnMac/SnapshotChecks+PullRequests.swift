@@ -15,6 +15,8 @@ extension SnapshotChecks {
     nonisolated private static let lineComments = Mutex<[String]>([])
     /// The state GitHub tells, what it was asked to do, and if auto-merge is on or the pull request merged.
     nonisolated private static let merging = Mutex<(state: String, sent: [String], isAuto: Bool, isMerged: Bool)>(("CLEAN", [], false, false))
+    /// What a new pull request was created with, and what was set on it afterwards.
+    nonisolated private static let created = Mutex<(fields: [String: String], sent: [String])>(([:], []))
     nonisolated private static let said = Mutex<(comments: [(String, String)], title: String?)>(([], nil))
 
     static func clearPullRequests(model: RepoModel) {
@@ -33,6 +35,7 @@ extension SnapshotChecks {
         reviews.withLock { $0 = [] }
         lineComments.withLock { $0 = [] }
         merging.withLock { $0 = ("CLEAN", [], false, false) }
+        created.withLock { $0 = ([:], []) }
         PullRequestPageModel.testFetch = nil
     }
 
@@ -263,6 +266,20 @@ extension SnapshotChecks {
             }
             return nil
         }
+        if path.hasSuffix("/cairn-demo") { return #"{"permissions": {"push": true}}"# }
+        if path.hasSuffix("/assignees") { return json(["alice", "bob", "carol", "dave"].map { ["login": $0] }) }
+        if path.hasSuffix("/labels"), method == "GET" {
+            return json([["name": "bug", "color": "d73a4a"], ["name": "design", "color": "5319e7"], ["name": "good first issue", "color": "7057ff"]])
+        }
+        if path.hasSuffix("/pulls"), method == "POST" {
+            created.withLock { $0.fields = ["head", "base", "title", "body"].reduce(into: [:]) { $0[$1] = sent[$1] as? String } }
+            return newPullRequest()
+        }
+        if path.contains("/130"), method != "GET" {
+            created.withLock { $0.sent.append("\((sent["labels"] ?? sent["reviewers"] ?? sent["assignees"]) as? [String] ?? [])") }
+            return "{}"
+        }
+        if path.hasSuffix("/pulls/130") { return newPullRequest() }
         if path.hasSuffix("/merge"), method == "PUT" {
             let head = ((try? JSONSerialization.jsonObject(with: Data(list.utf8))) as? [[String: Any]])?.first.flatMap { $0["head"] as? [String: Any] }?["sha"] as? String
             merging.withLock { $0.isMerged = true; $0.sent.append("\(sent["merge_method"] ?? "") \(sent["commit_title"] ?? "") \(sent["sha"] as? String == head)") }
@@ -802,5 +819,99 @@ extension SnapshotChecks {
         await model.reload()
         model.toasts = []
         report("check out a pull request: the fork, its branch, badge and folder", failures.isEmpty ? nil : failures.joined(separator: "; "))
+    }
+
+    // MARK: Create
+
+    nonisolated private static func newPullRequest() -> String {
+        let fields = created.withLock { $0.fields }, title = fields["title"] ?? "", head = fields["head"] ?? ""
+        return """
+        {"number": 130, "node_id": "PR_130", "title": "\(title)", "body": null, "state": "open", "draft": false, "merged_at": null, "user": {"login": "bob"},
+        "html_url": "https://github.com/sourcegit-org/cairn-demo/pull/130", "head": {"ref": "\(head)", "sha": "130", "repo": {"full_name": "sourcegit-org/cairn-demo"}},
+        "base": {"ref": "main", "sha": "b", "repo": {"full_name": "sourcegit-org/cairn-demo"}}, "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "\(Date.now.formatted(.iso8601))", "labels": []}
+        """
+    }
+
+    private static let newBranch = "feature/spacing-scale"
+
+    static func openCreate(_ name: String, model: RepoModel) async {
+        guard let url = model.url, let commits = try? await makeCommits(in: url) else { return report("commits for a new pull request", "not made") }
+        _ = try? await Git.run(["branch", "-f", newBranch, commits[0]], in: url)
+        let pushed = "refs/remotes/origin/\(newBranch)"
+        _ = try? await Git.run(name.hasSuffix("not-pushed") ? ["update-ref", "-d", pushed] : ["update-ref", pushed, commits[0]], in: url)
+        await model.reload()
+        await seedPullRequests(model: model, account: !name.hasSuffix("no-account"))
+        guard let branch = model.branches.first(where: { $0.isLocal && $0.name == newBranch }) else { return report("a new pull request", "no branch") }
+        model.createPullRequest(from: branch)
+        guard case .createPullRequest(let new) = model.activeSheet else { return report("the sheet of a new pull request", "not open") }
+        for _ in 0..<80 where new.draft == nil || new.hasAccount == nil || (new.hasAccount == true && new.choices == nil) { try? await Task.sleep(for: .milliseconds(100)) }
+        if name == "pr-create-sheet" {
+            (new.reviewers, new.labels) = (["alice", "carol"], ["design"])
+        } else if name.hasSuffix("popover") {
+            new.reviewers = ["carol"]
+            try? await Task.sleep(for: .milliseconds(500))
+            new.openList = "Reviewers"
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+        // The next page starts without them.
+        _ = try? await Git.run(["update-ref", "-d", pushed], in: url)
+        if !name.hasSuffix("not-pushed") { _ = try? await Git.run(["branch", "-D", newBranch], in: url) }
+        // "Copy Saved", from the branches made here.
+        try? await Task.sleep(for: .milliseconds(300))
+        model.toasts = []
+    }
+
+    /// Pushes to a folder in place of GitHub, and creates.
+    static func checkCreate(model: RepoModel) async {
+        guard let url = model.url, case .createPullRequest(let new) = model.activeSheet else { return report("create a pull request", "no sheet") }
+        var failures: [String] = []
+        func expect(_ what: String, _ seen: String, _ wanted: String) { if seen != wanted { failures.append("\(what): \(seen), not \(wanted)") } }
+        func git(_ args: String...) async -> String { ((try? await Git.run(args, in: url)) ?? "failed").trimmingCharacters(in: .whitespacesAndNewlines) }
+        let server = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-pr-server-\(UUID().uuidString).git")
+        defer { try? FileManager.default.removeItem(at: server) }
+        _ = await git("init", "-q", "--bare", server.path)
+        _ = await git("config", "remote.origin.pushurl", server.path)
+        await model.reload()
+
+        expect("what Cairn wrote", "\(new.text.title)|\(new.text.body)", "Spacing scale|- Extract diff line formatting helper\n- Add spacing scale tokens\n- Use the tokens in the sidebar\n- Put the tokens on the 4 pt grid")
+        new.text.title = "Spacing"
+        new.keep(model)
+        expect("the kept text", model.uiState.pullRequestDraft(of: new.route)?.text.title ?? "none", "Spacing")
+
+        let send = RepoModel.pullRequestSend
+        RepoModel.pullRequestSend = { request in
+            if request.httpMethod == "POST", request.url?.path().hasSuffix("/pulls") == true {
+                return (Data(#"{"message": "Validation Failed", "errors": [{"message": "Not today"}]}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 422, httpVersion: nil, headerFields: nil)!)
+            }
+            return try await send!(request)
+        }
+        await new.create(model)
+        RepoModel.pullRequestSend = send
+        expect("after a refusal", "\(new.failure.map { "\($0)" } ?? "none") \(new.text.title) \(new.step == nil) \(model.activeSheet != nil)", "Validation Failed\nNot today Spacing true true")
+        expect("the push", "\(await git("for-each-ref", "--format=%(upstream:short)", "refs/heads/\(newBranch)")) \(new.draft?.push == PullRequestDraft.Push.none)", "origin/\(newBranch) true")
+
+        (new.reviewers, new.labels) = (["alice"], ["design"])
+        await new.create(model)
+        let sent = created.withLock { $0 }
+        expect("what GitHub got", "\(sent.fields["head"] ?? "") \(sent.fields["base"] ?? "") \(sent.fields["title"] ?? "") \(sent.sent.joined(separator: " "))", #"feature/spacing-scale main Spacing ["design"] ["alice"]"#)
+        expect("after it", "\(model.activeSheet == nil) \(model.page) \(model.uiState.pullRequestDraft(of: new.route) == nil)", "true pullRequest(130) true")
+        expect("the toast", "\(model.toasts.last?.title ?? "none") \(model.toasts.last?.action?.title ?? "none")", "Created Pull Request #130 Copy Link")
+
+        // This one has a pull request.
+        if let branch = model.branches.first(where: { $0.isLocal && $0.name == "feature/design-tokens" }), let route = model.pullRequestRoute(from: branch) {
+            let other = NewPullRequestModel(route: route, branch: branch)
+            await other.load(model)
+            await other.load(model)
+            expect("one that exists", "\(other.existing?.number ?? 0) \(other.canCreate)", "128 false")
+        } else { failures.append("no branch with a pull request") }
+
+        _ = await git("config", "--unset", "remote.origin.pushurl")
+        _ = await git("branch", "-D", newBranch)
+        _ = await git("update-ref", "-d", "refs/remotes/origin/\(newBranch)")
+        model.closePullRequest()
+        await model.reload()
+        model.toasts = []
+        report("create a pull request: push, a refusal, the reviewers and what comes next", failures.isEmpty ? nil : failures.joined(separator: "; "))
     }
 }
