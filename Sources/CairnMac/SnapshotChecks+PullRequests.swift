@@ -21,6 +21,7 @@ extension SnapshotChecks {
 
     static func clearPullRequests(model: RepoModel) {
         guard RepoModel.pullRequestSend != nil else { return }
+        clearAzure(model: model)
         RepoModel.pullRequestSend = nil
         RepoModel.testOpenPullRequest = nil
         clearAccounts()

@@ -48,15 +48,23 @@ public enum Markdown {
     /// The repository's own rules first, then what the host links by itself.
     public static func links(for context: GitHostingContext, own: [IssueTrackerRule]) -> [IssueTrackerRule] {
         let server = "https://\(context.webServer)"
+        // With a letter and a digit, so that neither a date nor a word becomes one.
+        let commit = IssueTrackerRule(
+            name: "commit", regexString: #"(?<![\w/-])(?=[0-9]*[a-f])(?=[a-f]*[0-9])([0-9a-f]{7,40})(?![\w-])"#, urlTemplate: "\(commitScheme):$1"
+        )
+        if context.provider == .azureDevOps {
+            return own + [
+                IssueTrackerRule(name: "work item", regexString: #"(?<![\w/&#])#(\d+)\b"#, urlTemplate: "\(context.azureProjectURL)/_workitems/edit/$1"),
+                IssueTrackerRule(name: "pull request", regexString: #"(?<![\w/&!])!(\d+)\b"#, urlTemplate: "\(context.webURL.absoluteString)/pullrequest/$1"),
+                commit,
+            ]
+        }
         return own + [
             IssueTrackerRule(name: "mention", regexString: #"(?<![\w/@.`-])@([A-Za-z0-9][A-Za-z0-9-]*)(?![\w/])"#, urlTemplate: "\(server)/$1"),
             IssueTrackerRule(name: "issue elsewhere", regexString: #"(?<![\w/.-])([\w-]+/[\w.-]+)#(\d+)\b"#, urlTemplate: "\(server)/$1/issues/$2"),
             // The host sends the number of a pull request on to its page.
             IssueTrackerRule(name: "issue", regexString: #"(?<![\w/&#])#(\d+)\b"#, urlTemplate: "\(context.webURL.absoluteString)/issues/$1"),
-            // With a letter and a digit, so that neither a date nor a word becomes one.
-            IssueTrackerRule(
-                name: "commit", regexString: #"(?<![\w/-])(?=[0-9]*[a-f])(?=[a-f]*[0-9])([0-9a-f]{7,40})(?![\w-])"#, urlTemplate: "\(commitScheme):$1"
-            ),
+            commit,
         ]
     }
 

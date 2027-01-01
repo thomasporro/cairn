@@ -13,7 +13,7 @@ struct PullRequestTimeline: View {
                 LazyVStack(alignment: .leading, spacing: Space.lg) {
                     PullRequestChecksView(detail: detail)
                     let item = detail.pullRequest
-                    PullRequestCard(login: item.author.login, sentence: "opened this pull request", date: item.created, webURL: item.webURL, context: page.context, hasContent: true) {
+                    PullRequestCard(user: item.author, sentence: "opened this pull request", date: item.created, webURL: item.webURL, context: page.context, hasContent: true) {
                         if item.body.allSatisfy(\.isWhitespace) {
                             Text("No description").foregroundStyle(.secondary)
                         } else {
@@ -49,7 +49,7 @@ struct PullRequestTimeline: View {
         switch item {
         case .event(let event) where event.isWritten:
             PullRequestCard(
-                login: event.author.login, sentence: event.sentence, date: event.date, webURL: event.webURL, context: page.context,
+                user: event.author, sentence: event.sentence, date: event.date, webURL: event.webURL, context: page.context,
                 hasContent: !event.body.isEmpty, icon: icon(event)
             ) {
                 MarkdownText(text: event.body, context: page.context, rules: model.issueTrackerRules)
@@ -57,7 +57,7 @@ struct PullRequestTimeline: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(event.spokenDescription)
         case .event(let event):
-            PullRequestLine(symbol: symbol(event), text: "\(event.author.login) \(event.sentence)", date: event.date, sha: sha(event))
+            PullRequestLine(symbol: symbol(event), text: "\(event.author.shownName) \(event.sentence)", date: event.date, sha: sha(event))
         case .commits(let commits):
             VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(commits) { commit in
@@ -113,7 +113,7 @@ struct PullRequestTimeline: View {
                     .help(Shortcut.sendComment.help("Send the comment"))
             }
         } else {
-            let notice = PullRequestNotice.connect(HostingAccount(provider: page.context.provider, host: page.context.webServer))
+            let notice = PullRequestNotice.connect(page.context.newAccount)
             SheetBanner(kind: .info, message: "Connect your \(HostingAccount.displayName(for: page.context.provider)) account to write a comment.") {
                 PullRequestNoticeButton(notice: notice, model: model).controlSize(.small)
             }
@@ -125,7 +125,7 @@ struct PullRequestTimeline: View {
 
 /// Someone's text or verdict.
 private struct PullRequestCard<Content: View>: View {
-    let login: String
+    let user: PullRequest.User
     let sentence: String
     let date: Date
     let webURL: URL?
@@ -137,8 +137,8 @@ private struct PullRequestCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.xs) {
-                AuthorAvatarView(name: login, email: PullRequest.avatarEmail(login, context.webURL))
-                Text(login).fontWeight(.semibold)
+                AuthorAvatarView(name: user.shownName, email: user.avatarEmail(context.webURL))
+                Text(user.shownName).fontWeight(.semibold)
                 if let icon { Image(systemName: icon.name).foregroundStyle(icon.color).accessibilityHidden(true) }
                 Text(sentence).foregroundStyle(.secondary)
                 PullRequestDate(date: date)

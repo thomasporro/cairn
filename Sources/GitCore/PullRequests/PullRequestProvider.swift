@@ -1,7 +1,7 @@
 import Foundation
 
-/// The pull requests of one repository on one host. Another host needs one more type like `GitHubPullRequests`
-/// and its line in `PullRequests.provider`.
+/// The pull requests of one repository on one host. Another host needs one more type like `GitHubPullRequests`,
+/// its line in `PullRequests.provider` and `GitHostingProvider.hasPullRequests`.
 public protocol PullRequestProvider: Sendable {
     /// The repository the pull requests go to.
     var context: GitHostingContext { get }
@@ -23,13 +23,16 @@ public protocol PullRequestProvider: Sendable {
     func update(_ pullRequest: PullRequest, _ change: PullRequestChange) async throws -> PullRequest
     func close(_ number: Int) async throws
     func reopen(_ number: Int) async throws
-    func checks(_ sha: String) async throws -> PullRequestChecks
+    func checks(of pullRequest: PullRequest) async throws -> PullRequestChecks
     func timeline(_ number: Int) async throws -> [PullRequestEvent]
     /// nil when the host does not tell.
     func access(_ number: Int) async throws -> PullRequestAccess?
     /// Empty when the token may not read them.
     func issues(_ number: Int) async throws -> [PullRequestIssue]
+    /// Only for hosts whose `GitHostingProvider.linksWorkItems` is true.
+    func linkIssue(_ id: Int, to pullRequest: PullRequest) async throws
     func reviewThreads(_ number: Int) async throws -> [PullRequestThread]
+    /// Throws `PartlySentReview` when only some comments were sent.
     func submitReview(_ review: PullRequestReview, on number: Int) async throws
     func addComment(_ body: String, on number: Int) async throws
     func reply(_ body: String, to thread: PullRequestThread) async throws
@@ -45,7 +48,19 @@ public protocol PullRequestProvider: Sendable {
     /// In the repository of `context`, so never one of a fork.
     func deleteBranch(_ name: String) async throws
     /// The git ref to fetch, nil when the host has none.
-    func refspec(_ number: Int) -> String?
+    func refspec(_ pullRequest: PullRequest) -> String?
+}
+
+extension PullRequestProvider {
+    public func linkIssue(_ id: Int, to pullRequest: PullRequest) async throws { throw PullRequestError.notFound }
+}
+
+extension GitHostingProvider {
+    /// Cairn has pull requests for it.
+    var hasPullRequests: Bool { self == .github || self == .azureDevOps }
+    public var linksWorkItems: Bool { self == .azureDevOps }
+    /// Azure DevOps has reviewers only.
+    public var hasAssignees: Bool { self != .azureDevOps }
 }
 
 public enum PullRequestListState: String, Sendable { case open, closed }
@@ -81,10 +96,16 @@ public enum PullRequestError: Error, Equatable, LocalizedError, CustomStringConv
 }
 
 extension GitHostingContext {
-    /// `owner/name`, as the host's API has it.
+    /// `owner/name`, as the host's API has it. On Azure DevOps with the project in the middle.
     var fullName: String? {
         guard let organization, let repository, !repository.isEmpty else { return nil }
-        return "\(organization)/\(repository)"
+        return [organization, project, repository].compactMap(\.self).joined(separator: "/")
+    }
+
+    /// The account to start from in the sheet for a new one.
+    public var newAccount: HostingAccount {
+        guard provider == .azureDevOps else { return HostingAccount(provider: provider, host: webServer) }
+        return HostingAccount(provider: provider, host: HostingAccount.defaultHost(for: provider), organization: organization ?? "")
     }
 }
 
@@ -104,7 +125,7 @@ public enum PullRequests {
 
     private static func ends(for branch: Branch?, remotes: [Remote]) -> (source: GitHostingContext, base: GitHostingContext)? {
         guard let ends = source(for: branch, in: remotes)?.pullRequestEnds(in: remotes), let source = ends.source.hostingContext,
-              let base = ends.base.hostingContext, base.provider == .github, base.fullName != nil else { return nil }
+              let base = ends.base.hostingContext, base.provider.hasPullRequests, base.fullName != nil else { return nil }
         return (source, base)
     }
 
@@ -140,10 +161,13 @@ public enum PullRequests {
             account = found
             token = try signIn.store.loadToken(for: found) ?? ""
         }
-        let client = PullRequestClient(host: context.webServer, account: account, token: token, send: send)
+        let client = PullRequestClient(
+            host: context.webServer, account: account, token: token, send: send, provider: context.provider, organization: context.organization ?? ""
+        )
         if !allowsPrompts, let account, AccountSignIn.isRefused(account, at: [client.api]) {
             throw AccountSignInError(reason: .rejected, account: account, host: context.webServer)
         }
+        if context.provider == .azureDevOps { return AzureDevOpsPullRequests(context: context, source: head, client: client) }
         return GitHubPullRequests(context: context, source: head, repository: name, client: client)
     }
 }

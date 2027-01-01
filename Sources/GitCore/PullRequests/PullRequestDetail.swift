@@ -8,6 +8,7 @@ public struct PullRequestAccess: Hashable, Sendable {
     public let canClose: Bool
     public let canReopen: Bool
     public var canMerge = true
+    public var canReviewOwn = false
 }
 
 /// An issue that the merge closes.
@@ -16,6 +17,11 @@ public struct PullRequestIssue: Identifiable, Hashable, Sendable {
     public let reference: String
     public let webURL: URL
     public var id: URL { webURL }
+
+    /// From "12" or "#12".
+    public static func number(_ text: String) -> Int? {
+        Int(text.trimmingCharacters(in: .whitespacesAndNewlines).trimmingPrefix("#")).flatMap { $0 > 0 ? $0 : nil }
+    }
 }
 
 /// Everything on the page of a pull request.
@@ -36,12 +42,13 @@ public struct PullRequestDetail: Sendable {
     }
 
     public struct Reviewer: Identifiable, Hashable, Sendable {
-        /// A login, or the name of a team.
-        public let name: String
+        /// A team has only a name.
+        public let user: PullRequest.User
         public let isTeam: Bool
         /// nil while the review is awaited.
         public let review: PullRequestEvent.Review?
-        public var id: String { "\(isTeam) \(name)" }
+        public var name: String { user.shownName }
+        public var id: String { "\(isTeam) \(user.login)" }
     }
 
     public let pullRequest: PullRequest
@@ -66,14 +73,14 @@ public struct PullRequestDetail: Sendable {
     public static func load(_ number: Int, from provider: any PullRequestProvider, after old: PullRequestDetail? = nil, now: Date = .now) async throws -> PullRequestDetail {
         async let events = provider.timeline(number)
         // Only for an account, and the rest of a public pull request can be read without one.
-        async let threads = provider.hasAccount ? provider.reviewThreads(number) : []
+        async let threads = provider.hasAccount || provider.context.provider == .azureDevOps ? provider.reviewThreads(number) : []
         async let access = provider.hasAccount ? provider.access(number) : nil
         async let issues = provider.hasAccount ? provider.issues(number) : []
         let pullRequest = try await provider.get(number)
 
         var checks: PullRequestChecks?, notice: String?
         do {
-            checks = try await provider.checks(pullRequest.source.sha)
+            checks = try await provider.checks(of: pullRequest)
             if checks?.isComplete == false { notice = "This token may not read all checks." }
         } catch {
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
@@ -120,18 +127,19 @@ public struct PullRequestDetail: Sendable {
     }
 
     static func reviewers(of pullRequest: PullRequest, _ events: [PullRequestEvent]) -> [Reviewer] {
-        var logins: [String] = [], reviews: [String: PullRequestEvent.Review] = [:]
+        if let known = pullRequest.reviewers { return known }
+        var people: [PullRequest.User] = [], reviews: [String: PullRequestEvent.Review] = [:]
         for event in events {
             guard case .review(let review, _) = event.kind, event.author.login != pullRequest.author.login else { continue }
             let login = event.author.login
-            if !logins.contains(login) { logins.append(login) }
+            if !people.contains(where: { $0.login == login }) { people.append(event.author) }
             // A comment after an approval does not take it back.
             if review != .commented || reviews[login] == nil { reviews[login] = review }
         }
         let requested = pullRequest.requestedReviewers.map(\.login)
-        return (logins + requested.filter { !logins.contains($0) }).map {
-            Reviewer(name: $0, isTeam: false, review: requested.contains($0) ? nil : reviews[$0])
-        } + pullRequest.requestedTeams.map { Reviewer(name: $0, isTeam: true, review: nil) }
+        return (people + pullRequest.requestedReviewers.filter { user in !people.contains { $0.login == user.login } }).map {
+            Reviewer(user: $0, isTeam: false, review: requested.contains($0.login) ? nil : reviews[$0.login])
+        } + pullRequest.requestedTeams.map { Reviewer(user: .init(login: $0), isTeam: true, review: nil) }
     }
 
     /// What others wrote since `old`, as ids of `items`.
@@ -186,6 +194,7 @@ extension PullRequestThread {
     var created: Date { comments.first?.created ?? .distantPast }
 
     /// "App.swift:12", with the line it was written for when that one is gone.
+    /// "" when it is about the whole pull request.
     public var place: String { "\(path)\((line ?? originalLine).map { ":\($0)" } ?? "")" }
 
     /// The last lines of the diff, which the first comment is about.
@@ -236,7 +245,7 @@ extension PullRequestEvent {
 
     /// For VoiceOver.
     public var spokenDescription: String {
-        let text = "\(author.login) \(sentence) \(date.formatted(.relative(presentation: .numeric, unitsStyle: .wide)))"
+        let text = "\(author.shownName) \(sentence) \(date.formatted(.relative(presentation: .numeric, unitsStyle: .wide)))"
         return body.isEmpty ? text : "\(text): \(body)"
     }
 }

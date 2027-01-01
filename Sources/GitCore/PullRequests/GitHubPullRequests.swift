@@ -135,6 +135,8 @@ struct GitHubPullRequests: PullRequestProvider {
         }
     }
 
+    func checks(of pullRequest: PullRequest) async throws -> PullRequestChecks { try await checks(pullRequest.source.sha) }
+
     func checks(_ sha: String) async throws -> PullRequestChecks {
         struct Runs: Decodable {
             struct Run: Decodable {
@@ -294,7 +296,7 @@ struct GitHubPullRequests: PullRequestProvider {
         ["owner": context.organization ?? "", "name": context.repository ?? "", "number": number]
     }
 
-    func refspec(_ number: Int) -> String? { "refs/pull/\(number)/head" }
+    func refspec(_ pullRequest: PullRequest) -> String? { "refs/pull/\(pullRequest.number)/head" }
 
     // MARK: Write
 

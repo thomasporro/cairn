@@ -51,7 +51,7 @@ struct PullRequestView: View {
             HStack(spacing: 0) {
                 PullRequestTimeline(detail: detail, page: page, model: model)
                 Divider()
-                PullRequestSide(detail: detail, page: page)
+                PullRequestSide(detail: detail, page: page, model: model)
                     .frame(width: Layout.pullRequestSideWidth)
             }
         } else if let notice = page.notice {
@@ -153,8 +153,8 @@ struct PullRequestHeader: View {
         case .open, .draft: "wants to merge"
         }
         // The one who merged it can be someone else.
-        let (start, end) = item.state == .merged ? ("\(commits) \(verb) into ", ", by \(item.author.login)")
-            : ("\(item.author.login) \(verb) \(commits) into ", "")
+        let (start, end) = item.state == .merged ? ("\(commits) \(verb) into ", ", by \(item.author.shownName)")
+            : ("\(item.author.shownName) \(verb) \(commits) into ", "")
         func branch(_ name: String) -> AttributedString {
             var name = AttributedString(name)
             name.foregroundColor = .primary
@@ -227,6 +227,9 @@ private struct PullRequestActions: View {
 private struct PullRequestSide: View {
     let detail: PullRequestDetail
     let page: PullRequestPageModel
+    let model: RepoModel
+    @State private var isLinking = false
+    @State private var workItem = ""
 
     var body: some View {
         ScrollView {
@@ -234,7 +237,7 @@ private struct PullRequestSide: View {
                 section("Reviewers", isEmpty: detail.reviewers.isEmpty) {
                     ForEach(detail.reviewers) { reviewer in
                         HStack(spacing: Space.xs) {
-                            person(reviewer.name, isTeam: reviewer.isTeam)
+                            person(reviewer.user, isTeam: reviewer.isTeam)
                             Spacer(minLength: 0)
                             let icon = reviewer.review?.icon ?? (name: "clock", color: SemanticColor.warning, word: "Waiting for review")
                             Image(systemName: icon.name)
@@ -246,10 +249,12 @@ private struct PullRequestSide: View {
                     }
                 }
                 Divider()
-                section("Assignees", isEmpty: detail.pullRequest.assignees.isEmpty) {
-                    ForEach(detail.pullRequest.assignees, id: \.self) { person($0.login) }
+                if page.context.provider.hasAssignees {
+                    section("Assignees", isEmpty: detail.pullRequest.assignees.isEmpty) {
+                        ForEach(detail.pullRequest.assignees, id: \.self) { person($0) }
+                    }
+                    Divider()
                 }
-                Divider()
                 section("Labels", isEmpty: detail.pullRequest.labels.isEmpty) {
                     ForEach(detail.pullRequest.labels, id: \.self) { label in
                         HStack(spacing: Space.xs) {
@@ -262,21 +267,48 @@ private struct PullRequestSide: View {
                     }
                 }
                 Divider()
-                section("Linked Issues", isEmpty: detail.issues.isEmpty) {
+                let linksWorkItems = page.context.provider.linksWorkItems
+                section(linksWorkItems ? "Linked Work Items" : "Linked Issues", isEmpty: detail.issues.isEmpty) {
                     ForEach(detail.issues) { issue in
                         Link(destination: issue.webURL) {
                             Text("\(issue.reference) \(issue.title)").lineLimit(2).multilineTextAlignment(.leading)
                         }
                         .buttonStyle(.link)
                         .linkLook()
-                        .help("Closed by the merge")
+                        .help(linksWorkItems ? "Open in the browser" : "Closed by the merge")
                     }
+                }
+                if linksWorkItems, detail.hasAccount {
+                    Button("Link Work Item…") { isLinking = true }
+                        .controlSize(.small)
+                        .disabled(page.isSending)
+                        .popover(isPresented: $isLinking, arrowEdge: .leading) { linkForm }
                 }
             }
             .font(.scaled(.callout))
             .padding(Space.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var linkForm: some View {
+        HStack(spacing: Space.sm) {
+            TextField("Work item number", text: $workItem)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(link)
+            Button("Link", action: link)
+                .zoomedButtonStyle(.borderedProminent)
+                .disabled(page.isSending || PullRequestIssue.number(workItem) == nil)
+        }
+        .padding(Space.md)
+        .frame(width: Layout.sheetFieldWidth)
+    }
+
+    private func link() {
+        guard let id = PullRequestIssue.number(workItem), !page.isSending else { return }
+        isLinking = false
+        // What went wrong is at the top of the page, and the number is still there.
+        Task { if await page.send(model, { try await $0.linkIssue(id, to: detail.pullRequest) }) { workItem = "" } }
     }
 
     private func section(_ title: String, isEmpty: Bool, @ViewBuilder rows: () -> some View) -> some View {
@@ -290,12 +322,13 @@ private struct PullRequestSide: View {
         }
     }
 
-    private func person(_ name: String, isTeam: Bool = false) -> some View {
-        HStack(spacing: Space.xs) {
+    private func person(_ user: PullRequest.User, isTeam: Bool = false) -> some View {
+        let name = user.shownName
+        return HStack(spacing: Space.xs) {
             if isTeam {
                 Image(systemName: "person.2").frame(width: Layout.avatarSize).accessibilityHidden(true)
             } else {
-                AuthorAvatarView(name: name, email: PullRequest.avatarEmail(name, page.context.webURL))
+                AuthorAvatarView(name: name, email: user.avatarEmail(page.context.webURL))
             }
             Text(name).lineLimit(1).help(name)
         }

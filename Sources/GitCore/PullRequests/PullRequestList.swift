@@ -36,7 +36,7 @@ public enum PullRequestNotice: Sendable {
 
     /// `number` is nil for the list. `isLoaded` when an older answer is still shown.
     public init(_ error: any Error, number: Int?, on context: GitHostingContext, hasAccount: Bool, isLoaded: Bool) {
-        let connect = PullRequestNotice.connect(HostingAccount(provider: context.provider, host: context.webServer))
+        let connect = PullRequestNotice.connect(context.newAccount)
         self = switch error {
         case let error as AccountSignInError: error.reason == .noAccount ? connect : .signIn(error)
         // A private repository, as the host does not say.
@@ -149,7 +149,7 @@ public struct PullRequestList: Sendable {
     }
 
     public func notice(for filter: PullRequestListFilter, on context: GitHostingContext) -> PullRequestNotice? {
-        let connect = PullRequestNotice.connect(HostingAccount(provider: context.provider, host: context.webServer))
+        let connect = PullRequestNotice.connect(context.newAccount)
         guard let error else { return loaded != nil && !hasAccount && filter.filter.needsLogin ? connect : nil }
         if case PullRequestError.rateLimited(let until) = error {
             let host = HostingAccount.displayName(for: context.provider)
@@ -193,7 +193,7 @@ public struct PullRequestList: Sendable {
 extension PullRequest {
     /// For VoiceOver: everything the row shows with icons.
     public var spokenDescription: String {
-        var parts = ["Pull request \(number)", title, "by \(author.login)"]
+        var parts = ["Pull request \(number)", title, "by \(author.shownName)"]
         switch state {
         case .open: parts.append("open")
         case .draft: parts.append("draft")
@@ -202,7 +202,7 @@ extension PullRequest {
         }
         if let text = checks?.description { parts.append(text.lowercased()) }
         if let text = reviewDecision?.description { parts.append(text.lowercased()) }
-        parts.append("updated \(updated.formatted(.relative(presentation: .numeric, unitsStyle: .wide)))")
+        parts.append("\(updated == created ? "opened" : "updated") \(updated.formatted(.relative(presentation: .numeric, unitsStyle: .wide)))")
         return parts.joined(separator: ", ")
     }
 }

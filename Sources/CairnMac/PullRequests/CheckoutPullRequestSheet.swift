@@ -23,11 +23,12 @@ extension RepoModel {
             if item.isFromFork || item.state == .merged || item.state == .closed {
                 guard let send = Self.pullRequestSend, let provider = try await PullRequests.provider(
                     for: currentBranch, remotes: remotes, allowsPrompts: true, in: url, send: send
-                ), provider.context == context, let ref = provider.refspec(item.number) else {
+                ), provider.context == context else {
                     throw PullRequestError.validation(message: "The current branch belongs to another repository on the host. Check out a branch of \(context.webURL.path().dropFirst()).")
                 }
                 item = try await provider.get(item.number)
                 access = provider.hasAccount ? try await provider.access(item.number) : nil
+                guard let ref = provider.refspec(item) else { throw PullRequestError.notFound }
                 refspec = ref
             }
             let plan = try await PullRequestCheckout.prepare(

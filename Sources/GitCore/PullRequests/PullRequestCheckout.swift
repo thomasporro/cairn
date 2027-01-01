@@ -101,18 +101,31 @@ public struct PullRequestCheckout: Equatable, Sendable {
         }
         guard let url = forkURL(repository, like: base) else { return .copy(.forkIsGone) }
         let taken = Set(remotes.map { $0.name.lowercased() })
-        let names = ["\(owner)", repository.replacingOccurrences(of: "/", with: "-")] + (2...99).map { "\(owner)-\($0)" }
+        // On Azure DevOps the owner is the organization, the same for every fork.
+        let first = context.provider == .azureDevOps ? repository.split(separator: "/").last.map(String.init) ?? "" : "\(owner)"
+        let names = [first, repository.replacingOccurrences(of: "/", with: "-")] + (2...99).map { "\(owner)-\($0)" }
         guard let name = names.first(where: { RemoteCommand.isValidName($0) && !taken.contains($0.lowercased()) }) else { return .copy(.forkIsGone) }
         return .newRemote(name, url: url)
     }
 
     /// The same address with another repository, so that SSH stays SSH. A password in it is not copied.
     static func forkURL(_ repository: String, like base: Remote) -> String? {
+        if base.hostingContext?.provider == .azureDevOps { return azureForkURL(repository, like: base) }
         guard let name = base.hostingContext?.fullName, let range = base.url.range(of: name, options: [.caseInsensitive, .backwards]) else { return nil }
         let url = base.url.replacingCharacters(in: range, with: repository)
         guard var parts = URLComponents(string: url), ["http", "https"].contains(parts.scheme?.lowercased()) else { return url }
         (parts.user, parts.password) = (nil, nil)
         return parts.string
+    }
+
+    /// `https://<server>/<organization>/<project>/_git/<name>`, and for SSH `…:v3/<organization>/<project>/<name>`.
+    private static func azureForkURL(_ repository: String, like base: Remote) -> String? {
+        let parts = repository.split(separator: "/").compactMap { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) }
+        guard parts.count == 3, let context = base.hostingContext else { return nil }
+        if let version = base.url.range(of: "v3/"), !base.url.lowercased().hasPrefix("http") {
+            return base.url[..<version.upperBound] + parts.joined(separator: "/")
+        }
+        return "https://\(context.webServer)/\(context.webHost.hasSuffix(".visualstudio.com") ? "" : "\(parts[0])/")\(parts[1])/_git/\(parts[2])"
     }
 
     // MARK: Run

@@ -37,7 +37,7 @@ public enum SearchFilters {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return list }
         return list.filter { item in
-            [item.reference, item.title, item.author.login, item.source.name].contains { $0.localizedCaseInsensitiveContains(trimmed) }
+            [item.reference, item.title, item.author.shownName, item.source.name].contains { $0.localizedCaseInsensitiveContains(trimmed) }
         }
     }
 

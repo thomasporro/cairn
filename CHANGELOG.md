@@ -9,16 +9,17 @@ What changed for people who use Cairn. Versions follow [Semantic Versioning](htt
 - Right-click a commit in History for a menu of actions for each of its branches and tags, and to copy their names. Right-click a branch or tag label for its own menu
 - Accounts in Settings > Git sign in to fetch, pull, push and clone over HTTPS, also with several accounts on one host. Repository settings choose another account. An account you added earlier, only for avatars, signs in too: give its token the permissions the account sheet lists, or choose Git's Saved Credentials for the repository
 - After you push a new branch, Cairn offers to create a pull request in the browser
-- The sidebar lists the pull requests of a GitHub repository with their checks and reviews, and branches and commits show the number of their open pull request. Private repositories need an account in Settings > Git
+- The sidebar lists the pull requests of a GitHub or Azure DevOps repository with their checks and reviews, and branches and commits show the number of their open pull request. Private repositories need an account in Settings > Git
 - Remotes whose server is a name from your `~/.ssh/config`, such as `git@github-work:…`, are recognized as GitHub, GitLab and so on: for pull requests, links to the website, avatars and accounts
-- A GitHub pull request opens as a page in Cairn: the description, checks, reviewers and the whole conversation. You can comment, edit the title and description, switch between draft and ready, close and reopen
+- A pull request on GitHub or Azure DevOps opens as a page in Cairn: the description, checks, reviewers and the whole conversation. You can comment, edit the title and description, switch between draft and ready, close and reopen
 - The page of a pull request has its commits and changed files, in the same diff viewer as your own commits. Choose all changes, one commit or what is new since your last review, and mark files as viewed with V: a file that changes later loses its mark
-- Review a GitHub pull request in Cairn: approve, request changes or comment (⇧⌘R). Cairn warns when new commits were pushed since you loaded the changes
-- Comment on lines of a GitHub pull request: click or drag over the line numbers in Files, answer and resolve conversations, suggest a change, and send all comments with your review
-- Merge a GitHub pull request in Cairn, or see what blocks it: choose the method and the message, let GitHub merge when the checks pass, and delete the branch
-- Check out a GitHub pull request from the sidebar or its page, also from a fork and in a new worktree. When the author allows edits, you can push to it. Check Out and Resolve gets the conflicts of a pull request into Cairn
-- Create a GitHub pull request in Cairn: from a branch menu, ⌘K or after a push. The title and description come from your commits and the repository's template, you choose reviewers, assignees and labels, and Cairn pushes the branch first when needed. Hold ⌥ in the menu to use the browser
+- Review a pull request in Cairn: approve, request changes or comment (⇧⌘R). Cairn warns when new commits were pushed since you loaded the changes
+- Comment on lines of a pull request: click or drag over the line numbers in Files, answer and resolve conversations, suggest a change, and send all comments with your review
+- Merge a pull request in Cairn, or see what blocks it: choose the method and the message, let the host merge when the checks pass, and delete the branch
+- Check out a pull request from the sidebar or its page, also from a fork and in a new worktree. When the author allows edits, you can push to it. Check Out and Resolve gets the conflicts of a pull request into Cairn
+- Create a pull request in Cairn: from a branch menu, ⌘K or after a push. The title and description come from your commits and the repository's template, you choose reviewers, assignees and labels, and Cairn pushes the branch first when needed. Hold ⌥ in the menu to use the browser
 - Create Pull Request… also fills in the target branch on GitLab, Azure DevOps, Bitbucket, Gitea, Forgejo and AWS CodeCommit, goes to the original repository when you work in a fork with a remote named `upstream`, and is called Create Merge Request… on GitLab
+- On Azure DevOps, the page of a pull request shows its linked work items and can link another. Pull requests there need a token that also has Project and Team (Read) and Work Items (Read & Write)
 - Clone Repository lists the repositories of a GitHub or Azure DevOps account, with a badge on private ones
 - An account can have a commit name and email for its repositories. The commit box shows who a commit will be from
 - The account sheet says which permissions a token needs and, for GitHub, GitLab and Azure DevOps, which ones it has or lacks as far as the host tells. A new token is checked when you add the account. Cairn warns 7 days before a token expires

@@ -11,7 +11,7 @@ private final class Tokens: HostingTokenStorage {
 }
 
 /// A host that answers from a list, and keeps what it was asked.
-private final class Host: Sendable {
+final class Host: Sendable {
     struct Answer: Sendable {
         var status = 200, body = "{}", headers: [String: String] = [:]
     }
@@ -344,7 +344,7 @@ struct GitHubPullRequestsTests {
         #expect(comments[1]["start_line"] == nil && comments[1]["side"] as? String == "LEFT")
         #expect(bodies[2]["state"] as? String == "closed" && bodies[3]["state"] as? String == "open")
         #expect(bodies[7]["merge_method"] as? String == "squash" && bodies[7]["sha"] as? String == "aaa" && bodies[7]["commit_message"] == nil)
-        #expect(gitHub.refspec(7) == "refs/pull/7/head" && gitHub.context.provider.pullRequestNoun == "Pull Request")
+        #expect(gitHub.refspec(pull) == "refs/pull/7/head" && gitHub.context.provider.pullRequestNoun == "Pull Request")
     }
 
     // MARK: HTTP
@@ -690,7 +690,7 @@ struct PullRequestListTests {
     @Test func onlyHostsWithAnAdapterHaveASection() {
         func context(_ url: String) -> GitHostingContext? { PullRequests.context(for: nil, remotes: [Remote(name: "origin", url: url)]) }
         #expect(context("git@github.com:contoso/app.git")?.fullName == "contoso/app")
-        for url in ["/tmp/app.git", "https://git.example.com/app.git", "https://gitlab.com/contoso/app.git", "https://dev.azure.com/contoso/a/_git/b"] {
+        for url in ["/tmp/app.git", "https://git.example.com/app.git", "https://gitlab.com/contoso/app.git"] {
             #expect(context(url) == nil)
         }
         let fork = [Remote(name: "origin", url: "https://github.com/me/app"), Remote(name: "upstream", url: "https://github.com/contoso/app")]

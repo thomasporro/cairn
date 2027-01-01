@@ -1676,14 +1676,17 @@ Status: todo
 
 ### S-107 Azure DevOps pull requests
 As an Azure DevOps user, I get every M12 feature for Azure Repos pull requests.
-Swift: `Sources/GitCore/PullRequests/AzureDevOpsPullRequests.swift`, fixtures under `Tests/GitCoreTests/Fixtures/PullRequests/azure/`
+Swift: `Sources/GitCore/PullRequests/AzureDevOpsPullRequests.swift`, tests with their answers in `Tests/GitCoreTests/AzureDevOpsPullRequestsTests.swift`
 Acceptance:
 - [unit] The adapter uses `_apis/git/repositories/{repo}/pullrequests` (api-version 7.1): reviewers with votes, threads (`threadContext` for line comments, `status` active/fixed/closed for resolve), iterations (to know which commits a review saw), policy evaluations (required reviewers, build, comment resolution, linked work items) as blockers and checks, `completionOptions` for merge strategy and delete source branch, and `autoCompleteSetBy` for auto-merge.
 - [unit] Work items linked to the PR show as Linked Issues; "Link Work Item…" adds one by id.
 - [unit] Organization and project come from `GitHostingContext`; old `<org>.visualstudio.com` URLs work too.
 - [unit] The token is a PAT sent as Basic auth with an empty user name.
+- [snap] `pr-azure-conversation` and `pr-azure-merge-sheet`, light and dark.
+- [manual] Against a real Azure DevOps repository: list, review with a comment on a line, link a work item, merge, check out and create. Not tried yet.
 Differences from SourceGit: not in C#.
-Status: todo
+Notes: the shapes come from Microsoft's documentation (7.1), recorded answers and open source clients. The names of system threads are not documented. Azure DevOps has no "Update Branch", no assignees and no date of the last change; viewed files are remembered only in Cairn. A description has at most 4000 characters. "Request Changes" sends the vote "Waiting for the author", never "Rejected". The sidebar asks for the checks of the 20 newest pull requests only, and reviewers come from the first 20 teams of the project.
+Status: done, except the manual check
 
 ### S-108 Gitea, Forgejo and Codeberg pull requests
 As a Gitea, Forgejo or Codeberg user, I get every M12 feature.

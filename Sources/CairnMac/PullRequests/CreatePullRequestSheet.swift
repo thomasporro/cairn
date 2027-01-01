@@ -256,11 +256,13 @@ struct CreatePullRequestSheet: View {
             )
             SheetSection {
                 if let choices = new.choices, choices != PullRequestChoices() {
-                    ChoiceRow(title: "Reviewers", items: choices.reviewers.map { .init(name: $0.login) }, chosen: $new.reviewers, open: $new.openList)
+                    ChoiceRow(title: "Reviewers", items: choices.reviewers.map { .init(id: $0.login, name: $0.shownName) }, chosen: $new.reviewers, open: $new.openList)
                     SheetRowDivider()
-                    ChoiceRow(title: "Assignees", items: choices.assignees.map { .init(name: $0.login) }, chosen: $new.assignees, open: $new.openList)
-                    SheetRowDivider()
-                    ChoiceRow(title: "Labels", items: choices.labels.map { .init(name: $0.name, color: $0.color) }, chosen: $new.labels, open: $new.openList)
+                    if route.context.provider.hasAssignees {
+                        ChoiceRow(title: "Assignees", items: choices.assignees.map { .init(id: $0.login, name: $0.shownName) }, chosen: $new.assignees, open: $new.openList)
+                        SheetRowDivider()
+                    }
+                    ChoiceRow(title: "Labels", items: choices.labels.map { .init(id: $0.name, name: $0.name, color: $0.color) }, chosen: $new.labels, open: $new.openList)
                     SheetRowDivider()
                 }
                 SheetToggleRow("Create as Draft", subtitle: "Nobody is asked for a review yet.", isOn: $new.isDraft)
@@ -325,9 +327,9 @@ struct CreatePullRequestSheet: View {
 
     @ViewBuilder private var noAccount: some View {
         let isPushed = new.draft?.push != .newBranch
-        SheetBanner(kind: .info, message: "Connect your GitHub account to create pull requests in Cairn.") {
+        SheetBanner(kind: .info, message: "Connect your \(HostingAccount.displayName(for: route.context.provider)) account to create pull requests in Cairn.") {
             Button("Connect Account…") {
-                launcher.editAccount(AccountEditor(existing: nil, draft: HostingAccount(provider: route.context.provider, host: route.context.webServer)))
+                launcher.editAccount(AccountEditor(existing: nil, draft: route.context.newAccount))
             }
             Button("Create in Browser") {
                 onDismiss()
@@ -342,9 +344,9 @@ struct CreatePullRequestSheet: View {
 /// Some of many, chosen in a list with a search field.
 private struct ChoiceRow: View {
     struct Item: Identifiable {
+        let id: String
         let name: String
         var color: String?
-        var id: String { name }
     }
 
     let title: String
@@ -352,14 +354,19 @@ private struct ChoiceRow: View {
     @Binding var chosen: Set<String>
     @Binding var open: String?
 
+    private var names: String {
+        let names = items.filter { chosen.contains($0.id) }.map(\.name).sorted()
+        return names.isEmpty ? "None" : names.joined(separator: ", ")
+    }
+
     var body: some View {
         SheetRow(title) {
             Button { open = title } label: {
-                Text(chosen.isEmpty ? "None" : chosen.sorted().joined(separator: ", ")).lineLimit(1).truncationMode(.tail)
+                Text(names).lineLimit(1).truncationMode(.tail)
             }
             .controlSize(.small)
             .disabled(items.isEmpty)
-            .accessibilityLabel("\(title): \(chosen.isEmpty ? "None" : chosen.sorted().joined(separator: ", "))")
+            .accessibilityLabel("\(title): \(names)")
             .popover(isPresented: Binding { open == title } set: { if !$0 { open = nil } }, arrowEdge: .bottom) { ChoiceList(title: title, items: items, chosen: $chosen) }
             .frame(maxWidth: Layout.sheetFieldWidth, alignment: .trailing)
         }

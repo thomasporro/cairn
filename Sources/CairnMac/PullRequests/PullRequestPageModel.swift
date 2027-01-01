@@ -229,10 +229,21 @@ extension PullRequestPageModel {
         let pending = pending(repo), verdict = verdict, text = reviewText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let item = detail?.pullRequest, let seen, PullRequestReview.isComplete(verdict, body: text, hasComments: !pending.isEmpty) else { return }
         reviewFailure = nil
+        var partly: Set<PendingComment.ID> = []
         guard await send(repo, {
             let placed = try await self.place(pending, repo)
-            try await $0.submitReview(PullRequestReview(verdict: verdict, body: text, sha: seen, pending: pending, placed: placed), on: self.number)
+            do {
+                try await $0.submitReview(PullRequestReview(verdict: verdict, body: text, sha: seen, pending: pending, placed: placed), on: self.number)
+            } catch let error as PartlySentReview {
+                partly = Set(placed.prefix(error.sent).map(\.id))
+                throw error.reason
+            }
         }) else {
+            // Not a second time.
+            if !partly.isEmpty {
+                setPending(self.pending(repo).filter { !partly.contains($0.id) }, repo)
+                refresh()
+            }
             // The popover covers the page.
             (reviewFailure, failure) = (failure, nil)
             return
@@ -291,7 +302,7 @@ extension PullRequestPageModel {
                 self.refresh()
                 throw PullRequestError.conflict(message: "New commits were pushed, review them first.")
             }
-            if deletesBranch, !alwaysDeletes, !item.isFromFork {
+            if deletesBranch, !alwaysDeletes, self.mergeOptions?.deletesWithMerge != true, !item.isFromFork {
                 do { try await provider.deleteBranch(item.source.name) } catch { notDeleted = "\(error)" }
             }
         }
@@ -384,7 +395,7 @@ extension PullRequestPageModel {
         if await send(repo, {
             guard let url = repo.url else { throw CancellationError() }
             let placed = try await PendingComment.place([comment], from: changes.base, to: changes.head, in: url)
-            if placed.isEmpty { throw PullRequestError.validation(message: "GitHub takes no comment on this line. Add it to your review: it goes into the text.") }
+            if placed.isEmpty { throw PullRequestError.validation(message: "\(HostingAccount.displayName(for: self.context.provider)) takes no comment on this line. Add it to your review: it goes into the text.") }
             try await $0.submitReview(PullRequestReview(verdict: .comment, body: "", sha: changes.head, pending: placed, placed: placed), on: self.number)
         }) { closeDraft() }
     }
@@ -491,7 +502,7 @@ extension PullRequestPageModel {
                 throw PullRequestError.validation(message: "No remote fetches from \(context.webURL.path().dropFirst()). Add one to see the changes.")
             }
             let provider = try await provider(repo, allowsPrompts: changesMayAsk)
-            guard let refspec = provider.refspec(number) else { throw PullRequestError.notFound }
+            guard let refspec = provider.refspec(item) else { throw PullRequestError.notFound }
             let fetch = Self.testFetch ?? PullRequestChanges.fetch
             let next = try await PullRequestChanges.load(item, refspec: refspec, remote: remote, allowsPrompts: changesMayAsk, in: url, fetch: fetch)
             guard !Task.isCancelled else { return }

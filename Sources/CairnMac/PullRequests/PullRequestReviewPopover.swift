@@ -54,7 +54,7 @@ private struct PullRequestReviewPopover: View {
             }
             .pickerStyle(.radioGroup)
             .labelsHidden()
-            if detail.isOwn {
+            if detail.verdicts.count == 1 {
                 Text("You can’t approve your own pull request or request changes on it.")
                     .font(.scaled(.callout))
                     .foregroundStyle(.secondary)

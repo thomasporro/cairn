@@ -7,6 +7,12 @@ extension PullRequestReview {
     }
 }
 
+/// The first `sent` comments are on the host, and the rest of the review is not.
+public struct PartlySentReview: Error, Sendable {
+    public let sent: Int
+    public let reason: any Error
+}
+
 extension PullRequestReview.Verdict {
     /// "Approved #123"
     public var done: String {
@@ -22,7 +28,7 @@ extension PullRequestDetail {
     /// Empty when nobody can review it from here. GitHub lets authors only comment on their own.
     public var verdicts: [PullRequestReview.Verdict] {
         guard hasAccount, pullRequest.state == .open || pullRequest.state == .draft else { return [] }
-        return isOwn ? [.comment] : [.comment, .approve, .requestChanges]
+        return isOwn && access?.canReviewOwn != true ? [.comment] : [.comment, .approve, .requestChanges]
     }
 
     public var isOwn: Bool { access?.login == pullRequest.author.login }

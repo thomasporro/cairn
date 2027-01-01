@@ -94,7 +94,8 @@ public struct HostingAccount: Codable, Identifiable, Equatable, Sendable {
     public static func tokenPermissions(for provider: GitHostingProvider) -> [TokenPermission] {
         let list: [(String, String)] = switch provider {
         case .azureDevOps:
-            [("Code (Read & Write)", "Fetch and push"), ("Graph (Read)", "Avatars"), ("Identity (Read)", "Avatars")]
+            [("Code (Read & Write)", "Fetch, push and pull requests"), ("Graph (Read)", "Avatars"), ("Identity (Read)", "Avatars"),
+             ("Project and Team (Read)", "Choose reviewers"), ("Work Items (Read & Write)", "Linked work items and labels")]
         case .github:
             [("Contents (Read and write)", "Fetch, push and merge"), ("Workflows (Read and write)", "Push GitHub Actions files"),
              ("Pull requests (Read and write)", "Pull requests"), ("Commit statuses (Read)", "Checks of a pull request")]

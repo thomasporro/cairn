@@ -289,7 +289,7 @@ struct AccountSignInTests {
     // MARK: Tokens
 
     @Test func helpNamesThePermissionsAndPageOfEachHost() {
-        #expect(HostingAccount.tokenPermissions(for: .azureDevOps).map(\.name) == ["Code (Read & Write)", "Graph (Read)", "Identity (Read)"])
+        #expect(HostingAccount.tokenPermissions(for: .azureDevOps).map(\.name) == ["Code (Read & Write)", "Graph (Read)", "Identity (Read)", "Project and Team (Read)", "Work Items (Read & Write)"])
         for provider in HostingAccount.supportedProviders { #expect(!HostingAccount.tokenPermissions(for: provider).isEmpty) }
         func page(_ provider: GitHostingProvider, _ host: String = "", _ organization: String = "") -> String? {
             HostingAccount.tokenPage(for: provider, host: host, organization: organization)?.absoluteString

@@ -45,13 +45,13 @@ extension PullRequest {
             ? ("hand.thumbsup.fill", SemanticColor.added, help) : ("exclamationmark.bubble.fill", SemanticColor.deleted, help)
     }
 
-    /// `AuthorAvatarView` finds pictures by email, and GitHub has one for each login.
-    /// shortcut: initials on every other host, use `author.avatarURL` when the next one comes (S-106).
-    var avatarEmail: String { Self.avatarEmail(author.login, webURL) }
+    var avatarEmail: String { author.avatarEmail(webURL) }
+}
 
-    static func avatarEmail(_ login: String, _ server: URL) -> String {
-        server.host() == "github.com" ? "\(login)@users.noreply.github.com" : ""
-    }
+extension PullRequest.User {
+    /// `AuthorAvatarView` finds pictures by email, and GitHub has one for each login.
+    /// shortcut: initials where the host tells neither, use `avatarURL` when the next one comes (S-106).
+    func avatarEmail(_ server: URL) -> String { email ?? (server.host() == "github.com" ? "\(login)@users.noreply.github.com" : "") }
 }
 
 @MainActor

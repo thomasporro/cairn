@@ -43,7 +43,7 @@ struct MergePullRequestSheet: View {
                         SheetToggleRow(
                             "Delete source branch after merge",
                             subtitle: options.deletesBranch ? "This repository always does it."
-                                : options.canAutoMerge && !blockers.isEmpty ? "Not with Merge When Checks Pass." : nil,
+                                : options.canAutoMerge && !options.deletesWithMerge && !blockers.isEmpty ? "Not with Merge When Checks Pass." : nil,
                             warning: stacked.map { "\($0) goes into this branch and may be closed." },
                             isOn: options.deletesBranch ? .constant(true) : $deletesBranch, disabled: options.deletesBranch
                         )
@@ -111,15 +111,18 @@ struct MergePullRequestSheet: View {
         if page.seen == nil { page.tab = .files } else { page.showNewChanges() }
     }
 
-    private func run(_ send: @escaping (PullRequestMerge) async -> Bool) {
+    private func run(skips: Bool = false, _ send: @escaping (PullRequestMerge) async -> Bool) {
         guard let method, isReady else { return }
         let text = method.hasText ? texts[method] : nil
         Task {
-            if await send(PullRequestMerge(method: method, sha: item.source.sha, title: text?.title, message: text?.message)) { onDismiss() }
+            if await send(PullRequestMerge(
+                method: method, sha: item.source.sha, title: text?.title, message: text?.message,
+                deletesBranch: deletesBranch && !item.isFromFork, skipsRules: skips
+            )) { onDismiss() }
         }
     }
 
-    private func merge() { run { await page.merge($0, item, deletesBranch: deletesBranch, model) } }
+    private func merge() { run(skips: skipsRules && !page.blockers(item).isEmpty) { await page.merge($0, item, deletesBranch: deletesBranch, model) } }
 
     private func blockerRows(_ blockers: [PullRequestBlocker], _ options: PullRequestMergeOptions) -> some View {
         SheetSection("It Can’t Be Merged Yet") {
@@ -194,6 +197,7 @@ extension PullRequestMergeMethod {
         case .merge: "Create a Merge Commit"
         case .squash: "Squash and Merge"
         case .rebase: "Rebase and Merge"
+        case .rebaseMerge: "Rebase and Create a Merge Commit"
         }
     }
 }

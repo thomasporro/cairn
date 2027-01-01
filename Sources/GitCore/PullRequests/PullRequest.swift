@@ -7,9 +7,13 @@ public struct PullRequest: Identifiable, Hashable, Sendable {
     public enum MergeState: Sendable { case clean, conflicts, blocked, behind, unknown }
 
     public struct User: Hashable, Sendable {
+        /// Tells people apart. On Azure DevOps an id, which nobody should see.
         public let login: String
         public var name: String?
         public var avatarURL: URL?
+        /// Where the host has pictures by email.
+        public var email: String?
+        public var shownName: String { name ?? login }
     }
 
     public struct Label: Hashable, Sendable {
@@ -56,6 +60,8 @@ public struct PullRequest: Identifiable, Hashable, Sendable {
     public internal(set) var isAutoMergeOn = false
     /// People who can push to the target may also push to the fork. False in a list.
     public internal(set) var allowsEdits = false
+    /// With their votes, where the host keeps them. nil when they have to come from the conversation.
+    var reviewers: [PullRequestDetail.Reviewer]?
 
     public var id: Int { number }
     /// As people write it.
@@ -221,7 +227,11 @@ public struct PullRequestReview: Sendable {
     }
 }
 
-public enum PullRequestMergeMethod: String, Sendable { case merge, squash, rebase }
+public enum PullRequestMergeMethod: String, Sendable {
+    case merge, squash, rebase
+    /// Both: the commits on top of the target, then a merge commit.
+    case rebaseMerge
+}
 
 public struct PullRequestMergeOptions: Hashable, Sendable {
     /// What the repository allows.
@@ -242,6 +252,10 @@ public struct PullRequestMergeOptions: Hashable, Sendable {
     public var rules: PullRequestMergeRules?
     /// What the host would write.
     public var texts: [PullRequestMergeMethod: PullRequestMergeText] = [:]
+    /// What is not met yet, from a host that says it. nil when Cairn has to find out from the rules.
+    public var unmet: [PullRequestBlocker]?
+    /// The host deletes the source branch itself when the merge asks for it, also later with auto-merge.
+    public var deletesWithMerge = false
 }
 
 public struct PullRequestMerge: Sendable {
@@ -251,11 +265,19 @@ public struct PullRequestMerge: Sendable {
     /// nil for the host's own words.
     public var title: String?
     public var message: String?
+    /// For hosts with `deletesWithMerge`.
+    public var deletesBranch: Bool
+    /// The user chose to merge although rules are not met. GitHub needs no word for it.
+    public var skipsRules: Bool
 
-    public init(method: PullRequestMergeMethod, sha: String, title: String? = nil, message: String? = nil) {
+    public init(
+        method: PullRequestMergeMethod, sha: String, title: String? = nil, message: String? = nil, deletesBranch: Bool = false, skipsRules: Bool = false
+    ) {
         self.method = method
         self.sha = sha
         self.title = title
         self.message = message
+        self.deletesBranch = deletesBranch
+        self.skipsRules = skipsRules
     }
 }

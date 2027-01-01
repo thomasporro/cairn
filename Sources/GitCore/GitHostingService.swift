@@ -82,7 +82,8 @@ public enum GitHostingService: Sendable {
         // Azure DevOps: dev.azure.com/{org}/{project}/_git/{repo}
         if host == "dev.azure.com" || host.hasSuffix(".dev.azure.com") {
             let org = segments.first
-            let project = segments.count >= 2 ? segments[1] : nil
+            // The address leaves out the project when the repository has the same name.
+            let project = segments.count >= 2 ? (segments[1] == "_git" ? segments.last : segments[1]) : nil
             let repo: String? = {
                 if let gitIdx = segments.firstIndex(of: "_git"), gitIdx + 1 < segments.count {
                     return segments[gitIdx + 1]
@@ -103,7 +104,7 @@ public enum GitHostingService: Sendable {
         if host.hasSuffix(".visualstudio.com") {
             let org = String(host.dropLast(".visualstudio.com".count))
             let filtered = segments.first?.lowercased() == "defaultcollection" ? Array(segments.dropFirst()) : segments
-            let project = filtered.first
+            let project = filtered.first == "_git" ? filtered.last : filtered.first
             let repo: String? = {
                 if let gitIdx = filtered.firstIndex(of: "_git"), gitIdx + 1 < filtered.count {
                     return filtered[gitIdx + 1]

@@ -544,9 +544,9 @@ struct PullRequestRow: View {
                 if let review = item.reviewIcon { icon(review) }
             }
             .font(.scaled(.caption))
-            AuthorAvatarView(name: item.author.login, email: item.avatarEmail)
+            AuthorAvatarView(name: item.author.shownName, email: item.avatarEmail)
                 .background(isSelected ? Surface.editor : .clear, in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
-                .help(item.author.login)
+                .help(item.author.shownName)
         }
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture(count: 2).onEnded { model.openPullRequest(item) })

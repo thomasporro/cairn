@@ -56,6 +56,7 @@ extension PullRequestMergeOptions {
         case .blocked: break
         }
         guard state == .blocked || state == .behind else { return found }
+        if let unmet { return found + (unmet.isEmpty ? [PullRequestBlocker(kind: .rule, text: "A rule of \(target) does not allow it yet.")] : unmet) }
 
         if reviewDecision == .changesRequested { add(.changesRequested, "A reviewer requested changes.") }
         if reviewDecision == .reviewRequired {
@@ -75,7 +76,7 @@ extension PullRequestMergeOptions {
         return found
     }
 
-    private static func list(_ names: [String]) -> String {
+    static func list(_ names: [String]) -> String {
         names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "")
     }
 

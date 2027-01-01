@@ -15,7 +15,9 @@ struct PullRequestThreadView: View {
             Button { isOpen = !isShown } label: {
                 HStack(spacing: Space.xs) {
                     Image(systemName: isShown ? "chevron.down" : "chevron.right").frame(width: Space.md)
-                    if showsCode {
+                    if thread.place.isEmpty {
+                        Text("Comment").fontWeight(.semibold)
+                    } else if showsCode {
                         Text(thread.place).font(.scaled(.callout, design: .monospaced)).lineLimit(1).truncationMode(.head)
                     } else {
                         Text(count).fontWeight(.semibold)
@@ -31,14 +33,15 @@ struct PullRequestThreadView: View {
             }
             .buttonStyle(.plain)
             .help(isShown ? "Hide the comments" : "Show the comments")
-            .accessibilityLabel("\(count) on \(thread.place)\(thread.isOutdated ? ", outdated" : "")\(thread.isResolved ? ", resolved" : "")")
+            .accessibilityLabel("\(count)\(thread.place.isEmpty ? "" : " on \(thread.place)")\(thread.isOutdated ? ", outdated" : "")\(thread.isResolved ? ", resolved" : "")")
             .accessibilityValue(isShown ? "Expanded" : "Collapsed")
 
             if isShown {
                 Divider()
-                if showsCode {
+                let code = showsCode ? thread.diffLines() : []
+                if !code.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(thread.diffLines()) { line in
+                        ForEach(code) { line in
                             Text("\(line.gutterSymbol) \(line.content)")
                                 .font(.scaled(.callout, design: .monospaced))
                                 .lineLimit(1)
@@ -53,8 +56,8 @@ struct PullRequestThreadView: View {
                     ForEach(thread.comments) { comment in
                         VStack(alignment: .leading, spacing: Space.xs) {
                             HStack(spacing: Space.xs) {
-                                AuthorAvatarView(name: comment.author.login, email: PullRequest.avatarEmail(comment.author.login, page.context.webURL))
-                                Text(comment.author.login).fontWeight(.semibold)
+                                AuthorAvatarView(name: comment.author.shownName, email: comment.author.avatarEmail(page.context.webURL))
+                                Text(comment.author.shownName).fontWeight(.semibold)
                                 PullRequestDate(date: comment.created)
                             }
                             .font(.scaled(.callout))
@@ -189,7 +192,7 @@ private struct LineCommentEditor: View {
                 HStack {
                     if draft.side == .right {
                         Button("Suggest Change") { page.suggestChange() }
-                            .help("Put the lines into the comment, to change them there. The author can accept it on GitHub.")
+                            .help("Put the lines into the comment, to change them there. The author can accept it on \(HostingAccount.displayName(for: page.context.provider)).")
                     }
                     Spacer()
                     Button("Cancel") { page.closeDraft() }

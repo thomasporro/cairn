@@ -35,7 +35,7 @@ public struct PullRequestRoute: Hashable, Sendable {
         }
         guard let remote = remotes.first(where: { $0.name == target.remote }) else { return nil }
         let ends = remote.pullRequestEnds(in: remotes)
-        guard let source = ends.source.hostingContext, let base = ends.base.hostingContext, base.provider == .github, base.fullName != nil else { return nil }
+        guard let source = ends.source.hostingContext, let base = ends.base.hostingContext, base.provider.hasPullRequests, base.fullName != nil else { return nil }
         (local, self.remote, self.branch, setsUpstream) = (branch.isLocal ? branch.name : nil, remote.name, name, target.setUpstream)
         (self.base, context, self.source, self.start) = (ends.base.name, base, source, start?.remote == ends.base.name ? start?.branch : nil)
     }
@@ -107,20 +107,27 @@ public struct PullRequestDraft: Equatable, Sendable {
         let message = own.count == 1 ? try await Git.run(["show", "--no-show-signature", "-s", "--format=%b", own[0].sha], in: repo) : ""
         return PullRequestDraft(
             push: push, commits: commits, fileCount: try await files.count, stat: DiffStat.parse(try await numbers), templates: templates, template: used,
-            text: text(branch: route.branch, commits: own, message: message, template: body)
+            text: text(branch: route.branch, commits: own, message: message, template: body, limit: route.context.provider == .azureDevOps ? 4000 : 65_536)
         )
     }
 
     /// `commits` has the newest first, `message` is the body of the only one.
-    static func text(branch: String, commits: [Commit], message: String, template: String) -> PullRequestText {
+    static func text(branch: String, commits: [Commit], message: String, template: String, limit: Int = 65_536) -> PullRequestText {
         let title = commits.count == 1 ? commits[0].subject : readable(branch)
         var list = commits.count > 1 ? commits.reversed().map { "- \($0.subject)" } : [message]
-        // The host takes 65,536 characters.
         if list.count > 100 { list = list.prefix(100) + ["- and \(list.count - 100) more"] }
-        let parts = [template, list.joined(separator: "\n")].map {
-            $0.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        func body(_ lines: [String]) -> String {
+            [template, lines.joined(separator: "\n")].map {
+                $0.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            }.filter { !$0.isEmpty }.joined(separator: "\n\n")
         }
-        return PullRequestText(title: title, body: parts.filter { !$0.isEmpty }.joined(separator: "\n\n"))
+        // The host refuses a longer one. What the template has stays.
+        var lines = list.flatMap { $0.components(separatedBy: "\n") }, text = body(lines)
+        while text.utf16.count > limit, !lines.isEmpty {
+            lines.removeLast()
+            text = body(lines + ["…"])
+        }
+        return PullRequestText(title: title, body: text)
     }
 
     /// `feature/login-crash` is "Login crash". The key of an issue stays: `fix/APP-12-login` is "APP-12 login".

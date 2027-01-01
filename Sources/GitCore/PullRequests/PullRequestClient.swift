@@ -7,19 +7,24 @@ private struct GraphQLErrors: Decodable {
 
 private struct GraphQLResult<T: Decodable>: Decodable { let data: T }
 
-/// The HTTP of `GitHubPullRequests`: paging, cache and errors.
-/// shortcut: GitHub only, take the headers and paging out when the second host comes (S-106).
+/// The HTTP of the providers: sign-in, paging, cache and errors. What a host does in its own way is asked of `isAzure`.
 struct PullRequestClient: Sendable {
     /// `host` or `host:port`, the only server that gets the token.
     let host: String
     let account: HostingAccount?
     let token: String
     let send: AccountConnectionTest.Send
+    var provider = GitHostingProvider.github
+    /// Only Azure DevOps has it in the address.
+    var organization = ""
 
+    private var isAzure: Bool { provider == .azureDevOps }
     /// Pages of 100.
     static let listPages = 5
 
-    var api: String { HostingAccount.gitHubAPI(host: host) }
+    var api: String {
+        isAzure ? "https://dev.azure.com/\(organization.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? organization)" : HostingAccount.gitHubAPI(host: host)
+    }
     private var graphQL: String { host == "github.com" ? "https://api.github.com/graphql" : "https://\(host)/api/graphql" }
 
     private final class Answer {
@@ -47,9 +52,11 @@ struct PullRequestClient: Sendable {
         var all: [Item] = []
         for page in 1...pages {
             // Counts on: the address in the `Link` header could lead the token to another server.
-            let (data, hasMore) = try await fetch(path, query.merging(["per_page": "100", "page": "\(page)"]) { $1 })
-            all += items(try decode(data))
-            if !hasMore || isEnough(all) { break }
+            let place = isAzure ? ["$top": "100", "$skip": "\((page - 1) * 100)"] : ["per_page": "100", "page": "\(page)"]
+            let (data, hasMore) = try await fetch(path, query.merging(place) { $1 })
+            let found = items(try decode(data))
+            all += found
+            if !(isAzure ? found.count == 100 : hasMore) || isEnough(all) { break }
         }
         return all
     }
@@ -58,6 +65,12 @@ struct PullRequestClient: Sendable {
     func write(_ method: String, _ path: String, _ body: [String: any Sendable]) async throws -> Data {
         try requireAccount()
         return try await run(method, api + path, body: JSONSerialization.data(withJSONObject: body), isWrite: true).0
+    }
+
+    /// Changes a work item of Azure DevOps.
+    func patch(_ path: String, _ steps: [[String: any Sendable]]) async throws {
+        try requireAccount()
+        _ = try await run("PATCH", api + path, body: JSONSerialization.data(withJSONObject: steps), isWrite: true)
     }
 
     private func fetch(_ path: String, _ query: [String: String]) async throws -> (data: Data, hasMore: Bool) {
@@ -80,7 +93,14 @@ struct PullRequestClient: Sendable {
 
     func decode<T: Decodable>(_ data: Data, as type: T.Type = T.self) throws -> T {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer(), text = try value.decode(String.self)
+            // Azure DevOps writes up to seven digits after the seconds.
+            guard let date = try? Date(text.replacing(/\.\d+/, with: ""), strategy: .iso8601) else {
+                throw DecodingError.dataCorruptedError(in: value, debugDescription: text)
+            }
+            return date
+        }
         do { return try decoder.decode(T.self, from: data) } catch {
             throw GitError(message: "Cairn didn’t understand the answer of \(host).")
         }
@@ -109,19 +129,32 @@ struct PullRequestClient: Sendable {
 
     func requireAccount() throws {
         guard account == nil else { return }
-        throw AccountSignInError(reason: .noAccount, account: HostingAccount(provider: .github, host: host), host: host)
+        throw noAccount
+    }
+
+    private var noAccount: AccountSignInError {
+        let account = isAzure ? HostingAccount(provider: provider, host: HostingAccount.defaultHost(for: provider), organization: organization)
+            : HostingAccount(provider: provider, host: host)
+        return AccountSignInError(reason: .noAccount, account: account, host: host)
     }
 
     private func run(_ method: String, _ address: String, body: Data? = nil, etag: String? = nil, isWrite: Bool = false) async throws -> (Data, HTTPURLResponse) {
         try Task.checkCancellation()
-        guard let url = URL(string: address) else { throw GitError(message: "“\(host)” is not a valid host.") }
+        // The newest preview of what has no final version yet.
+        let isPreview = ["/_apis/connectionData", "/_apis/policy/", "/_apis/wit/tags"].contains { address.contains($0) }
+        let version = isAzure ? "\(address.contains("?") ? "&" : "?")api-version=\(isPreview ? "7.1-preview" : "7.1")" : ""
+        guard let url = URL(string: address + version) else { throw GitError(message: "“\(host)” is not a valid host.") }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpBody = body
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        if account != nil { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        request.setValue(isAzure ? "application/json" : "application/vnd.github+json", forHTTPHeaderField: "Accept")
+        if !isAzure { request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version") }
+        // See `patch`.
+        let isPatch = isAzure && body?.first == UInt8(ascii: "[")
+        if body != nil { request.setValue(isPatch ? "application/json-patch+json" : "application/json", forHTTPHeaderField: "Content-Type") }
+        if account != nil {
+            request.setValue(isAzure ? GitCredentialValue(username: "", password: token).basicAuthHeader : "Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
         var (data, response) = try await answer(to: request, isWrite: isWrite)
         // A renamed repository has moved, but only follow it on the same server: the request has the token.
@@ -132,7 +165,8 @@ struct PullRequestClient: Sendable {
             request.url = target
             (data, response) = try await answer(to: request, isWrite: isWrite)
         }
-        if (200..<300).contains(response.statusCode) || (response.statusCode == 304 && etag != nil) {
+        // Azure DevOps sends its sign-in page with 203.
+        if ((200..<300).contains(response.statusCode) && !(isAzure && response.statusCode == 203)) || (response.statusCode == 304 && etag != nil) {
             if let account { AccountSignIn.setRefused(false, account, at: [api]) }
             return (data, response)
         }
@@ -164,11 +198,19 @@ struct PullRequestClient: Sendable {
         }
         let message = ([body?["message"] as? String].compactMap(\.self) + details).joined(separator: "\n")
 
+        if isAzure {
+            let isSignIn = status == 203 || status == 401 || (300..<400).contains(status)
+            // Without the permission for work items or teams the token is still good for pull requests.
+            if isSignIn, account != nil, response.url.map({ !$0.path().contains("/_apis/git/") && !$0.path().hasSuffix("/_apis/connectionData") }) == true {
+                return PullRequestError.missingPermission("", message: message)
+            }
+            if isSignIn { return refused }
+            // Most are about something else than new commits, such as a pull request that is there already.
+            if status == 409, (body?["typeKey"] as? String)?.contains("Stale") != true { return PullRequestError.validation(message: message) }
+            if status == 503, header("retry-after") != nil { return PullRequestError.rateLimited(until: Self.resetDate(response)) }
+        }
         switch status {
-        case 401:
-            guard let account else { return AccountSignInError(reason: .noAccount, account: HostingAccount(provider: .github, host: host), host: host) }
-            AccountSignIn.setRefused(true, account, at: [api])
-            return AccountSignInError(reason: .rejected, account: account, host: host)
+        case 401: return refused
         case 403, 429:
             if status == 429 || header("x-ratelimit-remaining") == "0" || header("retry-after") != nil || message.localizedCaseInsensitiveContains("rate limit") {
                 return PullRequestError.rateLimited(until: Self.resetDate(response))
@@ -189,6 +231,12 @@ struct PullRequestClient: Sendable {
         case 400, 405, 422: return PullRequestError.validation(message: message.isEmpty ? "The host refused the request." : message)
         default: return PullRequestError.server(status: status)
         }
+    }
+
+    private var refused: AccountSignInError {
+        guard let account else { return noAccount }
+        AccountSignIn.setRefused(true, account, at: [api])
+        return AccountSignInError(reason: .rejected, account: account, host: host)
     }
 
     /// GitHub asks for a minute when it gives no time.

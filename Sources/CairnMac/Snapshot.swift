@@ -114,6 +114,8 @@ enum Snapshot {
         "pr-merge-blocked",
         "pr-merge-conflicts",
         "pr-merge-auto",
+        "pr-azure-conversation",
+        "pr-azure-merge-sheet",
         "pr-checkout-sheet",
         "pr-checkout-worktree",
         "pr-create-sheet",
@@ -1408,6 +1410,12 @@ enum Snapshot {
             model.sidebarSelection = .allBranches
             await model.reload()
             await SnapshotChecks.openMerge(page, model: model)
+
+        case "pr-azure-conversation", "pr-azure-merge-sheet":
+            await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
+            model.sidebarSelection = .allBranches
+            await model.reload()
+            await SnapshotChecks.openAzure(page, model: model)
 
         case "pr-checkout-sheet", "pr-checkout-worktree":
             await ensureRepoOpen(model: model, seedRepoURL: seedRepoURL)
